@@ -341,6 +341,122 @@ func TestKoordinatePodrucjaKrozPosao(t *testing.T) {
 	}
 }
 
+// Kad se tijekom traženja koordinata promijeni telefon područja, taj telefon
+// mora ostati sačuvan; područje obrisano u međuvremenu se preskače, a ono koje
+// je već dobilo koordinate ne mijenja se.
+func TestKoordinatePodrucjaCuvajuIzmjene(t *testing.T) {
+	o := novaOkolinaListaVodocuvara(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO areas (id, sector_id, name, vgi_name, subcenter) VALUES (36, 'B', 'Mali sliv Obrisani', 'VGI Obrisani, Obrisovo', '')`,
+		`INSERT INTO areas (id, sector_id, name, vgi_name, subcenter) VALUES (37, 'B', 'Mali sliv Popunjeni', 'VGI Popunjeni, Popunovo', '')`,
+	} {
+		if err := o.exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	reg := poslovi.NoviRegistar()
+	o.h.SetPoslovi(reg, predlozakStranice(t, "posao.html"))
+	osm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Query().Get("q") {
+		case "Primjerovo":
+			// za vrijeme upita mijenja se telefon područja 34
+			a, err := o.org.GetArea(ctx, 34)
+			if err != nil || a == nil {
+				t.Errorf("dohvat 34: %v %v", a, err)
+				break
+			}
+			a.VgiPhone = "099 555 1234"
+			if err := o.org.SaveArea(ctx, a); err != nil {
+				t.Errorf("spremanje telefona 34: %v", err)
+			}
+		case "Obrisovo":
+			// za vrijeme upita područje 36 je obrisano
+			if err := o.org.DeleteArea(ctx, 36); err != nil {
+				t.Errorf("brisanje 36: %v", err)
+			}
+		case "Popunovo":
+			// za vrijeme upita područje 37 je ručno dobilo koordinate i telefon
+			a, err := o.org.GetArea(ctx, 37)
+			if err != nil || a == nil {
+				t.Errorf("dohvat 37: %v %v", a, err)
+				break
+			}
+			a.Latitude, a.Longitude = 44.11, 16.22
+			a.VgiPhone = "098 111 2222"
+			if err := o.org.SaveArea(ctx, a); err != nil {
+				t.Errorf("spremanje 37: %v", err)
+			}
+		}
+		if err := json.NewEncoder(w).Encode([]map[string]string{{"lat": "45.55", "lon": "18.69", "display_name": "Primjerovo, Hrvatska"}}); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer osm.Close()
+	o.h.SetGeokoder(&weather.Geokoder{BaseURL: osm.URL, HTTP: osm.Client()})
+
+	w := o.zovi(o.h.HandleKoordinatePodrucja, o.pero, httptest.NewRequest(http.MethodPost, "/organizacija/podrucja/koordinate", nil), nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("pokretanje posla: %d", w.Code)
+	}
+	s := posaoSaStranice(t, reg, w.Body.String(), o.pero).Stanje()
+	uspjeh := url.Values{"success": {"Koordinate su nađene za 1 područje po mjestu ispostave; provjeri ih na obrascu područja."}}
+	if s.Odrediste != "/organizacija?"+uspjeh.Encode() {
+		t.Errorf("ishod posla: %q, očekivano %q", mustUnescape(s.Odrediste), mustUnescape("/organizacija?"+uspjeh.Encode()))
+	}
+
+	a34, err := o.org.GetArea(ctx, 34)
+	if err != nil || a34 == nil {
+		t.Fatalf("područje 34: %+v %v", a34, err)
+	}
+	if a34.VgiPhone != "099 555 1234" {
+		t.Errorf("telefon područja 34 pregažen: %q, očekivano 099 555 1234", a34.VgiPhone)
+	}
+	if a34.Latitude != 45.55 || a34.Longitude != 18.69 {
+		t.Errorf("koordinate područja 34: %.2f, %.2f", a34.Latitude, a34.Longitude)
+	}
+
+	a36, err := o.org.GetArea(ctx, 36)
+	if err != nil {
+		t.Fatalf("dohvat 36: %v", err)
+	}
+	if a36 != nil {
+		t.Errorf("obrisano područje 36 ponovno upisano: %+v", a36)
+	}
+
+	a37, err := o.org.GetArea(ctx, 37)
+	if err != nil || a37 == nil {
+		t.Fatalf("područje 37: %+v %v", a37, err)
+	}
+	if a37.Latitude != 44.11 || a37.Longitude != 16.22 || a37.VgiPhone != "098 111 2222" {
+		t.Errorf("područje 37 koje već ima koordinate promijenjeno: %+v", a37)
+	}
+
+	// kvar upisa prijavljuje područje u popisu grešaka
+	if err := o.exec(`INSERT INTO areas (id, sector_id, name, vgi_name, subcenter) VALUES (38, 'B', 'Mali sliv Kvar', 'VGI Kvar, Kvarovo', '')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.exec(`CREATE TRIGGER zabrani_upis_38 BEFORE UPDATE ON areas WHEN NEW.id = 38 BEGIN SELECT RAISE(ABORT, 'zabrana'); END`); err != nil {
+		t.Fatal(err)
+	}
+	w2 := o.zovi(o.h.HandleKoordinatePodrucja, o.pero, httptest.NewRequest(http.MethodPost, "/organizacija/podrucja/koordinate", nil), nil)
+	if w2.Code != http.StatusOK {
+		t.Fatalf("pokretanje posla s kvarom: %d", w2.Code)
+	}
+	s2 := posaoSaStranice(t, reg, w2.Body.String(), o.pero).Stanje()
+	if !strings.HasPrefix(s2.Odrediste, "/organizacija?error=") || !strings.Contains(mustUnescape(s2.Odrediste), "Nije nađeno za: 38") {
+		t.Errorf("kvar upisa: %q", mustUnescape(s2.Odrediste))
+	}
+
+	// kvar ponovnog čitanja vraća grešku
+	otkazan, cancel := context.WithCancel(ctx)
+	cancel()
+	if dodano, err := spremiKoordinatePodrucja(otkazan, o.org, 38, "Kvarovo", &weather.Tocka{Lat: 45.55, Lon: 18.69}, &poslovi.Posao{}); err == nil || dodano != 0 {
+		t.Errorf("kvar čitanja: dodano=%d err=%v", dodano, err)
+	}
+}
+
 // Ispis lista i knjige: strojar ih ne otvara, list kojeg nema daje 404, a
 // knjigu tuđeg vodočuvara izvan svog područja nitko ne dobiva. Nepoznata
 // radnja nad listom i prazan upit za koordinate vraćaju poruku.

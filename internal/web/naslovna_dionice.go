@@ -388,7 +388,7 @@ func (h *DashboardHandler) vodostajiDionica(ctx context.Context, dionice []model
 	if h.izvori.Prije != nil {
 		prije = func(g models.GaugeSummary) *int { return h.izvori.Prije(ctx, g) }
 	}
-	return karticaVodostajaMjesta(moje, prije, dionicaLetve, "U zadnja tri dana nema očitanja letava na dionicama.", sad)
+	return karticaVodostajaMjesta(h.dopuniKvarIspodPraga(ctx, moje, sad), prije, dionicaLetve, "U zadnja tri dana nema očitanja letava na dionicama.", sad)
 }
 
 // zaRijesitiNaPodrucju: listovi koji čekaju parafu i prijave s terena na

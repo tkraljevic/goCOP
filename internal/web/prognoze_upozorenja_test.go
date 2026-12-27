@@ -476,8 +476,8 @@ func TestIzdavacBezZapisa(t *testing.T) {
 		t.Errorf("vlastito izdanje: %+v", n)
 	}
 	var nema *CitacPrognoza
-	if u, zapisano := nema.Upozorenja(time.Now()); u != nil || zapisano {
-		t.Errorf("bez baze: %v %v", u, zapisano)
+	if u, zapisano, err := nema.Upozorenja(time.Now()); u != nil || zapisano || err != nil {
+		t.Errorf("bez baze: %v %v %v", u, zapisano, err)
 	}
 }
 
@@ -549,7 +549,8 @@ func TestPrimateljPokazujeUpozorenjeIzdavaca(t *testing.T) {
 		ActiveNav: "prognoze", Izdano: "8.10.2026. u 21:00", Udio: 70, Dani: daniUpozorenja, IzdaoCvor: c.Izdavac(),
 		Letve: []LetvaPrognoze{{Kod: "donja", Naziv: "Donji Grad", Racuna: "vodostaj"}}}
 	izd := time.Unix(izdano*3600, 0)
-	upozorenjaStranice(&data, c, izd, izd.Add(time.Hour), izmisljenePostaje())
+	upozorenja, zapisano, err := c.Upozorenja(izd)
+	primijeniUpozorenjaStranice(&data, upozorenja, zapisano, err, izd, izd.Add(time.Hour), izmisljenePostaje())
 	data.Tablice = []TablicaPrognoza{{Naslov: "Rijeka", Letve: data.Letve}}
 	if data.IzdaoCvor != "cvor-izdavac" || len(data.Upozorenja) != 1 || len(data.Napomene) != 1 || data.Zastarjelo != "" {
 		t.Fatalf("izdavač %q, upozorenja %+v, napomene %+v, zastarjelo %q", data.IzdaoCvor, data.Upozorenja, data.Napomene, data.Zastarjelo)
@@ -595,7 +596,8 @@ func TestPrimateljPokazujeIzbacenuVrstuUpozorenja(t *testing.T) {
 		ActiveNav: "prognoze", Izdano: "8.10.2026. u 21:00", Udio: 70, Dani: daniUpozorenja, IzdaoCvor: c.Izdavac(),
 		Letve: []LetvaPrognoze{{Kod: "donja", Naziv: "Donji Grad", Racuna: "vodostaj"}}}
 	izd := time.Unix(izdano*3600, 0)
-	upozorenjaStranice(&data, c, izd, izd.Add(time.Hour), izmisljenePostaje())
+	upozorenja, zapisano, err := c.Upozorenja(izd)
+	primijeniUpozorenjaStranice(&data, upozorenja, zapisano, err, izd, izd.Add(time.Hour), izmisljenePostaje())
 	data.Tablice = []TablicaPrognoza{{Naslov: "Rijeka", Letve: data.Letve}}
 	html := stdhtml.UnescapeString(iscrtaj(t, "prognoze.html", data))
 	for _, want := range []string{"Upozorenja uz ovo izdanje",
@@ -618,7 +620,9 @@ func TestPrimateljStarijegIzdavaca(t *testing.T) {
 	}
 	defer c.Close()
 	data := PrognozePageData{IzdaoCvor: c.Izdavac()}
-	upozorenjaStranice(&data, c, time.Unix(izdano*3600, 0), time.Unix(izdano*3600, 0), nil)
+	izd := time.Unix(izdano*3600, 0)
+	upozorenja, zapisano, err := c.Upozorenja(izd)
+	primijeniUpozorenjaStranice(&data, upozorenja, zapisano, err, izd, izd, nil)
 	if len(data.Upozorenja) != 0 || len(data.Napomene) != 1 || !strings.Contains(data.Napomene[0].Sto, "ne šalje upozorenja") {
 		t.Errorf("upozorenja %+v, napomene %+v", data.Upozorenja, data.Napomene)
 	}

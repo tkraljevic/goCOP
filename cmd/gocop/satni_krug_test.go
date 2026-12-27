@@ -13,6 +13,7 @@ import (
 	"gocop/internal/db"
 	"gocop/internal/javnivodostaji"
 	"gocop/internal/ledger"
+	"gocop/internal/oborine"
 	"gocop/internal/peers"
 	"gocop/internal/prognoza"
 	"gocop/internal/repository"
@@ -59,7 +60,7 @@ func okolinaKruga(t *testing.T, izdaje bool) (*satniKrug, *javnivodostaji.Uvozni
 	k := &satniKrug{
 		uvoznik: uvoznik, mreza: mreza, baza: baza, prognoze: pb,
 		osvjezivac: &prognoza.Osvjezivac{Baza: pb, Ocitanja: baza, Arhiva: praznaArhiva, Najdalje: 96, Model: prognoza.ModelLanac, Cvor: "Probni"},
-		objavi:     func(context.Context, *prognoza.Ishod) { t.Error("objava bez izračuna") },
+		objavi:     func(context.Context, *prognoza.Ishod) error { t.Error("objava bez izračuna"); return nil },
 	}
 	return k, uvoznik
 }
@@ -189,5 +190,106 @@ func TestSatniKrugJavljaUpozorenja(t *testing.T) {
 	}
 	if r := uvoznik.Napredak().Redci; strings.Join(r, "\n") != strings.Join(zelim, "\n") {
 		t.Errorf("redci:\n%s\nželim:\n%s", strings.Join(r, "\n"), strings.Join(zelim, "\n"))
+	}
+}
+
+// Svaka strana prognoza dobiva vlastiti rok koji ne prelazi trećinu minute i
+// zatvara se odmah poslije izvora, pa kontekst prethodnog izvora više nije živ
+// kad počne idući.
+func TestSatniKrugSvakaStranaImaSvojRok(t *testing.T) {
+	k, _ := okolinaKruga(t, true)
+	stari := [3]func(context.Context, *http.Client) ([]prognoza.Letva, error){dohvatiMadjarsku, dohvatiAustrijsku, dohvatiSrpsku}
+	t.Cleanup(func() { dohvatiMadjarsku, dohvatiAustrijsku, dohvatiSrpsku = stari[0], stari[1], stari[2] })
+
+	var ctxovi [3]context.Context
+	var rokovi [3]time.Duration
+	snimi := func(i int) func(context.Context, *http.Client) ([]prognoza.Letva, error) {
+		return func(ctx context.Context, _ *http.Client) ([]prognoza.Letva, error) {
+			if i > 0 && ctxovi[i-1].Err() == nil {
+				t.Errorf("izvor %d: rok prethodnog izvora još nije zatvoren", i)
+			}
+			d, ok := ctx.Deadline()
+			if !ok {
+				t.Errorf("izvor %d: nema roka", i)
+			} else {
+				rokovi[i] = time.Until(d)
+			}
+			ctxovi[i] = ctx
+			return nil, nil
+		}
+	}
+	dohvatiMadjarsku = snimi(0)
+	dohvatiAustrijsku = snimi(1)
+	dohvatiSrpsku = snimi(2)
+
+	k.vrti(context.Background())
+
+	for i, r := range rokovi {
+		if r <= 0 || r > 21*time.Second {
+			t.Errorf("izvor %d: rok %v, želim najviše 20 s", i, r)
+		}
+	}
+	if ctxovi[2] == nil || ctxovi[2].Err() == nil {
+		t.Error("rok zadnjeg izvora ostao je otvoren poslije kruga")
+	}
+}
+
+// Kad prva strana prognoza probije svoj rok, drugi i treći izvor dobivaju svjež
+// rok i uredno se pročitaju i zapišu, a krug pritom odradi i oborine.
+func TestSatniKrugSporaPrvaNeGusiOstale(t *testing.T) {
+	k, uvoznik := okolinaKruga(t, true)
+	k.rokStrane = 30 * time.Millisecond
+	ob, err := oborine.Otvori(filepath.Join(t.TempDir(), "oborine.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ob.Close() })
+	k.oborine = &oborine.Uvoznik{DB: ob, Tocke: func() ([]oborine.Tocka, error) { return nil, nil }}
+
+	stari := [3]func(context.Context, *http.Client) ([]prognoza.Letva, error){dohvatiMadjarsku, dohvatiAustrijsku, dohvatiSrpsku}
+	t.Cleanup(func() { dohvatiMadjarsku, dohvatiAustrijsku, dohvatiSrpsku = stari[0], stari[1], stari[2] })
+
+	izdano := time.Date(2026, 5, 10, 12, 0, 0, 0, time.UTC)
+	sutra := izdano.Add(24 * time.Hour)
+	var pozvano [3]int
+	dohvatiMadjarsku = func(ctx context.Context, _ *http.Client) ([]prognoza.Letva, error) {
+		pozvano[0]++
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	dohvatiAustrijsku = func(ctx context.Context, _ *http.Client) ([]prognoza.Letva, error) {
+		pozvano[1]++
+		if err := ctx.Err(); err != nil {
+			t.Errorf("drugi izvor dobio je istekao rok: %v", err)
+			return nil, err
+		}
+		return []prognoza.Letva{{Naziv: "Gornja Magla", Izdano: izdano, Dani: []prognoza.Dan{{Kad: sutra, Cm: 145}}}}, nil
+	}
+	dohvatiSrpsku = func(ctx context.Context, _ *http.Client) ([]prognoza.Letva, error) {
+		pozvano[2]++
+		if err := ctx.Err(); err != nil {
+			t.Errorf("treći izvor dobio je istekao rok: %v", err)
+			return nil, err
+		}
+		return []prognoza.Letva{{Naziv: "Donji Ključ", Izdano: izdano, Dani: []prognoza.Dan{{Kad: sutra, Cm: 218}}}}, nil
+	}
+
+	pocetak := time.Now()
+	k.vrti(context.Background())
+	if proteklo := time.Since(pocetak); proteklo > 2*time.Second {
+		t.Errorf("krug je trajao predugo (%v)", proteklo)
+	}
+	if pozvano != [3]int{1, 1, 1} {
+		t.Fatalf("pozivi izvora: %v", pozvano)
+	}
+	redci := strings.Join(uvoznik.Napredak().Redci, "\n")
+	for _, z := range []string{
+		prognoza.Podrijetlo + ": context deadline exceeded",
+		prognoza.PodrijetloNOEL + ": 1 letva, 1 nova vrijednost",
+		prognoza.PodrijetloHidmet + ": 1 letva, 1 nova vrijednost",
+	} {
+		if !strings.Contains(redci, z) {
+			t.Errorf("u retcima kruga nedostaje %q:\n%s", z, redci)
+		}
 	}
 }

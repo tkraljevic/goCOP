@@ -48,6 +48,7 @@ type letvaGrafa struct {
 	kod, ime                         string
 	st                               models.Station
 	izmjereno, prognoza, dolje, gore []float64
+	mjerenoNeProcitano               bool
 }
 
 // hrvatskeLetve su letve izvoza s našom prognozom, bez stranih, redom
@@ -82,11 +83,7 @@ func (h *PrognozeHandler) nizoviGrafova(ctx context.Context, data PrognozePageDa
 		ime, _ := imeIDrzava(x.Naziv)
 		g := letvaGrafa{kod: x.Kod, ime: ime, st: data.postajeM[x.Kod],
 			izmjereno: prazno(), prognoza: prazno(), dolje: prazno(), gore: prazno()}
-		mjereno, izbaceno, rucno := h.mjerenoSatno(ctx, g.st, izdano, GrafUnatragSati)
-		for sat, v := range mjereno {
-			g.izmjereno[sat+GrafUnatragSati] = v
-		}
-		premosti(g.izmjereno, GrafPopunaSati, pomaknuti(izbaceno, GrafUnatragSati), pomaknuti(rucno, GrafUnatragSati))
+		h.popuniMjerenoGrafa(ctx, &g, izdano)
 		niz := data.prikaz[x.Kod].Cm
 		for sat := 1; sat <= GrafNaprijedSati && sat < len(niz); sat++ {
 			v := niz[sat]
@@ -165,28 +162,43 @@ func imaRupu(ne map[int]bool, a, b int) bool {
 	return false
 }
 
+// popuniMjerenoGrafa puni izmjereni dio grafa i označava ako se mjerenja
+// ili sito nisu dali pročitati.
+func (h *PrognozeHandler) popuniMjerenoGrafa(ctx context.Context, g *letvaGrafa, izdano time.Time) {
+	mjereno, izbaceno, rucno, err := h.mjerenoSatno(ctx, g.st, izdano, GrafUnatragSati)
+	if err != nil {
+		log.Printf("izvoz prognoze, graf %s: mjerenja se ne daju pročitati: %v", g.kod, err)
+		g.mjerenoNeProcitano = true
+		return
+	}
+	for sat, v := range mjereno {
+		g.izmjereno[sat+GrafUnatragSati] = v
+	}
+	premosti(g.izmjereno, GrafPopunaSati, pomaknuti(izbaceno, GrafUnatragSati), pomaknuti(rucno, GrafUnatragSati))
+}
+
 // mjerenoSatno čita vodostaje letve unatrag od izdanja, po satu prema
 // izdanju (0 je sat izdanja); kad očitanja nisu na puni sat, uzima se
 // najbliže punom satu. U satu s ručnim očitanjem bira se kao u lancu, sa
 // sudom sita (prednostUSatuSRucnim). Kao mjere točnosti izvoza
 // (mjerenjaIzvoza), sat koji sito izbaci ili vidi u kvaru ne ulazi, nego
 // ide u izbaceno. U rucno su sati čiji je vodostaj ručno očitanje. Kad se
-// sito ne da pročitati, graf nema izmjerenog.
-func (h *PrognozeHandler) mjerenoSatno(ctx context.Context, st models.Station, izdano time.Time, unatrag int) (out map[int]float64, izbaceno, rucno map[int]bool) {
+// mjerenja ili sito ne daju pročitati, vraća grešku.
+func (h *PrognozeHandler) mjerenoSatno(ctx context.Context, st models.Station, izdano time.Time, unatrag int) (out map[int]float64, izbaceno, rucno map[int]bool, err error) {
 	if h.readings == nil || st.Code == "" {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	od := izdano.Add(-time.Duration(unatrag)*time.Hour - 30*time.Minute)
 	rs, _, izbaceni, p, err := h.mjerenjaIzvozaSaSitom(ctx, st, od, izdano.Add(30*time.Minute))
 	if err != nil {
-		return nil, nil, nil
+		return nil, nil, nil, err
 	}
 	izbaceno = map[int]bool{}
 	for _, rd := range izbaceni {
 		izbaceno[satIzdanja(rd.MeasuredAt, izdano)] = true
 	}
 	out, rucno = vodostajPoSatu(prednostUSatuSRucnim(rs, p), izdano, unatrag)
-	return out, izbaceno, rucno
+	return out, izbaceno, rucno, nil
 }
 
 // satIzdanja je sat trenutka t prema izdanju: 0 je sat izdanja, -1 sat prije.
@@ -281,21 +293,11 @@ func grafLetve(g letvaGrafa, x []float64, stupac int, redaka int) xlsxw.Graf {
 	ymin := math.Floor((lo-raspon*0.08)/korak) * korak
 	ymax := math.Ceil((hi+raspon*0.08)/korak) * korak
 
-	naslov := g.ime
 	imaPrognozu := false
 	for _, v := range g.prognoza[GrafUnatragSati+1:] {
 		imaPrognozu = imaPrognozu || !math.IsNaN(v)
 	}
-	// Naslov nosi sve pragove letve, i one daleko od vode koji u graf ne
-	// ulaze: „Batina · P 300 · R 500 · I 650 · IS 800 · MAX 775".
-	for _, p := range pragovi {
-		naslov += " · " + p.oznaka + " " + brojHRf(p.cm, 0)
-	}
-	if !imaPrognozu {
-		// Tikveš pri maloj vodi ne slijedi Dunav, Tuhovec bez svježe Železnice:
-		// graf nosi samo mjerenje, pa naslov kaže zašto.
-		naslov += " · prognoze nema"
-	}
+	naslov := naslovGrafa(g, pragovi, imaPrognozu)
 	ref := func(pomak int) string {
 		s := xlsxw.Stupac(stupac + pomak)
 		return fmt.Sprintf("'%s'!$%s$2:$%s$%d", ListPodatakaGrafova, s, s, len(x)+1)
@@ -319,6 +321,26 @@ func grafLetve(g letvaGrafa, x []float64, stupac int, redaka int) xlsxw.Graf {
 	}
 	return xlsxw.Graf{Naslov: naslov, XMin: od, XMax: do, XKorak: 1, XFormat: "d.m.",
 		YMin: ymin, YMax: ymax, YKorak: korak, YNaslov: "cm", Nizovi: nizovi, DoRetka: redaka}
+}
+
+// naslovGrafa slaže naslov grafa s pragovima letve i napomenama kad nema
+// prognoze ili kad se izmjereni vodostaji nisu dali pročitati.
+func naslovGrafa(g letvaGrafa, pragovi []pragGrafa, imaPrognozu bool) string {
+	naslov := g.ime
+	// Naslov nosi sve pragove letve, i one daleko od vode koji u graf ne
+	// ulaze: „Gornji Brod · P 100 · R 200 · I 300 · IS 400 · MAX 350".
+	for _, p := range pragovi {
+		naslov += " · " + p.oznaka + " " + brojHRf(p.cm, 0)
+	}
+	if !imaPrognozu {
+		// Tikveš pri maloj vodi ne slijedi Dunav, Tuhovec bez svježe Železnice:
+		// graf nosi samo mjerenje, pa naslov kaže zašto.
+		naslov += " · prognoze nema"
+	}
+	if g.mjerenoNeProcitano {
+		naslov += " · mjerenja se nisu dala pročitati"
+	}
+	return naslov
 }
 
 // Grafovi stoje dva u redu, svaki preko GrafStupaca stupaca i GrafRedaka
@@ -390,20 +412,38 @@ func listGrafova(k *xlsxw.Knjiga, z ZaglavljeIzvoza, data PrognozePageData, letv
 	}
 }
 
-// godisnjiVodostaji pamti godišnje vodostaje letvi jednom na dan: arhiva se
-// unatrag ne mijenja, a upit po letvi traje desetinku. Brava drži samo
+// godisnjiVodostaji pamti godišnje vodostaje letvi jednom na dan, ali ih
+// odbacuje čim se datoteka arhive promijeni (OtisakArhive). Brava drži samo
 // predmemoriju, ne upit, pa stranica prognoza koja čita najniže vodostaje ne
 // čeka izvoz ni punjenje u pozadini.
 type godisnjiVodostaji struct {
-	mu    sync.Mutex
-	dan   string
-	po    map[string][]repository.GodinaVodostaja
-	jucer map[string][]repository.GodinaVodostaja // prethodni dan, dok se današnji ne izračuna
-	puni  bool                                    // punjenje u pozadini upravo traje
+	mu     sync.Mutex
+	dan    string
+	otisak repository.OtisakDatoteke
+	po     map[string][]repository.GodinaVodostaja
+	jucer  map[string][]repository.GodinaVodostaja // prethodni dan, dok se današnji ne izračuna
+	puni   bool                                    // punjenje u pozadini upravo traje
 }
 
 // danas je dan predmemorije, po našem vremenu.
 func danas() string { return time.Now().In(models.Zagreb).Format("2006-01-02") }
+
+// osvjeziOtisak odbacuje zapamćeno (i današnje i jučerašnje) kad se datoteka
+// arhive promijenila.
+func (g *godisnjiVodostaji) osvjeziOtisak(otisak repository.OtisakDatoteke) {
+	if otisak == (repository.OtisakDatoteke{}) {
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.otisak == otisak {
+		return
+	}
+	g.otisak = otisak
+	g.dan = danas()
+	g.po = map[string][]repository.GodinaVodostaja{}
+	g.jucer = nil
+}
 
 // noviDan počinje predmemoriju iznova, a jučerašnju čuva dok se današnja ne
 // izračuna. Poziva se pod bravom.
@@ -442,47 +482,74 @@ func (g *godisnjiVodostaji) zadnje(kod string) (v []repository.GodinaVodostaja, 
 
 // zapamti sprema izračun letve za danas.
 func (g *godisnjiVodostaji) zapamti(kod string, v []repository.GodinaVodostaja) {
+	g.zapamtiUz(kod, v, repository.OtisakDatoteke{})
+}
+
+// zapamtiUz sprema izračun letve za danas, osim ako se arhiva u međuvremenu
+// promijenila pa je izračun zastario.
+func (g *godisnjiVodostaji) zapamtiUz(kod string, v []repository.GodinaVodostaja, otisak repository.OtisakDatoteke) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if otisak != (repository.OtisakDatoteke{}) && g.otisak != otisak {
+		return
+	}
 	g.noviDan()
 	g.po[kod] = v
+}
+
+// dohvati vraća zapamćene godišnje vrijednosti, a inače zove citaj i pamti
+// samo uspješno pročitano (grešku ne pamti). Otisak je onaj s početka čitanja:
+// što se pročita iz arhive koja se u međuvremenu promijenila, ne pamti se.
+func (g *godisnjiVodostaji) dohvati(kljuc string, otisak repository.OtisakDatoteke, citaj func() ([]repository.GodinaVodostaja, error)) ([]repository.GodinaVodostaja, error) {
+	if v, ima := g.izPredmemorije(kljuc); ima {
+		return v, nil
+	}
+	v, err := citaj()
+	if err != nil {
+		return nil, err
+	}
+	g.zapamtiUz(kljuc, v, otisak)
+	return v, nil
 }
 
 // godisnje vraća godišnje vodostaje letvi iz arhive; što danas još nije
 // izračunato, računa sada.
 func (h *PrognozeHandler) godisnje(ctx context.Context, kodovi []string) map[string][]repository.GodinaVodostaja {
-	return h.godisnjeVelicine(ctx, "vodostaj", kodovi)
+	out, _ := h.godisnjeVelicine(ctx, "vodostaj", kodovi)
+	return out
 }
 
 // godisnjeVelicine je isto za zadanu veličinu; protok se pamti pod
-// „protok:letva", vodostaj pod samom letvom.
-func (h *PrognozeHandler) godisnjeVelicine(ctx context.Context, velicina string, kodovi []string) map[string][]repository.GodinaVodostaja {
+// „protok:letva", vodostaj pod samom letvom. Drugi povrat bilježi letve čiji
+// se podaci iz arhive nisu dali pročitati.
+func (h *PrognozeHandler) godisnjeVelicine(ctx context.Context, velicina string, kodovi []string) (map[string][]repository.GodinaVodostaja, map[string]bool) {
 	if h.arhiva == nil {
-		return nil
+		return nil, nil
 	}
 	a := h.arhiva()
 	if a == nil {
-		return nil
+		return nil, nil
 	}
+	otisak := a.OtisakArhive()
+	h.godisnji.osvjeziOtisak(otisak)
 	out := map[string][]repository.GodinaVodostaja{}
+	neProcitane := map[string]bool{}
 	for _, kod := range kodovi {
 		kljuc := kod
 		if velicina != "vodostaj" {
 			kljuc = velicina + ":" + kod
 		}
-		if v, ima := h.godisnji.izPredmemorije(kljuc); ima {
-			out[kod] = v
-			continue
-		}
-		v, err := a.GodisnjeVrijednosti(ctx, kod, velicina)
+		v, err := h.godisnji.dohvati(kljuc, otisak, func() ([]repository.GodinaVodostaja, error) {
+			return a.GodisnjeVrijednosti(ctx, kod, velicina)
+		})
 		if err != nil {
 			log.Printf("Arhiva: godišnje vrijednosti letve %s nisu pročitane: %v", kod, err)
+			neProcitane[kod] = true
 			continue // arhiva zauzeta: pokušat će se pri idućem izvozu
 		}
-		h.godisnji.zapamti(kljuc, v)
 		out[kod] = v
 	}
-	return out
+	return out, neProcitane
 }
 
 // Krajnost je najniži ili najviši izmjereni vodostaj letve: iz arhive, bez
@@ -707,7 +774,7 @@ func danOcitanja(dan string) string {
 // ne znamo ima li niz u arhivi. Računalo bez arhive (ured) ne čeka ništa.
 func (h *PrognozeHandler) krajnosti(kodovi []string) (out map[string][2]*Krajnost, cekaju map[string]bool) {
 	out, cekaju = map[string][2]*Krajnost{}, map[string]bool{}
-	imaArhivu := h.arhiva != nil && h.arhiva() != nil
+	imaArhivu := h.uskladiArhivuGodisnjih()
 	var fale []string
 	for _, kod := range kodovi {
 		godine, ima, svjeze := h.godisnji.zadnje(kod)
@@ -739,6 +806,20 @@ func (h *PrognozeHandler) krajnosti(kodovi []string) (out map[string][2]*Krajnos
 		}
 	}
 	return out, cekaju
+}
+
+// uskladiArhivuGodisnjih javlja ima li računalo arhivu, a zapamćeno odbacuje
+// kad se njezina datoteka promijenila.
+func (h *PrognozeHandler) uskladiArhivuGodisnjih() bool {
+	if h.arhiva == nil {
+		return false
+	}
+	a := h.arhiva()
+	if a == nil {
+		return false
+	}
+	h.godisnji.osvjeziOtisak(a.OtisakArhive())
+	return true
 }
 
 // Standardno razdoblje karakterističnih vrijednosti: trideset godina, kako ga
@@ -830,7 +911,7 @@ func karakteristicneRazdoblja(godine []repository.GodinaVodostaja, od, do int) k
 // prognoze (Dunav, inundacija, Drava s Murom, pritoke): list po skupini
 // stane na ispis, a sve letve na jednom listu bile bi presitne.
 func listoviGodisnjih(k *xlsxw.Knjiga, z ZaglavljeIzvoza, data PrognozePageData, letve []letvaGrafa,
-	po map[string][]repository.GodinaVodostaja, v vrstaGodisnjih) {
+	po map[string][]repository.GodinaVodostaja, neProcitane map[string]bool, v vrstaGodisnjih) {
 	poKodu := map[string]letvaGrafa{}
 	for _, g := range letve {
 		poKodu[g.kod] = g
@@ -842,8 +923,56 @@ func listoviGodisnjih(k *xlsxw.Knjiga, z ZaglavljeIzvoza, data PrognozePageData,
 				skupina = append(skupina, g)
 			}
 		}
-		listGodisnjih(k, z, t.Naslov, skupina, po, v)
+		listSkupineGodisnjih(k, z, t.Naslov, skupina, po, neProcitane, v)
 	}
+}
+
+// listSkupineGodisnjih piše list godišnjih vrijednosti jedne skupine ili list
+// s porukom kad se dio ili svi podaci iz arhive nisu dali pročitati.
+func listSkupineGodisnjih(k *xlsxw.Knjiga, z ZaglavljeIzvoza, skupina string, letve []letvaGrafa,
+	po map[string][]repository.GodinaVodostaja, neProcitane map[string]bool, v vrstaGodisnjih) {
+	necitljive := necitljiveLetve(letve, neProcitane)
+	v.tumac = tumacGodisnjih(v, necitljive)
+	prije := len(k.Listovi)
+	listGodisnjih(k, z, skupina, letve, po, v)
+	if len(k.Listovi) == prije {
+		listNeprocitanihGodisnjih(k, z, skupina, necitljive, v)
+	}
+}
+
+// necitljiveLetve izdvaja nazive letvi iz skupine čije se godišnje
+// vrijednosti nisu dale pročitati iz arhive.
+func necitljiveLetve(letve []letvaGrafa, neProcitane map[string]bool) []string {
+	var out []string
+	for _, g := range letve {
+		if neProcitane[g.kod] {
+			out = append(out, g.ime)
+		}
+	}
+	return out
+}
+
+// listNeprocitanihGodisnjih dodaje list s porukom kad se nijednoj letvi u
+// skupini godišnji podaci nisu dali pročitati iz arhive.
+func listNeprocitanihGodisnjih(k *xlsxw.Knjiga, z ZaglavljeIzvoza, skupina string, necitljive []string, v vrstaGodisnjih) {
+	if len(necitljive) == 0 {
+		return
+	}
+	l := k.NoviList(v.list + " – " + skupina)
+	l.Vodoravno = true
+	l.Sirine = []float64{18, 18, 18, 18}
+	zaglavljeLista(l, z, v.naslov+" — "+skupina, "podaci iz arhive nisu pročitani", 4)
+	poruka := "Podaci iz arhive trenutačno se nisu dali pročitati za: " + strings.Join(necitljive, ", ") + "."
+	napomenaLista(l, poruka, 4, visinaTeksta(poruka, 80, 24, 0))
+}
+
+// tumacGodisnjih dopunjuje tumač lista napomenom za letve čiji se godišnji
+// podaci nisu dali pročitati; kad je sve pročitano, ostaje identičan.
+func tumacGodisnjih(v vrstaGodisnjih, necitljive []string) string {
+	if len(necitljive) == 0 {
+		return v.tumac
+	}
+	return "Podaci iz arhive nisu se dali pročitati za: " + strings.Join(necitljive, ", ") + ".\n" + v.tumac
 }
 
 // listGodisnjih piše godišnje vrijednosti hrvatskih letvi jedne skupine: na vrhu

@@ -233,7 +233,7 @@ func TestVrhIStadijPrognoze(t *testing.T) {
 	if krajLanca(IzdanjeLetve{Izdanje: Izdanje{Izdano: izdano}}) != nil {
 		t.Error("kraj lanca bez lanca")
 	}
-	if pragPrognoze(st, 300.9) != "prag pripremnog stanja" || pragPrognoze(st, 299.9) != "" {
+	if pragPrognoze(st, 300.9) != "prag pripremnog stanja" || pragPrognoze(st, 299.5) != "prag pripremnog stanja" || pragPrognoze(st, 299.4) != "" {
 		t.Error("prag letve")
 	}
 	st.KotaNM = true
@@ -446,6 +446,13 @@ func TestGetSnow(t *testing.T) {
 	if dunav.Alarm == nil || dunav.Alarm.Next5dMm != 81 || dunav.Alarm.MeltMm != 53 || dunav.Alarm.ReturnYears != 2 ||
 		dunav.Alarm.Text != "idućih 5 dana stiže" || !kk.Unusual || !kk.HoldsCard || kk.SeasonPct != nil || kk.OnceInWinters != 0 {
 		t.Errorf("Dunav: %+v, %+v", dunav, kk)
+	}
+
+	// Upozorenje koje se nije dalo provjeriti stoji uz sliv s razlogom.
+	razlog := "Upozorenje na topljenje nije provjereno. Podaci se trenutačno ne daju pročitati."
+	lp.snijeg = SnijegAlpa{Slivovi: []snijeg.StanjeSliva{{Sliv: snijeg.Alpski[0], Ima: true, Dan: dan, Mm: 300, PunoZaDoba: true, AlarmNeprovjeren: razlog}}}
+	if out := pozovi[OdgovorSnijega](t, s, k, "get_snow", `{}`); a.NotChecked != "" || out.Rivers[0].Basins[0].NotChecked != razlog {
+		t.Errorf("neprovjereno upozorenje: %q, %+v", a.NotChecked, out.Rivers)
 	}
 
 	lp.snijeg = SnijegAlpa{}

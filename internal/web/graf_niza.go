@@ -144,7 +144,7 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 	postaviVodoravneOznake(c, g, velicina, prog, xOf)
 	pragY := visinePragova(pragovi, yOf)
 	oznaciZadnjeMjerenje(c, velicina, dec, prog, pragY, xOf, yOf)
-	oznaciPrognozu7h(c, velicina, dec, prog, pragY, xOf, yOf)
+	oznaciPrognozu7h(c, velicina, prog, pragY, xOf, yOf)
 	smjestiPragove(c, pragovi, velicina, prog, xOf, yOf)
 
 	// Točke za pokazivač uz miša. Sam SVG ih ne crta — sedamsto kružića je

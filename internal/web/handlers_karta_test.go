@@ -94,6 +94,26 @@ func TestKartaBrojiUcrtano(t *testing.T) {
 	}
 }
 
+// Kad se Karta otvori, isključeni su samo ostali objekti te gradovi i općine.
+func TestKartaZadanoIskljuceniSlojevi(t *testing.T) {
+	o, v, l := probniIzvori()
+	k, err := NewKartaHandler(o, v, l, nil, nil, nil).slozi(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var iskljuceni []string
+	for _, s := range k.skupine {
+		for _, l := range s.Slojevi {
+			if !l.Ukljucen {
+				iskljuceni = append(iskljuceni, l.Kljuc)
+			}
+		}
+	}
+	if got := strings.Join(iskljuceni, " "); got != "ostali-objekti opcine" {
+		t.Errorf("zadano isključeni slojevi: %q", got)
+	}
+}
+
 // Nasip na kartu ide samo crtom, a točke stacionaže ostaju na njegovoj
 // stranici; crpna stanica bez ucrtanog dobije točku iz širine i dužine.
 func TestKartaZnacajkeObjekata(t *testing.T) {

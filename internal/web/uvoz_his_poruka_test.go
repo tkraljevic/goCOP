@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -124,5 +125,65 @@ func TestHISPorukaKadJePreskoceno(t *testing.T) {
 	}
 	if d := p.Dnevnik(); !strings.Contains(d, "preskočeno: nepoznato.csv") {
 		t.Errorf("ispis posla ne nosi razlog preskoka:\n%s", d)
+	}
+}
+
+// Uvoz izvoza postaje (HIS-2000) preko weba prepoznaje sustav snimke korita
+// po kotama letve, ne prepisuje zatečenu snimku istog dana i preskače snimku
+// neprepoznatog sustava. Greška čitanja kota letve zaustavlja pregled i upis.
+func TestHISUvozSnimkaKoritaSustavIZatecena(t *testing.T) {
+	o, _ := okolinaSnimki(t)
+	mapa := filepath.Join(o.koren, "primjerica", "primjerovo", "profil")
+	if err := os.MkdirAll(mapa, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	zatecena := filepath.Join(mapa, "primjerovo_profil_2021-06-15.csv")
+	if err := os.WriteFile(zatecena, []byte("# zatečena\nstacionaza_m;visina_m\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := viseDijelni(t, "/administracija/uvoz-izvora/pregled",
+		map[string]string{"format": "his2000", "letva": "primjerovo", "sliv": "primjerica"},
+		datotekaObrasca{"datoteke", "nova.csv", snimkaKorita("3/1/2020", "100,00", 120, 4)},
+		datotekaObrasca{"datoteke", "zatecena.csv", snimkaKorita("6/15/2021", "99,80", 80, 4)},
+		datotekaObrasca{"datoteke", "nepoznat.csv", snimkaKorita("9/9/2022", "50,00", 60, 4)})
+	w := odgovor(o.h.PregledIzvora, r, o.pero, o.peroOvl)
+	html := htmlUTekst(w.Body.String())
+	if g := porukaGreske(html); g != "" {
+		t.Fatalf("pregled HIS: %q", g)
+	}
+	id := reIdObrasca.FindStringSubmatch(html)
+	if id == nil {
+		t.Fatal("pregled HIS nema id za potvrdu")
+	}
+	wUpis := odgovor(o.h.UpisiIzvor, obicniObrazac("/administracija/uvoz-izvora/upisi", "id="+id[1]), o.pero, o.peroOvl)
+	p := posaoSaStranice(t, o.h.poslovi, wUpis.Body.String(), o.pero)
+	if g := p.Greska(); g != "" {
+		t.Fatalf("upis HIS: %q", g)
+	}
+	if got := procitaj(t, filepath.Join(mapa, "primjerovo_profil_2020-03-01.csv")); !strings.Contains(got, "kota nule 100,00 TRST\n") {
+		t.Errorf("nova snimka nije upisana sa sustavom TRST:\n%s", got)
+	}
+	if got := procitaj(t, zatecena); got != "# zatečena\nstacionaza_m;visina_m\n" {
+		t.Errorf("zatečena snimka je prepisana:\n%s", got)
+	}
+	if postoji(filepath.Join(mapa, "primjerovo_profil_2022-09-09.csv")) {
+		t.Error("snimka neprepoznatog sustava je upisana")
+	}
+	for _, dio := range []string{"zatecena.csv", "Snimke poprečnog profila korita", "nepoznat.csv"} {
+		if !strings.Contains(p.Dnevnik(), dio) {
+			t.Errorf("dnevnik nema %q:\n%s", dio, p.Dnevnik())
+		}
+	}
+
+	// Greška čitanja kota letve javlja kratku poruku bez prolaza u uvoz.
+	o.h.SetKoteLetve(func(string) (float64, float64, bool, error) {
+		return 0, 0, false, errors.New("sql: baza zaključana")
+	})
+	rKvar := viseDijelni(t, "/administracija/uvoz-izvora/pregled",
+		map[string]string{"format": "his2000", "letva": "primjerovo", "sliv": "primjerica"},
+		datotekaObrasca{"datoteke", "nova.csv", snimkaKorita("3/1/2020", "100,00", 120, 4)})
+	wKvar := odgovor(o.h.PregledIzvora, rKvar, o.pero, o.peroOvl)
+	if g := porukaGreske(htmlUTekst(wKvar.Body.String())); g == "" || strings.Contains(g, "sql:") {
+		t.Errorf("greška čitanja kota: %q", g)
 	}
 }

@@ -127,7 +127,7 @@ func TestSviPozivateljiIzmijeniOpcijePriOstecenomZapisu(t *testing.T) {
 	bazaH := &DBMaintHandler{}
 	bazaH.SetIzmjenaOpcija(o.akti.IzmijeniOpcije)
 	prognozeH := &PrognozeHandler{}
-	prognozeH.SetOpcije(o.akti.Opcije, o.akti.IzmijeniOpcije)
+	prognozeH.SetOpcije(o.akti.ProcitajOpcije, o.akti.IzmijeniOpcije)
 
 	pozivi := []struct {
 		ime   string

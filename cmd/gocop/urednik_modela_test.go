@@ -514,6 +514,18 @@ func TestIzdavanjePrimijenjenimModelom(t *testing.T) {
 	if err := izdajPrimijenjenim(bezModela.osvjezivac, bezModela.objavi)(context.Background(), "donja"); err == nil {
 		t.Error("račun bez modela mora javiti grešku")
 	}
+	// Greška slanja razmjenom ne smije srušiti primjenu niti odbaciti izračunatu
+	// prognozu: ide u dnevnik, a izdavanje završava bez greške.
+	k2, _ := izdavackiKrug(t)
+	dnevnik := dnevnikTesta(t)
+	if err := izdajPrimijenjenim(k2.osvjezivac, func(context.Context, *prognoza.Ishod) error {
+		return errors.New("knjiga je zaključana")
+	})(context.Background(), "donja"); err != nil {
+		t.Errorf("greška razmjene ne smije vratiti grešku primjeni: %v", err)
+	}
+	if !strings.Contains(dnevnik.String(), "nije zapisana za razmjenu; ostala je na ovom računalu") {
+		t.Errorf("dnevnik: %s", dnevnik)
+	}
 }
 
 // Urednik sprema, proba, primjenjuje i miče dnevni blok letve dnevnog modela

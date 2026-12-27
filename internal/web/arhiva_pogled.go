@@ -2,8 +2,11 @@ package web
 
 import (
 	"context"
+	"log"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"gocop/internal/arhiva"
@@ -40,6 +43,7 @@ type ArhivaPogled struct {
 	ArhDecimala     int
 	KoteZaArhivu    bool   // prikazuje li se uz vodostaj i apsolutna kota vode
 	KotaSustav      string // u kojem visinskom sustavu
+	ArhUpozorenje   string // poruka iznad tablice kad dio podataka (ispravci, bilješke, godine, sažetak) nije pročitan
 }
 
 // arhivaPoStranici je koliko se vrijednosti ispisuje odjednom. Trideset i
@@ -59,7 +63,9 @@ func popuniArhivu(ctx context.Context, r *http.Request, a *repository.ArhivaRepo
 	if err != nil || len(dosezi) == 0 {
 		return
 	}
-	p.ArhSazetak, _ = a.SazetakZapamcen(ctx, station.Code) // bez arhive taj dio stranice ostaje prazan
+	var nedostaje []string
+	defer func() { p.ArhUpozorenje = porukaNeprocitanogArhiva(nedostaje) }()
+	ucitajSazetakArhive(ctx, a, station.Code, p, &nedostaje)
 	p.ArhPromjeneKote, _ = a.PromjeneKote(ctx, station.Code)
 
 	vidjeno := map[string]bool{}
@@ -86,12 +92,7 @@ func popuniArhivu(ctx context.Context, r *http.Request, a *repository.ArhivaRepo
 		}
 	}
 
-	p.ArhGodine, _ = a.SpojGodine(ctx, station.Code, p.ArhVelicina, p.ArhKorak)
-	if len(p.ArhGodine) == 0 {
-		// tražena gustoća ne postoji za tu veličinu — vrati se na dnevnu
-		p.ArhKorak = "dnevni"
-		p.ArhGodine, _ = a.SpojGodine(ctx, station.Code, p.ArhVelicina, p.ArhKorak)
-	}
+	ucitajGodineArhive(ctx, a, station.Code, p, &nedostaje)
 	if g, err := strconv.Atoi(r.URL.Query().Get("god")); err == nil {
 		p.ArhGodina = g
 	}
@@ -128,13 +129,7 @@ func popuniArhivu(ctx context.Context, r *http.Request, a *repository.ArhivaRepo
 	p.ArhPager = pagerZa(r, "ap", ukupno, arhivaPoStranici)
 	p.ArhNiz, _ = a.SpojRaspon(ctx, station.Code, p.ArhVelicina, p.ArhKorak,
 		od, do, p.ArhPager.PerPage, p.ArhPager.Odmak(), p.ArhRed)
-	ispravci := ispravciIz(ctx, isp, station.Code, p.ArhVelicina, p.ArhKorak, od, do)
-	p.ArhIspravaka = len(ispravci)
-	primijeniIspravke(p.ArhNiz, ispravci)
-	popuniSkupine(ctx, a, p.ArhNiz)
-	biljeske := biljeskeIz(ctx, bil, station.Code, p.ArhVelicina, p.ArhKorak, od, do)
-	p.ArhBiljezaka = len(biljeske)
-	primijeniBiljeske(p.ArhNiz, biljeske)
+	ispravci := ucitajDodatkeNiza(ctx, a, isp, bil, station.Code, p, od, do, &nedostaje)
 
 	// Graf crta cijelo razdoblje, ne samo prikazanu stranicu — inače bi se
 	// mijenjao pri svakom listanju i ne bi značio ono što piše. Mjesec je
@@ -144,6 +139,71 @@ func popuniArhivu(ctx context.Context, r *http.Request, a *repository.ArhivaRepo
 	krivulje, _ := a.Krivulje(ctx, station.Code)
 	p.ArhChart = crtajNiz(cijela, p.ArhVelicina, station, krivulje)
 	p.ArhChartUzak = crtajNizUzak(cijela, p.ArhVelicina, station, krivulje)
+}
+
+func ucitajSazetakArhive(ctx context.Context, a *repository.ArhivaRepository, letva string,
+	p *ArhivaPogled, nedostaje *[]string) {
+	s, err := a.SazetakZapamcen(ctx, letva)
+	if err != nil {
+		log.Printf("historijat (%s): sažetak niza: %v", letva, err)
+		*nedostaje = append(*nedostaje, "sažetak niza")
+		return
+	}
+	p.ArhSazetak = s
+}
+
+func ucitajGodineArhive(ctx context.Context, a *repository.ArhivaRepository, letva string,
+	p *ArhivaPogled, nedostaje *[]string) {
+	koraci := []string{p.ArhKorak}
+	if p.ArhKorak != "dnevni" {
+		koraci = append(koraci, "dnevni")
+	}
+	for _, k := range koraci {
+		godine, err := a.SpojGodine(ctx, letva, p.ArhVelicina, k)
+		if err != nil {
+			log.Printf("historijat (%s): popis godina: %v", letva, err)
+			*nedostaje = append(*nedostaje, "popis godina")
+			return
+		}
+		p.ArhKorak, p.ArhGodine = k, godine
+		if len(godine) > 0 {
+			return
+		}
+	}
+}
+
+func ucitajDodatkeNiza(ctx context.Context, a *repository.ArhivaRepository,
+	isp *repository.IspravakRepository, bil *repository.BiljeskaRepository,
+	letva string, p *ArhivaPogled, od, do time.Time, nedostaje *[]string) map[int64]models.ArhivaIspravak {
+	ispravci, err := ispravciIz(ctx, isp, letva, p.ArhVelicina, p.ArhKorak, od, do)
+	if err != nil {
+		log.Printf("historijat (%s): ispravci: %v", letva, err)
+		*nedostaje = append(*nedostaje, "ispravci")
+	} else {
+		p.ArhIspravaka = len(ispravci)
+		primijeniIspravke(p.ArhNiz, ispravci)
+	}
+	popuniSkupine(ctx, a, p.ArhNiz)
+	biljeske, err := biljeskeIz(ctx, bil, letva, p.ArhVelicina, p.ArhKorak, od, do)
+	if err != nil {
+		log.Printf("historijat (%s): bilješke: %v", letva, err)
+		*nedostaje = append(*nedostaje, "bilješke")
+	} else {
+		p.ArhBiljezaka = len(biljeske)
+		primijeniBiljeske(p.ArhNiz, biljeske)
+	}
+	return ispravci
+}
+
+func porukaNeprocitanogArhiva(nedostaje []string) string {
+	if len(nedostaje) == 0 {
+		return ""
+	}
+	tekst := "Trenutačno se ne daju pročitati: " + strings.Join(nedostaje, ", ") + "."
+	if slices.Contains(nedostaje, "ispravci") {
+		return tekst + " Prikazane vrijednosti možda ne sadrže upisane ispravke; osvježi stranicu i pokušaj ponovno."
+	}
+	return tekst + " Osvježi stranicu i pokušaj ponovno."
 }
 
 // natpisIspravljenog stoji u stupcu Odakle uz vodostaj ispravljen po ručnom.
@@ -172,30 +232,22 @@ func popuniSkupine(ctx context.Context, a *repository.ArhivaRepository, vals []m
 	}
 }
 
-// biljeskeIz čita bilješke uz vrijednosti; bez pohrane vraća prazno, jer su
-// bilješke dodatak arhivi, a ne uvjet da se ona prikaže.
+// biljeskeIz čita bilješke uz vrijednosti; bez pohrane vraća prazno bez greške,
+// a kvar čitanja vraća pozivatelju kako bi stranica to mogla javiti.
 func biljeskeIz(ctx context.Context, repo *repository.BiljeskaRepository,
-	letva, velicina, korak string, od, do time.Time) map[int64]models.ArhivaBiljeska {
+	letva, velicina, korak string, od, do time.Time) (map[int64]models.ArhivaBiljeska, error) {
 	if repo == nil {
-		return nil
+		return nil, nil
 	}
-	m, err := repo.ZaNiz(ctx, letva, velicina, korak, od, do)
-	if err != nil {
-		return nil
-	}
-	return m
+	return repo.ZaNiz(ctx, letva, velicina, korak, od, do)
 }
 
-// ispravciIz čita ispravke arhive; bez pohrane vraća prazno, jer ispravci su
-// dodatak arhivi, a ne uvjet da se ona prikaže.
+// ispravciIz čita ispravke arhive; bez pohrane vraća prazno bez greške, a kvar
+// čitanja vraća pozivatelju kako bi stranica to mogla javiti.
 func ispravciIz(ctx context.Context, repo *repository.IspravakRepository,
-	letva, velicina, korak string, od, do time.Time) map[int64]models.ArhivaIspravak {
+	letva, velicina, korak string, od, do time.Time) (map[int64]models.ArhivaIspravak, error) {
 	if repo == nil {
-		return nil
+		return nil, nil
 	}
-	m, err := repo.ZaNiz(ctx, letva, velicina, korak, od, do)
-	if err != nil {
-		return nil
-	}
-	return m
+	return repo.ZaNiz(ctx, letva, velicina, korak, od, do)
 }

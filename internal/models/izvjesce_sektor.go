@@ -31,6 +31,10 @@ type SektorskoIzvjesce struct {
 
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+
+	// ZatekaoVerziju je UpdatedAt izvješća kakvo je obrazac otvorio (nula za
+	// novi prazan obrazac, nil kad pozivatelj ne šalje verziju). Ne putuje razmjenom.
+	ZatekaoVerziju *time.Time `json:"-"`
 }
 
 // SektorskiSadrzaj je tekst koji voditelj piše, plus snimka onoga što je

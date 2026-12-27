@@ -28,13 +28,34 @@ const (
 	kLjudiNaTerenu = "ljudi-na-terenu"
 )
 
-// duznostUgovora je valjana dužnost ovlaštenika ili zamjenika za program
-// usluga na području; nil kad je nema
-func duznostUgovora(u *models.User, sad time.Time) *models.Duty {
+// duznostiUgovora su sve valjane dužnosti ovlaštenika ili zamjenika za
+// program usluga na području, bez ponavljanja istog (područje, program)
+func duznostiUgovora(u *models.User, sad time.Time) []models.Duty {
+	type kljuc struct {
+		area int
+		prog string
+	}
+	vidjeno := map[kljuc]bool{}
+	var out []models.Duty
 	for _, d := range models.VazecaZaduzenja(u.Duties, sad) {
-		if d.Role.ProgramUgovora() != "" && d.AreaID != nil && d.SectorID != nil {
-			return &d
+		prog := d.Role.ProgramUgovora()
+		if prog == "" || d.AreaID == nil || d.SectorID == nil {
+			continue
 		}
+		k := kljuc{*d.AreaID, prog}
+		if !vidjeno[k] {
+			vidjeno[k] = true
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// duznostUgovora je prva valjana dužnost ovlaštenika ili zamjenika za
+// program usluga na području; nil kad je nema
+func duznostUgovora(u *models.User, sad time.Time) *models.Duty {
+	if svi := duznostiUgovora(u, sad); len(svi) > 0 {
+		return &svi[0]
 	}
 	return nil
 }
@@ -74,6 +95,9 @@ func duznostUsluge(perms *models.UserPermissions, id string, sad time.Time) *mod
 
 // karticaUsluga slaže spore kartice ovlaštenika i voditelja usluga
 func (h *DashboardHandler) karticaUsluga(r *http.Request, perms *models.UserPermissions, id string, sad time.Time) KarticaNaslovne {
+	if id == kZaRijesiti {
+		return h.zaRijesitiUgovora(r.Context(), perms, sad)
+	}
 	d := duznostUsluge(perms, id, sad)
 	if d == nil || h.izvori.DnevniciUsluga == nil {
 		return nedostupna(id, "Dnevnik radova trenutačno nije dostupan.")
@@ -85,14 +109,93 @@ func (h *DashboardHandler) karticaUsluga(r *http.Request, perms *models.UserPerm
 	switch id {
 	case kUgovor:
 		return karticaUgovora(d2, sad)
-	case kZaRijesiti:
-		return karticaZaRijesitiUgovora(d2, sad)
 	case kNalozi, kNaloziOvl:
 		return karticaNaloga(d2, id, sad)
 	case kDnevnikRadova:
 		return karticaDnevnikaRadova(d2, sad)
 	}
 	return karticaLjudiNaTerenu(d2, sad)
+}
+
+// zaRijesitiUgovora skuplja posao svih važećih dužnosti ovlaštenika za
+// ugovore osobe; po području čita dnevnike samo jednom
+func (h *DashboardHandler) zaRijesitiUgovora(ctx context.Context, perms *models.UserPermissions, sad time.Time) KarticaNaslovne {
+	duznosti := duznostiUgovora(&perms.User, sad)
+	if len(duznosti) == 0 || h.izvori.DnevniciUsluga == nil {
+		return nedostupna(kZaRijesiti, "Dnevnik radova trenutačno nije dostupan.")
+	}
+	if len(duznosti) == 1 {
+		d2, err := h.pripremiDnevnikUsluga(ctx, perms, duznosti[0], kZaRijesiti, sad)
+		if err != nil {
+			return nedostupna(kZaRijesiti, "Dnevnik radova trenutačno nije dostupan.")
+		}
+		return karticaZaRijesitiUgovora(d2, sad)
+	}
+	poPodrucju, greske := h.dnevniciUslugaPoPodrucju(ctx, duznosti)
+	return h.sloziZaRijesitiUgovora(ctx, perms, duznosti, poPodrucju, greske, sad)
+}
+
+func (h *DashboardHandler) dnevniciUslugaPoPodrucju(ctx context.Context, duznosti []models.Duty) (map[int][]models.Journal, map[int]error) {
+	poPodrucju := map[int][]models.Journal{}
+	greske := map[int]error{}
+	for _, d := range duznosti {
+		area := *d.AreaID
+		if _, vec := poPodrucju[area]; vec || greske[area] != nil {
+			continue
+		}
+		svi, err := h.izvori.DnevniciUsluga(ctx, area)
+		if err != nil {
+			greske[area] = err
+			continue
+		}
+		poPodrucju[area] = svi
+	}
+	return poPodrucju, greske
+}
+
+func (h *DashboardHandler) sloziZaRijesitiUgovora(ctx context.Context, perms *models.UserPermissions, duznosti []models.Duty, poPodrucju map[int][]models.Journal, greske map[int]error, sad time.Time) KarticaNaslovne {
+	k := glavaKartice(kZaRijesiti)
+	var nepr neprocitanoNaslovne
+	var nisuOtvoreni []string
+	for _, d := range duznosti {
+		area := *d.AreaID
+		if err := greske[area]; err != nil {
+			nepr.dodaj("dnevnik radova", err)
+			continue
+		}
+		d2 := h.dnevniciDuznosti(ctx, perms, d, poPodrucju[area], sad)
+		izvori := d2.izvori()
+		redovi := redoviUgovoraZaRijesiti(izvori, sad)
+		n := spojiNeprocitanoDnevnika(d2, izvori)
+		if nemaOtvorenogNiStavki(d2, len(redovi), n) {
+			nisuOtvoreni = append(nisuOtvoreni, d2.nijeOtvoren(k).Prazno.Tekst)
+		}
+		nepr.spoji(n)
+		prefiksSporedno(redovi, fmt.Sprintf("%s · BP %d", d.Role.ProgramUgovora(), area))
+		k.Redovi = append(k.Redovi, redovi...)
+	}
+	dovrsiZaRijesiti(&k, nepr)
+	if k.Broj == 0 && nepr.poruka() == "" && len(nisuOtvoreni) > 0 {
+		k.Prazno = &PraznaKartica{Vrsta: PraznoCeka, Tekst: strings.Join(nisuOtvoreni, " ")}
+	}
+	if k.Broj > 0 && nepr.poruka() != "" {
+		k.Napomena = "Popis nije cijeli. " + k.Napomena
+	}
+	return k
+}
+
+// dnevniciDuznosti su dnevnici jedne dužnosti, tekuće i prethodne godine,
+// izabrani iz već pročitanih dnevnika njezina područja
+func (h *DashboardHandler) dnevniciDuznosti(ctx context.Context, perms *models.UserPermissions, d models.Duty, svi []models.Journal, sad time.Time) dnevnikRadova {
+	var moji []models.Journal
+	for _, j := range svi {
+		if dnevnikPripadaUsluzi(j, perms, d) {
+			moji = append(moji, j)
+		}
+	}
+	d2 := dnevnikRadova{Dnevnik: dnevnikDanas(moji), Program: d.Role.ProgramUgovora(), Podrucje: *d.AreaID}
+	h.ucitajDnevnikeDvijeGodine(ctx, &d2, moji, sad)
+	return d2
 }
 
 func karticaSkupljaViseDnevnika(id string) bool {
@@ -330,6 +433,23 @@ func naloziPrekoRoka(izvori []dnevnikRadova, sad time.Time) []upisSDnevnikom {
 	return out
 }
 
+func redoviUgovoraZaRijesiti(izvori []dnevnikRadova, sad time.Time) []RedakKartice {
+	var redovi []RedakKartice
+	cekaju := listoviZaPotvrduNadzora(izvori)
+	if n := len(cekaju); n > 0 {
+		prvi := cekaju[0]
+		redovi = append(redovi, RedakKartice{Ikona: "notebook-pen", Hitno: true, URL: adresaListaDnevnika(prvi.dnevnik, prvi.list.ID),
+			Glavno:   fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "dnevni list čeka potvrdu nadzora", "dnevna lista čekaju potvrdu nadzora", "dnevnih listova čeka potvrdu nadzora")),
+			Sporedno: fmt.Sprintf("%s · najstariji od %s", prvi.dnevnik.Contractor, danNajstarijegLista(prvi.list.Date, sad))})
+	}
+	for _, st := range naloziPrekoRoka(izvori, sad) {
+		e := st.upis
+		redovi = append(redovi, RedakKartice{Ikona: "triangle-alert", Glavno: "Nalog preko roka: " + skrati(e.Text, 80), Hitno: true,
+			Sporedno: "rok " + danStavkeUsluge(*e.DueDate, sad), URL: adresaListaDnevnika(st.dnevnik, e.SheetID)})
+	}
+	return redovi
+}
+
 // karticaZaRijesitiUgovora: listovi koje je izvođač potvrdio, a nadzor još
 // nije, i nalozi kojima je prošao rok
 func karticaZaRijesitiUgovora(d dnevnikRadova, sad time.Time) KarticaNaslovne {
@@ -338,23 +458,12 @@ func karticaZaRijesitiUgovora(d dnevnikRadova, sad time.Time) KarticaNaslovne {
 	if len(izvori) == 0 {
 		return d.nijeOtvoren(k)
 	}
-	cekaju := listoviZaPotvrduNadzora(izvori)
-	prekoRoka := naloziPrekoRoka(izvori, sad)
+	redovi := redoviUgovoraZaRijesiti(izvori, sad)
 	nepr := spojiNeprocitanoDnevnika(d, izvori)
-	if nemaOtvorenogNiStavki(d, len(cekaju)+len(prekoRoka), nepr) {
+	if nemaOtvorenogNiStavki(d, len(redovi), nepr) {
 		return d.nijeOtvoren(k)
 	}
-	if n := len(cekaju); n > 0 {
-		prvi := cekaju[0]
-		k.Redovi = append(k.Redovi, RedakKartice{Ikona: "notebook-pen", Hitno: true, URL: adresaListaDnevnika(prvi.dnevnik, prvi.list.ID),
-			Glavno:   fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "dnevni list čeka potvrdu nadzora", "dnevna lista čekaju potvrdu nadzora", "dnevnih listova čeka potvrdu nadzora")),
-			Sporedno: fmt.Sprintf("%s · najstariji od %s", prvi.dnevnik.Contractor, danNajstarijegLista(prvi.list.Date, sad))})
-	}
-	for _, st := range prekoRoka {
-		e := st.upis
-		k.Redovi = append(k.Redovi, RedakKartice{Ikona: "triangle-alert", Glavno: "Nalog preko roka: " + skrati(e.Text, 80), Hitno: true,
-			Sporedno: "rok " + danStavkeUsluge(*e.DueDate, sad), URL: adresaListaDnevnika(st.dnevnik, e.SheetID)})
-	}
+	k.Redovi = redovi
 	dovrsiZaRijesiti(&k, nepr)
 	if k.Broj > 0 && nepr.poruka() != "" {
 		k.Napomena = "Popis nije cijeli. " + k.Napomena

@@ -938,6 +938,10 @@ func barJedan(natpisi []string) []string {
 	return natpisi
 }
 
+// nizZaOblacic slaže podatke oblačića uzdužnog profila. Vodostaji idu već
+// zaokruženi u cijele centimetre kao na kartici letve (cmPrognoze): skripta
+// polovicu ispod nule zaokružuje na drugu stranu, pa bi za istu prognozu
+// oblačić i kartica pokazali različit broj.
 func nizZaOblacic(korisne []LetvaProfila, crte []ProfilCrta, xOf func(float64) float64) template.JS {
 	var n nizProfila
 	for _, c := range crte {
@@ -950,13 +954,13 @@ func nizZaOblacic(korisne []LetvaProfila, crte []ProfilCrta, xOf func(float64) f
 		n.Letve = append(n.Letve, l.Naziv)
 		n.Akum = append(n.Akum, l.Akumulacija)
 		n.X = append(n.X, math.Round(xOf(l.Rkm)*10)/10)
-		n.Jutro = append(n.Jutro, l.JutroCm)
-		n.Uob = append(n.Uob, math.Round(l.UobicajenoCm*10)/10)
-		n.Dugi = append(n.Dugi, math.Round(l.DugiMedijanCm*10)/10)
-		n.SV = append(n.SV, math.Round(l.SrednjakCm*10)/10)
+		n.Jutro = append(n.Jutro, math.Round(l.JutroCm))
+		n.Uob = append(n.Uob, math.Round(l.UobicajenoCm))
+		n.Dugi = append(n.Dugi, math.Round(l.DugiMedijanCm))
+		n.SV = append(n.SV, math.Round(l.SrednjakCm))
 		var sada *float64
 		if l.ImaSada {
-			v := l.SadaCm
+			v := math.Round(l.SadaCm)
 			sada = &v
 		}
 		n.Sada = append(n.Sada, sada)
@@ -966,7 +970,7 @@ func nizZaOblacic(korisne []LetvaProfila, crte []ProfilCrta, xOf func(float64) f
 		red := make([]*float64, len(n.Sati))
 		for i, d := range n.Sati {
 			if v, ima := l.Cm[d]; ima {
-				v = math.Round(v*10) / 10
+				v = math.Round(v)
 				red[i] = &v
 			}
 		}

@@ -376,7 +376,7 @@
   // Opširnije o sloju: dva popisa, „Nedostaje” i „Ucrtano” (Odluke
   // (4. 11. 2026.)). Ono što nedostaje ima iscrtkano približno mjesto i gumb
   // Ucrtaj, a ucrtano Pokaži i Uredi.
-  function pogledNedostaje(okvir, karta, podaci, promjena, slojevi) {
+  function pogledNedostaje(okvir, karta, podaci, promjena, slojevi, ukljuciSloj) {
     var pogled = okvir.querySelector('.karta-pogled-nedostaje');
     var slojeviPogled = okvir.querySelector('.karta-pogled-slojevi');
     var cipovi = pogled.querySelector('.karta-nedostaje-cipovi');
@@ -446,6 +446,7 @@
     }
 
     function pokazi(adresa) {
+      if (vrsta === 'ucrtano') ukljuciSloj(sloj.kljuc); // inače bi karta došla na prazno mjesto
       var granice = vrsta === 'ucrtano' ? graniceUcrtanog(adresa) : graniceMjesta(adresa);
       if (!granice.isValid()) return;
       // na tabletu i mobitelu ploča pokriva kartu, pa se zatvori
@@ -723,6 +724,13 @@
       slojevi.letve = slojLetvi(d.letve || []);
     }
     var podaci = dohvati().then(slozi);
+    function ukljuciSloj(kljuc) {
+      var s = okvir.querySelector('input[data-sloj="' + kljuc + '"]');
+      if (!s || s.checked) return;
+      s.checked = true;
+      primijeniSlojeve(karta, okvir, slojevi);
+      zapisi();
+    }
 
     podaci.then(function () {
       poruka.hidden = true;
@@ -738,19 +746,22 @@
           okvir: okvir, karta: karta, slojevi: slojevi,
           otvoriPlocu: ploca.otvori,
           // nakon spremanja Karta iznova učita slojeve, popis i brojeve
-          spremljeno: function () {
+          spremljeno: function (a) {
             dohvati().then(function (d) {
               slozi(d);
               primijeniSlojeve(karta, okvir, slojevi);
               nedostaje.osvjezi(d);
               osvjeziBrojeve(okvir, d.brojevi);
+              // upravo ucrtano se vidi i kad je njegov sloj bio isključen
+              var r = nedostaje.nadji(a.id, a.kod);
+              if (r) ukljuciSloj(r.sloj);
             }).catch(function () {
               if (window.showToast) window.showToast('Spremljeno je, ali se karta nije osvježila. Osvježi stranicu.');
             });
           }
         });
       }
-      nedostaje = pogledNedostaje(okvir, karta, podaciKarte, zapisi, slojevi);
+      nedostaje = pogledNedostaje(okvir, karta, podaciKarte, zapisi, slojevi, ukljuciSloj);
       if (stanje.nedostaje) nedostaje.otvori(stanje.nedostaje, stanje.popis);
       if (stanje.uredi) urediSAdrese(stanje.uredi, podaciKarte, nedostaje);
       zapisi();

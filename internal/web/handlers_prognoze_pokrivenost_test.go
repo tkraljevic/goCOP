@@ -395,7 +395,9 @@ func TestStranicaPostavkiPrognoze(t *testing.T) {
 	h.citac = func() *CitacPrognoza { return c }
 	u := javnivodostaji.NoviUvoznik(&spremisteKruga{}, nil)
 	h.SetJavniUvoz(func() *javnivodostaji.Uvoznik { return u })
-	h.SetOpcije(func(context.Context) models.Opcije { return models.Opcije{PrognozaPrikaz: models.PrognozaDnevni} },
+	h.SetOpcije(func(context.Context) (models.Opcije, error) {
+		return models.Opcije{PrognozaPrikaz: models.PrognozaDnevni}, nil
+	},
 		func(context.Context, *models.UserPermissions, func(*models.Opcije)) error { return nil })
 	for _, slucaj := range []struct {
 		perms  *models.UserPermissions
@@ -431,10 +433,15 @@ func TestSpremanjeNacinaPrikazaPrognoze(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.SpremiPostavke(w, zahtjevOsobe(http.MethodPost, "/prognoze/postavke", tijelo, perms))
 		u, err := url.Parse(w.Header().Get("Location"))
-		if w.Code != http.StatusSeeOther || err != nil || u.Path != "/prognoze/postavke" || u.Fragment != "prikaz" {
+		if w.Code != http.StatusSeeOther || err != nil || u.Path != "/prognoze/postavke" {
 			t.Fatalf("spremanje: %d %q", w.Code, w.Header().Get("Location"))
 		}
-		if p := u.Query().Get("error"); p != "" {
+		p := u.Query().Get("error")
+		// poruka o grešci je na vrhu stranice, pa sidro ne smije pomaknuti stranicu ispod nje
+		if zelim := map[bool]string{true: "prikaz", false: ""}[p == ""]; u.Fragment != zelim {
+			t.Errorf("sidro %q uz grešku %q", u.Fragment, p)
+		}
+		if p != "" {
 			return "error", p
 		}
 		return "success", u.Query().Get("success")
@@ -445,7 +452,7 @@ func TestSpremanjeNacinaPrikazaPrognoze(t *testing.T) {
 
 	opcije := models.Opcije{PrognozaPrikaz: models.PrognozaSatni, BrisanjeSOglasnePloce: true}
 	var greska error
-	h.SetOpcije(func(context.Context) models.Opcije { return opcije },
+	h.SetOpcije(func(context.Context) (models.Opcije, error) { return opcije, nil },
 		func(_ context.Context, _ *models.UserPermissions, izmjena func(*models.Opcije)) error {
 			if greska != nil {
 				return greska
@@ -465,7 +472,7 @@ func TestSpremanjeNacinaPrikazaPrognoze(t *testing.T) {
 		t.Errorf("nepoznat način bez susjeda: %+v", opcije)
 	}
 	greska = fmt.Errorf("baza je zaključana")
-	if k, p := posalji(admin, "prognoza_prikaz=satni"); k != "error" || p != "Način prikaza prognoze nije spremljen: baza je zaključana." || opcije.PrognozaPrikaz != models.PrognozaKombinacija {
+	if k, p := posalji(admin, "prognoza_prikaz=satni"); k != "error" || p != "Način prikaza nije spremljen. Pokušaj ponovno." || opcije.PrognozaPrikaz != models.PrognozaKombinacija {
 		t.Errorf("greška pri spremanju: %s %q %+v", k, p, opcije)
 	}
 }

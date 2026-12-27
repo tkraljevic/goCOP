@@ -121,10 +121,10 @@ func TestUpisiNovuLetvuSudar(t *testing.T) {
 	ctx := context.Background()
 
 	prva := &models.Station{Code: "vrba-gornja", Name: "Vrba Gornja"}
-	if err := svc.upisiNovuLetvu(ctx, prva); err != nil {
+	if err := svc.upisiNovuLetvu(ctx, prva, ""); err != nil {
 		t.Fatalf("prvi upis: %v", err)
 	}
-	err = svc.upisiNovuLetvu(ctx, &models.Station{Code: "vrba-gornja", Name: "Vrba Gornja"})
+	err = svc.upisiNovuLetvu(ctx, &models.Station{Code: "vrba-gornja", Name: "Vrba Gornja"}, "")
 	var postoji *GreskaPostajaPostoji
 	if !errors.Is(err, ErrPostajaVecPostoji) || !errors.As(err, &postoji) || postoji.Postaja == nil || postoji.Postaja.ID != prva.ID {
 		t.Fatalf("sudar u bazi: %T %v", err, err)
@@ -139,7 +139,7 @@ func TestUpisiNovuLetvuSudar(t *testing.T) {
 	if err := svc.ProvjeriNovuSifru(ctx, &models.Station{Code: "vrba-ostecena", Name: "Vrba Oštećena"}); err == nil || errors.Is(err, ErrPostajaVecPostoji) {
 		t.Errorf("ProvjeriNovuSifru uz nečitljiv redak: %v", err)
 	}
-	err = svc.upisiNovuLetvu(ctx, &models.Station{Code: "vrba-ostecena", Name: "Vrba Oštećena"})
+	err = svc.upisiNovuLetvu(ctx, &models.Station{Code: "vrba-ostecena", Name: "Vrba Oštećena"}, "")
 	var postojiBez *GreskaPostajaPostoji
 	if !errors.Is(err, ErrPostajaVecPostoji) || !errors.As(err, &postojiBez) || postojiBez.Postaja != nil || postojiBez.Sifra != "vrba-ostecena" {
 		t.Errorf("upisiNovuLetvu kad GetStationByCode padne: %T %v", err, err)

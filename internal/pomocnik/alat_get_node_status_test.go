@@ -3,6 +3,7 @@ package pomocnik
 import (
 	"context"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,7 +44,7 @@ func stanjeProbe() *peers.Status {
 
 func izvoriRacunalaProbe(st *peers.Status, dnevnik string) IzvoriRacunala {
 	return IzvoriRacunala{Razmjena: laznaRazmjena{st: st}, Dnevnik: dnevnik, Sat: func() time.Time { return sadRacunala },
-		ZadnjeIzdanje: func() (time.Time, bool) { return sadRacunala.Add(-5 * time.Hour), true }}
+		ZadnjeIzdanje: func() (time.Time, bool, error) { return sadRacunala.Add(-5 * time.Hour), true, nil }}
 }
 
 func izvediRacunalo(t *testing.T, iz IzvoriRacunala, k Korisnik) StanjeRacunalaJa {
@@ -111,6 +112,21 @@ func TestRacunaloBezNazivaImaOznaku(t *testing.T) {
 	got := racunalaMreze([]peers.PeerStatus{{Peer: peers.Peer{NodeID: "laptop-ilok"}}, {Peer: peers.Peer{NodeID: "ured", Name: "Ured Vukovar"}}})
 	if len(got) != 2 || got[0].Name != "laptop-ilok" || got[1].Name != "Ured Vukovar" {
 		t.Errorf("imena: %+v", got)
+	}
+}
+
+// Zadnje izdanje koje se ne da pročitati nije „nema izdanja”; uzrok ide samo
+// u dnevnik programa.
+func TestGetNodeStatusIzdanjeNecitljivo(t *testing.T) {
+	var dnevnik strings.Builder
+	stari := log.Writer()
+	log.SetOutput(&dnevnik)
+	t.Cleanup(func() { log.SetOutput(stari) })
+	iz := izvoriRacunalaProbe(stanjeProbe(), "")
+	iz.ZadnjeIzdanje = func() (time.Time, bool, error) { return time.Time{}, false, errors.New("disk I/O") }
+	out := izvediRacunalo(t, iz, korisnik("aanic", false))
+	if out.ForecastNote != izdanjeNecitljivo || out.LastForecastAt != nil || !strings.Contains(dnevnik.String(), "disk I/O") {
+		t.Errorf("nečitljivo izdanje: %+v, dnevnik %q", out, dnevnik.String())
 	}
 }
 

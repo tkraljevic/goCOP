@@ -26,7 +26,7 @@
        otvorena; temperatura i protok su rjeđi, pa stoje sa strane, ali u
        istom obrascu — sve se sprema jednim gumbom. -->
   <div class="kartice" role="tablist" aria-label="Što upisuješ">
-    <button type="button" class="kartica-gumb" role="tab" aria-selected="true" aria-controls="kartica-vodostaj" data-polja="level_cm,level2_cm,note,oborina_mm,led,led_posto,gate,gate_pct,structure_state,ag_hours_1,ag_hours_2,ag_hours_3">{{icon "waves"}} Vodostaj</button>
+    <button type="button" class="kartica-gumb" role="tab" aria-selected="true" aria-controls="kartica-vodostaj" data-polja="level_cm,level2_cm,note,oborina_mm,led,led_posto,gate,gate_pct,structure_state{{range .Agregati}},ag_hours_{{.Broj}}{{end}}">{{icon "waves"}} Vodostaj</button>
     <button type="button" class="kartica-gumb" role="tab" aria-selected="false" aria-controls="kartica-temperatura" data-polja="temp_c,temp_note">{{icon "sun"}} Temperatura</button>
     <button type="button" class="kartica-gumb" role="tab" aria-selected="false" aria-controls="kartica-protok" data-polja="flow_m3s,flow_method,flow_note">{{icon "activity"}} Protok</button>
   </div>
@@ -123,7 +123,6 @@
       {{range .Agregati}}<div class="form-group"><label class="form-label" for="ag_hours_{{.Broj}}">Agregat {{.Broj}} (h)</label><input type="text" inputmode="numeric" id="ag_hours_{{.Broj}}" name="ag_hours_{{.Broj}}" class="form-control" value="{{if .Sati}}{{intOf .Sati}}{{end}}"></div>
       {{end}}
     </div>
-    {{if gt .BrojCrpki (len .Agregati)}}<div class="form-help">Broj crpki na stanici: {{.BrojCrpki}}. Očitanje zasad bilježi sate rada samo za prva tri agregata.</div>{{end}}
   </details>
   {{end}}
 

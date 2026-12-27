@@ -988,11 +988,10 @@ func (s *MtsService) OtkljucajPopis(ctx context.Context, u *models.User, perms *
 // briše. Nacrt tako pokazuje i promet upisan unatrag, a razlika u nacrtu
 // jednaka je onoj koju će ponovno zaključenje proknjižiti.
 func (s *MtsService) osvjeziKnjizno(ctx context.Context, p *models.Popis) error {
-	_, stanje, err := s.sloziStavke(ctx, p)
+	_, knjizno, err := s.sloziStavke(ctx, p)
 	if err != nil {
 		return err
 	}
-	knjizno := knjiznoPoOblicima(stanje)
 	for i := range p.Stavke {
 		p.Stavke[i].Knjizno = knjizno[p.Stavke[i].VrstaID+"|"+p.Stavke[i].Oblik]
 	}

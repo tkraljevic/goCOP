@@ -25,14 +25,14 @@ func alatGetDefenseStatus(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "get_defense_status",
 		Opis: "Zovi za pitanje traje li obrana: proglašeni stadij po dionicama i koliko ih je u kojem (by_phase), a uz " +
-			"section i povijest proglašenja (zadano zadnjih godinu dana). Stadij ne zaključuj iz vodostaja ni prognoze; pragove i " +
-			"zadužene daje get_section.",
+			"section i povijest proglašenja (zadano zadnjih godinu dana; uz section se only_in_defense zanemaruje). " +
+			"Stadij ne zaključuj iz vodostaja ni prognoze; pragove i zadužene daje get_section.",
 		Modul: Uvijek, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"section":{"type":"string","description":"šifra dionice, oblik slovo sektora.područje.broj; daje i povijest"},` +
 			`"sector":{"type":"string","description":"oznaka sektora, npr. B"},` +
 			`"area":{"type":"integer","description":"broj branjenog područja"},` +
-			`"only_in_defense":{"type":"boolean","description":"samo dionice u obrani"},` +
+			`"only_in_defense":{"type":"boolean","description":"samo dionice u obrani (uz section se zanemaruje)"},` +
 			`"from":{"type":"string","description":"početak povijesti, YYYY-MM-DD ili YYYY-MM-DDTHH:MM (naše vrijeme); zadano godinu dana prije kraja"},` +
 			`"to":{"type":"string","description":"kraj povijesti; zadano sada"}},` +
 			`"additionalProperties":false}`),
@@ -144,11 +144,17 @@ func (iz IzvoriRegistara) getDefenseStatus(ctx context.Context, k Korisnik, ulaz
 		return nil, err
 	}
 	out := OdgovorObrane{CurrentTime: sad.In(models.Zagreb), CurrentDay: danRijecima(sad)}
-	if out.Sections, err = c.stanja(ctx, dionice, u.OnlyInDefense); err != nil {
+	if out.Sections, err = c.stanja(ctx, dionice, u.samoUObrani()); err != nil {
 		return nil, err
 	}
 	out.Total, out.InDefense, out.ByPhase = len(out.Sections), brojUObrani(out.Sections), poStadiju(out.Sections)
 	return out, iz.povijest(ctx, u, sad, &out)
+}
+
+// samoUObrani javlja vrijedi li filtar samo dionica u obrani; kad je zadana
+// dionica zanemaruje se da njezino stanje i povijest ne izostanu.
+func (u upitObrane) samoUObrani() bool {
+	return u.OnlyInDefense && strings.TrimSpace(u.Section) == ""
 }
 
 // stanja dionica, one u obrani prve; po izboru samo one u obrani

@@ -3,49 +3,95 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"log"
 	"strings"
+	"sync"
 	"time"
 
 	"gocop/internal/led"
 	"gocop/internal/models"
 )
 
+// greskaArhiveLeda bilježi grešku čitanja temperature vode iz arhive u
+// dnevnik programa, najviše jednom dok traje ista greška.
+type greskaArhiveLeda struct {
+	mu     sync.Mutex
+	zadnja string
+}
+
+func (g *greskaArhiveLeda) javi(err error) {
+	tekst := err.Error()
+	g.mu.Lock()
+	isti := g.zadnja == tekst
+	if !isti {
+		g.zadnja = tekst
+	}
+	g.mu.Unlock()
+	if !isti {
+		log.Printf("led: temperatura vode iz arhive: %s", tekst)
+	}
+}
+
+func (g *greskaArhiveLeda) ocisti() {
+	g.mu.Lock()
+	g.zadnja = ""
+	g.mu.Unlock()
+}
+
 // vodaZaLed čita temperature vode za postaje leda (Odluke (7. 12. 2026.)):
 // upis na letvi i telemetriju iz očitanja u registru, dnevne vrijednosti
 // HIS2000 i pohranjenu telemetriju iz arhive, a za postaju sa susjedom i
-// njegove, s najslabijim rangom. Arhiva smije biti nil.
+// njegove, s najslabijim rangom. Arhiva smije biti nil ili nedostupna:
+// temperature iz registra uvijek ulaze, a greška arhive ide u dnevnik
+// najviše jednom dok traje ista greška.
 func vodaZaLed(registar, arhiva *sql.DB) func([]led.Postaja, time.Time) (map[string][]led.MjerenjeVode, error) {
+	var greska greskaArhiveLeda
 	return func(postaje []led.Postaja, od time.Time) (map[string][]led.MjerenjeVode, error) {
 		out := map[string][]led.MjerenjeVode{}
+		var prvaGreska error
+		zapamti := func(err error) {
+			if prvaGreska == nil {
+				prvaGreska = err
+			}
+		}
 		for _, p := range postaje {
 			letve := [][2]string{{p.Kod, ""}}
 			if p.Susjed != "" {
 				letve = append(letve, [2]string{p.Susjed, imeLetve(registar, p.Susjed)})
 			}
 			for _, l := range letve {
-				m, err := mjerenjaVode(registar, arhiva, l[0], od, l[1])
+				m, err := mjerenjaVode(registar, arhiva, l[0], od, l[1], zapamti)
 				if err != nil {
 					return nil, err
 				}
 				out[p.Kod] = append(out[p.Kod], m...)
 			}
 		}
+		if prvaGreska != nil {
+			greska.javi(prvaGreska)
+		} else {
+			greska.ocisti()
+		}
 		return out, nil
 	}
 }
 
-// mjerenjaVode su mjerenja temperature vode jedne letve. Za susjeda (ime
-// nije prazno) svako dobije rang susjeda, a izvor počinje imenom letve.
-func mjerenjaVode(registar, arhiva *sql.DB, kod string, od time.Time, susjed string) ([]led.MjerenjeVode, error) {
+// mjerenjaVode su mjerenja temperature vode jedne letve. Temperature iz
+// registra uvijek ulaze, a arhiva ih samo dopunjuje: ako čitanje arhive
+// ne uspije, greška ide kroz naGreskuArhive i ostaju očitanja iz registra.
+// Za susjeda (ime nije prazno) svako dobije rang susjeda, a izvor počinje
+// imenom letve.
+func mjerenjaVode(registar, arhiva *sql.DB, kod string, od time.Time, susjed string, naGreskuArhive func(error)) ([]led.MjerenjeVode, error) {
 	m, err := vodaIzOcitanja(registar, kod, od)
 	if err != nil {
 		return nil, err
 	}
 	a, err := vodaIzArhive(arhiva, kod, od)
 	if err != nil {
-		return nil, err
+		naGreskuArhive(err)
+	} else {
+		m = append(m, a...)
 	}
-	m = append(m, a...)
 	if susjed != "" {
 		for i := range m {
 			m[i].Rang = led.RangSusjed
@@ -93,7 +139,7 @@ func vodaIzArhive(arhiva *sql.DB, kod string, od time.Time) ([]led.MjerenjeVode,
 		AND ((korak = 'dnevni' AND izvor LIKE 'his2000%') OR (korak = 'satni' AND izvor LIKE 'geolux%'))`,
 		kod, od.Unix())
 	if err != nil {
-		return nil, fmt.Errorf("temperatura vode %s iz arhive: %w", kod, err)
+		return nil, err
 	}
 	defer rows.Close()
 	var out []led.MjerenjeVode
@@ -102,7 +148,7 @@ func vodaIzArhive(arhiva *sql.DB, kod string, od time.Time) ([]led.MjerenjeVode,
 		var izvor, korak string
 		m := led.MjerenjeVode{Rang: led.RangTelemetrija, Izvor: "telemetrija"}
 		if err := rows.Scan(&kad, &m.Temp, &izvor, &korak); err != nil {
-			return nil, fmt.Errorf("temperatura vode %s iz arhive: %w", kod, err)
+			return nil, err
 		}
 		m.Kad = time.Unix(kad, 0)
 		if strings.HasPrefix(izvor, "his2000") {

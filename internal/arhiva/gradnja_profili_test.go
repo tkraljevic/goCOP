@@ -156,10 +156,19 @@ func TestProfiliKojiSeNeDajuUpisati(t *testing.T) {
 	ispravna := "# poprečni profil korita, mjereno 2009-11-17, vodostaj pri mjerenju 263 cm, kota nule 71.93\n" +
 		"stacionaza_m;visina_m\n0;93\n5;88\n"
 
-	t.Run("krivi uzorak putanje", func(t *testing.T) {
+	t.Run("nečitljiva mapa stabla", func(t *testing.T) {
 		db := praznaArhiva(t)
-		if err := profili(db, filepath.Join(t.TempDir(), "mapa["), "", nil); !errors.Is(err, filepath.ErrBadPattern) {
-			t.Errorf("greška %v, očekivan krivi uzorak", err)
+		necitljiva := filepath.Join(t.TempDir(), "zakljucano")
+		if err := os.MkdirAll(necitljiva, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := os.Chmod(necitljiva, 0o755); err != nil {
+				t.Logf("chmod: %v", err)
+			}
+		})
+		if err := profili(db, necitljiva, "", nil); err == nil {
+			t.Error("očekivana greška za nečitljivu mapu stabla")
 		}
 	})
 	t.Run("veza na datoteku koje nema", func(t *testing.T) {

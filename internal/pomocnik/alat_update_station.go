@@ -158,8 +158,9 @@ func alatUpdateStation(iz IzvoriUpisa) Alat {
 			"napomenom. Prvi poziv ništa ne upisuje, nego vraća prijedlog staro → novo; pokaži ga korisniku, a tek kad " +
 			"potvrdi, pozovi alat s proposal i confirm=true. Šalji samo polja koja se mijenjaju. Kotu nule i pragove alat " +
 			"ne mijenja, ni ne briše ništa.",
-		Modul: models.ModuleRegisters,
-		Upis:  true,
+		Modul:  models.ModuleRegisters,
+		Upis:   true,
+		Ucinak: UpisMijenja,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"station":{"type":"string","description":"Šifra, ime ili identifikator letve."},` +
 			`"latitude":{"type":"number","description":"Geografska širina u stupnjevima (WGS84)."},` +

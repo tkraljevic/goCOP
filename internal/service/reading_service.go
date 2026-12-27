@@ -695,13 +695,19 @@ func (s *ReadingService) DrugoRucnoUIstojMinuti(ctx context.Context, rd *models.
 		StationID: rd.StationID, StructureID: rd.StructureID,
 		From: pocetak, To: pocetak.Add(time.Minute),
 	})
-	if err != nil {
+	if greskaCitanjaBaze(err) {
 		if !errors.Is(err, context.Canceled) {
 			log.Printf("provjera drugog ručnog očitanja u istoj minuti: %v", err)
 		}
 		return nil
 	}
 	return drugoRucnoOcitanje(ocitanja, rd, pocetak)
+}
+
+// greskaCitanjaBaze: ručna očitanja se ne brišu iz baze, pa zatvorena arhiva
+// ovdje nije prepreka.
+func greskaCitanjaBaze(err error) bool {
+	return err != nil && !errors.Is(err, repository.ErrArhivaZaboravljenih)
 }
 
 func drugoRucnoOcitanje(ocitanja []models.Reading, rd *models.Reading, minuta time.Time) *models.Reading {
@@ -848,7 +854,7 @@ func (s *ReadingService) Overview(ctx context.Context) ([]models.GaugeSummary, e
 		g := models.GaugeSummary{
 			Key: "station:" + st.ID.String(), Name: st.Name, URL: "/readings/station/" + st.ID.String(),
 			NewURL: "/readings/new?station=" + st.ID.String(), StationID: st.ID.String(), Sifra: st.Code,
-			Umjerenje: st.Umjerenje(), Kind: "POSTAJA",
+			Umjerenje: st.Umjerenje(), Kind: "POSTAJA", BezPraga: !st.HasUsableThresholds(),
 		}
 		g.SektoriDionica = stationSectors[st.ID.String()]
 		g.SectorIDs, g.AreaIDs = st.Pracenje().Mjesta(g.SektoriDionica, stationAreas[st.ID.String()], sektorPodrucja)

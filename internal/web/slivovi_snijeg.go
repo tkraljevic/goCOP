@@ -16,14 +16,15 @@ import (
 
 // SnijegSliva je kartica snijega na tlu u odjeljku međusliva.
 type SnijegSliva struct {
-	Podrucje       string
-	Stanje         string // „stanje 23. 11.”
-	Mm             string // „170 mm vode”
-	Klasa, Rijetko string // razina; prazno ispod praga za 3 zime
-	Trend          string // „raste u zadnja 3 dana”
-	Kasni          string
-	Pragovi        bool // crte pragova su na krivulji
-	Graf           template.HTML
+	Podrucje         string
+	Stanje           string // „stanje 23. 11.”
+	Mm               string // „170 mm vode”
+	Klasa, Rijetko   string // razina; prazno ispod praga za 3 zime
+	Trend            string // „raste u zadnja 3 dana”
+	Kasni            string
+	AlarmNeprovjeren string // obavijest kad upozorenje na topljenje nije provjereno
+	Pragovi          bool   // crte pragova su na krivulji
+	Graf             template.HTML
 }
 
 // SetSnijeg daje stranici snijeg na tlu u alpskim slivovima
@@ -50,7 +51,7 @@ func (h *SlivoviHandler) dodajSnijeg(skupine map[string]*SkupinaKisomjera, sad t
 // snijegSliva slaže karticu iz stanja međusliva
 func snijegSliva(s snijeg.StanjeSliva, naziv string, sad time.Time) *SnijegSliva {
 	k := &SnijegSliva{Podrucje: s.Podrucje, Stanje: "stanje " + snijeg.Dan(s.Dan).Format("2. 1."), Mm: mmVode(s.Mm),
-		Kasni: kasniSnijeg([]snijeg.StanjeSliva{s}, sad), Pragovi: s.ImaPragove}
+		Kasni: kasniSnijeg([]snijeg.StanjeSliva{s}, sad), AlarmNeprovjeren: s.AlarmNeprovjeren, Pragovi: s.ImaPragove}
 	if s.Trend != "" {
 		k.Trend = s.Trend + " u zadnja 3 dana"
 	}

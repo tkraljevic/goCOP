@@ -797,7 +797,9 @@
     <p>Adresa stranice pamti gdje je karta i koji su slojevi uključeni, pa se poveznica može
       poslati kolegi.</p>
     <p><em>Vrati zadano</em> vrati slojeve kakvi su kad se Karta otvori. Tada su uključeni svi
-      slojevi osim gradova i općina.</p>
+      slojevi osim ostalih objekata te gradova i općina.</p>
+    <p><strong>Ostali objekti.</strong> Sifoni, čepovi, propusti, pragovi i pregrade zadano su
+      isključeni, da ne zatrpaju kartu. Uključiš ih prekidačem <em>Ostali objekti</em>.</p>
     <p><strong>Karta otvorena poveznicom.</strong> Kad adresa stranice pamti slojeve, Karta se
       otvori sa slojevima iz adrese, a ne sa zadanima.</p>
 
@@ -1238,7 +1240,7 @@
     <p>Na vrhu stoji zbroj za cijeli niz: koliko je puta koje stanje nastupilo i koliko je
       ukupno trajalo. Za svako stanje stoji i koliko je trajalo u najduljem valu i koje je
       godine taj val bio.</p>
-    <p><strong>Znak + uz trajanje.</strong> Znači da val dodiruje rub niza, pa je trajanje
+    <p><strong>Znak + uz trajanje.</strong> Znači da val dodiruje rub niza ili rupu u podacima dulju od tri dana, pa je trajanje
       najmanje toliko.</p>
     <p><strong>Kratak pad i dva prijelaza.</strong> Pad ispod pripremnog stanja kraći od tri dana
       ne prekida val. Ako voda u istom valu prag prijeđe dvaput, piše „u 2 navrata“, a vrijeme
@@ -1442,7 +1444,7 @@
       dio koji je u tablici kad se stranica otvori. Listanje tablice tu sjenu ne pomiče, dok se
       stranica ponovno ne učita. Sam graf se pri listanju ne prerazapinje, da se vidi gdje si u
       cjelini.</p>
-    {{template "pomocSlika" (list "ocitanja-graf" "Graf vodostaja letve Batina s čipovima 7 i 30 dana: vodostaj raste preko crtkane crte pripremnog stanja, a dalje se nastavlja crvena crta prognoze s rasponom do 1. 12.; osjenčan je dio koji je u tablici, a ispod grafa piše kad je prognoza izdana." "694")}}
+    {{template "pomocSlika" (list "ocitanja-graf" "Graf vodostaja letve Belišće za zadnjih 30 dana: plava crta mjerenja završava na 308 cm u trenutku zadnjeg očitanja, označenom okomitom crtom. Dalje ide narančasta crta prognoze s osjenčanim rasponom i vrijednostima za svaki dan u 7 h. Prognoza prelazi vodoravnu crtu pripremnog stanja na 320 cm, a ostaje ispod redovne obrane na 380 cm. Ispod grafa je legenda i piše kad je prognoza izdana." "736")}}
     <p><strong>Prekid u crti</strong> znači da podataka nema. Crta se namjerno ne povlači preko
       praznine, jer bi to tvrdilo da podatak postoji ondje gdje ga nema. Očitanje koje stoji samo
       između dvije praznine pokazuje se točkom.</p>
@@ -1455,18 +1457,19 @@
     <h3 id="ocitanja-popis">Upis i popis očitanja</h3>
     <p>Vodostaj letve upisuje se ovim redom:</p>
     <ol>
-      <li>Otvori letvu.</li>
-      <li>Pritisni <em>Upiši očitanje</em>.</li>
+      <li>{{icon "ruler"}} Otvori letvu.</li>
+      <li>Pritisni <span class="btn btn-primary btn-sm pomoc-gumb">{{icon "plus"}} Upiši očitanje</span></li>
       <li>Upiši vodostaj u centimetrima.</li>
-      <li>Pritisni <em>Spremi očitanje</em>.</li>
+      <li>Pritisni <span class="btn btn-primary btn-sm pomoc-gumb">Spremi očitanje</span></li>
     </ol>
     <p>Na telefonu se očitanje upisuje velikim poljem za broj, da se na terenu ne pogađa sitna
       tipka. Brojčana tipkovnica na mobitelu nema minus, pa predznak mijenja gumb
       <strong>±</strong> uz polje.</p>
     {{template "pomocSlika" (list "ocitanja-upis" "Upis vodostaja na mobitelu za letvu Donji Miholjac: ispod naslova je zadnje očitanje, otvorena je kartica Vodostaj, a u veliko polje upisano je 145 cm, uz gumb ± za minus." "359")}}
-    <p>Vrijeme je zadano sad. Promijeni ga samo kad upisuješ naknadno. Temperatura vode, protok,
-      led i kiša upisuju se u istom obrascu (<a href="#ocitanja-uz-vodostaj">Temperatura, protok,
-      led i kiša</a>).</p>
+    <p>Zadano vrijeme očitanja namješteno je na trenutno vrijeme. Promijeni ga ako upisuješ vodostaj
+      za prošlo vrijeme, tj. retroaktivno. Temperatura vode, protok, led i kiša upisuju se u istom
+      obrascu za isto vrijeme (<a href="#ocitanja-uz-vodostaj">Temperatura, protok, led i
+      kiša</a>).</p>
     <p><strong>Bez signala</strong> se očitanje ne može spremiti, jer program radi samo dok mobitel
       ima vezu. Tada ovako:</p>
     <ol>
@@ -1481,7 +1484,7 @@
 
     <h4 id="ocitanja-polja">Ostala polja obrasca očitanja</h4>
     <p>Uz vodostaj i vrijeme, obrazac kojim se upisuje očitanje letve ima još nekoliko polja. Polje
-      <strong>Što ovo očitanje jest</strong> ima zadano <em>obična napomena</em>. Drugo odaberi kad
+      <strong class="pomoc-polje">Što ovo očitanje jest</strong> ima zadano <em>obična napomena</em>. Drugo odaberi kad
       vrijednost nije obično očitanje:</p>
     <ul>
       <li><em>očitan maksimum</em> ili <em>očitan minimum</em> kad je viđen vrh ili dno vala,</li>
@@ -1508,26 +1511,25 @@
     <p>Kad u napomenu upišeš npr. „maksimum” ili „minimum”, program sam predloži vrstu.</p>
     <p>Uz to obrazac ima još ova polja:</p>
     <ul>
-      <li><strong>Napomena uz vodostaj</strong> — slobodan tekst, npr. „letva oštećena, procjena”.</li>
-      <li><strong>Vrijeme očitanja</strong> — ako ga ne diraš, vrijedi trenutak kad pritisneš
+      <li><strong class="pomoc-polje">Napomena uz vodostaj</strong> — slobodan tekst, npr. „letva oštećena, procjena”.</li>
+      <li><strong class="pomoc-polje">Vrijeme očitanja</strong> — ako ga ne diraš, vrijedi trenutak kad pritisneš
         <em>Spremi očitanje</em>.</li>
-      <li><strong>Način</strong> — <em>ručno</em> kad je letvu očitao mjeritelj ili vodočuvar, ti ili onaj tko ti je vrijednost
+      <li><strong class="pomoc-polje">Način</strong> — <em>ručno</em> kad je letvu očitao mjeritelj ili vodočuvar, ti ili onaj tko ti je vrijednost
         javio, <em>automatski</em> kad prepisuješ vrijednost mjernog uređaja. Samo ručno očitanje
         služi za <a href="#ocitanja-rucno">ispravak mjernog uređaja</a>.</li>
-      <li><strong>Očitao</strong> — tko je letvu očitao. Prazno znači ti. Ime upiši kad upisuješ
-        tuđe očitanje, npr. vodočuvara koji ti ga je javio telefonom.</li>
+      <li><strong class="pomoc-polje">Očitao</strong> — tko je letvu očitao. Prazno znači ti. Ime i
+        prezime upiši kad upisuješ tuđe očitanje, npr. vodočuvara koji ti ga je javio telefonom ili
+        porukom.</li>
     </ul>
     <p><strong>Na terenu nema polja Način.</strong> Vodočuvar, strojar i ostali na terenu polje
       <em>Način</em> ne vide. Njihovo očitanje je uvijek ručno.</p>
 
     <h4 id="ocitanja-tko-upisuje">Tko upisuje, ispravlja i briše očitanje</h4>
-    <p>Očitanje na letvu upisuje svatko s dužnošću u sektoru koji letvu prati, i Dežurni operater
+    <p>Očitanje na letvu upisuje svatko s dužnošću u sektoru koji prati letvu, i Dežurni operater
       u COP-u. Gost i Preglednik ne upisuju.</p>
     <p>Sektor letve dolazi preko njezinih dionica. Stranoj letvi sektor se upisuje u obrascu letve
-      (<a href="#stations">Letve</a>). Letvu bez ijednog sektora upisuje svatko tko igdje upisuje,
-      dok joj se sektor ne upiše.</p>
-    <p>Svoje očitanje ispravljaš dok imaš dužnost u sektoru letve, a kad je izgubiš, još 72 sata
-      od upisa.</p>
+      (<a href="#stations">Letve</a>). Za letvu bez odabranog sektora vodostaj može upisati, i
+      svoj upis ispraviti, bilo tko osim Gosta i Preglednika, dok joj se ne upiše sektor.</p>
     <p>Brisati, i ispravljati tuđe, smije samo onaj tko odgovara za letvu. To su dužnost na njezinoj
       dionici, uprava njezina branjenog područja ili sektora i razina 1. Za letvu bez dionica
       odgovara uprava sektora koji je prati. Obrisano očitanje ostaje u povijesti zapisa.</p>
@@ -1539,17 +1541,18 @@
       iz njezina sektora.</p>
 
     <h4 id="ocitanja-svjeza">Svježa očitanja: popis, ispravak i preuzimanje</h4>
-    <p>Na stranici letve popis <em>Svježa očitanja</em> pokazuje upisana očitanja te letve, novije
-      prvo. Uz svako piše tko je očitao, kako je upisano u polju <em>Očitao</em>. Ako je polje
-      ostalo prazno, to je onaj tko je očitanje upisao.</p>
+    <p>Na stranici letve popis <em>Svježa očitanja</em> pokazuje upisana očitanja te letve.
+      Program izlista prvo novija očitanja, a potom starija. Uz svako piše tko je očitao, kako je
+      upisano u polju <em>Očitao</em>.</p>
     <p>Uz očitanje koje nije upisano ručno piše i odakle je došlo: <em>uvoz</em> ili
       <em>automatski</em>. Uvoz su i očitanja preuzeta s javnih stranica i telemetrije. Uz njih
-      umjesto imena stoji adresa izvora, npr. hdv.voda.hr. Ručno upisano očitanje te oznake nema.</p>
+      umjesto imena stoji adresa izvora, npr. hdv.voda.hr.</p>
     <p>Krivo upisan vodostaj ispravi ovako:</p>
     <ol>
-      <li>Na letvi u popisu <em>Svježa očitanja</em> pritisni olovku uz očitanje.</li>
+      <li>Na letvi u popisu <em>Svježa očitanja</em> pritisni olovku {{icon "pencil"}} uz
+        očitanje.</li>
       <li>Upiši točnu vrijednost.</li>
-      <li>Pritisni <em>Spremi izmjene</em>.</li>
+      <li>Pritisni <span class="btn btn-primary btn-sm pomoc-gumb">Spremi izmjene</span></li>
     </ol>
     <p>Olovka stoji samo uz očitanja koja smiješ ispraviti.</p>
     {{template "pomocSlika" (list "ocitanja-ispravak" "Svježa očitanja letve Donji Miholjac na mobitelu vodočuvara: tri jutarnja očitanja, svako s vodostajem, kotom i imenom vodočuvara, a desno olovka za ispravak." "359")}}
@@ -1568,9 +1571,10 @@
       <strong>izmjereni protok</strong> na kartici <em>Protok</em>, u m³/s. Obje kartice su na vrhu
       obrasca, pokraj kartice <em>Vodostaj</em>. Upiši ih samo kad su stvarno izmjereni.
       Temperaturu ispod nule upisuješ gumbom ± uz polje, kao i vodostaj.</p>
+    {{template "pomocSlika" (list "ocitanja-temperatura" "Kartica Temperatura u obrascu očitanja na mobitelu: u veliko polje upisano je 7,5 °C, uz gumb ± za minus, a ispod je polje za napomenu uz temperaturu." "359")}}
     <p><strong>Led.</strong> Uz očitanje letve u polju <em>Led</em> izaberi što vidiš na rijeci:
-      nema leda, frazil i sante, obalni led, ledohod ili ledostaj. Uz ledohod upiši i koliki dio
-      površine prekriva ploveći led.</p>
+      nema leda, frazil i sante, obalni led, ledohod ili ledostaj. Uz ledohod upiši, prema svojoj
+      procjeni, koliki dio površine prekriva ploveći led.</p>
     <p>Kad je letva pod ledom ili joj se ne može prići, upiši samo led, bez vodostaja. Polje je
       samo uz letvu, ne uz ustavu ili crpnu stanicu. Zadnji upisani led vidi se na
       <a href="#prognoze-led">Prognoze › Led</a>. Što koja riječ znači piše u
@@ -1578,6 +1582,7 @@
     <p><strong>Kiša.</strong> Na letvi uz koju stoji kišomjer (Borovik) obrazac ima i polje
       <strong>Oborina (mm)</strong>. Kiša očitana ujutro upisuje se pod prethodni dan. Prazno polje
       znači da nije očitana, a 0 da nije padala.</p>
+    {{template "pomocSlika" (list "ocitanja-oborina" "Obrazac očitanja za letvu Borovik na mobitelu: ispod vodostaja je polje Oborina (mm) s upisanih 12,4, a ispod njega piše koji je kišomjer i da se kiša upisuje pod prethodni dan." "359")}}
     <p>Kiša se odmah vidi uz vodostaj, a na kišomjeru se pojavi u roku od sat vremena.</p>
 
     <h3 id="ocitanja-objekti">Ustave i crpne stanice</h3>
@@ -1585,7 +1590,7 @@
       objekta, gumbom <em>Upiši očitanje</em>.</p>
     <p>Na <strong>ustavi</strong> obrazac traži <strong>uzvodni</strong> i <strong>nizvodni
       vodostaj</strong> te položaj zapornice: <em>zatvorena</em> ili <em>otvorena</em>. Uz otvorenu se
-      pojavi polje <strong>Koliko je otvorena (%)</strong>, od 1 do 100, a potpuno otvorena je 100.
+      pojavi polje <strong>Koliko je otvorena (%)</strong>, od 1 do 100, potpuno otvorena je 100.
       Postotak nije obavezan.</p>
     {{template "pomocSlika" (list "ocitanja-ustava" "Upis očitanja ustave na mobitelu: uzvodni vodostaj 312 cm, nizvodni 287 cm, zapornica otvorena i ispod nje polje Koliko je otvorena s upisanih 40 posto." "359")}}
     <p><strong>Ustava u sklopu crpne stanice.</strong> Njezina se zapornica upisuje u očitanju te
@@ -1593,8 +1598,8 @@
     <p>Na <strong>crpnoj stanici</strong> upisuju se vodostaj i <strong>stanje crpne
       stanice</strong>: mirovanje, pokretanje, zaustavljanje ili kvar, a stanici sa sifonom i
       sifoniranje. Pod <em>Sati rada agregata</em> upisuju se sati rada svakog agregata.</p>
-    <p>Obrazac nudi onoliko agregata koliko ih stanica ima, ali najviše tri. Za četvrti i dalje sati
-      se zasad ne bilježe. Crpna stanica s ugrađenom ustavom ima i polje zapornice.</p>
+    <p>Obrazac nudi onoliko agregata koliko ih stanica ima. Crpna stanica s ugrađenom ustavom ima i
+      polje zapornice.</p>
     <p>Crpna stanica s letvom i s vanjske strane traži dva vodostaja: <strong>Unutarnja strana,
       kanal</strong> i <strong>Vanjska strana</strong>.</p>
     <p>Vodostaj upisan na objektu program upiše i na njegove letve: kod ustave uzvodni i nizvodni,
@@ -1602,7 +1607,7 @@
     <p><strong>Ispravak prenesenog vodostaja.</strong> Takvo očitanje letve ispravlja se i briše
       samo na objektu.</p>
     <p><strong>Vrsta uz vodostaj objekta.</strong> Obrazac objekta zasad ima jedno polje
-      <em>Što ovo očitanje jest</em> za oba vodostaja. Procjena, voda preko letve, letva na suhom i
+      <strong class="pomoc-polje">Što ovo očitanje jest</strong> za oba vodostaja. Procjena, voda preko letve, letva na suhom i
       nepouzdano očitanje zato vrijede za obje letve. Maksimum, minimum i događaj ostaju samo na
       objektu, a na letvama je vodostaj obično očitanje.</p>
 
@@ -1630,7 +1635,7 @@
     <ul>
       <li>vodostaj od −500 do 3000 cm,</li>
       <li>temperatura vode od −5 do 45 °C,</li>
-      <li>protok od 0 do 100 000 m³/s,</li>
+      <li>protok od 0 do 20 000 m³/s,</li>
       <li>oborina od 0 do 300 mm,</li>
       <li>vrijeme najviše sat unaprijed.</li>
     </ul>
@@ -2362,7 +2367,7 @@
     <p>Oznaka
       poput „↑ pripremno od sub 28. 11.” kaže od kojeg termina prognoza doseže viši stadij obrane
       nego što je sada.</p>
-    {{template "pomocSlika" (list "prognoze-kartica" "Kartica letve Aljmaš: zadnje mjerenje i vrijednost izračunata za sat izdanja, oznaka od kojeg dana prognoza doseže pripremno stanje, pragovi P 450, R 550 i I 650 cm, najviši zabilježeni vodostaj 699 cm, te prognoza za +6 h, +12 h i šest dana u 7 h, svaka s rasponom i oznakom s." "736")}}
+    {{template "pomocSlika" (list "prognoze-kartica" "Kartica letve Belišće: zadnje mjerenje 308 cm i oznaka od kojeg termina prognoza doseže pripremno stanje, pragovi P 320, R 380, I 480 i IS 560 cm, najviši i najniži vodostaj, te prognoza za +6 h, +12 h i šest dana, svaka s rasponom. Ispod naše prognoze na danima stoji mađarska, a na dnu kartice je gumb Prikaži graf." "736")}}
     <p>Sitno ispod naše vrijednosti, na danima, stoje mađarska (HU), srpska (RS) i austrijska (AT)
       prognoza za isti termin, kad ih ima. One su samo za usporedbu i u naš račun ne ulaze. Nije
       neobično da se razlikuju od naše. Svaka služba računa svojim modelom i svojim podacima, i
@@ -2381,9 +2386,8 @@
       dana pokaže niži vrh nego što stvarno dođe. Najviše se to vidi na Dravi, jer ne znamo
       unaprijed koliko će vode doći iz Slovenije, i na Dunavu u Mađarskoj. Tada prati gornju granicu
       i isprekidani obrub.</p>
-    <p>Dan obojen bojom stadija obrane znači da sama prognoza doseže taj prag. Dan s isprekidanim
-      obrubom znači da prag doseže tek gornja granica raspona. Boje se pale samo na danima, ne na
-      +6 i +12 h.</p>
+    <p>Polje obojeno bojom stadija obrane znači da sama prognoza doseže taj prag. Polje s
+      isprekidanim obrubom znači da prag doseže tek gornja granica raspona.</p>
     <p>Svjetlije pisana vrijednost znači da prognoza na tom dosegu u provjeri nije bila bolja od
       pretpostavke da voda stoji. Ondje više vjeruj zadnjem mjerenju.</p>
     <p><strong>Raspon s dvije granice.</strong> Gdje je vodostaj izračunan iz krivulje protoka, npr.
@@ -6356,7 +6360,7 @@
       <dt><code>update_station</code></dt><dd>Mijenja položaj letve na karti, stacionažu, vodu na
         kojoj stoji i oznaku da letva traži pregled. Kotu nule i pragove ne mijenja.</dd>
       <dt><code>record_manual_readings</code></dt><dd>Upisuje više ručnih očitanja jedne letve
-        odjednom, npr. iz poruka motritelja ili kad treba nadoknaditi zaostatak. Jedno današnje
+        odjednom, npr. iz poruka mjeritelja ili kad treba nadoknaditi zaostatak. Jedno današnje
         očitanje upiši u programu.</dd>
       <dt><code>correct_station_readings</code></dt><dd>Ispravlja krivo preuzeta očitanja letava:
         uklanja očitanje, zamjenjuje ili briše vodostaj ili protok u razdoblju, ili vraća ono što
@@ -6377,23 +6381,40 @@
   <h2>{{icon "book-open"}} Pojmovnik</h2>
   <div class="reg-card pomoc-tekst">
     <dl class="pomoc-pojmovi">
-      <dt>Letva</dt><dd>Mjesto na kojem se mjeri vodostaj. U propisima se zove vodomjerna postaja.</dd>
-      <dt>Vodostaj</dt><dd>Visina vode na letvi, u centimetrima od nule letve. Nula letve nije
-        razina mora: svaka letva ima svoju nulu, pa se vodostaji dviju letava ne uspoređuju
-        izravno. Kad je voda ispod nule letve, vodostaj je negativan. Visinu vode prema moru daje
-        kota vode.</dd>
-      <dt>Kota nule</dt><dd>Apsolutna visina na kojoj letva počinje mjeriti. Vodostaj + kota
-        nule = kota vode.</dd>
-      <dt>TRST i HVRS71</dt><dd>Dva visinska sustava. Isto mjesto ima u njima različitu kotu, pa
-        se uvijek piše u kojem je sustavu brojka.</dd>
-      <dt>HQ krivulja</dt><dd>Veza vodostaja i protoka za tu letvu. Postavlja je DHMZ, a program
-        je prepisuje iz HIS-2000 i ne mijenja. Sastoji se od <em>odsječaka</em>: dok voda teče
-        glavnim koritom odnos nije isti kao kad se razlije u širi profil, pa svaki odsječak
-        vrijedi u svom rasponu vodostaja. Izvan tog raspona protok se ne računa — DHMZ ga
-        objavljuje s razlogom. Krivulja se postavlja iznova, najčešće svake godine.</dd>
-      <dt>Stadiji obrane</dt><dd>Pripremno stanje, redovna obrana, izvanredna obrana,
-        izvanredno stanje. Obranu proglašava rukovoditelj obrane; prijelaz praga je povod, ne
-        odluka.</dd>
+      <dt>Letva</dt><dd>Mjesto na kojem se mjeri vodostaj. Misli se na vodomjernu postaju.</dd>
+      <dt>Vodostaj</dt><dd>Vertikalna udaljenost vodene površine od zadane lokalne referentne
+        točke, nule vodokazne letve, izražena u centimetrima. Kad razina vode padne ispod nule
+        letve, vodostaj je negativan. Svaka postaja ima svoju nulu, pa se vodostaji dviju postaja
+        ne mogu izravno uspoređivati. Razina vode izražena u odnosu na razinu mora zove se
+        <strong>kota vode</strong>.</dd>
+      <dt>Kota nule letve (nula vodokaza)</dt><dd>Nadmorska visina početne točke vodokazne letve,
+        oznake „0”, izražena u metrima nad morem (m n. m.). Služi kao lokalna referentna razina na
+        mjernoj postaji. S njom se očitani vodostaj preračunava u apsolutnu visinu vodene
+        površine, odnosno u kotu vode.</dd>
+      <dt>TRST</dt><dd>Stariji visinski sustav, prema razini mora u Trstu iz 1875. Na njemu se još
+        uvijek temelje mnogi povijesni podaci i starije kote nula vodokaza.</dd>
+      <dt>HVRS71</dt><dd>Važeći službeni visinski sustav Republike Hrvatske, temeljen na pet
+        jadranskih mareografa. Kote u TRST-u i HVRS71 nisu jednake i ne smiju se miješati bez
+        preračuna.</dd>
+      <dt>HQ krivulja (H-Q krivulja, krivulja protoka ili konsumpcijska krivulja)</dt><dd>Grafički ili matematički
+        prikaz ovisnosti između vodostaja (<em>H</em>, u cm) i protoka vode (<em>Q</em>, u m³/s) na
+        određenom riječnom profilu, odnosno mjernoj postaji. Izrađuje se iz niza izravnih
+        hidrometrijskih mjerenja protoka pri različitim vodostajima. S njom se iz vodostaja koji se
+        stalno mjeri izračuna trenutačni protok, bez stalnih mjerenja na terenu.
+        Krivulje najčešće postavlja DHMZ, obično svake godine iznova, a program ih preuzima i ne
+        mijenja. Krivulja može imati više <em>odsječaka</em>, a svaki vrijedi u svom rasponu
+        vodostaja.</dd>
+      <dt>Stadij obrane od poplava</dt><dd>Propisana razina pripravnosti i djelovanja vodopravnih
+        službi i sustava civilne zaštite (stupanj mjera obrane od poplava). Po Državnom planu obrane
+        od poplava uspostavlja se kad vodostaj na mjerodavnom vodomjeru dosegne unaprijed utvrđenu
+        vrijednost ili kad nastanu drugi rizični uvjeti, npr. pojava leda ili oštećenje nasipa.
+        Stadija su četiri: <strong>pripremno stanje</strong>, <strong>redovna obrana</strong>,
+        <strong>izvanredna obrana</strong> i <strong>izvanredno stanje</strong>.</dd>
+      <dt>Tko proglašava stadij</dt><dd>Pripremno stanje i redovnu obranu proglašava rukovoditelj
+        obrane branjenog područja. Izvanrednu obranu i izvanredno stanje proglašava rukovoditelj
+        obrane sektora. U hitnim slučajevima izvanredno stanje može proglasiti i rukovoditelj
+        područja. Program pokaže da je prag dosegnut, ali obranu ne proglašava sam. Vidi
+        <a href="#dionica-obrana">Proglašavanje obrane</a>.</dd>
       <dt>Preventivna i aktivna obrana</dt><dd>Bez otvorenog dnevnika COP-a sektor je u
         preventivnoj obrani. Otvaranjem dnevnika počinje aktivna obrana u kojoj se vode
         dežurstva, proglašavaju stadiji i izrađuju izvješća. Dionica na kojoj nije proglašen

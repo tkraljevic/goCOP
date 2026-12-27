@@ -40,6 +40,9 @@ type OznakaKvara struct {
 	// označe dva računala bez veze, a gumb „Oznaka je pogrešna” u okviru
 	// briše sve.
 	Otvorenih int
+	// PokrivaDruga: zatvorena oznaka letve pokriva dio vremena neke od
+	// otvorenih oznaka, pa prognoza ta očitanja ne uzima ni nakon brisanja
+	PokrivaDruga bool
 }
 
 // ObrazacKvara je obrazac „Označi kvar uređaja”; Od je prijedlog za polje
@@ -58,8 +61,9 @@ type RedakOznake struct {
 	// DrugaOtvorena: oznaka je otvorena, a letva ima još jednu otvorenu, pa
 	// uređaj ostaje označen i kad se ova obriše
 	DrugaOtvorena bool
-	// PokrivaDruga: oznaka je zatvorena, a druga oznaka letve pokriva dio
-	// njezina vremena, pa prognoza ta očitanja ne uzima ni kad se ova obriše
+	// PokrivaDruga: druga oznaka letve pokriva dio vremena ove oznake (bilo
+	// otvorene ili zatvorene), pa prognoza ta očitanja ne uzima ni kad se ova
+	// obriše
 	PokrivaDruga bool
 	// Samo: oznaka je zatvorena u satu u kojem počinje, pa redak kaže samo
 	// taj sat („Samo 18. 12. u 21 h.”, Odluke (18. 12. 2026.))
@@ -103,7 +107,7 @@ func (h *ReadingsHandler) oznakaNaStranici(ctx context.Context, data *ReadingHis
 	if k != nil && k.Oznaka != nil {
 		o := k.Oznaka
 		data.OznakaKvara = &OznakaKvara{ID: o.ID, Od: satOznake(o.Od), Oznacio: o.Oznacio, Razlog: o.Razlog, Mijenja: o.Mijenja,
-			Otvorenih: max(otvorenih(oznake), 1)}
+			Otvorenih: max(otvorenih(oznake), 1), PokrivaDruga: otvorenePokrivaZatvorena(oznake, sada)}
 	}
 	if smije && prognoza.LetvaUlaziUPrognozu(st.Code) {
 		data.ObrazacKvara = obrazacKvara(k, data.Latest, oznake, sada)
@@ -196,7 +200,7 @@ func popisOznaka(oznake []models.KvarUredjaja, sada time.Time) []RedakOznake {
 	for i, o := range oznake {
 		r := RedakOznake{ID: o.ID, Od: satOznake(o.Od), Oznacio: o.Oznacio, Zatvorio: o.Zatvorio, Razlog: o.Razlog,
 			DrugaOtvorena: o.Aktivan() && otvorene > 1,
-			PokrivaDruga:  !o.Aktivan() && pokrivaJos(o, slices.Concat(oznake[:i], oznake[i+1:]), sada)}
+			PokrivaDruga:  pokrivaJos(o, slices.Concat(oznake[:i], oznake[i+1:]), sada)}
 		r.zatvorena(o)
 		out = append(out, r)
 	}
@@ -508,8 +512,17 @@ func porukaJedne(k *models.KvarUredjaja, ostale []models.KvarUredjaja, sada time
 // prije su oznake letve prije brisanja. Zatvorene ostaju, pa kad pokrivaju
 // dio vremena obrisanih, poruka o prognozi ništa ne tvrdi.
 func porukaOkvira(n int, prije []models.KvarUredjaja, sada time.Time) string {
+	if otvorenePokrivaZatvorena(prije, sada) {
+		return brisanjeOznaka(n)
+	}
+	return porukaBrisanja(n)
+}
+
+// otvorenePokrivaZatvorena javlja pokriva li neka zatvorena oznaka dio vremena
+// neke od otvorenih oznaka letve.
+func otvorenePokrivaZatvorena(oznake []models.KvarUredjaja, sada time.Time) bool {
 	var otvorene, zatvorene []models.KvarUredjaja
-	for _, o := range prije {
+	for _, o := range oznake {
 		if o.Aktivan() {
 			otvorene = append(otvorene, o)
 		} else {
@@ -518,10 +531,10 @@ func porukaOkvira(n int, prije []models.KvarUredjaja, sada time.Time) string {
 	}
 	for _, o := range otvorene {
 		if pokrivaJos(o, zatvorene, sada) {
-			return brisanjeOznaka(n)
+			return true
 		}
 	}
-	return porukaBrisanja(n)
+	return false
 }
 
 // pokrivaJos kaže pokriva li koja od ostalih oznaka letve dio vremena

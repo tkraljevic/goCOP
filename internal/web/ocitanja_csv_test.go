@@ -1,6 +1,8 @@
 package web
 
 import (
+	"bytes"
+	"encoding/csv"
 	"strings"
 	"testing"
 	"time"
@@ -350,5 +352,79 @@ func TestIspravakOdrazaUPregledu(t *testing.T) {
 	oznaciRetkeBezPrava(redci, func(*models.Reading) bool { return true }, func(*models.Reading) bool { return true })
 	if redci[0].Greska != "upisano na objektu, pa se ondje i ispravlja" {
 		t.Errorf("odraz: %q", redci[0].Greska)
+	}
+}
+
+// Očitanje bez izmjerenih vrijednosti (samo napomena ili samo stanje objekta /
+// zapornice) prolazi neizmijenjeno izvoz→uvoz bez greške i smije mu se
+// ispraviti napomena; greška je samo kad ispravak makne zadnju vrijednost ili
+// zadnji sadržaj.
+func TestOcitanjeSamoNapomenaIliStanjeObjektaUDatoteci(t *testing.T) {
+	kad := time.Date(2026, 9, 7, 8, 0, 0, 0, models.Zagreb)
+	sVodostajem := ocitanjeZaTest(kad, 120)
+	sVodostajem.Note = "visoka voda"
+	samoNapomena := models.Reading{ID: uuid.New(), MeasuredAt: kad.Add(time.Hour).UTC(), Source: models.ReadingSourceManual, Observer: "Ivo Proba", Note: "letva pod ledom"}
+	samoStanje := models.Reading{ID: uuid.New(), MeasuredAt: kad.Add(2 * time.Hour).UTC(), Source: models.ReadingSourceManual, Observer: "Ana Proba", StructureState: models.StructureStateStarting, Note: "radi jedna crpka"}
+	samoZapornica := models.Reading{ID: uuid.New(), MeasuredAt: kad.Add(3 * time.Hour).UTC(), Source: models.ReadingSourceManual, Observer: "Ana Proba", Gate: models.GateOpen}
+	prazno := models.Reading{ID: uuid.New(), MeasuredAt: kad.Add(4 * time.Hour).UTC(), Source: models.ReadingSourceManual}
+
+	sva := []models.Reading{sVodostajem, samoNapomena, samoStanje, samoZapornica, prazno}
+	postojeca := map[uuid.UUID]models.Reading{}
+	var buf bytes.Buffer
+	cw := csv.NewWriter(&buf)
+	cw.Comma = ';'
+	if err := cw.Write(stupciOcitanja); err != nil {
+		t.Fatal(err)
+	}
+	for _, rd := range sva {
+		postojeca[rd.ID] = rd
+		if err := cw.Write(redakIzvoza(rd, nil)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cw.Flush()
+
+	// Izvezena tablica vraćena bez izmjena ne mijenja ništa i ne javlja nijednu grešku
+	redci, err := citajOcitanja(buf.Bytes(), postojeca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(redci) != len(sva) {
+		t.Fatalf("redaka %d, očekivano %d", len(redci), len(sva))
+	}
+	for _, r := range redci {
+		if r.Greska != "" || r.Mijenja() {
+			t.Errorf("neizmijenjen redak %s javio grešku ili izmjenu: greska=%q izmjene=%+v", r.ID, r.Greska, r.Izmjene)
+		}
+	}
+
+	// Ispravak napomene na retku sa samo napomenom i brisanje napomene na retku sa stanjem objekta
+	izmjeneCSV := strings.Join(stupciOcitanja, ";") + "\n" +
+		samoNapomena.ID.String() + ";2026-09-07 09:00;;;;;Ivo Proba;letva oštećena;;;;;;;;;;\n" +
+		samoStanje.ID.String() + ";2026-09-07 10:00;;;;;Ana Proba;;;;;;;;;;;\n"
+	redci, err = citajOcitanja([]byte(izmjeneCSV), postojeca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(redci) != 2 || redci[0].Greska != "" || len(redci[0].Izmjene) != 1 || redci[0].Novo.Note != "letva oštećena" {
+		t.Errorf("ispravak napomene na retku bez vrijednosti: %+v", redci[0])
+	}
+	if redci[1].Greska != "" || len(redci[1].Izmjene) != 1 || redci[1].Novo.Note != "" {
+		t.Errorf("brisanje napomene na retku sa stanjem objekta: %+v", redci[1])
+	}
+
+	// Uklanjanje zadnje mjerene vrijednosti i uklanjanje jedine napomene mora biti greška
+	brisanjeCSV := strings.Join(stupciOcitanja, ";") + "\n" +
+		sVodostajem.ID.String() + ";2026-09-07 08:00;;;;;vodočuvar;visoka voda;;;;;;;;;;\n" +
+		samoNapomena.ID.String() + ";2026-09-07 09:00;;;;;Ivo Proba;;;;;;;;;;;\n"
+	redci, err = citajOcitanja([]byte(brisanjeCSV), postojeca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(redci) != 2 || !strings.Contains(redci[0].Greska, "za brisanje upiši") {
+		t.Errorf("uklonjen zadnji vodostaj mora biti greška: %+v", redci[0])
+	}
+	if !strings.Contains(redci[1].Greska, "za brisanje upiši") {
+		t.Errorf("uklonjena jedina napomena mora biti greška: %+v", redci[1])
 	}
 }

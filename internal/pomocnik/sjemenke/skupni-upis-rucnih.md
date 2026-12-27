@@ -2,12 +2,12 @@
 ime: skupni-upis-rucnih
 naslov: Skupni upis ručnih očitanja iz poruka
 alati: record_manual_readings
-kada: kad korisnik donese niz ručnih očitanja jedne letve iz poruka motritelja ili treba nadoknaditi zaostatak, i traži da se upišu
+kada: kad korisnik donese niz ručnih očitanja jedne letve iz poruka mjeritelja ili treba nadoknaditi zaostatak, i traži da se upišu
 ---
 ## Kad zvati
 
 `record_manual_readings` je alat za upis, i to samo za skupni upis: niz
-ručnih očitanja jedne letve prepisan iz poruka motritelja ili nadoknada
+ručnih očitanja jedne letve prepisan iz poruka mjeritelja ili nadoknada
 zaostatka. Imaš ga samo kad korisnik na svom ključu u Profilu uključi upis.
 
 Nije za svakodnevno upisivanje. Kad korisnik želi upisati jedno današnje

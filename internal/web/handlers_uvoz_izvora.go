@@ -169,6 +169,20 @@ func (h *UvozHandler) smijeSveLetve(perms *models.UserPermissions, f izvori.Form
 	return letve, nil
 }
 
+// pripremiZadatakIzvora provjerava pravo uvoza i za izvoz HIS-2000 dopunjava
+// kote nule letve radi prepoznavanja visinskog sustava snimki korita.
+func (h *UvozHandler) pripremiZadatakIzvora(d *UvozPageData, f izvori.Format, z *izvori.Zadatak) error {
+	if err := h.smijeUvesti(d, f, *z); err != nil {
+		return err
+	}
+	if f.Kod != "his2000" {
+		return nil
+	}
+	var err error
+	z.KotaStara, z.KotaNova, err = h.koteZaLetvu(z.Letva)
+	return err
+}
+
 // PregledIzvora čita odabrane datoteke i pokazuje što bi se zapisalo. Ništa
 // se ne upisuje: datoteke čekaju potvrdu pola sata.
 func (h *UvozHandler) PregledIzvora(w http.ResponseWriter, r *http.Request) {
@@ -189,7 +203,7 @@ func (h *UvozHandler) PregledIzvora(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	z := zadatakIzObrasca(r, d.PodaciDir, d.SlivZa)
-	if err := h.smijeUvesti(&d, f, z); err != nil {
+	if err := h.pripremiZadatakIzvora(&d, f, &z); err != nil {
 		d.ErrorMessage = err.Error()
 		h.pisi(w, d)
 		return
@@ -263,7 +277,7 @@ func (h *UvozHandler) UpisiIzvor(w http.ResponseWriter, r *http.Request) {
 	// upisuje se u svoj sliv, a ne u onaj iz obrasca.
 	c.zadatak.Sliv = slivLetve(c.zadatak.Letva, c.zadatak.Sliv, d.SlivZa)
 	f, _ := izvori.Nadji(c.format)
-	if err := h.smijeUvesti(&d, f, c.zadatak); err != nil {
+	if err := h.pripremiZadatakIzvora(&d, f, &c.zadatak); err != nil {
 		d.ErrorMessage = err.Error()
 		h.pisi(w, d)
 		return
@@ -290,6 +304,10 @@ func (h *UvozHandler) UpisiIzvor(w http.ResponseWriter, r *http.Request) {
 // općenita vrata: datoteka koja leži u stablu a nije ušla u arhivu nigdje se
 // ne vidi.
 func (h *UvozHandler) izgradiLetve(p *poslovi.Posao, letve []string, izvor string, his *izvori.HisDatoteke) error {
+	return h.izgradiLetveUz(p, letve, izvor, his, "")
+}
+
+func (h *UvozHandler) izgradiLetveUz(p *poslovi.Posao, letve []string, izvor string, his *izvori.HisDatoteke, dodatak string) error {
 	ishod := &ishodUvoza{}
 	var uKvaru []arhiva.NizUKvaru
 	for i, l := range letve {
@@ -305,10 +323,10 @@ func (h *UvozHandler) izgradiLetve(p *poslovi.Posao, letve []string, izvor strin
 	}
 	h.dopuniIshodGradnje(p, letve, izvor, ishod)
 	if his != nil {
-		p.Zavrsi(sazetakHIS(his, letve)+CijeliUKvarRijecima(uKvaru), ishod)
+		p.Zavrsi(sazetakHIS(his, letve)+CijeliUKvarRijecima(uKvaru)+dodatak, ishod)
 		return nil
 	}
-	p.Zavrsi(fmt.Sprintf("Upisano i ponovno izgrađeno: %s.", strings.Join(letve, ", "))+CijeliUKvarRijecima(uKvaru), ishod)
+	p.Zavrsi(fmt.Sprintf("Upisano i ponovno izgrađeno: %s.", strings.Join(letve, ", "))+CijeliUKvarRijecima(uKvaru)+dodatak, ishod)
 	return nil
 }
 
@@ -465,13 +483,27 @@ func (h *UvozHandler) PreuzmiHidroView(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
-			if z.Probno || len(ishod.Zapisano) == 0 {
-				p.Zavrsi(fmt.Sprintf("Na HydroViewu za %s ima %d %s u razdoblju; ništa nije zapisano.",
-					z.Letva, ishod.Vrijednosti, models.UzBrojHR(ishod.Vrijednosti, "vrijednost", "vrijednosti", "vrijednosti")), nil)
-				return nil
-			}
-			return h.izgradiLetve(p, []string{z.Letva}, "", nil)
+			return h.zavrsiHidroView(p, z, ishod)
 		})
 	d.PosaoID, d.PosaoNaziv = p.ID, p.Naziv
 	h.pisi(w, d)
+}
+
+func (h *UvozHandler) zavrsiHidroView(p *poslovi.Posao, z hvpovijest.Zadatak, ishod hvpovijest.Ishod) error {
+	napomena := napomenaNeuspjelihHV(ishod.Neuspjele)
+	if z.Probno || len(ishod.Zapisano) == 0 {
+		p.Zavrsi(fmt.Sprintf("Na HydroViewu za %s ima %d %s u razdoblju; ništa nije zapisano.",
+			z.Letva, ishod.Vrijednosti, models.UzBrojHR(ishod.Vrijednosti, "vrijednost", "vrijednosti", "vrijednosti"))+napomena, nil)
+		return nil
+	}
+	return h.izgradiLetveUz(p, []string{z.Letva}, "", nil, napomena)
+}
+
+func napomenaNeuspjelihHV(neuspjele []string) string {
+	if len(neuspjele) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" %s: %s. Posao možeš ponoviti.",
+		models.UzBrojHR(len(neuspjele), "Nije preuzeta veličina", "Nisu preuzete veličine", "Nisu preuzete veličine"),
+		strings.Join(neuspjele, ", "))
 }

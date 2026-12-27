@@ -14,7 +14,7 @@ import (
 )
 
 // Alat record_manual_readings (Odluke (9. 12. 2026.): „Da, samo skupni
-// upis”): niz ručnih očitanja jedne letve iz poruka motritelja ili
+// upis”): niz ručnih očitanja jedne letve iz poruka mjeritelja ili
 // nadoknada zaostatka, najviše 50 u pozivu. Svakodnevni upis ide kroz
 // program. Očitanje se upisuje kroz isti servis kao obrazac ručnog
 // očitanja, s korisnikom ključa i izvorom „pomoćnik preko MCP-a”. Očitanje koje
@@ -115,12 +115,13 @@ type rucnaZaUpis struct {
 func alatRecordManualReadings(iz IzvoriUpisa) Alat {
 	return Alat{
 		Ime: "record_manual_readings",
-		Opis: "Skupni upis ručnih očitanja vodostaja jedne letve iz poruka motritelja ili nadoknada zaostatka, najviše " +
+		Opis: "Skupni upis ručnih očitanja vodostaja jedne letve iz poruka mjeritelja ili nadoknada zaostatka, najviše " +
 			"50 u pozivu. Nije za svakodnevno upisivanje: jedno današnje očitanje korisnik upisuje u programu. Prvi " +
 			"poziv ništa ne upisuje, nego vraća prijedlog: što bi se upisalo, što se preskače jer već postoji, razliku " +
 			"prema mjernom uređaju i novi ispravak. Tek kad korisnik potvrdi, pozovi alat s proposal i confirm=true.",
-		Modul: models.ModuleReadings,
-		Upis:  true,
+		Modul:  models.ModuleReadings,
+		Upis:   true,
+		Ucinak: UpisSamoDodaje,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"station":{"type":"string","description":"Šifra, ime ili identifikator letve."},` +
 			`"readings":{"type":"array","maxItems":50,"description":"Ručna očitanja: vrijeme (naše vrijeme, npr. 2026-12-09 07:00) i vodostaj u centimetrima.",` +

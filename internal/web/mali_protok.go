@@ -56,14 +56,18 @@ func oznakaVelicine(velicina string, dec int, v float64, jed string) string {
 
 // oznakaPrognozeVelicine piše vrijednost i raspon prognozirane točke na grafu.
 func oznakaPrognozeVelicine(velicina string, dec int, q TockaPrognoze, jed string) string {
-	oznaka := oznakaVelicine(velicina, dec, q.Vrijednost, jed)
+	v, dolje, gore := q.Vrijednost, q.Dolje, q.Gore
+	if velicina != "protok" && dec == 0 {
+		v, dolje, gore = math.Round(v), math.Round(dolje), math.Round(gore)
+	}
+	oznaka := oznakaVelicine(velicina, dec, v, jed)
 	if q.Gore <= q.Dolje {
 		return oznaka
 	}
 	if velicina == "protok" {
 		dec = models.DecimaleProtoka(q.Vrijednost)
 	}
-	return oznaka + " (" + rasponHR(q.Dolje, q.Gore, dec) + ")"
+	return oznaka + " (" + rasponHR(dolje, gore, dec) + ")"
 }
 
 // graniceOsiVelicine računa raspon i korak okomite osi grafa. Za mali protok

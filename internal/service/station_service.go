@@ -167,6 +167,7 @@ func (s *StationService) canEditSection(perms *models.UserPermissions, sectionCo
 // CreateStation upisuje novu vodomjernu postaju u registar i, kad je zadana
 // dionica, odmah je proglašava njezinim mjerodavnim vodomjerom
 func (s *StationService) CreateStation(ctx context.Context, perms *models.UserPermissions, station *models.Station, sectionCode string) error {
+	sectionCode = strings.ToUpper(strings.TrimSpace(sectionCode))
 	if err := s.provjeriNovu(ctx, station); err != nil {
 		return err
 	}
@@ -177,13 +178,20 @@ func (s *StationService) CreateStation(ctx context.Context, perms *models.UserPe
 	station.Code = SifraNoveLetve(station.Code, station.Name)
 	preispitajPregled(station)
 
-	return s.upisiNovuLetvu(ctx, station)
+	if err := s.upisiNovuLetvu(ctx, station, sectionCode); err != nil {
+		return err
+	}
+	if sectionCode != "" && s.sseBroker != nil {
+		s.sseBroker.Broadcast("section_updated", fmt.Sprintf("Ažurirana dionica: %s", sectionCode), sectionCode)
+	}
+	return nil
 }
 
-// upisiNovuLetvu sprema novu letvu u bazu i sudar jedinstvene šifre (utrka dva
-// istodobna upisa) pretvara u GreskaPostajaPostoji na hrvatskom.
-func (s *StationService) upisiNovuLetvu(ctx context.Context, station *models.Station) error {
-	err := s.stationRepo.CreateStation(ctx, station)
+// upisiNovuLetvu sprema novu letvu u bazu (i po potrebi na dionicu) te sudar
+// jedinstvene šifre (utrka dva istodobna upisa) pretvara u GreskaPostajaPostoji
+// na hrvatskom.
+func (s *StationService) upisiNovuLetvu(ctx context.Context, station *models.Station, sectionCode string) error {
+	err := s.stationRepo.CreateStationOnSection(ctx, station, sectionCode)
 	if errors.Is(err, repository.ErrPostajaVecPostoji) {
 		existing, gerr := s.stationRepo.GetStationByCode(ctx, station.Code)
 		if gerr != nil {
@@ -251,6 +259,7 @@ func (s *StationService) ProvjeriNovuSifru(ctx context.Context, station *models.
 // ProvjeriUnos javlja grešku ako korisnik ne smije unijeti novu postaju na
 // dionicu. Postaju izvan dionice unosi samo globalni administrator.
 func (s *StationService) ProvjeriUnos(perms *models.UserPermissions, sectionCode string) error {
+	sectionCode = strings.ToUpper(strings.TrimSpace(sectionCode))
 	if sectionCode != "" {
 		return s.canEditSection(perms, sectionCode)
 	}

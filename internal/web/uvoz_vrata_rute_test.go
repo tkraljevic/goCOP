@@ -558,3 +558,42 @@ func TestStupacSvihVremenaIBrojeva(t *testing.T) {
 		t.Error("prazan broj je pročitan")
 	}
 }
+
+// Pregled sirotana u arhivi otvorenoj samo za čitanje ne smije pasti kad među
+// nizovima bez datoteke ima ispravljenih nizova (-ispravljeno).
+func TestSirotaniUArhiviUzIspravljeniBezDatoteke(t *testing.T) {
+	koren := t.TempDir()
+	baza := filepath.Join(t.TempDir(), "arhiva.db")
+	dan := time.Date(2026, 7, 1, 8, 0, 0, 0, time.UTC)
+	if _, err := arhiva.Upisi(koren, "sliv", "proba", "mjerilo-proba", "vodostaj", "satni",
+		[]arhiva.Redak{{Vrijeme: dan, Vrijednost: 150}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := arhiva.Upisi(koren, "sliv", "proba", arhiva.Ispravljeni("mjerilo-proba"), "vodostaj", "satni",
+		[]arhiva.Redak{{Vrijeme: dan, Vrijednost: 165}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := arhiva.Upisi(koren, "sliv", "proba", "drugi-proba", "vodostaj", "satni",
+		[]arhiva.Redak{{Vrijeme: dan, Vrijednost: 155}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := arhiva.Izgradi(koren, baza, "", io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	mapa := filepath.Join(koren, "sliv", "proba")
+	for _, f := range []string{
+		"proba_" + arhiva.Ispravljeni("mjerilo-proba") + "_vodostaj_satni_2026.csv",
+		"proba_drugi-proba_vodostaj_satni_2026.csv",
+	} {
+		if err := os.Remove(filepath.Join(mapa, f)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := sirotaniUArhivi(baza, koren)
+	if err != nil {
+		t.Fatalf("sirotaniUArhivi: %v", err)
+	}
+	if len(got) != 1 || got[0].Izvor != "drugi-proba" {
+		t.Fatalf("očekivan samo drugi-proba, dobiveno: %+v", got)
+	}
+}

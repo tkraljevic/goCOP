@@ -48,7 +48,7 @@ func TestIstiSatRucnoIspredUredjajaSvuda(t *testing.T) {
 	zoviAlat(t, p.izvoriAlata(p.prov), "get_station", `{"station":"primjerska-luka"}`, &letva)
 	var zadnja pomocnik.OdgovorZadnjih
 	zoviAlat(t, p.izvoriAlata(p.prov), "get_latest_readings", `{}`, &zadnja)
-	if letva.Latest == nil || letva.Latest.LevelCm != 412 || len(zadnja.Stations) == 0 || *zadnja.Stations[0].LevelCm != 412 {
+	if letva.Latest == nil || letva.Latest.LevelCm == nil || *letva.Latest.LevelCm != 412 || len(zadnja.Stations) == 0 || *zadnja.Stations[0].LevelCm != 412 {
 		t.Errorf("pomoćnik: letva %+v, zadnja %+v", letva.Latest, zadnja.Stations)
 	}
 }

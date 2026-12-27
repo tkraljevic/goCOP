@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -106,10 +107,33 @@ func NewIzvjescaRepository(db *sql.DB, rec *ledger.Recorder) *IzvjescaRepository
 	return &IzvjescaRepository{db: db, rec: rec}
 }
 
-// Save upisuje ili mijenja izvješće i bilježi verziju
+// ErrIzvjescePromijenjeno javlja da je spremljeno izvješće u međuvremenu
+// nastalo ili se promijenilo otkad je osoba otvorila obrazac.
+type ErrIzvjescePromijenjeno struct {
+	ID     string
+	Oznaka string // kad za taj dan već postoji izvješće, npr. „izvješće dionice P.1.1 za 10.4.2026.”
+	Tko    string
+	Kada   time.Time
+}
+
+func (e *ErrIzvjescePromijenjeno) Error() string {
+	opis := ""
+	if !e.Kada.IsZero() {
+		opis = " (zadnji upis: " + strings.TrimPrefix(e.Tko+", ", ", ") + e.Kada.In(models.Zagreb).Format("2.1.2006. u 15:04") + ")"
+	}
+	if e.Oznaka != "" {
+		return "Tvoj unos nije spremljen: " + e.Oznaka + " već postoji" + opis + "."
+	}
+	return "Tvoj unos nije spremljen: izvješće je u međuvremenu promijenjeno" + opis + "."
+}
+
+// Save upisuje ili mijenja izvješće i bilježi verziju; kad je zadana
+// ZatekaoVerziju, u istoj transakciji provjerava da se izvješće u međuvremenu
+// nije promijenilo ni nastalo za taj dan.
 func (r *IzvjescaRepository) Save(ctx context.Context, i *models.DnevnoIzvjesce) error {
 	now := time.Now().UTC()
-	if i.ID == "" {
+	novo := i.ID == ""
+	if novo {
 		id, err := uuid.NewV7()
 		if err != nil {
 			return err
@@ -129,18 +153,76 @@ func (r *IzvjescaRepository) Save(ctx context.Context, i *models.DnevnoIzvjesce)
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, izvjesceUpsert, args...); err != nil {
-		return fmt.Errorf("upis dnevnog izvješća: %w", err)
+	if err := provjeriVerzijuDnevnogTx(ctx, tx, i, novo); err != nil {
+		return err
 	}
-	if i.JournalID != "" {
-		_, err = r.rec.RecordIn(ctx, tx, channelOfJournal(ctx, tx, i.JournalID), EntityDnevnaIzvjesca, i.ID, i)
-	} else {
-		_, err = r.rec.Record(ctx, tx, EntityDnevnaIzvjesca, i.ID, i)
+	if err := upisiIzvjesceTx(ctx, tx, r.rec, izvjesceUpsert, "upis dnevnog izvješća", i.JournalID, EntityDnevnaIzvjesca, i.ID, i, args); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	osvjeziZatekao(&i.ZatekaoVerziju, i.UpdatedAt)
+	return nil
+}
+
+// upisiIzvjesceTx upisuje izvješće i njegovu verziju u istoj transakciji,
+// kanalom dnevnika COP-a kad ga ima.
+func upisiIzvjesceTx(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, upsertSQL, errPrefix, journalID, entity, id string, payload any, args []any) error {
+	if _, err := tx.ExecContext(ctx, upsertSQL, args...); err != nil {
+		return fmt.Errorf("%s: %w", errPrefix, err)
+	}
+	if journalID != "" {
+		_, err := rec.RecordIn(ctx, tx, channelOfJournal(ctx, tx, journalID), entity, id, payload)
+		return err
+	}
+	_, err := rec.Record(ctx, tx, entity, id, payload)
+	return err
+}
+
+// osvjeziZatekao poslije upisa pamti novu verziju, da isti zapis u memoriji
+// smije spremiti još jednom.
+func osvjeziZatekao(zatekao **time.Time, updated time.Time) {
+	if *zatekao != nil {
+		t := updated
+		*zatekao = &t
+	}
+}
+
+// provjeriVerzijuDnevnogTx odbija upis kad je izvješće u međuvremenu nastalo
+// ili se promijenilo. Izvješće koje je netko obrisao smije se spremiti.
+func provjeriVerzijuDnevnogTx(ctx context.Context, tx *sql.Tx, i *models.DnevnoIzvjesce, novo bool) error {
+	if i.ZatekaoVerziju == nil {
+		return nil
+	}
+	if novo {
+		cur, err := scanIzvjesce(tx.QueryRowContext(ctx, `SELECT `+izvjesceColumns+izvjesceFrom+` WHERE i.section_code = ? AND i.dan = ?`, i.SectionCode, dayKey(i.Dan)))
+		if err == sql.ErrNoRows {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return &ErrIzvjescePromijenjeno{
+			ID: cur.ID, Oznaka: fmt.Sprintf("izvješće dionice %s za %s", i.SectionCode, i.Dan.Format("2.1.2006.")),
+			Tko: cur.ZadnjiSpremio(cur.PredanoAt, cur.Izradio), Kada: cur.UpdatedAt,
+		}
+	}
+	// Pravo pisanja uzima prvi upis transakcije, kao u SaveAktIstuVerziju.
+	if _, err := tx.ExecContext(ctx, `UPDATE dnevna_izvjesca SET updated_at = updated_at WHERE id = ?`, i.ID); err != nil {
+		return err
+	}
+	cur, err := scanIzvjesce(tx.QueryRowContext(ctx, `SELECT `+izvjesceColumns+izvjesceFrom+` WHERE i.id = ?`, i.ID))
+	if err == sql.ErrNoRows {
+		return nil
 	}
 	if err != nil {
 		return err
 	}
-	return tx.Commit()
+	if !cur.UpdatedAt.Equal(*i.ZatekaoVerziju) {
+		return &ErrIzvjescePromijenjeno{ID: cur.ID, Tko: cur.ZadnjiSpremio(cur.PredanoAt, cur.Izradio), Kada: cur.UpdatedAt}
+	}
+	return nil
 }
 
 // Get vraća izvješće; nil kad ga nema

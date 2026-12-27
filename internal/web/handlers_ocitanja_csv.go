@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/csv"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -109,7 +110,7 @@ func (h *ReadingsHandler) HandleOcitanjaIzvoz(w http.ResponseWriter, r *http.Req
 	}
 	sve, err := h.readingService.List(r.Context(), f)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		greskaIzvozaOcitanja(w, err)
 		return
 	}
 	// bez oznaka datoteka bi tvrdila da kvara nije bilo
@@ -144,6 +145,16 @@ func (h *ReadingsHandler) HandleOcitanjaIzvoz(w http.ResponseWriter, r *http.Req
 			return
 		}
 	}
+}
+
+// greskaIzvozaOcitanja: datoteka bez starijih očitanja izgledala bi kao da ih
+// nije bilo, pa se uz zatvorenu arhivu ne slaže.
+func greskaIzvozaOcitanja(w http.ResponseWriter, err error) {
+	if errors.Is(err, repository.ErrArhivaZaboravljenih) {
+		http.Error(w, "Datoteka nije složena: starija očitanja čuva arhiva vodostaja, a ona sad nije otvorena. Pokušaj ponovno kasnije.", http.StatusServiceUnavailable)
+		return
+	}
+	http.Error(w, err.Error(), http.StatusInternalServerError)
 }
 
 // uRazdoblju sužava popis na isti pogled koji stranica pokazuje.
@@ -405,7 +416,7 @@ func citajOcitanja(sadrzaj []byte, postojeca map[uuid.UUID]models.Reading) ([]Re
 		red.ID = id
 		staro, ima := postojeca[id]
 		if !ima {
-			red.Greska = "tog očitanja nema na ovoj letvi — je li datoteka s druge?"
+			red.Greska = greskaNepoznatogOcitanja
 			out = append(out, red)
 			continue
 		}
@@ -461,8 +472,8 @@ func citajOcitanja(sadrzaj []byte, postojeca map[uuid.UUID]models.Reading) ([]Re
 		if iNapomena >= 0 {
 			novo.Note = poljeTeksta(r, iNapomena)
 		}
-		if !novo.HasAnyValue() {
-			red.Greska = "očitanje bez vodostaja, temperature i protoka — za brisanje upiši „da“ u stupac obrisi"
+		if g := greskaPraznogOcitanja(staro, novo); g != "" {
+			red.Greska = g
 			out = append(out, red)
 			continue
 		}
@@ -471,6 +482,19 @@ func citajOcitanja(sadrzaj []byte, postojeca map[uuid.UUID]models.Reading) ([]Re
 		out = append(out, red)
 	}
 	return out, nil
+}
+
+// greskaPraznogOcitanja javlja grešku kad je ispravak iz retka maknuo zadnju
+// izmjerenu vrijednost koju je zapis imao, ili zadnju napomenu zapisa bez
+// izmjerenih vrijednosti i stanja objekta.
+func greskaPraznogOcitanja(staro, novo models.Reading) string {
+	if staro.HasAnyValue() && !novo.HasAnyValue() {
+		return "očitanje bez vodostaja, temperature i protoka — za brisanje upiši „da“ u stupac obrisi"
+	}
+	if staro.ImaSadrzaj() && !novo.ImaSadrzaj() {
+		return "očitanje bez vrijednosti i napomene — za brisanje upiši „da“ u stupac obrisi"
+	}
+	return ""
 }
 
 // dodatnaPoljaIzRetka čita decimalne veličine i ledenu pojavu iz retka CSV-a.
@@ -756,7 +780,7 @@ func (h *ReadingsHandler) HandleOcitanjaUvoz(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	postojeca, err := h.ocitanjaLetve(r, station, structure)
+	postojeca, bezArhive, err := h.ocitanjaLetve(r, station, structure)
 	if err != nil {
 		redirectWith(w, r, back, "error", err.Error())
 		return
@@ -766,6 +790,7 @@ func (h *ReadingsHandler) HandleOcitanjaUvoz(w http.ResponseWriter, r *http.Requ
 		redirectWith(w, r, back, "error", err.Error())
 		return
 	}
+	objasniNepoznata(redci, bezArhive)
 	oznaciIzvanRasponaIspravaka(redci, station, time.Now())
 	ctx := r.Context()
 	oznaciRetkeBezPrava(redci,
@@ -826,7 +851,7 @@ func (h *ReadingsHandler) HandleOcitanjaPotvrda(w http.ResponseWriter, r *http.R
 		redirectWith(w, r, back, "error", "Neispravan zahtjev")
 		return
 	}
-	postojeca, err := h.ocitanjaLetve(r, station, structure)
+	postojeca, bezArhive, err := h.ocitanjaLetve(r, station, structure)
 	if err != nil {
 		redirectWith(w, r, back, "error", err.Error())
 		return
@@ -841,7 +866,7 @@ func (h *ReadingsHandler) HandleOcitanjaPotvrda(w http.ResponseWriter, r *http.R
 		}
 		staro, ima := postojeca[id]
 		if !ima {
-			greske = append(greske, "očitanje više ne postoji")
+			greske = append(greske, porukaNestalog(bezArhive))
 			continue
 		}
 		if nth(r.Form["stanje"], i) != stanjeOcitanja(staro) {
@@ -1030,9 +1055,33 @@ func oznaciRetkeBezPrava(redci []RedakOcitanja, smijeObrisati, smijeIspraviti fu
 	}
 }
 
-// ocitanjaLetve vraća sva očitanja letve po identifikatoru.
+const (
+	greskaNepoznatogOcitanja = "tog očitanja nema na ovoj letvi — je li datoteka s druge?"
+	greskaOcitanjaIzArhive   = "tog očitanja nema u bazi, a arhiva vodostaja sad nije otvorena; pokušaj ponovno kasnije"
+)
+
+// objasniNepoznata: uz zatvorenu arhivu nepoznato očitanje ne mora biti s druge
+// letve, nego starije očitanje koje drži arhiva.
+func objasniNepoznata(redci []RedakOcitanja, bezArhive bool) {
+	for i := range redci {
+		if bezArhive && redci[i].Greska == greskaNepoznatogOcitanja {
+			redci[i].Greska = greskaOcitanjaIzArhive
+		}
+	}
+}
+
+func porukaNestalog(bezArhive bool) string {
+	if bezArhive {
+		return greskaOcitanjaIzArhive
+	}
+	return "očitanje više ne postoji"
+}
+
+// ocitanjaLetve vraća sva očitanja letve po identifikatoru. Kad starija drži
+// zatvorena arhiva, vraća ona iz baze i true, pa se novija i dalje daju
+// ispraviti.
 func (h *ReadingsHandler) ocitanjaLetve(r *http.Request,
-	station *models.Station, structure *models.Structure) (map[uuid.UUID]models.Reading, error) {
+	station *models.Station, structure *models.Structure) (map[uuid.UUID]models.Reading, bool, error) {
 	f := repository.ReadingFilter{}
 	if structure != nil {
 		f.StructureID = structure.ID.String()
@@ -1040,14 +1089,15 @@ func (h *ReadingsHandler) ocitanjaLetve(r *http.Request,
 		f.StationID = station.ID.String()
 	}
 	sve, err := h.readingService.List(r.Context(), f)
-	if err != nil {
-		return nil, err
+	bezArhive := errors.Is(err, repository.ErrArhivaZaboravljenih)
+	if err != nil && !bezArhive {
+		return nil, false, err
 	}
 	out := make(map[uuid.UUID]models.Reading, len(sve))
 	for _, rd := range sve {
 		out[rd.ID] = rd
 	}
-	return out, nil
+	return out, bezArhive, nil
 }
 
 func cmIzObrasca(s string) *int {

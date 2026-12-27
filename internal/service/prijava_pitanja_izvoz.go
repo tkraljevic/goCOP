@@ -36,14 +36,10 @@ func imaBrojke(s string) bool { return brojSJedinicom.MatchString(s) }
 
 // redakZaUcenje slaže redak izvoza iz uvrštenog pitanja
 func redakZaUcenje(p *models.PrijavaGreske) RedakPitanjaZaUcenje {
-	id := p.ID
-	if len(id) > 8 {
-		id = id[:8]
-	}
 	stranica, _, _ := strings.Cut(p.Stranica, "?")
 	stranica, _, _ = strings.Cut(stranica, "#")
 	return RedakPitanjaZaUcenje{
-		ID:             "korisnik-" + id,
+		ID:             "korisnik-" + p.ID,
 		Tema:           p.TemaObjave,
 		Pitanje:        p.PitanjeZaObjavu,
 		AutorPitanja:   "korisnik",

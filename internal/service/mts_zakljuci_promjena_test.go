@@ -183,17 +183,18 @@ func TestUzSadasnjeKnjizno(t *testing.T) {
 	}
 	stavke := redci()
 	knjizno := map[string]float64{"v|" + models.OblikPrazno: -10, "v|" + models.OblikPunjeno: 0.1 + 0.2, "l|": 5 + 2e-9, "nema|": 7}
-	deset, pet := 10.0, 5.0
+	deset, pet, cetiri := 10.0, 5.0, 4.0
 	ocekivano := redci()
 	ocekivano[0].Knjizno, ocekivano[0].KnjiznoPrije = -10, &deset
 	ocekivano[2].Knjizno, ocekivano[2].KnjiznoPrije = 5+2e-9, &pet
-	if ima := uzSadasnjeKnjizno(stavke, vrste, knjizno); !reflect.DeepEqual(ima, ocekivano) {
+	ocekivano[3].Knjizno, ocekivano[3].KnjiznoPrije = 7, &cetiri // obrisana iz kataloga, a roba je u knjizi
+	if ima := uzSadasnjeKnjizno(stavke, knjizno); !reflect.DeepEqual(ima, ocekivano) {
 		t.Errorf("%+v, očekivano %+v", ima, ocekivano)
 	}
 	if !reflect.DeepEqual(stavke, redci()) {
 		t.Errorf("izvorni redci su promijenjeni: %+v", stavke)
 	}
-	if p := strings.Join(promjeneKnjiznog(stavke, vrste, knjizno), "; "); p != "Probne vreće (prazno) bilo 10, sada -10 kom; Lopata bilo 5, sada 5 kom" {
+	if p := strings.Join(promjeneKnjiznog(stavke, vrste, knjizno), "; "); p != "Probne vreće (prazno) bilo 10, sada -10 kom; Lopata bilo 5, sada 5 kom; sredstvo obrisano iz kataloga (nema) bilo 4, sada 7 " {
 		t.Errorf("promjene: %q", p)
 	}
 }

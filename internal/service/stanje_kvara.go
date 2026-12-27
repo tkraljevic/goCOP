@@ -544,16 +544,47 @@ func (p *ProvjeraKvara) naucenost(ctx context.Context, sifra string) plato.Nauce
 	return plato.Naucena
 }
 
-// BezOznacenih su očitanja letve sifra bez vrijednosti uređaja pod ručnom
-// oznakom kvara. ok je netočno kad se oznake ne daju pročitati: tada se ne
-// zna koja su očitanja dobra.
-func (p *ProvjeraKvara) BezOznacenih(ctx context.Context, sifra string, sva []models.Reading) (dobra []models.Reading, ok bool) {
+// BezKvara su očitanja letve sifra bez vrijednosti mjernog uređaja u kvaru
+// (ručna oznaka, prepoznati kvar, nagli pad, čekanje ručnog očitanja ili
+// prevelik ispravak). ok je netočno kad se za neko očitanje uređaja kvar ne
+// da provjeriti: tada se ne zna koja su očitanja dobra.
+func (p *ProvjeraKvara) BezKvara(ctx context.Context, sifra string, umjerenje models.Umjerenje, sva []models.Reading) (dobra []models.Reading, ok bool) {
 	odUredjaja := func(o models.Reading) bool { return o.Source != models.ReadingSourceManual }
-	if p == nil || !slices.ContainsFunc(sva, odUredjaja) {
+	if p == nil || sifra == "" || !slices.ContainsFunc(sva, odUredjaja) {
 		return sva, true
 	}
-	k := p.samoOznake(ctx, sifra)
-	return slices.DeleteFunc(slices.Clone(sva), k.PodOznakom), !k.Neprovjeren()
+	k := p.Trenutno(ctx, &models.Station{Code: sifra}, najranijeVrijeme(sva)).UzUmjerenje(umjerenje)
+	return filtrirajBezKvara(sva, k)
+}
+
+// najranijeVrijeme je najstariji trenutak mjerenja u nepraznom popisu očitanja.
+func najranijeVrijeme(sva []models.Reading) time.Time {
+	od := sva[0].MeasuredAt
+	for _, o := range sva[1:] {
+		if o.MeasuredAt.Before(od) {
+			od = o.MeasuredAt
+		}
+	}
+	return od
+}
+
+// filtrirajBezKvara izbacuje vrijednosti mjernog uređaja u kvaru (A ili B);
+// ručna očitanja ostaju, a neprovjereno očitanje uređaja (C) vraća false.
+func filtrirajBezKvara(sva []models.Reading, k KvarLetve) ([]models.Reading, bool) {
+	out := make([]models.Reading, 0, len(sva))
+	for _, o := range sva {
+		if o.Source == models.ReadingSourceManual {
+			out = append(out, o)
+			continue
+		}
+		switch k.Za(o).Slucaj {
+		case KvarNeprovjeren:
+			return nil, false
+		case BezKvara:
+			out = append(out, o)
+		}
+	}
+	return out, true
 }
 
 // oznakeLetve su ručne oznake kvara letve i je li ih se dalo pročitati.

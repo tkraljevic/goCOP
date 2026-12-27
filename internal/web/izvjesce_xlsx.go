@@ -247,6 +247,7 @@ func (x listLetve) historijat(iz IzvjesceLetve) {
 		}
 		x.tablica([]string{"Veličina", "Korak", "Razdoblje", "Zapisa", "Izvori"}, rows)
 	}
+	x.ogradeUzNizove(iz)
 	if len(iz.Krivulje) > 0 {
 		x.naslov("Krivulje protoka")
 		var rows [][]string
@@ -264,17 +265,9 @@ func (x listLetve) historijat(iz IzvjesceLetve) {
 		x.tablica([]string{"Vrijedi", "Odsječaka", "Raspon vodostaja", "Izvor"}, rows)
 	}
 	if len(iz.ValoviZbroj) > 0 {
-		x.naslov("Valovi obrane u nizu")
-		var rows [][]string
-		for _, z := range iz.ValoviZbroj {
-			rows = append(rows, []string{z.Stupanj.Label(), fmt.Sprintf("%+d", z.PragCm), strconv.Itoa(z.Valova), z.UkupnoHR(), z.UkupnoIznadHR(), z.UdioHR(iz.ValoviNiz.Trajanje()), z.NajduljeHR()})
-		}
-		x.tablica([]string{"Stanje", "Prag (cm)", "Valova", "Ukupno u stanju", "Iznad praga", "Udio", "Najdulje"}, rows)
+		x.valoviZbroj(iz)
 	}
-	if valovi := najvisiValovi(iz.Valovi, valovaUIzvjescu); len(valovi) > 0 {
-		x.naslov(fmt.Sprintf("Najviši valovi (%d)", len(valovi)))
-		x.tablica(tablicaValova(valovi, iz.ValoviZbroj))
-	}
+	x.najvisiValovi(iz)
 	if len(iz.Episodes) > 0 {
 		x.naslov("Proglašene obrane")
 		var rows [][]string
@@ -289,6 +282,103 @@ func (x listLetve) historijat(iz IzvjesceLetve) {
 	}
 }
 
+// ogradeUzNizove ispisuje izdavačeve i vlastite ograde uz izvorne nizove
+// istim redom i riječima kao stranica historijata; bez ograda tablice nema.
+// Tekst ide kroz tablica/xlsxw.T kao inlineStr, pa vodeći =, +, - ili @
+// u Excelu ostaju običan tekst.
+func (x listLetve) ogradeUzNizove(iz IzvjesceLetve) {
+	var rows [][]string
+	for _, n := range iz.Nizovi {
+		if t := strings.TrimSpace(n.Napomena); t != "" {
+			rows = append(rows, []string{
+				models.NazivVelicine(n.Velicina), models.NazivIzvora(n.Izvor),
+				datumXLSX(n.Od) + " – " + datumXLSX(n.Do), t + " (iz izdanja)",
+			})
+		}
+		for _, o := range iz.Station.OgradeNiza {
+			if !o.VrijediZa(n.Izvor, n.Velicina) {
+				continue
+			}
+			rows = append(rows, []string{
+				models.NazivVelicine(n.Velicina), models.NazivIzvora(n.Izvor),
+				razdobljeOgradeXLSX(n, o), tekstOgradeXLSX(o),
+			})
+		}
+	}
+	if len(rows) == 0 {
+		return
+	}
+	x.naslov("Ograde uz nizove")
+	x.tablica([]string{"Veličina", "Izvor", "Razdoblje", "Što treba znati"}, rows)
+}
+
+func razdobljeOgradeXLSX(n models.HidroNiz, o models.OgradaNiza) string {
+	switch {
+	case o.Od != "" && o.Do != "":
+		return datumXLSX(o.Od) + " – " + datumXLSX(o.Do)
+	case o.Od != "":
+		return "od " + datumXLSX(o.Od)
+	case o.Do != "":
+		return "do " + datumXLSX(o.Do)
+	default:
+		return datumXLSX(n.Od) + " – " + datumXLSX(n.Do)
+	}
+}
+
+func tekstOgradeXLSX(o models.OgradaNiza) string {
+	if r := o.Raspon(); r != "" {
+		return r + ": " + o.Tekst
+	}
+	return o.Tekst
+}
+
+// napomenaRubVala objašnjava znak + uz trajanje vala koji dodiruje rub niza ili rupu.
+const napomenaRubVala = "Znak + znači da val dodiruje rub niza ili rupu u podacima dulju od tri dana i da je trajanje najmanje toliko."
+
+// valoviZbroj ispisuje zbroj valova obrane po stupnjevima u Excelu i dodaje
+// znak + i objašnjenje kad barem jedan stupanj ima val na rubu niza ili rupe.
+func (x listLetve) valoviZbroj(iz IzvjesceLetve) {
+	x.naslov("Valovi obrane u nizu")
+	var rows [][]string
+	imaRub := false
+	for _, z := range iz.ValoviZbroj {
+		ukupno, iznad, najdulje := z.UkupnoHR(), z.UkupnoIznadHR(), z.NajduljeHR()
+		if z.NaRubu {
+			imaRub = true
+			ukupno, iznad, najdulje = ukupno+" +", iznad+" +", najdulje+" +"
+		}
+		rows = append(rows, []string{z.Stupanj.Label(), fmt.Sprintf("%+d", z.PragCm), strconv.Itoa(z.Valova), ukupno, iznad, z.UdioHR(iz.ValoviNiz.Trajanje()), najdulje})
+	}
+	x.tablica([]string{"Stanje", "Prag (cm)", "Valova", "Ukupno u stanju", "Iznad praga", "Udio", "Najdulje"}, rows)
+	if imaRub {
+		x.napomena(napomenaRubVala)
+	}
+}
+
+// najvisiValovi ispisuje tablicu najviših valova u Excelu i dodaje objašnjenje
+// znaka + kad barem jedan prikazani val dodiruje rub niza ili rupu.
+func (x listLetve) najvisiValovi(iz IzvjesceLetve) {
+	valovi := najvisiValovi(iz.Valovi, valovaUIzvjescu)
+	if len(valovi) == 0 {
+		return
+	}
+	x.naslov(fmt.Sprintf("Najviši valovi (%d)", len(valovi)))
+	x.tablica(tablicaValova(valovi, iz.ValoviZbroj))
+	if imaRubValova(valovi) {
+		x.napomena(napomenaRubVala)
+	}
+}
+
+// imaRubValova javlja dodiruje li ijedan val rub niza ili dugu rupu u podacima.
+func imaRubValova(valovi []models.Val) bool {
+	for _, v := range valovi {
+		if v.NaRubu() {
+			return true
+		}
+	}
+	return false
+}
+
 // tablicaValova daje zaglavlje i retke tablice najviših valova: početak i
 // kraj vala, vrh, najviši stupanj te za svaki stupanj iz zbroja kada bi po
 // vodostaju počeo i završio — isto što stranica pokazuje po valu. Pet
@@ -301,9 +391,32 @@ func tablicaValova(valovi []models.Val, zbroj []models.ZbrojStupnja) ([]string, 
 	redci := make([][]string, 0, len(valovi))
 	for _, v := range valovi {
 		r := []string{v.PoceloHR(), v.ZavrsiloHR(), v.VrhLabel(), v.VrhKadHR(), v.NajviseDosegnuto().Label()}
-		redci = append(redci, append(r, celijeStupnjevaVala(v, zbroj)...))
+		redci = append(redci, append(r, celijeStupnjevaValaXLSX(v, zbroj)...))
 	}
 	return glave, redci
+}
+
+// celijeStupnjevaValaXLSX daje po jednu ćeliju za svaki stupanj iz zbroja za
+// Excel, sa znakom + uz trajanje kad stupanj dodiruje rub niza ili rupu.
+func celijeStupnjevaValaXLSX(v models.Val, zbroj []models.ZbrojStupnja) []string {
+	celije := make([]string, 0, len(zbroj))
+	for _, z := range zbroj {
+		s := v.StupanjZa(z.Stupanj)
+		if s == nil {
+			celije = append(celije, "—")
+			continue
+		}
+		plus := ""
+		if s.NaRubu() {
+			plus = " +"
+		}
+		c := fmt.Sprintf("%s h%s\n%s → %s", brojHR(s.Sati()), plus, s.PoceloHR(), s.ZavrsiloHR())
+		if s.Prekidan() {
+			c += fmt.Sprintf("\nu %d %s", s.Navrata, models.UzBrojHR(s.Navrata, "navratu", "navrata", "navrata"))
+		}
+		celije = append(celije, c)
+	}
+	return celije
 }
 
 // znakova je koliko znakova teksta sigurno stane u redak stupca i: širina
@@ -350,8 +463,7 @@ func (x listLetve) ocitanja(iz IzvjesceLetve) {
 		naslov += " — " + iz.OcitanjaOpis
 	}
 	x.naslov(naslov)
-	if len(iz.Ocitanja) == 0 {
-		x.napomena("U odabranom razdoblju nema upisanih očitanja.")
+	if !iz.uvodOcitanja(x.napomena) {
 		return
 	}
 	glave := []string{"Vrijeme", "Vodostaj (cm)"}
@@ -455,4 +567,19 @@ func (x listLetve) ocitanja(iz IzvjesceLetve) {
 	}
 	x.napomena(iz.napomenaStarihKvara())
 	x.napomena("Kota vode i protok nisu mjereni nego preračunati iz kote nule vodomjera i službene krivulje protoka koja je tada vrijedila.")
+}
+
+// uvodOcitanja upisuje napomenu o nedostupnoj arhivi ili praznom razdoblju
+// i javlja treba li nastaviti s tablicom očitanja.
+func (iz IzvjesceLetve) uvodOcitanja(napomena func(string)) bool {
+	if iz.NapomenaArhive != "" {
+		napomena(iz.NapomenaArhive)
+	}
+	if len(iz.Ocitanja) == 0 {
+		if iz.NapomenaArhive == "" {
+			napomena("U odabranom razdoblju nema upisanih očitanja.")
+		}
+		return false
+	}
+	return true
 }

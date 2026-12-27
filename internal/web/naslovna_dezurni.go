@@ -75,6 +75,17 @@ const (
 	kDnevnikCOP    = "dnevnik-cop"
 )
 
+// sektoriDezurnog su jedinstveni sektori valjanih dužnosti dežurnog operatera
+func sektoriDezurnog(u *models.User, sad time.Time) []string {
+	var out []string
+	for _, d := range models.VazecaZaduzenja(u.Duties, sad) {
+		if d.Role == models.RoleOperator && d.SectorID != nil && *d.SectorID != "" && !slices.Contains(out, *d.SectorID) {
+			out = append(out, *d.SectorID)
+		}
+	}
+	return out
+}
+
 // dezurnaDuznost je valjana dužnost dežurnog operatera osobe, sa sektorom;
 // nil kad je nema
 func dezurnaDuznost(u *models.User, sad time.Time) *models.Duty {

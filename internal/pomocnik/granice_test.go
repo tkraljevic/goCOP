@@ -123,7 +123,7 @@ func TestSkupniUpisPrekinutNaPola(t *testing.T) {
 	upisniServis := func(izvedi Izvedba, najdulje time.Duration) *Servis {
 		s, err := Novi(Postavke{Moduli: o.moduli, Zapis: NoviZapisPoziva(o.baza), NajduljiPoziv: najdulje,
 			Alati: []Alat{{Ime: "record_manual_readings", Opis: "probni skupni upis",
-				Modul: Uvijek, Upis: true, Ulaz: json.RawMessage(`{"type":"object"}`), Izvedi: izvedi}}})
+				Modul: Uvijek, Upis: true, Ucinak: UpisSamoDodaje, Ulaz: json.RawMessage(`{"type":"object"}`), Izvedi: izvedi}}})
 		if err != nil {
 			t.Fatal(err)
 		}

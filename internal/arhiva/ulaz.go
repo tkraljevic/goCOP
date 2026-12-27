@@ -236,9 +236,43 @@ func Upisi(koren, sliv, letva, izvor, velicina, vrsta string, redci []Redak) (st
 // nje više nema.
 var redUpisa sync.RWMutex
 
+// DatotekePoUzorku vraća pune staze zapisa u mapi čiji naziv odgovara
+// uzorku (filepath.Match), poredane po nazivu. Mapu čita izravno
+// (os.ReadDir), pa posebni znakovi u stazi do mape ([ ] * ?) ne smetaju.
+// Mapa koje nema vraća prazan popis bez greške; nečitljiva mapa je greška.
+func DatotekePoUzorku(mapa, uzorak string) ([]string, error) {
+	unosi, err := os.ReadDir(mapa)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var out []string
+	for _, u := range unosi {
+		ime := u.Name()
+		ok, err := filepath.Match(uzorak, ime)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, filepath.Join(mapa, ime))
+		}
+	}
+	return out, nil
+}
+
 // upisi je Upisi bez reda; zove se dok pozivatelj drži redUpisa.
 func upisi(koren, sliv, letva, izvor, velicina, vrsta string, redci []Redak) (string, error) {
 	mapa, err := mapaZaUpis(koren, sliv, letva, izvor, velicina, vrsta, len(redci))
+	if err != nil {
+		return "", err
+	}
+	// Isti niz zna prije stajati pod drugim razdobljem u nazivu; ono što bi
+	// ostalo iza njega gradnja bi pročitala kao dodatne godine istog niza.
+	// Popis starih čita se prije upisa: nečitljiva mapa odbija upis bez traga.
+	stare, err := DatotekePoUzorku(mapa,
+		strings.Join([]string{letva, izvor, velicina, vrsta}, "_")+"_*.csv")
 	if err != nil {
 		return "", err
 	}
@@ -254,16 +288,17 @@ func upisi(koren, sliv, letva, izvor, velicina, vrsta string, redci []Redak) (st
 	if err := zapisiProvjereno(privremeno, velicina, zonaIzvora(izvor), redci); err != nil {
 		return "", err
 	}
-	// Isti niz zna prije stajati pod drugim razdobljem u nazivu; ono što bi
-	// ostalo iza njega gradnja bi pročitala kao dodatne godine istog niza.
-	stare, _ := filepath.Glob(filepath.Join(mapa,
-		strings.Join([]string{letva, izvor, velicina, vrsta}, "_")+"_*.csv"))
 	if err := os.Rename(privremeno, put); err != nil {
 		return "", err
 	}
 	// Novo ime mora biti na disku prije nego što stari niz nestane, inače
 	// nestanak struje može ostaviti mapu bez ijednog.
 	trajno.SpustiMapu(mapa)
+	return put, makniStare(mapa, put, stare)
+}
+
+// makniStare uklanja stare datoteke istog niza pod drugim razdobljem u nazivu.
+func makniStare(mapa, put string, stare []string) error {
 	var ostali error
 	for _, s := range stare {
 		if s != put {
@@ -271,7 +306,7 @@ func upisi(koren, sliv, letva, izvor, velicina, vrsta string, redci []Redak) (st
 		}
 	}
 	trajno.SpustiMapu(mapa) // i brisanje starih mora na disk
-	return put, ostali
+	return ostali
 }
 
 // mapaZaUpis provjeri smije li se niz od n redaka upisati i vrati mapu letve u
@@ -429,13 +464,11 @@ func postojeciRedci(koren, sliv, letva, izvor, velicina, vrsta string) ([]Redak,
 		// ne smije upisati; upis takav sliv ili dio naziva odbije.
 		return nil, nil
 	}
-	uzorak := filepath.Join(mapa,
+	puts, err := DatotekePoUzorku(mapa,
 		strings.Join([]string{letva, izvor, velicina, vrsta}, "_")+"_*.csv")
-	puts, err := filepath.Glob(uzorak)
-	if err != nil || len(puts) == 0 {
-		return nil, nil
+	if err != nil {
+		return nil, err
 	}
-	sort.Strings(puts)
 	var out []Redak
 	for _, p := range puts {
 		redci, err := redciDatoteke(p, zonaIzvora(izvor))

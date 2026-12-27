@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"time"
@@ -91,7 +92,7 @@ func vratiModel(pb *sql.DB, prije prognoza.PaketModela, razlog error) error {
 
 // izdajPrimijenjenim je izdavanje prognoze nakon primjene na glavni lanac: račun
 // iznova za isti sat, zapis i objava. Letva bez prognoze u tom izdanju je greška.
-func izdajPrimijenjenim(osvjezivac *prognoza.Osvjezivac, objaviIzdanje func(context.Context, *prognoza.Ishod)) func(context.Context, string) error {
+func izdajPrimijenjenim(osvjezivac *prognoza.Osvjezivac, objaviIzdanje func(context.Context, *prognoza.Ishod) error) func(context.Context, string) error {
 	return func(ctx context.Context, letva string) error {
 		iznova := *osvjezivac
 		iznova.Iznova = true
@@ -105,7 +106,9 @@ func izdajPrimijenjenim(osvjezivac *prognoza.Osvjezivac, objaviIzdanje func(cont
 		if err := iznova.Zapisi(ishod); err != nil {
 			return err
 		}
-		objaviIzdanje(ctx, ishod)
+		if err := objaviIzdanje(ctx, ishod); err != nil {
+			log.Printf("prognoza: primijenjeni model za %s izračunao je prognozu, ali nije zapisana za razmjenu; ostala je na ovom računalu", letva)
+		}
 		return nil
 	}
 }

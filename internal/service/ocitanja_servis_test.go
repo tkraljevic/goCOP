@@ -184,8 +184,8 @@ func TestProvjeraOcitanja(t *testing.T) {
 		{"temperatura 45,1", func(r *models.Reading) { r.TempC = brojP(45.1) }, "temperatura"},
 		{"protok 0", func(r *models.Reading) { r.FlowM3s = brojP(0) }, ""},
 		{"protok negativan", func(r *models.Reading) { r.FlowM3s = brojP(-0.1) }, "protok"},
-		{"protok 100000", func(r *models.Reading) { r.FlowM3s = brojP(100000) }, ""},
-		{"protok iznad", func(r *models.Reading) { r.FlowM3s = brojP(100000.1) }, "protok"},
+		{"protok 20000", func(r *models.Reading) { r.FlowM3s = brojP(20000) }, ""},
+		{"protok iznad", func(r *models.Reading) { r.FlowM3s = brojP(20000.1) }, "protok"},
 		{"protok beskonačan", func(r *models.Reading) { r.FlowM3s = brojP(math.Inf(1)) }, "protok"},
 		// NaN nije broj: ne prolazi ni kao temperatura ni kao protok
 		{"temperatura NaN", func(r *models.Reading) { r.TempC = brojP(math.NaN()) }, "temperatura"},
@@ -1045,5 +1045,28 @@ func TestSitoArhiveZaKandidateIzArhive(t *testing.T) {
 	}
 	if _, err := f(repository.KandidatKrajnosti{IzArhive: true}); !errors.Is(err, nece) {
 		t.Errorf("greška sita arhive: %v", err)
+	}
+}
+
+// Overview označava BezPraga za letve bez upotrebljivih pragova obrane,
+// kako kartica Vodostaji takve letve ne bi brojala među one bez svježeg
+// očitanja.
+func TestOverviewOznacavaBezPraga(t *testing.T) {
+	o := novaOkolinaCitanja(t)
+	pregled, err := o.rs.Overview(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	po := map[string]models.GaugeSummary{}
+	for _, g := range pregled {
+		if g.StationID != "" {
+			po[g.Sifra] = g
+		}
+	}
+	if po["primjerovo"].BezPraga {
+		t.Error("letva s pragovima ne smije imati BezPraga")
+	}
+	if !po["probno"].BezPraga {
+		t.Error("letva bez pragova mora imati BezPraga")
 	}
 }

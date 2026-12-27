@@ -117,8 +117,9 @@ func alatSetWatercourseLine(iz IzvoriUpisa) Alat {
 			"stranici vode; samo za globalnog administratora. Uz crtu po želji sidra stacionaže (rkm u točki uz tok). " +
 			"Prvi poziv ništa ne upisuje, nego vraća sažetak prije i poslije; pokaži ga korisniku, a tek kad potvrdi, " +
 			"pozovi s proposal i confirm=true. Kad voda već ima tok ili sidra, novi ih zamjenjuje, pa treba replace=true.",
-		Modul: models.ModuleRegisters,
-		Upis:  true,
+		Modul:  models.ModuleRegisters,
+		Upis:   true,
+		Ucinak: UpisMijenja,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"watercourse_code":{"type":"string","description":"Šifra vode iz registra (list_watercourses)."},` +
 			`"geojson":{"type":["object","string"],"description":"GeoJSON: zbirka, značajka ili LineString/MultiLineString ` +

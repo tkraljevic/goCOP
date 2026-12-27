@@ -97,11 +97,15 @@ takvog; ne dodaj decimale i ne zaokružuj dalje.
 
 `get_station` daje sve to u jednom pozivu:
 
-- `latest` je zadnje očitanje s vodostajem, s vremenom i izvorom. Protok uz
-  njega (`flow_how`) je ili izmjeren, ili iz krivulje protoka, ili procjena.
-  Izmjerenim zovi samo onaj uz koji piše „izmjeren”, a uz ostale reci odakle
-  su. Kad piše da je izvan raspona krivulje, reci da
-  je procjena manje pouzdana.
+- `latest` je zadnje očitanje s vodostajem, s vremenom i izvorom; za letvu
+  koja javlja samo protok (strane letve, istjecanje elektrane) `latest`
+  umjesto `level_cm` ima samo `flow_m3s` i `flow_how`, s vremenom i
+  izvorom. Protok uz njega (`flow_how`) je ili izmjeren, ili iz krivulje
+  protoka, ili procjena. Izmjerenim zovi samo onaj uz koji piše „izmjeren”
+  ili „izmjereno”, a uz ostale reci odakle su. Kad piše da je izvan raspona
+  krivulje, reci da je procjena manje pouzdana. Kad umjesto `latest` stoji
+  `latest_note`, ili umjesto `mean_flow` stoji `mean_flow_note`, reci da se
+  taj podatak sad ne da pročitati, a ne da ga nema.
 - `highest` i `lowest` su najviši i najniži vodostaj izmjeren na toj
   letvi, s danom. Vodostaj preračunat sa susjedne postaje tu nije.
 - `period` uz njih kaže od kada do kada su podaci u kojima su to krajnosti,
@@ -212,8 +216,8 @@ u kvaru.
 
 Uz letvu u `get_latest_readings` može stajati `device_note`: rečenica o
 mjernom uređaju, ista kao znak uz letvu na stranici Očitanja (uređaj u
-kvaru, uređaj treba ispraviti na terenu, vrijednosti uređaja čekaju ručno
-očitanje). Uz kvar ili čekanje ručnog očitanja vodostaj te letve ne navodi
+kvaru, česti lažni skokovi, uređaj treba ispraviti na terenu, vrijednosti
+uređaja čekaju ručno očitanje). Uz kvar ili čekanje ručnog očitanja vodostaj te letve ne navodi
 kao pouzdan, nego korisniku reci i rečenicu o uređaju. Kad je voda ispod
 dosega uređaja, `level_cm` je samo dno dosega, a prava voda je niža. Uz
 „treba ispraviti na terenu” `level_cm` je već ispravljen prema ručnom
@@ -222,9 +226,9 @@ jednom. Kad uz letvu stoje i kvar i ispravak na terenu, prednost ima kvar. Za ru
 i razliku prema uređaju pozovi `get_device_status`.
 
 Neke letve vodostaj ne javljaju, nego samo protok (strane letve, istjecanje
-elektrane). U `get_latest_readings` takva letva umjesto `level_cm` ima
-`flow_m3s` i `flow_how`; navedi protok i ne reci da vodostaja nema zbog
-kvara.
+elektrane). U `get_latest_readings` i u `latest` alata `get_station` takva
+letva umjesto `level_cm` ima `flow_m3s` i `flow_how`; navedi protok i kako
+je dobiven, i ne reci da vodostaja nema zbog kvara.
 
 `change_cm` u `get_latest_readings` nije promjena za 24 h, nego prema
 prethodnom očitanju, koje zna biti od prije sat ili od prije dan; uređaj

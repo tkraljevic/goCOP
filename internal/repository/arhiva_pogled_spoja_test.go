@@ -95,7 +95,7 @@ func TestCitaciSpojaIstoUObaOblika(t *testing.T) {
 			v, err := r.GodisnjeVrijednosti(ctx, "batina", "protok")
 			return []any{v, err}
 		},
-		"StanjeLetve": func(r *ArhivaRepository) any { return r.StanjeLetve(ctx, "batina") },
+		"StanjeLetve": func(r *ArhivaRepository) any { s, err := r.StanjeLetve(ctx, "batina"); return []any{s, err} },
 	}
 	for ime, citaj := range citaci {
 		a, b := citaj(stara), citaj(nova)

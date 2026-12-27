@@ -138,10 +138,10 @@ func jutraPrognoze(c *Chart, prog *PrognozaNiza) []TockaPrognoze {
 }
 
 // oznaciPrognozu7h uz točke prognoze u 7 h stavlja vrijednost, zaokruženu istom
-// funkcijom kao na kartici letve (brojHRf), s iste strane praga kao točka, unutar
+// funkcijom kao na kartici letve (cmPrognoze), s iste strane praga kao točka, unutar
 // slike i bez preklapanja. „sada” ima prednost: vrijednost koja bi se s njim
 // preklopila izostaje, a s njom i njezina točka.
-func oznaciPrognozu7h(c *Chart, velicina string, dec int, prog *PrognozaNiza, pragY []float64,
+func oznaciPrognozu7h(c *Chart, velicina string, prog *PrognozaNiza, pragY []float64,
 	xOf func(time.Time) float64, yOf func(float64) float64) {
 	if !jeGrafPrognozeVodostaja(velicina, prog) || c.Zadnje == nil {
 		return
@@ -150,7 +150,7 @@ func oznaciPrognozu7h(c *Chart, velicina string, dec int, prog *PrognozaNiza, pr
 	zauzeto := okviriZadnjeg(c)
 	var sve []OznakaPrognoze
 	for _, q := range jutraPrognoze(c, prog) {
-		o := OznakaPrognoze{X: xOf(q.Kad), Y: yOf(q.Vrijednost), Vrijednost: q.Vrijednost, Tekst: brojHRf(q.Vrijednost, dec)}
+		o := OznakaPrognoze{X: xOf(q.Kad), Y: yOf(q.Vrijednost), Vrijednost: q.Vrijednost, Tekst: cmPrognoze(q.Vrijednost)}
 		vrh, dno := yOf(math.Max(q.Vrijednost, q.Gore)), yOf(math.Min(q.Vrijednost, q.Dolje))
 		y, ima := polozajVrijednosti7h(c, o.Y, vrh, dno, font, pragY)
 		pola := sirinaBroja(o.Tekst, font) / 2

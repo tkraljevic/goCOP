@@ -111,17 +111,18 @@ func (r *ReadingRepository) Zaboravljeno(ctx context.Context, stationIDs []strin
 
 // dopuniIzArhive dodaje očitanjima letvi javna očitanja iz arhive za
 // zaboravljena razdoblja unutar [od, do]. Očitanje koje u bazi još postoji
-// (isti identitet) ne dodaje se dvaput. Bez arhive ili bez zaboravljenih
-// razdoblja popis ostaje kakav jest.
+// (isti identitet) ne dodaje se dvaput. Bez zaboravljenih razdoblja popis
+// ostaje kakav jest; kad zaboravljena razdoblja postoje, a arhiva nije
+// otvorena, vraća očitanja iz baze i ErrArhivaZaboravljenih.
 func (r *ReadingRepository) dopuniIzArhive(ctx context.Context, stationIDs []string, od, do time.Time,
 	out []models.Reading) ([]models.Reading, error) {
-	if r.javna == nil {
-		return out, nil
-	}
 	razdoblja, err := r.Zaboravljeno(ctx, stationIDs, od, do)
-	arh := r.javna.arhiva()
-	if err != nil || len(razdoblja) == 0 || arh == nil {
+	if err != nil || len(razdoblja) == 0 {
 		return out, err
+	}
+	arh := r.otvorenaArhiva()
+	if arh == nil {
+		return out, ErrArhivaZaboravljenih
 	}
 	nova := novaOcitanja(out)
 	for _, z := range razdoblja {
@@ -135,6 +136,15 @@ func (r *ReadingRepository) dopuniIzArhive(ctx context.Context, stationIDs []str
 		sort.SliceStable(out, func(i, j int) bool { return out[i].MeasuredAt.After(out[j].MeasuredAt) })
 	}
 	return out, nil
+}
+
+// otvorenaArhiva je arhiva vodostaja, a nil kad je program nema ili nije
+// otvorena
+func (r *ReadingRepository) otvorenaArhiva() *ArhivaRepository {
+	if r.javna == nil {
+		return nil
+	}
+	return r.javna.arhiva()
 }
 
 // ErrArhivaZaboravljenih: očitanja su iz ove baze obrisana jer ih drži

@@ -2493,6 +2493,9 @@ textarea {
 }
 .pomoc-tekst ul, .pomoc-tekst ol { margin: 0 0 0.75rem; padding-left: 1.2rem; }
 .pomoc-tekst li { margin-bottom: 0.4rem; }
+/* gumb i naziv polja iz obrasca, prikazani u tekstu kako izgledaju u programu */
+.btn.pomoc-gumb { min-height: 0; padding: 4px var(--space-12); pointer-events: none; vertical-align: middle; }
+.pomoc-polje { text-transform: uppercase; font-size: 0.9em; letter-spacing: 0.03em; }
 .pomoc-pojmovi dt { font-weight: 700; color: var(--text-strong); margin-top: 0.6rem; }
 .pomoc-pojmovi dd { margin: 0.1rem 0 0; color: var(--text-secondary); }
 .pomoc-licence {
@@ -3266,6 +3269,8 @@ textarea {
 .karta-popup-znacka { display: inline-flex; align-items: center; min-height: 24px; padding: 4px 10px; line-height: 16px; border-radius: var(--shape-small); font-size: 13px; font-weight: 500; white-space: nowrap; background: var(--s-bg, var(--znacka-bg)); color: var(--s-fg, var(--znacka-fg)); }
 .karta-popup-vodostaj { margin-top: 6px; padding: 5px 8px; background: var(--tint-sky-bg); border: 1px solid var(--znacka-rub); border-radius: var(--r-kontrola); }
 .karta-popup-vodostaj-vrijednost { font-size: 1rem; font-weight: 700; color: var(--tint-blue-fg); }
+.karta-popup-kvar { display: flex; align-items: flex-start; gap: 4px; margin-top: 2px; font-size: 0.75rem; line-height: 1.35; color: var(--md-sys-color-error, var(--danger)); overflow-wrap: break-word; }
+.karta-popup-kvar .icon { flex: none; width: 14px; height: 14px; margin-top: 1px; }
 .karta-popup-pragovi { margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--border); font-size: 0.75rem; }
 .karta-popup-pragovi-naslov { margin-bottom: 3px; font-weight: 600; color: var(--text-muted); }
 .karta-popup-pragovi-mreza { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 8px; }
@@ -11377,7 +11382,8 @@ td .odr-sitno { margin-top: 2px; }
 .baz-obrazac .form-group { flex: 1 1 140px; margin: 0; }
 .baz-obrazac .form-control { width: 100%; max-width: none; border: 1px solid var(--md-sys-color-outline); border-radius: 4px; background: var(--md-sys-color-surface); }
 .baz-obrazac .form-label { font-size: 0.75rem; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--md-sys-color-on-surface-variant); }
-#pohrana .form-page { padding: 0; border: 0; background: none; box-shadow: none; }
+#pohrana .form-page { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+#pohrana .form-page::before { display: none; }
 .uv-terminal .rac-broj { margin-left: 0; }
 @media (max-width: 1099px) {
   .baz-vrste { grid-template-columns: repeat(2, minmax(0, 1fr)); }

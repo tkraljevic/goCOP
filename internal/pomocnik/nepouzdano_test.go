@@ -32,7 +32,7 @@ func TestProcjenaBezStadijaUPomocniku(t *testing.T) {
 	if r.Summary == nil || r.Summary.LastInPeriod.LevelCm != 420 || r.Summary.PeriodHighest.LevelCm != 420 {
 		t.Errorf("sažetak %+v", r.Summary)
 	}
-	if l := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-ravnica"}`); l.Latest == nil || l.Latest.LevelCm != 420 {
+	if l := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-ravnica"}`); l.Latest == nil || l.Latest.LevelCm == nil || *l.Latest.LevelCm != 420 {
 		t.Errorf("zadnji vodostaj letve %+v", l.Latest)
 	}
 	z := pozovi[OdgovorZadnjih](t, s, k, "get_latest_readings", `{}`)
@@ -58,7 +58,7 @@ func TestVodaPrekoLetveUPomocniku(t *testing.T) {
 	if len(r.Readings) == 0 || *r.Readings[0].LevelCm != 700 || r.Readings[0].Threshold == "" || r.Summary == nil || r.Summary.LastInPeriod.LevelCm != 420 {
 		t.Errorf("voda preko letve u popisu %+v, sažetak %+v", r.Readings, r.Summary)
 	}
-	if l := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-ravnica"}`); l.Latest == nil || l.Latest.LevelCm != 700 {
+	if l := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-ravnica"}`); l.Latest == nil || l.Latest.LevelCm == nil || *l.Latest.LevelCm != 700 {
 		t.Errorf("zadnji vodostaj letve %+v", l.Latest)
 	}
 }

@@ -72,10 +72,12 @@ func NewSektorskaIzvjescaRepository(db *sql.DB, rec *ledger.Recorder) *Sektorska
 }
 
 // Save upisuje ili mijenja izvješće i bilježi verziju; kanalom dnevnika
-// COP-a kad ga ima
+// COP-a kad ga ima. Kad je zadana ZatekaoVerziju, u istoj transakciji
+// provjerava da se izvješće u međuvremenu nije promijenilo ni nastalo za taj dan.
 func (r *SektorskaIzvjescaRepository) Save(ctx context.Context, i *models.SektorskoIzvjesce) error {
 	now := time.Now().UTC()
-	if i.ID == "" {
+	novo := i.ID == ""
+	if novo {
 		id, err := uuid.NewV7()
 		if err != nil {
 			return err
@@ -95,18 +97,51 @@ func (r *SektorskaIzvjescaRepository) Save(ctx context.Context, i *models.Sektor
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, sektorskoUpsert, args...); err != nil {
-		return fmt.Errorf("upis sektorskog izvješća: %w", err)
+	if err := provjeriVerzijuSektorskogTx(ctx, tx, i, novo); err != nil {
+		return err
 	}
-	if i.JournalID != "" {
-		_, err = r.rec.RecordIn(ctx, tx, channelOfJournal(ctx, tx, i.JournalID), EntitySektorskaIzvjesca, i.ID, i)
-	} else {
-		_, err = r.rec.Record(ctx, tx, EntitySektorskaIzvjesca, i.ID, i)
+	if err := upisiIzvjesceTx(ctx, tx, r.rec, sektorskoUpsert, "upis sektorskog izvješća", i.JournalID, EntitySektorskaIzvjesca, i.ID, i, args); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	osvjeziZatekao(&i.ZatekaoVerziju, i.UpdatedAt)
+	return nil
+}
+
+// provjeriVerzijuSektorskogTx je provjeriVerzijuDnevnogTx za izvješće sektora
+func provjeriVerzijuSektorskogTx(ctx context.Context, tx *sql.Tx, i *models.SektorskoIzvjesce, novo bool) error {
+	if i.ZatekaoVerziju == nil {
+		return nil
+	}
+	if novo {
+		cur, err := scanSektorsko(tx.QueryRowContext(ctx, `SELECT `+sektorskoColumns+` WHERE sektor = ? AND dan = ?`, i.Sektor, dayKey(i.Dan)))
+		if err == sql.ErrNoRows {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return &ErrIzvjescePromijenjeno{
+			ID: cur.ID, Oznaka: fmt.Sprintf("izvješće sektora %s za %s", i.Sektor, i.Dan.Format("2.1.2006.")),
+			Tko: cur.ZadnjiSpremio(cur.PredanoAt, cur.Izradio), Kada: cur.UpdatedAt,
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE sektorska_izvjesca SET updated_at = updated_at WHERE id = ?`, i.ID); err != nil {
+		return err
+	}
+	cur, err := scanSektorsko(tx.QueryRowContext(ctx, `SELECT `+sektorskoColumns+` WHERE id = ?`, i.ID))
+	if err == sql.ErrNoRows {
+		return nil
 	}
 	if err != nil {
 		return err
 	}
-	return tx.Commit()
+	if !cur.UpdatedAt.Equal(*i.ZatekaoVerziju) {
+		return &ErrIzvjescePromijenjeno{ID: cur.ID, Tko: cur.ZadnjiSpremio(cur.PredanoAt, cur.Izradio), Kada: cur.UpdatedAt}
+	}
+	return nil
 }
 
 // Get vraća izvješće; nil kad ga nema

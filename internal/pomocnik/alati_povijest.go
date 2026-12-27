@@ -254,6 +254,7 @@ type StupanjJa struct {
 	TotalHours   float64 `json:"total_hours"`
 	LongestHours float64 `json:"longest_hours"`
 	LongestFrom  string  `json:"longest_from,omitempty"`
+	AtLeast      bool    `json:"hours_are_at_least,omitempty"` // val dodiruje rub niza ili dugu rupu
 }
 
 // ValJa je jedan val obrane
@@ -264,6 +265,7 @@ type ValJa struct {
 	PeakAt         time.Time `json:"peak_at"`
 	HighestThresh  string    `json:"highest_threshold_reached,omitempty"`
 	HoursAbovePrep float64   `json:"hours_above_first_threshold"`
+	AtLeast        bool      `json:"hours_are_at_least,omitempty"` // val dodiruje rub niza ili dugu rupu
 	Resolution     string    `json:"resolution"`
 }
 
@@ -445,7 +447,7 @@ func valoviJa(p PovijestLetve) *ValoviJa {
 		ByStage: []StupanjJa{}, Recent: []ValJa{}}
 	for _, z := range p.ZbrojValova {
 		s := StupanjJa{Phase: z.Stupanj.Label(), ThresholdCm: z.PragCm, Waves: z.Valova, TotalHours: sati(z.Ukupno),
-			LongestHours: sati(z.Najdulji)}
+			LongestHours: sati(z.Najdulji), AtLeast: z.NaRubu}
 		if !z.NajduljiKad.IsZero() {
 			s.LongestFrom = datum(z.NajduljiKad)
 		}
@@ -453,7 +455,7 @@ func valoviJa(p PovijestLetve) *ValoviJa {
 	}
 	for _, v := range p.Valovi[:min(len(p.Valovi), najviseValova)] {
 		val := ValJa{Start: v.Pocelo.In(models.Zagreb), End: v.Zavrsilo.In(models.Zagreb), PeakCm: int(math.Round(v.VrhCm)),
-			PeakAt: v.VrhKad.In(models.Zagreb), HoursAbovePrep: sati(v.Trajanje()), Resolution: v.Korak}
+			PeakAt: v.VrhKad.In(models.Zagreb), HoursAbovePrep: sati(v.Trajanje()), AtLeast: v.NaRubu(), Resolution: v.Korak}
 		if n := len(v.Stupnjevi); n > 0 {
 			val.HighestThresh = pragStadija(v.Stupnjevi[n-1].Stupanj)
 		}

@@ -689,6 +689,28 @@ func (a Akt) OtisakKljuca() string {
 	return x[:4] + " " + x[4:8] + " " + x[8:]
 }
 
+// OtisakNacrta je sažetak sadržaja nacrta koji osoba vidi na stranici akta
+// (tekst, vodostaj, dionice, „Vrijedi od”, napomena, potpisnik). Ne uključuje
+// vremena spremanja ni popis primatelja (koji ima svoju provjeru), pa isti
+// nacrt pristigao razmjenom s drugim vremenom daje isti otisak.
+func (a Akt) OtisakNacrta() string {
+	var b strings.Builder
+	b.WriteString(a.Sektor + "|" + fmt.Sprint(a.AreaID) + "|" + a.Radnja + "|" + string(a.Stupanj) + "|" + a.StationID + "|" + a.StationName + "|" + a.Watercourse + "|")
+	if a.Led {
+		b.WriteString("led|")
+	}
+	if a.VodostajCm != nil {
+		fmt.Fprintf(&b, "%d@%s|", *a.VodostajCm, a.VodostajKad.UTC().Format(time.RFC3339))
+	}
+	b.WriteString(a.Tendencija + "|" + a.Prognoza + "|" + a.VodostajNapomena + "|" + a.Vrijedi.UTC().Format(time.RFC3339) + "|" + a.Napomena + "|" + a.Potpisnik + "|")
+	b.WriteString(a.TekstUvoda() + "|" + a.TekstZavrsni() + "|" + a.Poveznice + "|" + a.PrekidaAktID + "|" + a.IzvanSnage + "|")
+	for _, d := range a.Dionice {
+		b.WriteString(d.Code + "=" + d.Opis + ";")
+	}
+	h := sha256.Sum256([]byte(b.String()))
+	return hex.EncodeToString(h[:8])
+}
+
 // KodOvjere je kratki sažetak sadržaja i ovjere, za ispis na aktu i provjeru
 // da ispisani akt odgovara ovjerenome
 func (a Akt) KodOvjere(ovjerioID string, kad time.Time) string {

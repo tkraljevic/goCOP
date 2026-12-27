@@ -116,8 +116,10 @@ func alatCorrectJournalEntries(iz IzvoriUpisa) Alat {
 			"zapisa se ne mijenja. Staro mora točno odgovarati onome što sada piše, za tekst ulomak koji se pojavljuje " +
 			"točno jednom. Prvi poziv ništa ne upisuje, nego vraća prijedlog staro → novo; tek kad korisnik potvrdi, " +
 			"pozovi alat s proposal i confirm=true.",
-		Modul: models.ModuleJournals,
-		Upis:  true,
+		Modul:          models.ModuleJournals,
+		Upis:           true,
+		Ucinak:         UpisMijenja,
+		Neidempotentan: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"journal":{"type":"string","description":"Identifikator dnevnika (prijepisa)."},` +
 			`"corrections":{"type":"array","maxItems":50,"description":"Ispravci: zapis (redni broj ili identifikator), polje, staro i novo.",` +

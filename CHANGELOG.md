@@ -4,6 +4,141 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.97-alfa — 27. 12. 2026.
+
+Kad dvije osobe istodobno uređuju isto izvješće ili nacrt akta, program to javi i
+ne prepiše tuđi rad. Letva maknuta s dionice ostaje maknuta. Na još više mjesta
+piše što se nije dalo pročitati, umjesto da izgleda kao da podatka nema.
+
+- **Karta: ostali objekti.** Sifoni, čepovi, propusti, pragovi i pregrade
+  isključeni su kad se Karta otvori. Uključiš ih prekidačem „Ostali objekti” u
+  ploči Slojevi. Kad takav objekt otvoriš s popisa „Ucrtano” ili ga upravo
+  ucrtaš, sloj se uključi sam.
+- **Pojmovnik u Pomoći.** Vodostaj, kota nule letve, visinski sustavi TRST i
+  HVRS71, HQ krivulja i stadij obrane opisani su točnije. Uz stadije sad piše i
+  tko koji proglašava.
+- **Vodostaji na Naslovnoj.** „Nijedna letva nije iznad praga.” više ne piše kad u
+  zadnja tri dana nema očitanja. Kad ih nema samo dio letava, piše koliko ih je.
+- **Paket historijata.** Kad se arhiva ne da pročitati, pregled paketa to kaže i
+  nudi novi pokušaj. Prije je pisalo da se ugradnjom ništa ne briše.
+- **Historijat letve.** Kad se ispravci, bilješke, popis godina ili sažetak ne daju
+  pročitati, iznad tablice piše što nedostaje.
+- **Excel historijata.** Dodana je tablica „Ograde uz nizove”, ista kao na stranici.
+- **Oznaka kvara uređaja.** Pitanje prije brisanja otvorene oznake kaže kad dio
+  očitanja i dalje ostaje pod drugom oznakom.
+- **Povijest s HydroViewa.** Kad se neka veličina ne da preuzeti, na kraju piše koja
+  i da posao možeš ponoviti. Prije je izgledalo da vrijednosti nema.
+- **Nacrt prijave s terena.** Kad brisanje nacrta ne uspije, njegove fotografije
+  ostaju.
+- **Arhiva vodostaja.** Za oštećenu ili zauzetu arhivu u dnevniku programa piše
+  razlog, a ne da je nema. Program dotad radi s onom koju je već otvorio.
+- **Čeka tebe.** Tko ima više istih dužnosti, na Naslovnoj vidi posao svih: oba
+  ugovora, sva svoja područja i sva svoja skladišta. Uz stavku piše na što se
+  odnosi.
+- **Inventura.** Nacrt nudi i sredstva koja je drugo računalo po istoj inventuri
+  već prebrojalo, pa više ne zapne. Sredstvo obrisano iz kataloga pri zaključenju
+  više ne udvostruči zalihu.
+- **Ispravak očitanja iz datoteke.** Redak koji ima samo napomenu ili stanje
+  objekta više se ne odbija.
+- **Izvori.** Uz sate mjernog uređaja u kvaru piše da ne ulaze u račun, a kvačice
+  više nema.
+- **Nizovi bez datoteke.** Popis se otvori i kad među njima ima ispravljenih
+  nizova.
+- **Najviši i najniži vodostaj na Prognozama.** Kad stigne nova arhiva, računaju se
+  iznova isti dan, a ne tek sutradan.
+- **Led.** Temperatura vode iz registra vidi se i kad se arhiva ne da otvoriti.
+- **Sati rada agregata.** U očitanje crpne stanice upisuješ sate rada svih
+  agregata, a ne samo prva tri. Računalo sa starijim izdanjem sate od četvrtog
+  agregata dalje ne prikazuje, ali ih čuva i pokaže kad se nadogradi.
+- **Najveći protok.** Program prima protok do 20 000 m³/s. Prije je primao do
+  100 000, pa je prošao i broj s nulom viška.
+- **Nova letva.** „Dodaj na dionicu” stvarno doda letvu na dionicu, uz njezinu
+  vodu, pa je možeš i dalje uređivati.
+- **Najviši i najniži vodostaj godine.** Očitanje od 1. siječnja u 0 h više se ne
+  broji u staru godinu.
+- **Paket arhive koji čeka.** Kad se paket ne da pročitati ili ugraditi, npr. jer je
+  disk pun, pločica razmjene kaže što provjeriti. Program pokušava ponovno, bez
+  ponovnog pokretanja.
+- **Paket arhive i područje letve.** Kad se područje ne da pročitati, paket čeka
+  idući krug. Prije ga računala koja prate samo to područje nisu dobila.
+- **Kiša s kišomjera u arhivi.** Kad je arhiva noću zauzeta, program pokuša ponovno
+  isti dan, a ne tek sutradan.
+- **Mapa arhive.** Stari sati se ne gube ni kad je u nazivu mape uglata zagrada.
+- **Ovjera akta.** Kad se nacrt promijeni dok ti je stranica otvorena, ovjera stane
+  i pokaže nov tekst. Isto vrijedi i kad učitavaš sken.
+- **Izvješća dionice i sektora.** Kad isto izvješće u isto vrijeme uređuju dvije
+  osobe, drugo spremanje više ne prepiše prvo. Program pokaže u čemu se razlikuju,
+  a tvoj unos ostane u obrascu. Ostane i kad je izvješće u međuvremenu predano ili
+  obrisano.
+- **Letva maknuta s dionice.** Ostaje maknuta i kad njezin redak stoji u Planu.
+  Prije se vraćala pri svakom spremanju dionice i pokretanju programa. Letvu koju
+  si u registar upisao poslije dionice dodaj gumbom „Dodaj letvu”.
+- **Ponovni uvoz ugovora.** Veza lokacije na vodu ili nasip koju je netko već
+  postavio ostaje. Pregled pokaže gdje bi uvoz izabrao drukčije.
+- **Koordinate područja.** Traženje koordinata mijenja samo koordinate, pa ne
+  poništi ono što je netko upisao dok je traženje trajalo.
+- **Starija očitanja.** Kad arhiva vodostaja nije otvorena, stranica letve i Excel
+  kažu da starija očitanja nedostaju. Dnevnik u tom slučaju ne uzima stariji broj.
+  Skupni unos i ispravci iz datoteke i dalje rade za novija očitanja.
+- **Održavanje baze.** „Sažmi” odbija krivo upisan broj dana. Prije je tada uzimao
+  90 dana.
+- **Karta na kartici letve.** U oblačiću uz zadnji vodostaj piše kad je mjerni
+  uređaj u kvaru, kad se čeka ručno očitanje ili kad kvar nije provjeren.
+- **Promjena u 24 h na Naslovnoj.** Kad je mjerni uređaj u kvaru ili kvar još nije
+  provjeren, umjesto porasta ili pada piše razlog. Prije je i vrijednost iz kvara
+  ulazila u promjenu.
+- **Pomoćnik i kvar uređaja.** Najviši i najniži vodostaj razdoblja računa bez sati u
+  kvaru i kaže koliko ih je izostavio. Javlja i česte lažne skokove uređaja.
+- **Valovi u historijatu.** Rupa u podacima dulja od tri dana više ne produlji val.
+  Trajanje tada ide do zadnjeg mjerenja, uz znak +.
+- **Vraćanje ispravka očitanja.** Uz stari broj vrate se i način mjerenja i napomena
+  protoka te protok izračunat iz krivulje, ako su još u povijesti izmjena. Prije
+  potvrde piše koliko je očitanja netko mijenjao poslije ispravka, jer vraćanje
+  poništava i to.
+- **Snimke korita iz HIS-2000.** Uvoz izvoza postaje više ne prepiše snimku koja već
+  postoji i ne upiše snimku kojoj ne zna visinski sustav. Za svaku kaže zašto.
+- **Prognoze kad se baza ne da pročitati.** Kad se ne daju pročitati samo dnevne
+  prognoze, stranica i Excel pokazuju satne i kažu što nedostaje. Kad se ne da
+  pročitati cijelo izdanje, to piše i možeš pokušati ponovno. Prije je pisalo da
+  nijedna prognoza još nije izdana.
+- **Ranija prognoza.** Izvozi se i kad se dio izdanja ne da pročitati, a u datoteci
+  piše što nedostaje.
+- **Stadij uz prognozu.** Boja i stadij prate broj koji piše. Prognoza koja se
+  zaokruži na prag ima isti stadij na kartici, u Excelu i u odgovoru pomoćnika.
+  Obojena su i polja +6 h i +12 h.
+- **Uzdužni profil.** Oblačić pokazuje isti broj kao kartica letve.
+- **Izvoz prognoze.** Kad se mjerenja ili arhiva ne daju pročitati, to piše u
+  datoteci. Kad se ne daju pročitati izdanja, umjesto prazne datoteke dobiješ poruku.
+- **Postavke prognoze.** Kad se spremljeni način prikaza ne da pročitati, stranica to
+  kaže i ne dopušta spremanje, da se tvoj izbor ne izgubi.
+- **Letva izvan prognoze.** Kartica razlikuje letvu koja čeka ručno očitanje od one
+  kojoj je uređaj u kvaru, i kaže kad se to nije dalo provjeriti.
+- **Pomoćnik i protok.** Za letvu koja javlja samo protok daje zadnji protok i kaže je
+  li izmjeren ili procijenjen. Kad se podatak ne da pročitati, kaže to, a ne da ga
+  nema.
+- **Pomoćnik i obrana.** Za zadanu dionicu daje povijest obrane i kad dionica
+  trenutačno nije u obrani.
+- **Strane prognoze.** Mađarska, austrijska i srpska prognoza preuzimaju se svaka u
+  svom roku. Kad je jedna stranica spora, ostale više ne ostanu bez podataka.
+- **Prognoza koja nije otišla drugima.** Kad se izračunata prognoza ne zapiše za
+  razmjenu, satni krug i „Pripremi model” pišu da je ostala na ovom računalu. Prije
+  su pisali da je izdana.
+- **Kiša po danima.** Na stranici Prognoze › Vrijeme oborina od 23 do 24 sata broji
+  se u dan u kojem je pala.
+- **Snijeg u Alpama.** Uz sliv s puno snijega piše kad upozorenje na topljenje nije
+  provjereno i zašto.
+- **Trajanje vala u Excelu.** Uz val koji dodiruje početak ili kraj niza ili dugu rupu
+  u podacima stoji znak +, kao i na stranici. I pomoćnik kaže da je trajanje
+  najmanje toliko.
+- **Premještena letva.** Kad letvu iz Plana premjestiš na drugu poddionicu iste vode,
+  zadrži vezu na registar. Ako istodobno dodaš ili obrišeš poddionicu te vode, provjeri
+  je li letva i dalje na dionici.
+- **Pomoćnik i izmjene.** Programima koji rade s pomoćnikom javlja se koji alat
+  mijenja postojeće podatke, pa mogu tražiti potvrdu.
+- **Izvoz pitanja za učenje.** Dva pitanja iz iste minute više nemaju istu oznaku.
+- **Upis i popis očitanja u Pomoći.** Koraci pokazuju gumbe kakvi su u programu, a
+  nazivi polja pisani su kao u obrascu.
+
 ## 0.0.96-alfa — 26. 12. 2026.
 
 Kad se neki podaci ne daju pročitati, program to sad kaže, umjesto da pokaže

@@ -680,7 +680,7 @@ func TestMCPKljucSUpisom(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, a := range popis.Tools {
-		if a.Name == "update_station" && (a.Annotations.ReadOnlyHint || a.Annotations.DestructiveHint == nil || *a.Annotations.DestructiveHint) {
+		if a.Name == "update_station" && (a.Annotations.ReadOnlyHint || a.Annotations.DestructiveHint == nil || !*a.Annotations.DestructiveHint) {
 			t.Errorf("oznake alata za upis: %+v", a.Annotations)
 		}
 	}

@@ -57,7 +57,7 @@ func TestGetStationSadaIKrajnosti(t *testing.T) {
 	k := izmisljeni("aanic", vodocuvar())
 
 	l := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-ravnica"}`)
-	if l.Latest == nil || l.Latest.LevelCm != 420 || l.Latest.Source != IzvorRucno || !l.Latest.At.Equal(o.rucno.MeasuredAt) ||
+	if l.Latest == nil || l.Latest.LevelCm == nil || *l.Latest.LevelCm != 420 || l.Latest.Source != IzvorRucno || !l.Latest.At.Equal(o.rucno.MeasuredAt) ||
 		l.Latest.FlowM3s == nil || *l.Latest.FlowM3s != 88 || l.Latest.FlowHow != ProtokIzKrivulje {
 		t.Errorf("zadnje %+v", l.Latest)
 	}
@@ -146,7 +146,7 @@ func TestGetStationSadaIKrajnosti(t *testing.T) {
 func TestGetStationBezKrajnosti(t *testing.T) {
 	o := novaOkolinaOcitanja(t)
 	l := pozovi[LetvaJa](t, o.servis(t, nil), izmisljeni("aanic", vodocuvar()), "get_station", `{"station":"p-ravnica"}`)
-	if l.Latest == nil || l.Latest.LevelCm != 420 || l.Latest.FlowM3s != nil || l.Highest != nil || l.ExtremesNote != napomenaBezKrajnosti {
+	if l.Latest == nil || l.Latest.LevelCm == nil || *l.Latest.LevelCm != 420 || l.Latest.FlowM3s != nil || l.Highest != nil || l.ExtremesNote != napomenaBezKrajnosti {
 		t.Errorf("bez krajnosti %+v %q", l.Latest, l.ExtremesNote)
 	}
 }

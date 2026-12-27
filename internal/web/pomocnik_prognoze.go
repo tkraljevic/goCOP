@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"math"
 	"slices"
@@ -43,17 +44,28 @@ func (p PrognozePomocnika) citac(sat time.Time) (*CitacPrognoza, time.Time, erro
 	if c == nil || p.s.prognozeH == nil {
 		return nil, time.Time{}, errBezBazePrognoza
 	}
-	izdano, ok := c.ZadnjeIzdano()
-	if !sat.IsZero() {
-		izdano, ok = c.IzdanjeDo(sat)
-	}
-	switch {
-	case !ok && sat.IsZero():
-		return nil, time.Time{}, pomocnik.ErrNemaIzdanja
-	case !ok:
-		return nil, time.Time{}, pomocnik.ErrBezIzdanja
+	izdano, err := satIzdanjaPomocnika(c, sat)
+	if err != nil {
+		return nil, time.Time{}, err
 	}
 	return c.Na(izdano.Unix() / 3600), izdano, nil
+}
+
+// satIzdanjaPomocnika pronalazi sat izdanja za alate pomoćnika (zadnje ili do
+// traženog sata) i razlikuje praznu bazu od greške čitanja.
+func satIzdanjaPomocnika(c *CitacPrognoza, sat time.Time) (time.Time, error) {
+	citaj, nema := c.ZadnjeIzdano, pomocnik.ErrNemaIzdanja
+	if !sat.IsZero() {
+		citaj, nema = func() (time.Time, bool, error) { return c.IzdanjeDo(sat) }, pomocnik.ErrBezIzdanja
+	}
+	izdano, ok, err := citaj()
+	if err != nil {
+		return time.Time{}, err
+	}
+	if !ok {
+		return time.Time{}, nema
+	}
+	return izdano, nil
 }
 
 // Izdanje je letva u izdanju kakvu pokazuje stranica Prognoze
@@ -112,10 +124,14 @@ func (p PrognozePomocnika) osnovaIzdanja(ctx context.Context, sat time.Time) (os
 	o := osnovaIzdanja{letve: letve, postaje: h.postaje(ctx), izbor: c.Izbor(izdano), zapisi: h.zapisiModela()}
 	h.sadaIzdanja(ctx, o.postaje, letve, c, izdano)
 	o.n = h.nizoviIzdanja(ctx, c, izdano, letve, o.postaje)
-	o.u, _ = c.Upozorenja(izdano)
+	o.u, _, err = c.Upozorenja(izdano)
+	if err != nil {
+		log.Printf("pomoćnik, prognoza: upozorenja se ne daju pročitati: %v", err)
+	}
 	o.pis = pisacUpozorenja{postaje: o.postaje, dani: o.n.naslovi}
 	o.zajednicko = pomocnik.IzdanjeLetve{Izdanje: p.opisIzdanja(ctx, c, izdano, sat), Dani: stupciDana(o.n),
 		BezPrognoze: bezPrognoze(o.pis, o.u, letve, o.postaje)}
+	o.zajednicko.DnevneNeprocitane, o.zajednicko.UpozorenjaNeprocitana = o.n.bezDnevnih, err != nil
 	return o, nil
 }
 

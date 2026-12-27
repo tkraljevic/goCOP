@@ -137,10 +137,13 @@ type satniKrug struct {
 	posluzitelj arhivaKisomjera
 	razmjenaArh *razmjenaArhive // nil bez arhive
 	podaci      string          // stablo izvornih datoteka arhive; prazno bez njega
-	objavi      func(context.Context, *prognoza.Ishod)
+	objavi      func(context.Context, *prognoza.Ishod) error
 	svjeza      *svjezaArhiva // dnevno ulaganje svježih podataka; nil bez njega
+	rokStrane   time.Duration // rok jedne strane prognoze; prazno znači podjelu minute na sve izvore
 
-	kisUlozeno string // dan zadnjeg ulaganja mjerenja u arhivu
+	kisUlozeno  string          // dan zadnjeg ulaganja mjerenja u arhivu
+	kisCekaju   []string        // letve tog dana koje još nisu izgrađene i izdane
+	kisJavljeno map[string]bool // greške gradnje i izdavanja već javljene tog dana
 }
 
 // biljegPreuzimanja je datoteka uz bazu s vremenom zadnjeg preuzimanja
@@ -173,10 +176,13 @@ func (k *satniKrug) bezIzdanja(sat time.Time) bool {
 	return !ima || zadnje < sat.Unix()/3600
 }
 
+// rokStranihPrognoza je najveće ukupno vrijeme za sve strane prognoze u jednom krugu
+const rokStranihPrognoza = time.Minute
+
 // vrti je jedan krug. Tijelo je premješteno iz main bez izmjena, pa
 // ovisnosti nose ista imena kao ondje.
 func (k *satniKrug) vrti(ctx context.Context) {
-	javniUvoznik, peersService, pb := k.uvoznik, k.mreza, k.prognoze
+	javniUvoznik, peersService := k.uvoznik, k.mreza
 	oborineUvoznik, kisUvoznik := k.oborine, k.kisomjeri
 	if k.svjeza != nil {
 		// Svježa arhiva ide u pozadini: gradnja i izdavanje letvi traju, a
@@ -190,16 +196,9 @@ func (k *satniKrug) vrti(ctx context.Context) {
 		javniUvoznik.Redak("prognozu izdaje drugo računalo; izdanje stiže razmjenom")
 		return
 	}
-	// Tuđe prognoze: svaka se čita svaki krug, a zapisuje samo novo; greška
-	// jedne ne zaustavlja ostale
-	potrosnja.Korak(ctx, potrosnja.KorakTudePrognoze, func(ctx context.Context) {
-		hu, otkazi := context.WithTimeout(ctx, time.Minute)
-		defer otkazi()
-		for _, iz := range stranePrognoze() {
-			javniUvoznik.Korak(iz.korak, iz.postotak)
-			preuzmiStranuPrognozu(hu, javniUvoznik, pb, iz)
-		}
-	})
+	// Tuđe prognoze: svaka se čita svaki krug s vlastitim rokom, a zapisuje
+	// samo novo; spor ili pokvaren izvor ne zaustavlja ostale
+	potrosnja.Korak(ctx, potrosnja.KorakTudePrognoze, k.preuzmiStranePrognoze)
 	if oborineUvoznik != nil {
 		potrosnja.Korak(ctx, potrosnja.KorakOborine, k.preuzmiOborine)
 	}
@@ -208,6 +207,22 @@ func (k *satniKrug) vrti(ctx context.Context) {
 		potrosnja.Korak(ctx, potrosnja.KorakKisomjeri, k.preuzmiKisomjere)
 	}
 	potrosnja.Korak(ctx, potrosnja.KorakIzracun, k.izracunajIIzdaj)
+}
+
+// preuzmiStranePrognoze čita svaku tuđu prognozu s vlastitim rokom i zatvara
+// ga odmah poslije izvora, tako da spor izvor ne potroši vrijeme ostalima.
+func (k *satniKrug) preuzmiStranePrognoze(ctx context.Context) {
+	izvori := stranePrognoze()
+	rok := k.rokStrane
+	if rok <= 0 {
+		rok = rokStranihPrognoza / time.Duration(len(izvori))
+	}
+	for _, iz := range izvori {
+		k.uvoznik.Korak(iz.korak, iz.postotak)
+		c, otkazi := context.WithTimeout(ctx, rok)
+		preuzmiStranuPrognozu(c, k.uvoznik, k.prognoze, iz)
+		otkazi()
+	}
 }
 
 // preuzmiOborine preuzme satne oborine za kišomjere (Open-Meteo)
@@ -278,45 +293,84 @@ func (k *satniKrug) preuzmiKisomjere(ctx context.Context) {
 }
 
 // ulaziKisomjereJednomDnevno: jednom dnevno, nakon ponoći, završeni dani
-// idu u arhivu. Čvor bez stabla izvornih datoteka ih ne ulaže: gradnja
-// letvu slaže iz stabla, pa bi čvoru koji je arhivu dobio paketima
-// povijest kišomjera svela na zadnje dane.
+// idu u arhivu. Ako neka letva nije složena ni izdana (npr. arhiva je bila
+// zauzeta), preostale letve pokušaju se opet idući krug istog dana, bez
+// ponovnog ulaganja i slaganja već završenih. Čvor bez stabla izvornih
+// datoteka ih ne ulaže: gradnja letvu slaže iz stabla, pa bi čvoru koji je
+// arhivu dobio paketima povijest kišomjera svela na zadnje dane.
 func (k *satniKrug) ulaziKisomjereJednomDnevno(ctx context.Context, sada time.Time) {
 	dan := sada.In(kisomjeri.Zagreb).Format("2006-01-02")
-	if dan == k.kisUlozeno || k.podaci == "" {
+	if (dan == k.kisUlozeno && len(k.kisCekaju) == 0) || k.podaci == "" {
 		return
 	}
 	if !imaStablo(k.podaci) {
 		k.uvoznik.Redak("stvarni kišomjeri: na ovom računalu nema stabla izvornih datoteka (%s), pa se ne ulažu u arhivu",
 			config.PunaPutanja(k.podaci))
 		k.kisUlozeno = dan
+		k.kisCekaju = nil
 		return
 	}
 	potrosnja.Radi(ctx, potrosnja.UlaganjeKisomjera, func(context.Context) {
-		if k.ulaziKisomjere(sada) {
-			k.kisUlozeno = dan
-		}
+		k.ulaziKisomjere(sada, dan)
 	})
 }
 
 // ulaziKisomjere uloži u arhivu zadnja četiri dana mjerenja, da krug koji
-// je ispao ne ostavi rupu, i izda pakete promijenjenih letvi. Bez popisa
-// postaja ne uloži ništa i vrati netočno, pa ulaganje pokuša idući krug.
-func (k *satniKrug) ulaziKisomjere(sada time.Time) bool {
+// je ispao ne ostavi rupu, i izda pakete promijenjenih letvi. Istog dana
+// ponavlja samo letve koje još nisu složene i izdane.
+func (k *satniKrug) ulaziKisomjere(sada time.Time, dan string) {
+	noviDan := dan != k.kisUlozeno
+	ulozene := 0
+	if noviDan {
+		letve, ok := k.uloziUStablo(sada)
+		if !ok {
+			return
+		}
+		ulozene = len(letve)
+		k.kisUlozeno = dan
+		k.kisJavljeno = map[string]bool{}
+		k.kisCekaju = spojiLetve(k.kisCekaju, letve)
+	}
+	prije := len(k.kisCekaju)
+	izdano, ostale := izgradiIIzdajLetve(k.posluzitelj, k.kisCekaju, "stvarni kišomjeri", k.kisJavljeno)
+	k.kisCekaju = ostale
+	if izdano > 0 && k.razmjenaArh != nil {
+		k.razmjenaArh.potakniKrug() // kazalo novih paketa ide u razmjenu odmah
+	}
+	if noviDan {
+		k.uvoznik.Redak("%s", opisUlaganjaKisomjera(ulozene, izdano))
+	} else if izdano > 0 {
+		k.uvoznik.Redak("%s", opisUlaganjaKisomjera(prije-len(ostale), izdano))
+	}
+}
+
+// uloziUStablo uloži zadnja četiri dana mjerenja kišomjera u stablo. Bez
+// popisa postaja ne uloži ništa i vrati netočno, pa ulaganje pokuša idući krug.
+func (k *satniKrug) uloziUStablo(sada time.Time) ([]string, bool) {
 	postaje, err := k.kisomjeri.Postaje()
 	if err != nil {
-		return false
+		return nil, false
 	}
 	letve, err := uloziKisomjere(k.podaci, k.kisomjeri.Spremiste, postaje, sada.Add(-96*time.Hour), sada)
 	if err != nil {
 		log.Printf("stvarni kišomjeri, ulaganje: %v", err)
 	}
-	izdano := izgradiIIzdaj(k.posluzitelj, letve, "stvarni kišomjeri")
-	if izdano > 0 && k.razmjenaArh != nil {
-		k.razmjenaArh.potakniKrug() // kazalo novih paketa ide u razmjenu odmah
+	return letve, true
+}
+
+// spojiLetve spaja zaostale i nove letve bez ponavljanja, čuvajući redoslijed.
+func spojiLetve(stare, nove []string) []string {
+	vidjeno := make(map[string]bool, len(stare)+len(nove))
+	out := make([]string, 0, len(stare)+len(nove))
+	for _, skup := range [][]string{stare, nove} {
+		for _, l := range skup {
+			if !vidjeno[l] {
+				vidjeno[l] = true
+				out = append(out, l)
+			}
+		}
 	}
-	k.uvoznik.Redak("%s", opisUlaganjaKisomjera(len(letve), izdano))
-	return true
+	return out
 }
 
 // izgradiIIzdaj izgradi svaku promijenjenu letvu kišomjera (ili točku sa
@@ -324,22 +378,63 @@ func (k *satniKrug) ulaziKisomjere(sada time.Time) bool {
 // ostalim čvorovima bez ručnog izdavanja; opis ide u dnevnik uz grešku.
 // Vraća koliko je paketa izdano.
 func izgradiIIzdaj(arh arhivaKisomjera, letve []string, opis string) int {
-	izdano := 0
-	for _, l := range letve {
-		izvj, err := arh.IzgradiLetvu(l, nil)
-		javiCijeleUKvaru(opis, izvj)
-		if err != nil {
-			log.Printf("%s, gradnja %s: %v", opis, l, err)
-			continue
-		}
-		iz, err := arh.IzdajArhivu(l, false, nil)
-		if err != nil {
-			log.Printf("%s, izdavanje %s: %v", opis, l, err)
-			continue
-		}
-		izdano += iz.Promijenjenih
-	}
+	izdano, _ := izgradiIIzdajLetve(arh, letve, opis, nil)
 	return izdano
+}
+
+// izgradiIIzdajLetve gradi i izdaje zadane letve i vraća broj izdanih paketa
+// te letve koje nisu prošle. Kad je javljeno zadano, svaka greška ide u
+// dnevnik najviše jednom u danu, a zauzeta arhiva prekida krug i ostavlja
+// preostale letve za idući.
+func izgradiIIzdajLetve(arh arhivaKisomjera, letve []string, opis string, javljeno map[string]bool) (int, []string) {
+	izdano := 0
+	var ostale []string
+	for i, l := range letve {
+		n, zauzeta, ok := izgradiJednu(arh, l, opis, javljeno)
+		if ok {
+			izdano += n
+			continue
+		}
+		if javljeno != nil && zauzeta {
+			ostale = append(ostale, letve[i:]...)
+			break
+		}
+		ostale = append(ostale, l)
+	}
+	return izdano, ostale
+}
+
+// izgradiJednu gradi i izdaje jednu letvu; vraća broj izdanih paketa, je li
+// arhiva bila zauzeta i je li letva završena.
+func izgradiJednu(arh arhivaKisomjera, letva, opis string, javljeno map[string]bool) (int, bool, bool) {
+	izvj, err := arh.IzgradiLetvu(letva, nil)
+	javiCijeleUKvaru(opis, izvj)
+	if err != nil {
+		javiGreskuIzgradnje(javljeno, "gradnja", letva, opis, err)
+		return 0, arhiva.JeZauzeta(err), false
+	}
+	iz, err := arh.IzdajArhivu(letva, false, nil)
+	if err != nil {
+		javiGreskuIzgradnje(javljeno, "izdavanje", letva, opis, err)
+		return 0, arhiva.JeZauzeta(err), false
+	}
+	return iz.Promijenjenih, false, true
+}
+
+// javiGreskuIzgradnje upisuje grešku gradnje ili izdavanja u dnevnik, najviše
+// jednom u danu kad je javljeno zadano.
+func javiGreskuIzgradnje(javljeno map[string]bool, korak, letva, opis string, err error) {
+	if javljeno != nil {
+		kljuc := korak + ":" + letva
+		if arhiva.JeZauzeta(err) {
+			kljuc = korak + ":zauzeto"
+		}
+		if javljeno[kljuc] {
+			return
+		}
+		javljeno[kljuc] = true
+	}
+	log.Printf("%s, %s %s: %v", opis, korak, letva, err)
 }
 
 // izracunajIIzdaj izračuna prognozu za ovaj sat (ili iznova, kad je
@@ -372,8 +467,7 @@ func (k *satniKrug) izracunajIIzdaj(ctx context.Context) {
 		javniUvoznik.Redak("prognoza: zapis: %v", err)
 		return
 	}
-	objaviIzdanje(ctx, ishod)
-	javiIzdanje(javniUvoznik, ishod)
+	javiIzdanje(javniUvoznik, ishod, objaviIzdanje(ctx, ishod))
 }
 
 // javiPreskoceno kaže zašto krug nije izdao novu prognozu. Kad stoji jer
@@ -394,14 +488,22 @@ func javiPreskoceno(uvoznik *javnivodostaji.Uvoznik, ishod *prognoza.Ishod) {
 	uvoznik.Redak("%s", poruka)
 }
 
-// javiIzdanje upisuje u dnevnik kruga za koji je sat prognoza izdana, s
-// koliko letvi i vrijednosti, letve bez prognoze i upozorenja izdanja
-func javiIzdanje(uvoznik *javnivodostaji.Uvoznik, ishod *prognoza.Ishod) {
+// javiIzdanje upisuje u dnevnik kruga za koji je sat prognoza izdana (ili da
+// je izračunata ali nije zapisana za razmjenu), s koliko letvi i vrijednosti,
+// letve bez prognoze i upozorenja izdanja
+func javiIzdanje(uvoznik *javnivodostaji.Uvoznik, ishod *prognoza.Ishod, objaviErr error) {
 	koliko := letveIVrijednosti(ishod.Letvi(), len(ishod.Izdane))
-	log.Printf("prognoza: izdana za %s UTC (%.0f h unatrag), %s",
-		time.Unix(ishod.Sada*3600, 0).UTC().Format("2006-01-02 15:04"), ishod.Zaostatak(time.Now()).Hours(), koliko)
-	uvoznik.Redak("prognoza izdana za %s, %s",
-		time.Unix(ishod.Sada*3600, 0).In(models.Zagreb).Format("2.1. u 15:04"), koliko)
+	satUTC := time.Unix(ishod.Sada*3600, 0).UTC().Format("2006-01-02 15:04")
+	satHR := time.Unix(ishod.Sada*3600, 0).In(models.Zagreb).Format("2.1. u 15:04")
+	if objaviErr != nil {
+		log.Printf("prognoza: izračunata za %s UTC (%.0f h unatrag), %s, ali nije zapisana za razmjenu",
+			satUTC, ishod.Zaostatak(time.Now()).Hours(), koliko)
+		uvoznik.Redak("prognoza je izračunata za %s (%s), ali nije zapisana za razmjenu; ostala je na ovom računalu", satHR, koliko)
+	} else {
+		log.Printf("prognoza: izdana za %s UTC (%.0f h unatrag), %s",
+			satUTC, ishod.Zaostatak(time.Now()).Hours(), koliko)
+		uvoznik.Redak("prognoza izdana za %s, %s", satHR, koliko)
+	}
 	for letva, zasto := range ishod.BezPrognoze {
 		uvoznik.Redak("bez prognoze %s: %v", letva, zasto)
 	}

@@ -127,19 +127,14 @@ func prijenosKarteRijecima(st vektorskakarta.Stanje, sad time.Time) string {
 	case !st.Prenosi || st.Slozena:
 		return "Učitaj njezin .cop paket ispod."
 	}
-	tekst := fmt.Sprintf("Karta stiže razmjenom: %s od %s (%d od %d dijelova).", velicinaRijecima(st.Bajtova), velicinaRijecima(st.Ukupno), st.Dijelova, st.Svih)
+	tekst := fmt.Sprintf("Karta stiže razmjenom: %s od %s (%d od %d dijelova).", humanBytes(st.Bajtova), humanBytes(st.Ukupno), st.Dijelova, st.Svih)
 	if sad.Sub(cmpVrijeme(st.Zadnji, st.Od)) > cekanjeKarte {
-		tekst = fmt.Sprintf("Karta čeka računalo koje je ima. Stiglo je %s od %s.", velicinaRijecima(st.Bajtova), velicinaRijecima(st.Ukupno))
+		tekst = fmt.Sprintf("Karta čeka računalo koje je ima. Stiglo je %s od %s.", humanBytes(st.Bajtova), humanBytes(st.Ukupno))
 	}
 	if st.UObrani {
 		tekst += " Dok traje obrana, stiže i šalje se samo s računalima u istoj lokalnoj mreži (ista kuća ili ured)."
 	}
 	return tekst
-}
-
-// velicinaRijecima je humanBytes s decimalnim zarezom, za rečenicu
-func velicinaRijecima(n int64) string {
-	return strings.Replace(humanBytes(n), ".", ",", 1)
 }
 
 // cmpVrijeme je prvo vrijeme koje nije nula

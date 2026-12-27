@@ -55,7 +55,9 @@ rijeci, uputi ga na javni izvor mjerenja letve (adresa je uz letvu u
 stiglo s drugog računala), kad je izračunato i kad je namješten model
 (`model_fitted_at`, `model_age_days`). Reci tko je izdao i koliko je model
 star. `display_mode` kaže koji model daje dane na zaslonu (način prikaza
-iz postavki prognoze).
+iz postavki prognoze). Kad stoji `unread_note`, dio izdanja (dnevne prognoze
+ili upozorenja) trenutačno se ne da pročitati: prenesi to korisniku i ne
+govori da toga u izdanju nema.
 
 ## Danas, sutra, prekosutra
 
@@ -213,7 +215,8 @@ prognoza prenesena s naše letve, pa se uspoređuje na istoj letvi.
 `other_bank` je razlika nula prema letvi s druge obale (`add_cm`, na
 `common_hours` zajedničkih sati), a `on_other_bank_cm` je tuđa vrijednost
 već preračunata na tu letvu. Kad `add_cm` nema, preračuna nema: ne
-preračunavaj napamet. Izdanje tuđe prognoze je u `foreign_issues`; tuđa
+preračunavaj napamet. Kad `note` uz `groups` kaže da se tuđe prognoze neke
+letve sad ne daju pročitati, reci to; ne reci da ih nema. Izdanje tuđe prognoze je u `foreign_issues`; tuđa
 vrijednost iz starijeg izdanja nosi svoj `issued_at`. `timing` znači da se prognoze najviše razlikuju u
 vremenu dolaska vala, jer se dan kasnije opet slažu.
 
@@ -248,7 +251,9 @@ vremenu dolaska vala, jer se dan kasnije opet slažu.
   `snow_water_mm` s `thresholds_mm`. Kad je
   `alarm` upaljen („Kiša i topljenje na puno snijega!”), to stavi na
   početak odgovora s razlogom (koliko vode stiže idućih 5 dana i koliko
-  je od toga otopljeni snijeg).
+  je od toga otopljeni snijeg). Kad uz sliv stoji `melt_alarm_not_checked`,
+  reci da upozorenje na topljenje nije provjereno i zašto; ne reci da
+  opasnosti nema.
 - Nakon kiše dnevni model zna pretjerati s porastom; tada ga čitaj kao
   gornju granicu i reci to.
 
