@@ -142,6 +142,9 @@ type VrijednostPrognoze struct {
 	QRaspon  string
 	Slabija  bool // na tom dosegu postojanost je bolja
 	Oznaka   OznakaModela
+	// Razina je stadij obrane vrijednosti, a Moguce stadij gornje granice
+	// raspona kad je viši; isto kao u danima (CelijaDana).
+	Razina, Moguce string
 }
 
 // LetvaPrognoze je jedan redak pregleda.
@@ -1013,7 +1016,7 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 	data.prikaz = prikazIzdanja(ulazPrikaza{pregled: letve, dnevne: dnevne, postaje: postaje, ciljevi: ciljevi,
 		izdanoH: data.IzdanoSat, nacin: nacin, susjedi: susjedi, srednjak: srednjaci, krivulje: h.krivuljeSusjeda(r.Context())})
 	celijeIzNiza(data.Letve, data.prikaz, ciljevi, data.IzdanoSat, postaje)
-	satniStupci(data.Letve, data.prikaz)
+	satniStupci(data.Letve, data.prikaz, postaje)
 	oznaciNeprocitaneDnevne(&data)
 	oznaciPrelaske(data.Letve, postaje, ciljevi, data.IzdanoSat)
 	primijeniUpozorenjaStranice(&data, upozorenja, upozZapisano, upozErr, izdano, sadZahtjeva(r), postaje)
@@ -2006,6 +2009,16 @@ func razinaObrane(st models.Station, cm float64) string {
 	return razina
 }
 
+// razinaIMoguca je stadij obrane vrijednosti i stadij gornje granice raspona,
+// koji ostaje prazan kad je isti. Polja kartice bojaju se po njima.
+func razinaIMoguca(st models.Station, cm, gore float64) (razina, moguce string) {
+	razina = razinaObrane(st, cm)
+	if g := razinaObrane(st, gore); g != razina {
+		moguce = g
+	}
+	return razina, moguce
+}
+
 var daniUTjednu = []string{"ned", "pon", "uto", "sri", "čet", "pet", "sub"}
 
 // daniPregleda su termini stupaca po danima: prvih šest 07 h poslije izdanja.
@@ -2068,10 +2081,7 @@ func celijeDana(letva string, odDana int, l PregledLetve, ciljevi []int64, dnevn
 			c.Cm = cmPrognoze(v)
 			c.CmV = ptr(v, true)
 			c.Raspon = rasponUz(v, dolje, gore)
-			c.Razina = razinaObrane(st, v)
-			if g := razinaObrane(st, gore); g != c.Razina {
-				c.Moguce = g
-			}
+			c.Razina, c.Moguce = razinaIMoguca(st, v, gore)
 		}
 		for _, iz := range tudiIzvori {
 			v, ima := tude[iz.izvor][t]

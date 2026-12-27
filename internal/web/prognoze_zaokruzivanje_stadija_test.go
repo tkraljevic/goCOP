@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -81,9 +82,9 @@ func TestPrognozaZaokruzenaNaPragNosiStadij(t *testing.T) {
 	letveSat := []LetvaPrognoze{{Kod: "p-nepar", Vrijednosti: []VrijednostPrognoze{{DosegH: 6}}}}
 	nizCm := make([]tockaPrikaza, 7)
 	nizCm[6] = tockaPrikaza{Ima: true, PregledVrijednost: PregledVrijednost{Vrijednost: 300.5, Dolje: 298.5, Gore: 302.5, BoljaOdPostojanosti: true}}
-	satniStupci(letveSat, map[string]nizPrikaza{"p-nepar": {Cm: nizCm, Q: make([]tockaPrikaza, 7)}})
-	if letveSat[0].Vrijednosti[0].Cm != "301" {
-		t.Errorf("satniStupci(300.5) = %q, želim 301", letveSat[0].Vrijednosti[0].Cm)
+	satniStupci(letveSat, map[string]nizPrikaza{"p-nepar": {Cm: nizCm, Q: make([]tockaPrikaza, 7)}}, map[string]models.Station{"p-nepar": st301})
+	if v := letveSat[0].Vrijednosti[0]; v.Cm != "301" || v.Razina != "prep" || v.Moguce != "" {
+		t.Errorf("satniStupci(300.5 uz prag 301): Cm=%q Razina=%q Moguce=%q", v.Cm, v.Razina, v.Moguce)
 	}
 
 	// upisiIzSusjeda (prognoze_susjedi.go).
@@ -164,6 +165,38 @@ func TestIstiBrojNaKarticiIUOblacicu(t *testing.T) {
 			if g := brojHRf(x, -1); g != zelim {
 				t.Errorf("oblačić, %s za %v: %q, želim %q", ime, v, g, zelim)
 			}
+		}
+	}
+}
+
+// Polja +6 h i +12 h na kartici nose boju stadija kao i dani: puna kad je
+// prognoza dosegla prag, iscrtkana kad ga doseže tek gornja granica raspona.
+func TestBliziDoseziNoseBojuStadija(t *testing.T) {
+	prag := 300
+	st := models.Station{Code: "p-prag", Prep: models.Threshold{Cm: &prag}}
+	niz := make([]tockaPrikaza, SatiPrikaza+1)
+	niz[6] = tockaPrikaza{Ima: true, PregledVrijednost: PregledVrijednost{Vrijednost: 296, Dolje: 292, Gore: 300, BoljaOdPostojanosti: true}}
+	niz[12] = tockaPrikaza{Ima: true, PregledVrijednost: PregledVrijednost{Vrijednost: 304, Dolje: 298, Gore: 310, BoljaOdPostojanosti: true}}
+	niz[24] = tockaPrikaza{Ima: true, PregledVrijednost: PregledVrijednost{Vrijednost: 280, Dolje: 270, Gore: 290, BoljaOdPostojanosti: true}}
+	letve := []LetvaPrognoze{{Kod: "p-prag", Naziv: "Pragovac", ImaTermina: true,
+		Vrijednosti: []VrijednostPrognoze{{DosegH: 6}, {DosegH: 12}, {DosegH: 24}}}}
+	satniStupci(letve, map[string]nizPrikaza{"p-prag": {Cm: niz, Q: make([]tockaPrikaza, SatiPrikaza+1)}}, map[string]models.Station{"p-prag": st})
+	html := iscrtaj(t, "prognoze.html", PrognozePageData{
+		CurrentUser: &models.User{FullName: "Ana Anić"}, ActiveNav: "prognoze",
+		Tablice: []TablicaPrognoza{{Naslov: "Primjerica", Letve: letve}},
+	})
+	for termin, klasa := range map[string]string{
+		"6h":  `class="prog-termin dan-moguce-prep"`,
+		"12h": `class="prog-termin dan-prep"`,
+		"24h": `class="prog-termin"`,
+	} {
+		i := strings.Index(html, `data-termin="`+termin+`"`)
+		if i < 0 {
+			t.Fatalf("nema polja %s", termin)
+		}
+		polje := html[strings.LastIndex(html[:i], "<div"):i]
+		if !strings.Contains(polje, klasa) {
+			t.Errorf("polje +%s: %s, želim %s", termin, strings.TrimSpace(polje), klasa)
 		}
 	}
 }

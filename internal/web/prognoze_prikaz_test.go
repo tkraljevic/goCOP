@@ -89,7 +89,7 @@ func (p probaPrikaza) tablica(nacin string) ([]LetvaPrognoze, map[string]nizPrik
 	prikaz := prikazIzdanja(ulazPrikaza{pregled: p.pregled, dnevne: p.dnevne, postaje: p.postaje, ciljevi: p.ciljevi,
 		izdanoH: p.izdanoH, nacin: nacin, susjedi: true, srednjak: p.srednjaci})
 	celijeIzNiza(letve, prikaz, p.ciljevi, p.izdanoH, p.postaje)
-	satniStupci(letve, prikaz)
+	satniStupci(letve, prikaz, nil)
 	return letve, prikaz
 }
 
@@ -434,7 +434,7 @@ func TestSatniStupciSamoProtok(t *testing.T) {
 		{Kod: "protocna", Vrijednosti: []VrijednostPrognoze{{DosegH: 6}}},
 		{Kod: "bez-niza", Vrijednosti: []VrijednostPrognoze{{DosegH: 6, Cm: "7"}}},
 	}
-	satniStupci(letve, map[string]nizPrikaza{"protocna": {Cm: make([]tockaPrikaza, SatiPrikaza+1), Q: q}})
+	satniStupci(letve, map[string]nizPrikaza{"protocna": {Cm: make([]tockaPrikaza, SatiPrikaza+1), Q: q}}, nil)
 	if v := letve[0].Vrijednosti[0]; !v.Ima || v.Cm != "" || v.Q != "40" || !v.Slabija {
 		t.Errorf("protočna +6 h %+v: želim samo protok 40, slabiji", v)
 	}

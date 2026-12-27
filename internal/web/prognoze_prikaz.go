@@ -370,10 +370,7 @@ func upisiIzNiza(c *CelijaDana, cm, q tockaPrikaza, st models.Station) {
 	c.IzSusjeda = cm.Susjedi > 0
 	c.Dnevna, c.Kombinacija = !c.IzSusjeda && cm.Dnevni == 1, !c.IzSusjeda && cm.Dnevni < 1
 	c.IzSatne, c.BezDnevne, c.Slabija = false, false, false
-	c.Razina, c.Moguce = razinaObrane(st, cm.Vrijednost), ""
-	if g := razinaObrane(st, cm.Gore); g != c.Razina {
-		c.Moguce = g
-	}
+	c.Razina, c.Moguce = razinaIMoguca(st, cm.Vrijednost, cm.Gore)
 }
 
 // oznakaTocke je oznaka vrijednosti niza: p kad u njoj ima susjeda, inače po
@@ -544,7 +541,7 @@ func (u ulazPrikaza) prikazIzSusjeda(l PregledLetve, vlastiti nizPrikaza, w floa
 // satniStupci upisuje stupce +6 h i +12 h iz niza, da tablica ondje pokazuje
 // isto što i graf: kad dnevni model daje već prvi dan, crta prema njemu kreće
 // od sata izdanja, pa i ti stupci nose dio dnevnog modela.
-func satniStupci(letve []LetvaPrognoze, prikaz map[string]nizPrikaza) {
+func satniStupci(letve []LetvaPrognoze, prikaz map[string]nizPrikaza, postaje map[string]models.Station) {
 	for i := range letve {
 		n, ima := prikaz[letve[i].Kod]
 		if !ima {
@@ -560,6 +557,7 @@ func satniStupci(letve []LetvaPrognoze, prikaz map[string]nizPrikaza) {
 			if cm := n.Cm[d]; cm.Ima {
 				v.Ima, v.Cm, v.CmRaspon, v.CmV = true, cmPrognoze(cm.Vrijednost), granice(cm.PregledVrijednost), ptr(cm.Vrijednost, true)
 				v.Slabija, v.Oznaka = !cm.BoljaOdPostojanosti, oznakaTocke(cm)
+				v.Razina, v.Moguce = razinaIMoguca(postaje[letve[i].Kod], cm.Vrijednost, cm.Gore)
 			}
 			if q := n.Q[d]; q.Ima {
 				v.Q, v.QRaspon, v.QV = brojProtoka(q.Vrijednost), rasponProtoka(q.Vrijednost, q.Dolje, q.Gore), ptr(q.Vrijednost, true)
