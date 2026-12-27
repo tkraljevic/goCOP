@@ -54,6 +54,34 @@ Poznato: kad se isti račun promijeni na dva računala prije nego što se razmij
 vrijedi kasnija izmjena. Zato nakon isključenja računa pokreni razmjenu sa svima,
 pa provjeri je li račun i dalje isključen.
 
+## 0.0.99-alfa — 27. 12. 2026.
+
+Preglednik, gost i analitičar na Naslovnoj sad vide stanje obrane. Prognoze jasnije
+kažu što je izmjereno, a Pomoć pokazuje kako izgleda Naslovna za svaku ulogu.
+
+- **Naslovna: stanje obrane.** Pregledniku, gostu i analitičaru pisalo je da stanje
+  nije dostupno. Sad vide sve sektore, a preglednik u Događanjima i zapise pojedinih
+  sektora.
+- **Događanja: roba na terenu.** Uz mjesto više ne piše dvaput „teren”.
+- **Naslovna: riječ uz broj.** U zadnjem retku kartice piše „od toga 1 važan”, a ne
+  „1 važnih”.
+- **Pomoć: Naslovna.** Uz opis kartice stoji slika s označenim dijelovima, a ispod
+  popisa uloga slika Naslovne za svaku ulogu. Tekst jasnije kaže tko što vidi.
+- **Dnevni listovi: paraf.** Svugdje u programu piše „paraf”, a ne „parafa”.
+- **Prognoze: uređaj u kvaru koji čeka i ručno očitanje.** Kartica, oblačić, izvoz i
+  pomoćnik navode oba razloga.
+- **Prognoze: uređaj koji se oporavio.** Kad mjerni uređaj proradi u satu izdanja,
+  kartica više ne piše da prognoza polazi od kvara.
+- **Prognoze: očitanje s krivim satom.** Očitanje s vremenom u budućnosti više ne
+  pomiče sat izdanja.
+- **Prognoze: protok.** Kad se krivulja protoka ne da pročitati, izdanje to kaže u
+  napomenama, a prognoza vodostaja izađe kao i inače.
+- **Uzdužni profil.** Crta „sada” prekida se na letvi bez dobrog mjerenja.
+- **Sažetak u Excelu.** Kad se očitanje poslije izdanja ispravi pa se ne zna raste li
+  voda ili pada, piše crtica, a u napomeni od kojeg je broja prognoza krenula.
+- **Izvješće sektora.** Nacrt spremljen prije otvaranja dnevnika COP-a pronađe dnevnik
+  čim se otvori.
+
 ## 0.0.98-alfa — 27. 12. 2026.
 
 Na Karti se opet vide gumbi uz alate za crtanje, pa se crtež može izvesti. U aktu uz

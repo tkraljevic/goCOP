@@ -46,7 +46,7 @@ func TestPlocaRadnjiNaPredanomListu(t *testing.T) {
 		"<h2>Ovjera lista</h2>",
 		"List je predao Pero Perić " + l.PredanoAt.Format("2. 1. 2006.") + " u 15:32.",
 		`action="/vodocuvar/` + l.ID + `/radnja"`, `name="radnja" value="ovjeri"`, `name="radnja" value="parafiraj"`,
-		"Parafa je zasebna i ne traži lozinku.",
+		"Paraf je zaseban i ne traži lozinku.",
 		`list-parafa-odvojena`, `class="btn btn-secondary">Parafiraj`, `class="btn btn-primary">Ovjeri list`,
 		"<h2>Upis u dnevnik: Pero Perić, ", `action="/vodocuvar/upis"`, `name="vodocuvar" value="` + l.UserID + `"`, `name="datum" value="` + l.Datum.Format("2006-01-02") + `"`,
 		`name="list" value="` + l.ID + `"`, `name="natrag" value="/vodocuvar/` + l.ID + `"`, `name="tekst" required`,
@@ -84,7 +84,7 @@ func TestPlocaRadnjiNaOvjerenomListu(t *testing.T) {
 	kad := time.Now().Add(-time.Hour)
 	l := predanListPloce(t, o, func(l *models.VodocuvarskiList) { l.Potvrdio, l.PotvrdenoAt = "Ana Anić", &kad })
 	s := o.zovi(t, o.rukovodi, http.MethodGet, "/vodocuvar/"+l.ID, nil).Body.String()
-	for _, x := range []string{"<h2>Parafa</h2>", "Ovjerio Ana Anić. Parafom potvrđuješ da je list pregledan.", `class="btn btn-primary">Parafiraj`, `action="/vodocuvar/upis"`} {
+	for _, x := range []string{"<h2>Paraf</h2>", "Ovjerio Ana Anić. Parafom potvrđuješ da je list pregledan.", `class="btn btn-primary">Parafiraj`, `action="/vodocuvar/upis"`} {
 		if !strings.Contains(s, x) {
 			t.Errorf("na ovjerenom listu nema %q", x)
 		}
@@ -101,7 +101,7 @@ func TestPlocaRadnjiNaOvjerenomListu(t *testing.T) {
 		l.Parafe = []models.Parafa{{UserID: o.rukovodi.ID.String(), Ime: "Ana Anić", Kad: kad}}
 	})
 	s = o.zovi(t, o.rukovodi, http.MethodGet, "/vodocuvar/"+parafiran.ID, nil).Body.String()
-	if strings.Contains(s, `value="parafiraj"`) || strings.Contains(s, "<h2>Parafa</h2>") {
+	if strings.Contains(s, `value="parafiraj"`) || strings.Contains(s, "<h2>Paraf</h2>") {
 		t.Error("tko je parafirao, opet dobiva parafu")
 	}
 	if !strings.Contains(s, oznakaPloce) || !strings.Contains(s, `action="/vodocuvar/upis"`) {
@@ -150,8 +150,8 @@ func TestPlocaRadnjiPoPodacima(t *testing.T) {
 		{"s ključem", VodocuvarPageData{SmijeOvjeriti: true, ImaKljuc: true}, []string{lozinka, "List je predao Pero Perić 21. 10. 2026. u 15:32."}, []string{"simulirani ključ", `value="parafiraj"`}},
 		{"simulacija", VodocuvarPageData{SmijeOvjeriti: true, ImaKljuc: true, Simulacija: true}, []string{"simulirani ključ, bez lozinke"}, []string{lozinka}},
 		{"bez ključa", VodocuvarPageData{SmijeOvjeriti: true}, []string{`value="ovjeri"`}, []string{lozinka, "simulirani ključ"}},
-		{"samo parafa", VodocuvarPageData{SmijeParafirati: true}, []string{"<h2>Parafa</h2>", "Parafom potvrđuješ da je list pregledan."}, []string{"Ovjerio ", "Ovjera lista"}},
-		{"dežurni operater", VodocuvarPageData{SmijeUpisati: true}, []string{"Upis stoji na ovom listu pod posebnim zapažanjima, kao bilješka, a ne pod naredbama, s tvojim imenom"}, []string{"<h2>Parafa</h2>", `value="ovjeri"`}},
+		{"samo parafa", VodocuvarPageData{SmijeParafirati: true}, []string{"<h2>Paraf</h2>", "Parafom potvrđuješ da je list pregledan."}, []string{"Ovjerio ", "Ovjera lista"}},
+		{"dežurni operater", VodocuvarPageData{SmijeUpisati: true}, []string{"Upis stoji na ovom listu pod posebnim zapažanjima, kao bilješka, a ne pod naredbama, s tvojim imenom"}, []string{"<h2>Paraf</h2>", `value="ovjeri"`}},
 		{"bez ičega", VodocuvarPageData{}, nil, []string{oznakaPloce, oznakaStupci, "list-stranica-ploca"}},
 	} {
 		x.d.List = osnova()

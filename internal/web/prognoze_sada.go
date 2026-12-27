@@ -81,11 +81,12 @@ func (h *PrognozeHandler) sadaLetve(ctx context.Context, st models.Station, l *P
 	uzima := prosijano(prednostUSatuSRucnim(sva, p), p, prognoza.Prosijano.Izbaceno)
 	switch z := zadnjeSVodostajem(uzima); {
 	case z == nil:
-		l.BezMjerenja = h.razlogBezMjerenja(ctx, st, sva, procjena, do)
+		l.BezMjerenja = h.razlogBezMjerenja(ctx, st, sva, p, procjena, do)
 	case p != nil && z.Source != models.ReadingSourceManual && p.UKvaru(z.MeasuredAt):
 		l.BezMjerenja = BezMjerenjaKvar
 	default:
 		l.uzmiMjerenje(*z, racun, izdano)
+		l.zapisiPolaziste(sva, p, izdano)
 		if x := uredjajUzRucno(sva, *z, p); x != nil {
 			l.UredjajNeSlaze = fmt.Sprintf("mjerni uređaj javlja %s cm, ne slaže se s ručnim očitanjem", brojHRf(float64(*x.LevelCm), 0))
 		}
@@ -98,17 +99,46 @@ func (h *PrognozeHandler) sadaLetve(ctx context.Context, st models.Station, l *P
 }
 
 // polazakOdKvara upisuje u l zašto lanac polazi od očitanja uređaja iz
-// kvara (lanacIzKvara) kad je u „sada” mjerenje, a uz njega izračunati
-// broj; inače ništa. Izdanje izdano napravljeno je u trenutku nastalo.
+// kvara (polazniKvar) kad je u „sada” mjerenje, a uz njega izračunati broj;
+// inače ništa. Izdanje izdano napravljeno je u trenutku nastalo.
 func (h *PrognozeHandler) polazakOdKvara(ctx context.Context, st models.Station, l *PregledLetve, sva []models.Reading,
 	p *prognoza.Prosijano, izdano, nastalo time.Time) {
 	r, racuna := l.Izracunato["vodostaj"]
 	if !racuna || p == nil {
 		return
 	}
-	if x := lanacIzKvara(bezKvaraPrijeZdravog(sva, *p, izdano, nastalo), *p, r, l.Sada["vodostaj"]); x != nil {
+	if x := polazniKvar(sva, *p, izdano, nastalo, r, l.Sada["vodostaj"]); x != nil {
 		l.PolaziOdKvara = h.razlogPolaska(ctx, st, *x, *p, izdano.Add(30*time.Minute))
 	}
+}
+
+// polazniKvar vraća očitanje uređaja iz kvara od kojeg je lanac krenuo, ili
+// nil kad polazni broj prognoze odgovara dobrom očitanju iz sata izdanja.
+func polazniKvar(sva []models.Reading, p prognoza.Prosijano, izdano, nastalo time.Time, racun, mjereno float64) *models.Reading {
+	if dobroUSatuIzdanja(sva, p, izdano, racun) {
+		return nil
+	}
+	return lanacIzKvara(bezKvaraPrijeZdravog(sva, p, izdano, nastalo), p, racun, mjereno)
+}
+
+// dobroUSatuIzdanja javlja postoji li u sva dobro očitanje koje pripada satu
+// izdanja (najviše pola sata od izdano) i na zaokruženi centimetar odgovara
+// polaznom broju prognoze racun.
+func dobroUSatuIzdanja(sva []models.Reading, p prognoza.Prosijano, izdano time.Time, racun float64) bool {
+	rucni := rucniPoSatu(sva)
+	cilj, sat := int(math.Round(racun)), satOcitanjaWeb(izdano)
+	return slices.ContainsFunc(sva, func(rd models.Reading) bool {
+		return jeDobroUSatuIzdanja(rd, p, rucni, sat, cilj)
+	})
+}
+
+// jeDobroUSatuIzdanja javlja je li rd dobro očitanje s vodostajem cilj,
+// najviše pola sata udaljeno od sata izdanja sat.
+func jeDobroUSatuIzdanja(rd models.Reading, p prognoza.Prosijano, rucni map[int64][]int, sat int64, cilj int) bool {
+	if rd.LevelCm == nil || *rd.LevelCm != cilj || odPunogSata(rd.MeasuredAt, sat) > 30*time.Minute {
+		return false
+	}
+	return rd.Source == models.ReadingSourceManual || (!p.Rucni(rd.MeasuredAt) && !izKvara(rd, p, rucni))
 }
 
 // lanacIzKvara je očitanje mjernog uređaja iz kvara od kojeg je lanac
@@ -229,11 +259,12 @@ func bliziRacunu(a, b models.Reading, racun float64) bool {
 // (PregledLetve.BezMjerenja). Alati ih pišu kakvi jesu, a kartica kraće
 // (kratkiRazlog).
 const (
-	BezMjerenja24h          = "u zadnja 24 h nema mjerenja"
-	BezMjerenjaProcjena     = "upisana je samo procjena, prognoza je ne uzima"
-	BezMjerenjaKvar         = "mjerni uređaj je u kvaru"
-	BezMjerenjaCekaRucno    = "vrijednosti mjernog uređaja čekaju ručno očitanje"
-	BezMjerenjaNeProvjereno = "mjerenja se sad ne daju provjeriti"
+	BezMjerenja24h            = "u zadnja 24 h nema mjerenja"
+	BezMjerenjaProcjena       = "upisana je samo procjena, prognoza je ne uzima"
+	BezMjerenjaKvar           = "mjerni uređaj je u kvaru"
+	BezMjerenjaCekaRucno      = "vrijednosti mjernog uređaja čekaju ručno očitanje"
+	BezMjerenjaKvarICekaRucno = "mjerni uređaj je u kvaru i čeka ručno očitanje"
+	BezMjerenjaNeProvjereno   = "mjerenja se sad ne daju provjeriti"
 	// BezMjerenjaRazlikaRucno je samo razlog polaska od kvara
 	// (PolaziOdKvara): lanac je krenuo od očitanja uređaja koje se od
 	// ručnog iz istog sata razlikuje više od models.NajveciIspravak, a
@@ -247,12 +278,12 @@ const (
 // ručno očitanje, stanje čekanja se ne da provjeriti, ili ih je sito
 // izbacilo kao kvar (ručna oznaka, gornja granica letve, kvar koji
 // potvrđuje susjed).
-func (h *PrognozeHandler) razlogBezMjerenja(ctx context.Context, st models.Station, sva []models.Reading, procjena bool, do time.Time) string {
+func (h *PrognozeHandler) razlogBezMjerenja(ctx context.Context, st models.Station, sva []models.Reading, p *prognoza.Prosijano, procjena bool, do time.Time) string {
 	z := zadnjeSVodostajem(sva)
 	if z == nil {
 		return razlogBezOcitanja(procjena)
 	}
-	return h.razlogBezMjerenjaZa(ctx, st, *z, do)
+	return h.razlogBezMjerenjaZa(ctx, st, *z, p, do)
 }
 
 // razlogBezOcitanja razlikuje prozor bez ikakvog vodostaja od prozora u
@@ -264,16 +295,29 @@ func razlogBezOcitanja(procjena bool) string {
 	return BezMjerenja24h
 }
 
-// razlogBezMjerenjaZa provjerava čeka li očitanje z ručno očitanje; kad se
-// stanje čekanja ne da pročitati, vraća BezMjerenjaNeProvjereno umjesto kvara.
-func (h *PrognozeHandler) razlogBezMjerenjaZa(ctx context.Context, st models.Station, z models.Reading, do time.Time) string {
+// razlogBezMjerenjaZa provjerava je li očitanje z pod ručnom oznakom kvara
+// i čeka li ručno očitanje; kad se stanje čekanja ne da pročitati, vraća
+// BezMjerenjaNeProvjereno umjesto kvara.
+func (h *PrognozeHandler) razlogBezMjerenjaZa(ctx context.Context, st models.Station, z models.Reading, p *prognoza.Prosijano, do time.Time) string {
 	stanje, err := h.readings.StanjeIspravkaSGreskom(ctx, st.ID.String(), do)
 	if err != nil {
 		h.greske.zapisi(time.Now(), "stanje ispravka", "prognoze, stanje ispravka %s: %v", st.Code, err)
 		return BezMjerenjaNeProvjereno
 	}
-	if c := stanje.Cekanje(); c.Ceka() && satOcitanjaWeb(z.MeasuredAt) >= satOcitanjaWeb(c.Od) {
-		return BezMjerenjaCekaRucno // sito čekanje računa od punog sata
+	c := stanje.Cekanje()
+	ceka := c.Ceka() && satOcitanjaWeb(z.MeasuredAt) >= satOcitanjaWeb(c.Od) // sito čekanje računa od punog sata
+	return razlogKvaraICekanja(p != nil && p.OznacenKvar(z.MeasuredAt), ceka)
+}
+
+// razlogKvaraICekanja slaže razlog kad očitanje uređaja nije uzeto: kad je
+// pod ručnom oznakom kvara i istodobno čeka ručno očitanje, prvo navodi
+// kvar, a čekanje dodaje iza njega.
+func razlogKvaraICekanja(oznacen, ceka bool) string {
+	switch {
+	case oznacen && ceka:
+		return BezMjerenjaKvarICekaRucno
+	case ceka:
+		return BezMjerenjaCekaRucno
 	}
 	return BezMjerenjaKvar
 }
@@ -282,7 +326,7 @@ func (h *PrognozeHandler) razlogBezMjerenjaZa(ctx context.Context, st models.Sta
 // (lanacIzKvara): kao razlogBezMjerenja, a kad sito x nije izbacilo ni vidi
 // u kvaru, nego se samo ne slaže s ručnim, BezMjerenjaRazlikaRucno.
 func (h *PrognozeHandler) razlogPolaska(ctx context.Context, st models.Station, x models.Reading, p prognoza.Prosijano, do time.Time) string {
-	r := h.razlogBezMjerenja(ctx, st, []models.Reading{x}, false, do)
+	r := h.razlogBezMjerenja(ctx, st, []models.Reading{x}, &p, false, do)
 	if r == BezMjerenjaKvar && !p.Izbaceno(x.MeasuredAt) && !p.UKvaru(x.MeasuredAt) {
 		return BezMjerenjaRazlikaRucno
 	}
@@ -290,11 +334,12 @@ func (h *PrognozeHandler) razlogPolaska(ctx context.Context, st models.Station, 
 }
 
 var kratkiRazlozi = map[string]string{
-	BezMjerenja24h:          "nema mjerenja 24 h",
-	BezMjerenjaProcjena:     "samo procjena",
-	BezMjerenjaKvar:         "mjerni uređaj u kvaru",
-	BezMjerenjaCekaRucno:    "čeka ručno očitanje",
-	BezMjerenjaNeProvjereno: "ne da se provjeriti",
+	BezMjerenja24h:            "nema mjerenja 24 h",
+	BezMjerenjaProcjena:       "samo procjena",
+	BezMjerenjaKvar:           "mjerni uređaj u kvaru",
+	BezMjerenjaCekaRucno:      "čeka ručno očitanje",
+	BezMjerenjaKvarICekaRucno: "mjerni uređaj u kvaru, čeka ručno očitanje",
+	BezMjerenjaNeProvjereno:   "ne da se provjeriti",
 }
 
 // kratkiRazlog je razlog bez mjerenja kako stane na karticu letve, i na
@@ -438,6 +483,7 @@ func opisiSada(opisane []LetvaPrognoze, letve []PregledLetve, izdano time.Time) 
 	for i := range opisane {
 		opisane[i].SadaIzmjereno = izmjerenoKad(letve[i], izdano)
 		opisane[i].SadaIzracunato = izracunatoZa(letve[i], izdano)
+		opisane[i].SadaPolazisteV = letve[i].Polaziste
 		opisane[i].SadaIzracunatoOblacic = izracunatoOblacic(letve[i])
 		opisane[i].SadaOblacic = bezMjerenjaOblacic(letve[i].BezMjerenja)
 		opisane[i].SadaBezMjerenja, opisane[i].SadaRazlog = bezMjerenjaNatpis(letve[i])
@@ -445,6 +491,25 @@ func opisiSada(opisane []LetvaPrognoze, letve []PregledLetve, izdano time.Time) 
 		opisane[i].SadaPolaziOdKvara = letve[i].PolaziOdKvara
 		// broj i cm u istom retku, i na mobitelu
 		opisane[i].SadaUredjaj = strings.Replace(letve[i].UredjajNeSlaze, " cm", "\u00a0cm", 1)
+	}
+}
+
+// zapisiPolaziste upisuje u Polaziste vodostaj od kojeg je prognoza krenula
+// kad je letva u satu izdanja izmjerena, a nijedno dobro očitanje iz tog sata
+// nije taj broj: očitanje je poslije ispravljeno ili je stiglo iza izdanja.
+// Kad je u „sada” samo noviji broj istog sata (desetminutna očitanja), ne
+// upisuje ništa.
+func (l *PregledLetve) zapisiPolaziste(sva []models.Reading, p *prognoza.Prosijano, izdano time.Time) {
+	v, ima := l.Izracunato["vodostaj"]
+	if !ima || izmjerenoKad(*l, izdano) != "" {
+		return
+	}
+	var sito prognoza.Prosijano
+	if p != nil {
+		sito = *p
+	}
+	if !dobroUSatuIzdanja(sva, sito, izdano, v) {
+		l.Polaziste = &v
 	}
 }
 

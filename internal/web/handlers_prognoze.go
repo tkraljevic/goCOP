@@ -190,8 +190,11 @@ type LetvaPrognoze struct {
 	ZadnjeMjerenje string
 	// SadaIzmjereno i SadaIzracunato stoje uz „sada” letve koja u satu
 	// izdanja nije izmjerena: kad je izmjereno ono što piše i koliko je za
-	// sat izdanja izračunato (opisiSada).
+	// sat izdanja izračunato (opisiSada). SadaPolazisteV je vodostaj od
+	// kojeg je prognoza krenula kad ga nijedno očitanje iz sata izdanja ne
+	// potvrđuje (PregledLetve.Polaziste).
 	SadaIzmjereno, SadaIzracunato string
+	SadaPolazisteV                *float64
 	// SadaBezMjerenja i SadaRazlog su dva retka uz „sada” kad je ondje broj
 	// lanca jer letva nema mjerenja (bezMjerenjaNatpis); SadaRazlogDugi je
 	// isti razlog cijelom rečenicom, za izvoz.
@@ -1367,6 +1370,10 @@ type PregledLetve struct {
 	// zadnje mjerenje (sadaMjerenjem).
 	SadaKad    time.Time
 	Izracunato map[string]float64
+	// Polaziste je vodostaj od kojeg je prognoza krenula kad je letva u satu
+	// izdanja izmjerena, ali nijedno dobro očitanje iz tog sata nije taj broj
+	// (zapisiPolaziste); inače nil.
+	Polaziste *float64
 	// BezMjerenja kaže zašto je u Sada broj lanca, a ne mjerenje: letva u
 	// zadnja 24 h nema mjerenja ili je zadnje iz kvara mjernog uređaja
 	// (sadaMjerenjem). Prazno kad je u Sada mjerenje ili se nije gledalo.
@@ -1584,9 +1591,9 @@ func uzduzniProfili(postaje map[string]models.Station, letve []PregledLetve,
 		lp.JutroCm, lp.ImaJutro = jutro.Cm[l.Letva]
 		if v, ima := l.Sada["vodostaj"]; ima {
 			lp.SadaCm, lp.ImaSada = v, true
-			lp.Cm[0] = v // termin „sada”: zadnje mjerenje
-			// broj koji nije izmjeren ne daje fazu obrane
+			// broj koji nije izmjeren ne ide u crtu „sada” ni u fazu obrane
 			if lp.SadaBezMjerenja = l.BezMjerenja; lp.SadaBezMjerenja == "" {
+				lp.Cm[0] = v // termin „sada”: zadnje mjerenje
 				lp.Razina = razinaObrane(st, v)
 			}
 			lp.SadaIzmjereno, lp.SadaIzracunato = izmjerenoKad(l, izdano), izracunatoZa(l, izdano)

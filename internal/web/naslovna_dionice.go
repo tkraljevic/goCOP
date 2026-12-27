@@ -391,16 +391,16 @@ func (h *DashboardHandler) vodostajiDionica(ctx context.Context, dionice []model
 	return karticaVodostajaMjesta(h.dopuniKvarIspodPraga(ctx, moje, sad), prije, dionicaLetve, "U zadnja tri dana nema očitanja letava na dionicama.", sad)
 }
 
-// zaRijesitiNaPodrucju: listovi koji čekaju parafu i prijave s terena na
+// zaRijesitiNaPodrucju: listovi koji čekaju paraf i prijave s terena na
 // jednom području
 func (h *DashboardHandler) zaRijesitiNaPodrucju(ctx context.Context, perms *models.UserPermissions, sektor string, area int, sad time.Time) ([]RedakKartice, neprocitanoNaslovne) {
 	var out []RedakKartice
 	var n neprocitanoNaslovne
 	if h.izvori.CekajuParafu != nil {
 		l, err := h.izvori.CekajuParafu(ctx, perms, area)
-		n.dodaj("dnevni listovi za parafu", err)
+		n.dodaj("dnevni listovi za paraf", err)
 		if len(l) > 0 {
-			out = append(out, redakListova(l, fmt.Sprintf("%d %s", len(l), models.UzBrojHR(len(l), "dnevni list čeka parafu", "dnevna lista čekaju parafu", "dnevnih listova čeka parafu")),
+			out = append(out, redakListova(l, fmt.Sprintf("%d %s", len(l), models.UzBrojHR(len(l), "dnevni list čeka paraf", "dnevna lista čekaju paraf", "dnevnih listova čeka paraf")),
 				fmt.Sprintf("/vodocuvar?sektor=%s&podrucje=%d&ceka=%s", sektor, area, cekaParafu)))
 		}
 	}
@@ -414,7 +414,7 @@ func (h *DashboardHandler) zaRijesitiNaPodrucju(ctx context.Context, perms *mode
 	return append(out, stize...), n
 }
 
-// zaRijesitiDionica: listovi koji čekaju parafu i prijave s terena na
+// zaRijesitiDionica: listovi koji čekaju paraf i prijave s terena na
 // dionicama osobe, po područjima njezinih dužnosti
 func (h *DashboardHandler) zaRijesitiDionica(ctx context.Context, perms *models.UserPermissions, duznosti []models.Duty, sad time.Time) KarticaNaslovne {
 	k := glavaKartice(kZaRijesiti)

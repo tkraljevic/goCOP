@@ -117,7 +117,7 @@ func sektorNaslovne(id, ime string) string {
 // koja je upravo u kartici Vodostaji (uVodostajima) se preskače, da ista
 // letva ne stoji dvaput; stranica Događanja ga i dalje ima.
 func karticaDogadjanja(zid []service.Dogadjaj, uVodostajima map[string]bool, sad time.Time) KarticaNaslovne {
-	k := KarticaNaslovne{ID: "dogadjanja", Naslov: "Događanja", Poveznica: "Sva događanja", URL: "/dogadjanja", HitnoNaziv: "važnih"}
+	k := KarticaNaslovne{ID: "dogadjanja", Naslov: "Događanja", Poveznica: "Sva događanja", URL: "/dogadjanja", HitnoNaziv: "važan|važna|važnih"}
 	for _, d := range zid {
 		if d.Letva != "" && d.Ponisteno == nil && uVodostajima[d.Letva] {
 			continue

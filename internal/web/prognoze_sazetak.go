@@ -56,16 +56,20 @@ type satnaSazetka struct {
 type postajaSazetka struct {
 	Kod, Ime    string
 	Sada, SadaQ *float64
-	Satni       []satnaSazetka // bliži termini (+6 h, +12 h) s kartice
-	Dani        []*float64     // 1.–6. dan u 07 h
-	DaniQ       []*float64     // protok za iste termine, gdje letva ima krivulju
-	Naslovi     []string       // „pet 2.10."
-	HU          []*float64     // mađarska prognoza za iste termine
-	Min, Max    *Krajnost
-	QPrema      string // ime postaje čiji se protok uzima, kad nije vlastiti
-	Postaja     models.Station
-	ImaPostaju  bool
-	Upozorenje  string // zašto je prognoza postaje u ovom izdanju upitna
+	// Polaziste je vodostaj od kojeg je prognoza krenula kad ga nijedno
+	// očitanje iz sata izdanja ne potvrđuje (LetvaPrognoze.SadaPolazisteV);
+	// inače nil.
+	Polaziste  *float64
+	Satni      []satnaSazetka // bliži termini (+6 h, +12 h) s kartice
+	Dani       []*float64     // 1.–6. dan u 07 h
+	DaniQ      []*float64     // protok za iste termine, gdje letva ima krivulju
+	Naslovi    []string       // „pet 2.10."
+	HU         []*float64     // mađarska prognoza za iste termine
+	Min, Max   *Krajnost
+	QPrema     string // ime postaje čiji se protok uzima, kad nije vlastiti
+	Postaja    models.Station
+	ImaPostaju bool
+	Upozorenje string // zašto je prognoza postaje u ovom izdanju upitna
 	// BezMjerenja je razlog kad u Sada nije mjerenje, nego broj od kojeg
 	// prognoza polazi (LetvaPrognoze.SadaRazlogDugi): od njega se ne računa
 	// kretanje, a Napomena kaže zašto.
@@ -80,7 +84,8 @@ type postajaSazetka struct {
 
 // napomenaBezMjerenja je „nije izmjereno: razlog” za stupac Napomena kad u
 // Sada nije mjerenje (bezMjerenjaRecenica), a kad prognoza polazi od
-// očitanja uređaja u kvaru, to s razlogom. Uz ručno očitanje s kojim se
+// očitanja uređaja u kvaru, to s razlogom. Kad se zbog drugog polaznog
+// broja ne zna raste li voda ili pada (smjerSporan), piše oba broja. Uz ručno očitanje s kojim se
 // mjerni uređaj ne slaže dodaje i to.
 func (p postajaSazetka) napomenaBezMjerenja() []string {
 	var out []string
@@ -89,6 +94,8 @@ func (p postajaSazetka) napomenaBezMjerenja() []string {
 		out = append(out, bezMjerenjaRecenica(p.BezMjerenja))
 	case p.PolaziOdKvara != "":
 		out = append(out, "prognoza polazi od očitanja mjernog uređaja, a ne od mjerenja: "+p.PolaziOdKvara)
+	case p.smjerSporan():
+		out = append(out, fmt.Sprintf("prognoza polazi od %s cm, a izmjereno je %s cm", cmS(*p.Polaziste), cmS(*p.Sada)))
 	}
 	if p.UredjajNeSlaze != "" {
 		out = append(out, p.UredjajNeSlaze)
@@ -113,21 +120,43 @@ func (p postajaSazetka) kretanje() string {
 	if !ok {
 		return "—"
 	}
-	switch {
-	case d >= 3:
+	switch smjerPromjene(d) {
+	case 1:
 		return "↑ raste " + cmS(d) + " cm"
-	case d <= -3:
+	case -1:
 		return "↓ pada " + cmS(-d) + " cm"
 	}
 	return "→ stagnacija"
 }
 
-// promjena je koliko se voda do zadnjeg dana prognoze promijeni od
-// sadašnjeg mjerenja; ne kad prognoze ili mjerenja nema (BezMjerenja) ni
-// kad prognoza polazi od kvara (PolaziOdKvara).
+// smjerPromjene je 1 kad voda raste, −1 kad pada, a 0 kad se do zadnjeg dana
+// promijeni manje od 3 cm.
+func smjerPromjene(d float64) int {
+	switch {
+	case d >= 3:
+		return 1
+	case d <= -3:
+		return -1
+	}
+	return 0
+}
+
+// smjerSporan javlja da voda od Sada do zadnjeg dana ide u drugom smjeru nego
+// od broja od kojeg je prognoza krenula (Polaziste). Tada se ne zna raste li
+// ili pada: od Sada bi pisalo ono što prognoza ne kaže, a od Polaziste ono
+// što se ne slaže s brojevima u tablici.
+func (p postajaSazetka) smjerSporan() bool {
+	k, _, ok := p.kraj()
+	return ok && p.Sada != nil && p.Polaziste != nil && smjerPromjene(k-*p.Sada) != smjerPromjene(k-*p.Polaziste)
+}
+
+// promjena je koliko se voda do zadnjeg dana prognoze promijeni od Sada, da
+// se slaže s brojevima u tablici; ne kad prognoze ili mjerenja nema
+// (BezMjerenja), kad prognoza polazi od kvara (PolaziOdKvara) ni kad smjer
+// nije siguran (smjerSporan).
 func (p postajaSazetka) promjena() (float64, bool) {
 	k, _, ok := p.kraj()
-	if !ok || p.Sada == nil || p.BezMjerenja != "" || p.PolaziOdKvara != "" {
+	if !ok || p.Sada == nil || p.BezMjerenja != "" || p.PolaziOdKvara != "" || p.smjerSporan() {
 		return 0, false
 	}
 	return k - *p.Sada, true
@@ -235,9 +264,9 @@ func protokSaSusjednih(out map[string][]postajaSazetka, po map[string]LetvaProgn
 // termine (+6 h, +12 h), dane s protokom i mađarsku prognozu za iste termine.
 func postajaIzLetve(x LetvaPrognoze) postajaSazetka {
 	ime, _ := imeIDrzava(x.Naziv)
-	p := postajaSazetka{Kod: x.Kod, Ime: ime, Sada: x.SadaCmV, SadaQ: x.SadaQV, Min: x.KrajMin, Max: x.KrajMax,
-		Upozorenje: x.Upozorenje, BezMjerenja: x.SadaRazlogDugi, PolaziOdKvara: x.SadaPolaziOdKvara,
-		UredjajNeSlaze: x.SadaUredjaj}
+	p := postajaSazetka{Kod: x.Kod, Ime: ime, Sada: x.SadaCmV, SadaQ: x.SadaQV, Polaziste: x.SadaPolazisteV,
+		Min: x.KrajMin, Max: x.KrajMax, Upozorenje: x.Upozorenje, BezMjerenja: x.SadaRazlogDugi,
+		PolaziOdKvara: x.SadaPolaziOdKvara, UredjajNeSlaze: x.SadaUredjaj}
 	for _, v := range x.Vrijednosti {
 		if v.CmV != nil {
 			p.Satni = append(p.Satni, satnaSazetka{Naslov: fmt.Sprintf("+%d h", v.DosegH), Cm: v.CmV})

@@ -125,7 +125,7 @@ func izlazLanca(t *testing.T, odabrano map[string][]Pojas, izbor map[string]Izbo
 		fmt.Fprintf(&b, "izbor %s %#v\n", k, izbor[k])
 	}
 	_, vrhovi := TrebaniIzvori(odabrano)
-	sada, ok := ZadnjiZajednicki(nizovi, vrhovi)
+	sada, ok := ZadnjiZajednicki(nizovi, vrhovi, time.Unix(satRijeka*3600, 0))
 	fmt.Fprintf(&b, "sat izdanja %d %v\n", sada, ok)
 	if !ok {
 		return b.Bytes()
@@ -199,7 +199,7 @@ func TestZastarjeliVrhKasniManjeOdDopustenog(t *testing.T) {
 			t.Errorf("vrh kasni %d h: izbor %+v", z, izbor)
 		}
 		_, vrhovi := TrebaniIzvori(odabrano)
-		if sada, _ := ZadnjiZajednicki(nizoviRijeka(zaostatak), vrhovi); sada != satRijeka {
+		if sada, _ := ZadnjiZajednicki(nizoviRijeka(zaostatak), vrhovi, time.Unix(satRijeka*3600, 0)); sada != satRijeka {
 			t.Errorf("vrh kasni %d h: izdano za %d, želim %d", z, sada, satRijeka)
 		}
 	}
@@ -245,7 +245,7 @@ func TestZastarjeliVrhRazlikaSamoBezSvjezih(t *testing.T) {
 			t.Fatalf("raspored %d: izbor se promijenio\nprije %+v\nsad %+v", k, staroIz, izbor)
 		}
 		_, vrhovi := TrebaniIzvori(odabrano)
-		sada, ok := ZadnjiZajednicki(ulaz, vrhovi)
+		sada, ok := ZadnjiZajednicki(ulaz, vrhovi, time.Unix(satRijeka*3600, 0))
 		var najsvjeziji int64
 		for iz := range vrhovi {
 			z, _ := ulaz[iz].Zadnji()

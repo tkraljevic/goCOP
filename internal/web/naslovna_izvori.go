@@ -89,7 +89,7 @@ func (s *Server) ponudeLedaNaslovne(ctx context.Context, perms *models.UserPermi
 	return s.akti.PonudeLeda(ctx, perms, sad)
 }
 
-// cekajuParafuNaslovne su listovi područja koji čekaju parafu osobe
+// cekajuParafuNaslovne su listovi područja koji čekaju paraf osobe
 func (s *Server) cekajuParafuNaslovne(ctx context.Context, perms *models.UserPermissions, area int) ([]models.VodocuvarskiList, error) {
 	if s.vodocuvar == nil {
 		return nil, errDnevnikZatvoren
