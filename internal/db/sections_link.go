@@ -349,9 +349,9 @@ func (l *Linker) Link(ctx context.Context, sec *models.Section) error {
 	return nil
 }
 
-// LinkNewGauges veže vodomjere iz Plana na postaje samo za retke koji su novi
-// ili su promijenili naziv prema spremljenoj dionici prev. Kod nove dionice
-// (prev == nil ili bez šifre) veže sve retke.
+// LinkNewGauges veže vodomjere iz Plana na postaje za nove retke i prenosi
+// postojeću vezu za retke premještene na drugu poddionicu iste vode. Kod nove
+// dionice (prev == nil ili bez šifre) veže sve retke.
 func (l *Linker) LinkNewGauges(sec, prev *models.Section) {
 	if prev == nil || prev.Code == "" {
 		for i := range sec.Parts {
@@ -360,42 +360,18 @@ func (l *Linker) LinkNewGauges(sec, prev *models.Section) {
 		return
 	}
 	stari := vodomjeriPoPoddionici(prev.Parts)
-	dodani := dodaniVodomjeri(sec.Parts, prev.Parts)
+	nestali := l.nestaleVeze(sec.Parts, prev.Parts)
 	broj := map[string]int{}
 	for i := range sec.Parts {
 		p := &sec.Parts[i]
 		kljuc := kljucPoddionice(p.WatercourseCode, broj)
-		l.linkGauges(p, noviVodomjeri(p, stari[kljuc], dodani))
+		l.veziNoveIPremjestene(p, stari[kljuc], nestali)
 	}
 }
 
 // vodomjerNaVodi je naziv vodomjera iz Plana na jednoj vodi
 type vodomjerNaVodi struct {
 	voda, ime string
-}
-
-// dodaniVodomjeri su nazivi kojih na vodi ima više redaka nego prije. Sam redni
-// broj poddionice nije dovoljan: kad se jedna poddionica obriše ili umetne,
-// ostale promijene broj, a njihovi su redci isti kao i prije.
-func dodaniVodomjeri(sad, prije []models.SectionPart) map[vodomjerNaVodi]bool {
-	brojSad, brojPrije := brojVodomjera(sad), brojVodomjera(prije)
-	out := map[vodomjerNaVodi]bool{}
-	for k, n := range brojSad {
-		if n > brojPrije[k] {
-			out[k] = true
-		}
-	}
-	return out
-}
-
-func brojVodomjera(parts []models.SectionPart) map[vodomjerNaVodi]int {
-	out := map[vodomjerNaVodi]int{}
-	for _, p := range parts {
-		for _, g := range p.Gauges {
-			out[vodomjerNaVodi{p.WatercourseCode, strings.TrimSpace(g.StationName)}]++
-		}
-	}
-	return out
 }
 
 // kljucDijela prepoznaje poddionicu između dva spremanja: po vodi i po redu
@@ -411,15 +387,17 @@ func kljucPoddionice(voda string, broj map[string]int) kljucDijela {
 	return kljucDijela{voda: voda, red: n}
 }
 
-func vodomjeriPoPoddionici(parts []models.SectionPart) map[kljucDijela]map[string]bool {
-	out := make(map[kljucDijela]map[string]bool, len(parts))
+// vodomjeriPoPoddionici broji koliko se puta svaki naziv vodomjera pojavljuje
+// na pojedinoj poddionici.
+func vodomjeriPoPoddionici(parts []models.SectionPart) map[kljucDijela]map[string]int {
+	out := make(map[kljucDijela]map[string]int, len(parts))
 	broj := map[string]int{}
 	for _, p := range parts {
 		k := kljucPoddionice(p.WatercourseCode, broj)
-		imena := make(map[string]bool, len(p.Gauges))
+		imena := make(map[string]int, len(p.Gauges))
 		for _, g := range p.Gauges {
-			if ime := strings.TrimSpace(g.StationName); ime != "" {
-				imena[ime] = true
+			if g.IsGauge() {
+				imena[strings.TrimSpace(g.StationName)]++
 			}
 		}
 		out[k] = imena
@@ -427,16 +405,74 @@ func vodomjeriPoPoddionici(parts []models.SectionPart) map[kljucDijela]map[strin
 	return out
 }
 
-// noviVodomjeri su redci poddionice kojih na njoj nije bilo, a na vodi su dodani
-func noviVodomjeri(p *models.SectionPart, stari map[string]bool, dodani map[vodomjerNaVodi]bool) []models.GaugeItem {
-	var out []models.GaugeItem
-	for _, g := range p.Gauges {
-		ime := strings.TrimSpace(g.StationName)
-		if !stari[ime] && dodani[vodomjerNaVodi{p.WatercourseCode, ime}] {
-			out = append(out, g)
+// nestaleVeze za svaki vodomjer koji je nestao s neke poddionice bilježi
+// identitet letve na koju je redak bio vezan na toj poddionici (ili prazno
+// ako stara poddionica vezu nije imala).
+func (l *Linker) nestaleVeze(sad, prije []models.SectionPart) map[vodomjerNaVodi][]string {
+	novi := vodomjeriPoPoddionici(sad)
+	out := map[vodomjerNaVodi][]string{}
+	broj := map[string]int{}
+	for _, p := range prije {
+		k := kljucPoddionice(p.WatercourseCode, broj)
+		ostalo := novi[k]
+		vidjeno := map[string]int{}
+		for _, g := range p.Gauges {
+			if !g.IsGauge() {
+				continue
+			}
+			ime := strings.TrimSpace(g.StationName)
+			vidjeno[ime]++
+			if vidjeno[ime] <= ostalo[ime] {
+				continue
+			}
+			vk := vodomjerNaVodi{p.WatercourseCode, ime}
+			out[vk] = append(out[vk], l.vezaRedka(p, g))
 		}
 	}
 	return out
+}
+
+// vezaRedka vraća identitet letve na koju je redak g bio vezan na poddionici p,
+// ili prazno ako takve veze u p.StationIDs nema.
+func (l *Linker) vezaRedka(p models.SectionPart, g models.GaugeItem) string {
+	ids := l.postajeVodomjera(g, p.WatercourseCode)
+	if len(ids) > 0 && slices.Contains(p.StationIDs, ids[0]) {
+		return ids[0]
+	}
+	return ""
+}
+
+// veziNoveIPremjestene za svaki vodomjer koji se pojavio na poddionici p
+// preuzima vezu sa stare poddionice iste vode ako je premješten, a ako je nov
+// na vodi, veže ga na registar.
+func (l *Linker) veziNoveIPremjestene(p *models.SectionPart, stari map[string]int, nestali map[vodomjerNaVodi][]string) {
+	vidjeno := map[string]int{}
+	var novi []models.GaugeItem
+	for _, g := range p.Gauges {
+		if !g.IsGauge() {
+			continue
+		}
+		ime := strings.TrimSpace(g.StationName)
+		vidjeno[ime]++
+		if vidjeno[ime] <= stari[ime] {
+			continue
+		}
+		vk := vodomjerNaVodi{p.WatercourseCode, ime}
+		if len(nestali[vk]) > 0 {
+			dodajVezuLetve(p, nestali[vk][0])
+			nestali[vk] = nestali[vk][1:]
+			continue
+		}
+		novi = append(novi, g)
+	}
+	l.linkGauges(p, novi)
+}
+
+// dodajVezuLetve dodaje identitet letve poddionici ako nije prazan i još ne stoji na njoj.
+func dodajVezuLetve(p *models.SectionPart, stID string) {
+	if stID != "" && !slices.Contains(p.StationIDs, stID) {
+		p.StationIDs = append(p.StationIDs, stID)
+	}
 }
 
 func (l *Linker) origin() string {
