@@ -12,10 +12,11 @@ import (
 )
 
 // Stanja vraća kvar mjerila koji traje za svaku zadanu šifru letve (nil kad
-// uređaj nema kvara koji traje). Za razliku od pojedinačnog Stanje, ručne
-// oznake i automatska očitanja svih potrebnih letava i njihovih susjeda
-// čitaju se skupnim upitima. Kad kontekst istekne ili čitanje padne usred
-// posla, mapa sadrži samo letve čije je stanje dovršeno uz grešku.
+// uređaj nema kvara koji traje). Ručne oznake i automatska očitanja svih
+// potrebnih letava i njihovih susjeda čitaju se skupnim upitima, a samo
+// prepoznavanje kvara ide istim pravilom (automatski, ocistiOcitanja) kao
+// pojedinačno čitanje. Kad kontekst istekne ili čitanje padne usred posla,
+// mapa sadrži samo letve čije je stanje dovršeno uz grešku.
 func (p *Procjenitelj) Stanja(ctx context.Context, sifre []string) (map[string]*Kvar, error) {
 	unikatne := jedinstveneSifre(sifre)
 	if len(unikatne) == 0 {
@@ -34,10 +35,11 @@ func (p *Procjenitelj) Stanja(ctx context.Context, sifre []string) (map[string]*
 	if err != nil {
 		return gotova, err
 	}
-	if err := p.popuniOznacene(ctx, gotova, oznacene, sveOznake, sirovo, sada); err != nil {
+	citaj := p.citacIzSkupa(sirovo, batchOd, sada)
+	if err := p.popuniOznacene(ctx, gotova, oznacene, sveOznake, citaj, sada); err != nil {
 		return gotova, err
 	}
-	err = p.popuniIzracunate(ctx, gotova, zaIzracun, sveOznake, sv, sirovo, batchOd, sada)
+	err = p.popuniIzracunate(ctx, gotova, zaIzracun, sveOznake, citaj, sada)
 	return gotova, err
 }
 
@@ -193,39 +195,39 @@ func (p *Procjenitelj) citajOcitanjaSkupa(ctx context.Context, sifre []string, o
 		if err := rows.Scan(&sifra, &t.Kad, &cm); err != nil {
 			return nil, fmt.Errorf("očitanja letava: %w", err)
 		}
-		if t.Cm = float64(cm); models.VodostajURasponu(t.Cm, false) {
-			out[sifra] = append(out[sifra], t)
-		}
+		out[sifra] = append(out[sifra], Tocka{Kad: t.Kad, Cm: float64(cm)})
 	}
 	return out, rows.Err()
 }
 
-// tockeIzSkupa svodi sirova očitanja letve iz skupa na pune sate bez lažnih
-// skokova u zadanom prozoru [od, do], identično metodi Ocitanja.
-func (p *Procjenitelj) tockeIzSkupa(ctx context.Context, sifra string, sve []Tocka, od, do time.Time) ([]Tocka, error) {
-	odUTC, doUTC := od.UTC(), do.UTC()
-	var sirovo []Tocka
-	for _, t := range sve {
-		if !t.Kad.Before(odUTC) && !t.Kad.After(doUTC) {
-			sirovo = append(sirovo, t)
+// citacIzSkupa daje čitač očitanja koji za razdoblje unutar [batchOd, sada]
+// uzima sirova očitanja iz već učitanog skupa i čisti ih preko
+// ocistiOcitanja, a za starije razdoblje zove p.Ocitanja.
+func (p *Procjenitelj) citacIzSkupa(sirovo map[string][]Tocka, batchOd, sada time.Time) citacOcitanja {
+	return func(ctx context.Context, sifra string, od, do time.Time) ([]Tocka, error) {
+		if od.Before(batchOd) || do.After(sada) {
+			return p.Ocitanja(ctx, sifra, od, do)
 		}
+		odUTC, doUTC := od.UTC(), do.UTC()
+		var iz []Tocka
+		for _, t := range sirovo[sifra] {
+			if !t.Kad.Before(odUTC) && !t.Kad.After(doUTC) {
+				iz = append(iz, t)
+			}
+		}
+		return p.ocistiOcitanja(ctx, sifra, od, do, iz)
 	}
-	sirovo, err := p.dopuniStarima(ctx, sifra, od, do, sirovo)
-	if err != nil {
-		return nil, fmt.Errorf("očitanja %s iz arhive: %w", sifra, err)
-	}
-	return BezSkokova(PoSatu(sirovo), p.pragovi.Za(sifra)), nil
 }
 
 // popuniOznacene izračunava stanje nenaučenih letava koje imaju otvorenu
-// ručnu oznaku kvara, iz već pročitanih očitanja.
-func (p *Procjenitelj) popuniOznacene(ctx context.Context, gotova map[string]*Kvar, oznacene []string, sveOznake map[string][]Oznaka, sirovo map[string][]Tocka, sada time.Time) error {
+// ručnu oznaku kvara preko zajedničkog čitača očitanja.
+func (p *Procjenitelj) popuniOznacene(ctx context.Context, gotova map[string]*Kvar, oznacene []string, sveOznake map[string][]Oznaka, citaj citacOcitanja, sada time.Time) error {
 	od := sada.Add(-ProzorStanja)
 	for _, s := range oznacene {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		tocke, err := p.tockeIzSkupa(ctx, s, sirovo[s], od, sada)
+		tocke, err := citaj(ctx, s, od, sada)
 		if err != nil {
 			return err
 		}
@@ -234,21 +236,21 @@ func (p *Procjenitelj) popuniOznacene(ctx context.Context, gotova map[string]*Kv
 	return nil
 }
 
-// popuniIzracunate izračunava i pamti stanje naučenih letava iz već
-// pročitanih oznaka i očitanja.
+// popuniIzracunate izračunava i pamti stanje naučenih letava koristeći isto
+// automatski pravilo i skupni čitač očitanja.
 func (p *Procjenitelj) popuniIzracunate(ctx context.Context, gotova map[string]*Kvar, zaIzracun []string,
-	sveOznake map[string][]Oznaka, sv map[string]Svojstva, sirovo map[string][]Tocka, batchOd, sada time.Time,
+	sveOznake map[string][]Oznaka, citaj citacOcitanja, sada time.Time,
 ) error {
 	od := sada.Add(-ProzorStanja)
 	for _, s := range zaIzracun {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		tocke, err := p.tockeIzSkupa(ctx, s, sirovo[s], od, sada)
+		tocke, err := citaj(ctx, s, od, sada)
 		if err != nil {
 			return err
 		}
-		kvarovi, err := p.automatskiIzSkupa(ctx, s, tocke, sv[s], sirovo, batchOd, sada)
+		kvarovi, err := p.automatski(ctx, s, tocke, p.Svojstva, citaj)
 		if err != nil {
 			return err
 		}
@@ -259,53 +261,4 @@ func (p *Procjenitelj) popuniIzracunate(ctx context.Context, gotova map[string]*
 		gotova[s] = k
 	}
 	return nil
-}
-
-// automatskiIzSkupa je automatski koji susjede unutar [batchOd, sada] čita
-// iz već učitanog skupa sirovih očitanja, bez dodatnih upita u bazu.
-func (p *Procjenitelj) automatskiIzSkupa(ctx context.Context, sifra string, tocke []Tocka, s Svojstva, sirovo map[string][]Tocka, batchOd, sada time.Time) ([]Kvar, error) {
-	st, err := p.stanica(ctx, sifra)
-	if err != nil || len(tocke) == 0 || st.Izuzeta() {
-		return nil, err
-	}
-	tocke, nedovrseno, err := p.sPocetkom(ctx, sifra, tocke, s)
-	if err != nil {
-		return nil, err
-	}
-	nizovi, err := p.nizoviSusjedaIzSkupa(ctx, s.Susjedi, tocke[0].Kad.Add(-PrijeKvara), tocke[len(tocke)-1].Kad, sirovo, batchOd, sada)
-	if err != nil {
-		return nil, err
-	}
-	kvarovi := Prepoznaj(tocke, s, nizovi)
-	oznaciBaremOd(kvarovi, tocke[0].Kad, nedovrseno)
-	return kvarovi, nil
-}
-
-// oznaciBaremOd označava kvarove koji počinju na prvoj točki kad je potraga
-// za početkom stala na granici NajdaljeUnatrag.
-func oznaciBaremOd(kvarovi []Kvar, pocetak time.Time, nedovrseno bool) {
-	for i := range kvarovi {
-		kvarovi[i].BaremOd = nedovrseno && kvarovi[i].Od.Equal(pocetak)
-	}
-}
-
-// nizoviSusjedaIzSkupa vraća očišćene nizove susjeda iz skupno učitanih
-// očitanja kad prozor leži unutar [batchOd, sada], a inače preko Ocitanja.
-func (p *Procjenitelj) nizoviSusjedaIzSkupa(ctx context.Context, susjedi []Susjed, od, do time.Time, sirovo map[string][]Tocka, batchOd, sada time.Time) (map[string][]Tocka, error) {
-	nizovi := map[string][]Tocka{}
-	uSkupu := !od.Before(batchOd) && !do.After(sada)
-	for _, n := range susjedi {
-		var niz []Tocka
-		var err error
-		if uSkupu {
-			niz, err = p.tockeIzSkupa(ctx, n.Letva, sirovo[n.Letva], od, do)
-		} else {
-			niz, err = p.Ocitanja(ctx, n.Letva, od, do)
-		}
-		if err != nil {
-			return nil, err
-		}
-		nizovi[n.Letva] = BezKvarova(niz, p.Vlastita(ctx, n.Letva))
-	}
-	return nizovi, nil
 }
