@@ -80,7 +80,7 @@ func TestLetvicaBezUpisaISamoMCP(t *testing.T) {
 	var n int
 	citanje := alatModula("get_readings", models.ModuleReadings, &n)
 	upis := alatModula("update_station", models.ModuleReadings, &n)
-	upis.SamoCita, upis.Upis = false, true
+	upis.SamoCita, upis.Upis, upis.Ucinak = false, true, UpisMijenja
 	samoMCP := alatModula("get_geometry", models.ModuleReadings, &n)
 	samoMCP.SamoMCP = true
 	s, err := Novi(Postavke{Moduli: lazneVidljivosti{v: models.Visibility{models.ModuleReadings: true}}, Zapis: &lazniZapis{},
