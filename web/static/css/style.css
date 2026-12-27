@@ -2598,6 +2598,8 @@ textarea {
   .pomoc-podnaslovi nav { padding: 0 0.5rem 0.5rem; }
   .pomoc-podnaslovi nav::before { content: none; }
 }
+/* Mjesto na koje veza skoči stoji ispod gornje trake. :where ne povećava prednost, pa svako drugo pravilo vrijedi prije ovoga. */
+:where(main :target) { scroll-margin-top: calc(var(--vrh-visina, 4rem) + 1rem); }
 .detail-section[id], .pomoc-tekst li[id], .pomoc-tekst h3[id], .pomoc-tekst h4[id], .pomoc-tekst dt[id] { scroll-margin-top: calc(var(--vrh-visina, 4rem) + 1rem); }
 
 @media (max-width: 560px) {
