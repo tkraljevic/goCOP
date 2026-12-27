@@ -196,6 +196,31 @@ func cekao(ctx context.Context, d time.Duration) {
 	}
 }
 
+// URokuUredjaja pokreće rad s jednim rokom za stanje uređaja (RokUredjaja,
+// odnosno preostalim dijelom uz SJednimRokom) i bilježi trajanje čekanja.
+// Vraća true kad rad završi prije isteka roka, a false kad rok istekne ili
+// je kontekst već otkazan.
+func URokuUredjaja(ctx context.Context, rad func(context.Context)) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	pocetak := time.Now()
+	defer func() { cekao(ctx, time.Since(pocetak)) }()
+	rokCtx, odustani := context.WithTimeout(ctx, cekanjeUredjaja(ctx))
+	defer odustani()
+	kraj := make(chan struct{})
+	go func() {
+		defer close(kraj)
+		rad(rokCtx)
+	}()
+	select {
+	case <-kraj:
+		return rokCtx.Err() == nil
+	case <-rokCtx.Done():
+		return false
+	}
+}
+
 // vecProcitano je stanje letava sifre koje je raniji poziv istog prikaza već
 // pročitao, i šifre onih koje tek treba pročitati. zbirka bira koje se
 // stanje gleda (razdoblja ili uredjaji).
