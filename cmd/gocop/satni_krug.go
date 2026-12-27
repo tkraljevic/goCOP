@@ -139,6 +139,7 @@ type satniKrug struct {
 	podaci      string          // stablo izvornih datoteka arhive; prazno bez njega
 	objavi      func(context.Context, *prognoza.Ishod)
 	svjeza      *svjezaArhiva // dnevno ulaganje svježih podataka; nil bez njega
+	rokStrane   time.Duration // rok jedne strane prognoze; prazno znači podjelu minute na sve izvore
 
 	kisUlozeno  string          // dan zadnjeg ulaganja mjerenja u arhivu
 	kisCekaju   []string        // letve tog dana koje još nisu izgrađene i izdane
@@ -175,10 +176,13 @@ func (k *satniKrug) bezIzdanja(sat time.Time) bool {
 	return !ima || zadnje < sat.Unix()/3600
 }
 
+// rokStranihPrognoza je najveće ukupno vrijeme za sve strane prognoze u jednom krugu
+const rokStranihPrognoza = time.Minute
+
 // vrti je jedan krug. Tijelo je premješteno iz main bez izmjena, pa
 // ovisnosti nose ista imena kao ondje.
 func (k *satniKrug) vrti(ctx context.Context) {
-	javniUvoznik, peersService, pb := k.uvoznik, k.mreza, k.prognoze
+	javniUvoznik, peersService := k.uvoznik, k.mreza
 	oborineUvoznik, kisUvoznik := k.oborine, k.kisomjeri
 	if k.svjeza != nil {
 		// Svježa arhiva ide u pozadini: gradnja i izdavanje letvi traju, a
@@ -192,16 +196,9 @@ func (k *satniKrug) vrti(ctx context.Context) {
 		javniUvoznik.Redak("prognozu izdaje drugo računalo; izdanje stiže razmjenom")
 		return
 	}
-	// Tuđe prognoze: svaka se čita svaki krug, a zapisuje samo novo; greška
-	// jedne ne zaustavlja ostale
-	potrosnja.Korak(ctx, potrosnja.KorakTudePrognoze, func(ctx context.Context) {
-		hu, otkazi := context.WithTimeout(ctx, time.Minute)
-		defer otkazi()
-		for _, iz := range stranePrognoze() {
-			javniUvoznik.Korak(iz.korak, iz.postotak)
-			preuzmiStranuPrognozu(hu, javniUvoznik, pb, iz)
-		}
-	})
+	// Tuđe prognoze: svaka se čita svaki krug s vlastitim rokom, a zapisuje
+	// samo novo; spor ili pokvaren izvor ne zaustavlja ostale
+	potrosnja.Korak(ctx, potrosnja.KorakTudePrognoze, k.preuzmiStranePrognoze)
 	if oborineUvoznik != nil {
 		potrosnja.Korak(ctx, potrosnja.KorakOborine, k.preuzmiOborine)
 	}
@@ -210,6 +207,22 @@ func (k *satniKrug) vrti(ctx context.Context) {
 		potrosnja.Korak(ctx, potrosnja.KorakKisomjeri, k.preuzmiKisomjere)
 	}
 	potrosnja.Korak(ctx, potrosnja.KorakIzracun, k.izracunajIIzdaj)
+}
+
+// preuzmiStranePrognoze čita svaku tuđu prognozu s vlastitim rokom i zatvara
+// ga odmah poslije izvora, tako da spor izvor ne potroši vrijeme ostalima.
+func (k *satniKrug) preuzmiStranePrognoze(ctx context.Context) {
+	izvori := stranePrognoze()
+	rok := k.rokStrane
+	if rok <= 0 {
+		rok = rokStranihPrognoza / time.Duration(len(izvori))
+	}
+	for _, iz := range izvori {
+		k.uvoznik.Korak(iz.korak, iz.postotak)
+		c, otkazi := context.WithTimeout(ctx, rok)
+		preuzmiStranuPrognozu(c, k.uvoznik, k.prognoze, iz)
+		otkazi()
+	}
 }
 
 // preuzmiOborine preuzme satne oborine za kišomjere (Open-Meteo)
