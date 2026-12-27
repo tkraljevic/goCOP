@@ -86,6 +86,7 @@ func (h *PrognozeHandler) sadaLetve(ctx context.Context, st models.Station, l *P
 		l.BezMjerenja = BezMjerenjaKvar
 	default:
 		l.uzmiMjerenje(*z, racun, izdano)
+		l.zapisiPolaziste(sva, p, izdano)
 		if x := uredjajUzRucno(sva, *z, p); x != nil {
 			l.UredjajNeSlaze = fmt.Sprintf("mjerni uređaj javlja %s cm, ne slaže se s ručnim očitanjem", brojHRf(float64(*x.LevelCm), 0))
 		}
@@ -482,7 +483,7 @@ func opisiSada(opisane []LetvaPrognoze, letve []PregledLetve, izdano time.Time) 
 	for i := range opisane {
 		opisane[i].SadaIzmjereno = izmjerenoKad(letve[i], izdano)
 		opisane[i].SadaIzracunato = izracunatoZa(letve[i], izdano)
-		opisane[i].SadaPolazisteV = polazisteVodostaja(letve[i], izdano)
+		opisane[i].SadaPolazisteV = letve[i].Polaziste
 		opisane[i].SadaIzracunatoOblacic = izracunatoOblacic(letve[i])
 		opisane[i].SadaOblacic = bezMjerenjaOblacic(letve[i].BezMjerenja)
 		opisane[i].SadaBezMjerenja, opisane[i].SadaRazlog = bezMjerenjaNatpis(letve[i])
@@ -493,16 +494,23 @@ func opisiSada(opisane []LetvaPrognoze, letve []PregledLetve, izdano time.Time) 
 	}
 }
 
-// polazisteVodostaja vraća vodostaj od kojeg je prognoza krenula kad je
-// letva u satu izdanja izmjerena, a očitanje je poslije prepisano (promijenjen
-// ispravak uređaja). Uz mjerenje iz drugog sata vraća nil: kretanje se tada
-// broji od mjerenja koje stoji u „sada”, da se slaže s brojevima u tablici.
-func polazisteVodostaja(l PregledLetve, izdano time.Time) *float64 {
+// zapisiPolaziste upisuje u Polaziste vodostaj od kojeg je prognoza krenula
+// kad je letva u satu izdanja izmjerena, a nijedno dobro očitanje iz tog sata
+// nije taj broj: očitanje je poslije ispravljeno ili je stiglo iza izdanja.
+// Kad je u „sada” samo noviji broj istog sata (desetminutna očitanja), ne
+// upisuje ništa.
+func (l *PregledLetve) zapisiPolaziste(sva []models.Reading, p *prognoza.Prosijano, izdano time.Time) {
 	v, ima := l.Izracunato["vodostaj"]
-	if !ima || izmjerenoKad(l, izdano) != "" {
-		return nil
+	if !ima || izmjerenoKad(*l, izdano) != "" {
+		return
 	}
-	return &v
+	var sito prognoza.Prosijano
+	if p != nil {
+		sito = *p
+	}
+	if !dobroUSatuIzdanja(sva, sito, izdano, v) {
+		l.Polaziste = &v
+	}
 }
 
 // napomenaSada su rečenice za izvoz: kojim letvama je u retku „Sada” zadnje

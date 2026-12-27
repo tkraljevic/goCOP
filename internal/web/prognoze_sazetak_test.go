@@ -239,46 +239,40 @@ func TestSazetakBliziTerminiIStadij(t *testing.T) {
 	}
 }
 
-// Kad se ispravak uređaja promijeni poslije izdanja, „Sada” pokazuje novo,
-// prepisano očitanje (120 cm), a kretanje u Sažetku i rečenica rijeke
-// računaju se od vodostaja od kojeg je prognoza krenula (150 cm → 140 cm:
-// pada 10 cm, a ne raste 20 cm). Bez zapisanog polazišta ostaje od Sada, a
-// uz polazak od kvara ili bez mjerenja kretanje je „—”.
-func TestSazetakKretanjeOdPolazistaIzdanja(t *testing.T) {
-	ctx := context.Background()
-	izdano := time.Date(2026, 10, 14, 5, 0, 0, 0, time.UTC) // 07:00 po našem
-	r := novaRijekaSKvarom(t)
-	// Prepisano očitanje u satu izdanja (120 cm), dok je prognoza krenula od 150 cm
-	r.upisi("srednja", izdano, 120, models.ReadingSourceImport)
-	letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 150}}}
-	r.h.sadaMjerenjem(ctx, r.postaje, letve, izdano, time.Time{})
-	if letve[0].Sada["vodostaj"] != 120 || letve[0].Izracunato["vodostaj"] != 150 || letve[0].PolaziOdKvara != "" {
-		t.Fatalf("priprema: sada=%v izracunato=%v polazi=%q", letve[0].Sada, letve[0].Izracunato, letve[0].PolaziOdKvara)
-	}
-
+// sazetakSrednje slaže postaju Sažetka za letvu srednja: prognoza izdana u
+// satu izdano krenula je od racun, a zadnji dan je na zadnji.
+func sazetakSrednje(t *testing.T, r *rijekaSKvarom, izdano time.Time, racun, zadnji float64) (postajaSazetka, LetvaPrognoze) {
+	t.Helper()
+	letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": racun}}}
+	r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano, time.Time{})
 	sada := letve[0].Sada["vodostaj"]
 	opisane := []LetvaPrognoze{{
 		Kod: "srednja", Naziv: "Izmišljena Srednja", Voda: "Drava",
 		SadaCm: cmPrognoze(sada), SadaCmV: &sada,
-		Dani: []CelijaDana{{CmV: pf(140), Naslov: "pet 16. 10."}},
+		Dani: []CelijaDana{{CmV: &zadnji, Naslov: "pet 16. 10."}},
 	}}
 	opisiSada(opisane, letve, izdano)
-	if opisane[0].SadaCm != "120" || opisane[0].SadaIzracunato != "izračunato za 07:00: 150 cm" {
-		t.Fatalf("kartica: sada=%q izracunato=%q", opisane[0].SadaCm, opisane[0].SadaIzracunato)
+	return postajaIzLetve(opisane[0]), opisane[0]
+}
+
+// Očitanje iz sata izdanja poslije je ispravljeno sa 150 na 120 cm, a zadnji
+// dan je na 140: po tablici voda raste, po prognozi pada. Tada piše crtica i
+// razlog, i u cijelom listu Sažetak.
+func TestSazetakKretanjePoslijeIspravka(t *testing.T) {
+	izdano := time.Date(2026, 10, 14, 5, 0, 0, 0, time.UTC) // 07:00 po našem
+	r := novaRijekaSKvarom(t)
+	r.upisi("srednja", izdano, 120, models.ReadingSourceImport)
+	p, opisana := sazetakSrednje(t, r, izdano, 150, 140)
+	if p.Sada == nil || *p.Sada != 120 || opisana.SadaIzracunato != "izračunato za 07:00: 150 cm" {
+		t.Fatalf("priprema: sada=%v izracunato=%q", p.Sada, opisana.SadaIzracunato)
+	}
+	if g := p.kretanje(); g != "—" {
+		t.Errorf("kretanje = %q, želim —", g)
+	}
+	if rec := recenicaRijeke("Drava", []postajaSazetka{p}); rec != "" {
+		t.Errorf("rečenica rijeke = %q, želim praznu", rec)
 	}
 
-	p := postajaIzLetve(opisane[0])
-	if p.Sada == nil || *p.Sada != 120 {
-		t.Errorf("prikazani Sada se promijenio: %v", p.Sada)
-	}
-	if g := p.kretanje(); g != "↓ pada 10 cm" {
-		t.Errorf("kretanje = %q, želim %q", g, "↓ pada 10 cm")
-	}
-	if rec := recenicaRijeke("Drava", []postajaSazetka{p}); !strings.HasPrefix(rec, "Drava pada: Izmišljena Srednja s 150 na 140 cm do 16. 10.") {
-		t.Errorf("rečenica rijeke = %q", rec)
-	}
-
-	// Kroz cijeli Excel list Sažetak: prikazuje Sada=120, a kretanje=↓ pada 10 cm
 	stare := sazetakSkupine
 	t.Cleanup(func() { sazetakSkupine = stare })
 	sazetakSkupine = []struct {
@@ -287,30 +281,74 @@ func TestSazetakKretanjeOdPolazistaIzdanja(t *testing.T) {
 	}{{"Drava", []string{"srednja"}}}
 	data := PrognozePageData{
 		Izdano:  "14.10.2026. u 07:00",
-		Tablice: []TablicaPrognoza{{Naslov: "Drava", Letve: opisane}},
+		Tablice: []TablicaPrognoza{{Naslov: "Drava", Letve: []LetvaPrognoze{opisana}}},
 	}
 	k := &xlsxw.Knjiga{}
-	(&PrognozeHandler{}).listSazetka(ctx, k, ZaglavljeIzvoza{Datum: izdano}, data)
+	(&PrognozeHandler{}).listSazetka(context.Background(), k, ZaglavljeIzvoza{Datum: izdano}, data)
 	txt := tekstKnjige(t, k)
-	if !strings.Contains(txt, ">120<") || !strings.Contains(txt, "↓ pada 10 cm") || strings.Contains(txt, "raste 20") {
-		t.Errorf("Excel Sažetak nije usklađen:\n%s", txt)
+	if !strings.Contains(txt, "prognoza polazi od 150 cm, a izmjereno je 120 cm") {
+		t.Errorf("u Napomeni nema razloga:\n%s", txt)
+	}
+	if strings.Contains(txt, "↓ pada") || strings.Contains(txt, "↑ raste") {
+		t.Errorf("Sažetak piše smjer koji se ne zna:\n%s", txt)
 	}
 
-	// Bez zapisanog polazišta ostaje od Sada; uz kvar ostaje „—”
-	bezPol := postajaIzLetve(LetvaPrognoze{Kod: "gornja", Naziv: "Izmišljena Gornja", SadaCmV: pf(120),
-		Dani: []CelijaDana{{CmV: pf(140), Naslov: "pet 16. 10."}}})
-	if g := bezPol.kretanje(); g != "↑ raste 20 cm" {
-		t.Errorf("bez polazišta: %q, želim ↑ raste 20 cm", g)
+	// isti smjer s oba broja: kretanje je od broja u tablici, bez napomene
+	oba, _ := sazetakSrednje(t, r, izdano, 150, 170)
+	if g := oba.kretanje(); g != "↑ raste 50 cm" || len(oba.napomenaBezMjerenja()) != 0 {
+		t.Errorf("isti smjer: %q, napomena %q", g, oba.napomenaBezMjerenja())
 	}
-	// mjerenje iz ranijeg sata: „Sada” je 120, izračunato za sat izdanja 150, a kretanje se broji od 120
-	ranije := letve[0]
-	ranije.SadaKad = izdano.Add(-3 * time.Hour)
-	if v := polazisteVodostaja(ranije, izdano); v != nil {
-		t.Errorf("uz mjerenje iz ranijeg sata polazište je %v, želim da ga nema", *v)
+	// uz polazak od kvara ostaje njegov razlog
+	p.PolaziOdKvara = BezMjerenjaKvar
+	if n := p.napomenaBezMjerenja(); p.kretanje() != "—" || len(n) != 1 || !strings.Contains(n[0], BezMjerenjaKvar) {
+		t.Errorf("uz polazak od kvara: %q, napomena %q", p.kretanje(), n)
 	}
-	pKvar := p
-	pKvar.PolaziOdKvara = BezMjerenjaKvar
-	if g := pKvar.kretanje(); g != "—" {
-		t.Errorf("uz polazak od kvara: %q, želim —", g)
+}
+
+// Desetminutna očitanja: „sada” je zadnje do pola sata iza izdanja, a
+// prognoza je krenula od punog sata. Kretanje i rečenica idu od „sada”.
+func TestSazetakKretanjeDesetminutna(t *testing.T) {
+	izdano := time.Date(2026, 10, 14, 5, 0, 0, 0, time.UTC)
+	for _, x := range []struct {
+		min    int
+		sada   int
+		zadnji float64
+		zelim  string
+	}{
+		{20, 156, 153, "↓ pada 3 cm"},
+		{20, 144, 147, "↑ raste 3 cm"},
+		{10, 151, 140, "↓ pada 11 cm"},
+		{20, 156, 157, "→ stagnacija"},
+	} {
+		r := novaRijekaSKvarom(t)
+		r.upisi("srednja", izdano, 150, models.ReadingSourceImport)
+		r.upisi("srednja", izdano.Add(time.Duration(x.min)*time.Minute), x.sada, models.ReadingSourceImport)
+		p, _ := sazetakSrednje(t, r, izdano, 150, x.zadnji)
+		if p.Sada == nil || *p.Sada != float64(x.sada) {
+			t.Fatalf("priprema: sada=%v, želim %d", p.Sada, x.sada)
+		}
+		if g := p.kretanje(); g != x.zelim || len(p.napomenaBezMjerenja()) != 0 {
+			t.Errorf("sada %d, zadnji dan %v: %q (napomena %q), želim %q", x.sada, x.zadnji, g, p.napomenaBezMjerenja(), x.zelim)
+		}
+		if x.zadnji == 140 {
+			if rec := recenicaRijeke("Drava", []postajaSazetka{p}); !strings.Contains(rec, "s 151 na 140 cm") {
+				t.Errorf("rečenica rijeke = %q", rec)
+			}
+		}
+	}
+}
+
+// Uz mjerenje iz ranijeg sata polazište se ne zapisuje: kretanje ide od
+// mjerenja u „sada”, a izračunati broj stoji uz njega na kartici.
+func TestSazetakKretanjeRanijeMjerenje(t *testing.T) {
+	izdano := time.Date(2026, 10, 14, 5, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	r.upisi("srednja", izdano.Add(-3*time.Hour), 120, models.ReadingSourceImport)
+	p, opisana := sazetakSrednje(t, r, izdano, 150, 140)
+	if opisana.SadaIzmjereno == "" || p.Polaziste != nil {
+		t.Fatalf("izmjereno=%q polazište=%v", opisana.SadaIzmjereno, p.Polaziste)
+	}
+	if g := p.kretanje(); g != "↑ raste 20 cm" {
+		t.Errorf("kretanje = %q, želim ↑ raste 20 cm", g)
 	}
 }

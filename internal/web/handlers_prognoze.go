@@ -191,8 +191,8 @@ type LetvaPrognoze struct {
 	// SadaIzmjereno i SadaIzracunato stoje uz „sada” letve koja u satu
 	// izdanja nije izmjerena: kad je izmjereno ono što piše i koliko je za
 	// sat izdanja izračunato (opisiSada). SadaPolazisteV je vodostaj od
-	// kojeg je prognoza krenula kad je očitanje iz sata izdanja poslije
-	// prepisano (polazisteVodostaja).
+	// kojeg je prognoza krenula kad ga nijedno očitanje iz sata izdanja ne
+	// potvrđuje (PregledLetve.Polaziste).
 	SadaIzmjereno, SadaIzracunato string
 	SadaPolazisteV                *float64
 	// SadaBezMjerenja i SadaRazlog su dva retka uz „sada” kad je ondje broj
@@ -1370,6 +1370,10 @@ type PregledLetve struct {
 	// zadnje mjerenje (sadaMjerenjem).
 	SadaKad    time.Time
 	Izracunato map[string]float64
+	// Polaziste je vodostaj od kojeg je prognoza krenula kad je letva u satu
+	// izdanja izmjerena, ali nijedno dobro očitanje iz tog sata nije taj broj
+	// (zapisiPolaziste); inače nil.
+	Polaziste *float64
 	// BezMjerenja kaže zašto je u Sada broj lanca, a ne mjerenje: letva u
 	// zadnja 24 h nema mjerenja ili je zadnje iz kvara mjernog uređaja
 	// (sadaMjerenjem). Prazno kad je u Sada mjerenje ili se nije gledalo.

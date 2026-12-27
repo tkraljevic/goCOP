@@ -6,7 +6,7 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
 ## Neizdano
 
-Preglednik, gost i analitičar na Naslovnoj opet vide stanje obrane. Prognoze jasnije
+Preglednik, gost i analitičar na Naslovnoj sad vide stanje obrane. Prognoze jasnije
 kažu što je izmjereno, a Pomoć pokazuje kako izgleda Naslovna za svaku ulogu.
 
 - **Naslovna: stanje obrane.** Pregledniku, gostu i analitičaru pisalo je da stanje
@@ -26,8 +26,8 @@ kažu što je izmjereno, a Pomoć pokazuje kako izgleda Naslovna za svaku ulogu.
 - **Prognoze: protok.** Kad se krivulja protoka ne da pročitati, izdanje to kaže u
   napomenama, a prognoza vodostaja izađe kao i inače.
 - **Uzdužni profil.** Crta „sada” prekida se na letvi bez dobrog mjerenja.
-- **Sažetak u Excelu.** Kad se očitanje poslije izdanja ispravi, „raste” i „pada” i
-  dalje se slažu s brojevima u tablici.
+- **Sažetak u Excelu.** Kad se očitanje poslije izdanja ispravi pa se ne zna raste li
+  voda ili pada, piše crtica, a u napomeni od kojeg je broja prognoza krenula.
 - **Izvješće sektora.** Nacrt spremljen prije otvaranja dnevnika COP-a pronađe dnevnik
   čim se otvori.
 

@@ -56,8 +56,9 @@ type satnaSazetka struct {
 type postajaSazetka struct {
 	Kod, Ime    string
 	Sada, SadaQ *float64
-	// Polaziste je vodostaj od kojeg je prognoza krenula kad je očitanje iz
-	// sata izdanja poslije prepisano (LetvaPrognoze.SadaPolazisteV); inače nil.
+	// Polaziste je vodostaj od kojeg je prognoza krenula kad ga nijedno
+	// očitanje iz sata izdanja ne potvrđuje (LetvaPrognoze.SadaPolazisteV);
+	// inače nil.
 	Polaziste  *float64
 	Satni      []satnaSazetka // bliži termini (+6 h, +12 h) s kartice
 	Dani       []*float64     // 1.–6. dan u 07 h
@@ -83,7 +84,8 @@ type postajaSazetka struct {
 
 // napomenaBezMjerenja je „nije izmjereno: razlog” za stupac Napomena kad u
 // Sada nije mjerenje (bezMjerenjaRecenica), a kad prognoza polazi od
-// očitanja uređaja u kvaru, to s razlogom. Uz ručno očitanje s kojim se
+// očitanja uređaja u kvaru, to s razlogom. Kad se zbog drugog polaznog
+// broja ne zna raste li voda ili pada (smjerSporan), piše oba broja. Uz ručno očitanje s kojim se
 // mjerni uređaj ne slaže dodaje i to.
 func (p postajaSazetka) napomenaBezMjerenja() []string {
 	var out []string
@@ -92,6 +94,8 @@ func (p postajaSazetka) napomenaBezMjerenja() []string {
 		out = append(out, bezMjerenjaRecenica(p.BezMjerenja))
 	case p.PolaziOdKvara != "":
 		out = append(out, "prognoza polazi od očitanja mjernog uređaja, a ne od mjerenja: "+p.PolaziOdKvara)
+	case p.smjerSporan():
+		out = append(out, fmt.Sprintf("prognoza polazi od %s cm, a izmjereno je %s cm", cmS(*p.Polaziste), cmS(*p.Sada)))
 	}
 	if p.UredjajNeSlaze != "" {
 		out = append(out, p.UredjajNeSlaze)
@@ -116,35 +120,46 @@ func (p postajaSazetka) kretanje() string {
 	if !ok {
 		return "—"
 	}
-	switch {
-	case d >= 3:
+	switch smjerPromjene(d) {
+	case 1:
 		return "↑ raste " + cmS(d) + " cm"
-	case d <= -3:
+	case -1:
 		return "↓ pada " + cmS(-d) + " cm"
 	}
 	return "→ stagnacija"
 }
 
-// polaziste je vodostaj od kojeg je prognoza krenula: zapisano polazište
-// izdanja kad postoji, inače sadašnje mjerenje (Sada).
-func (p postajaSazetka) polaziste() *float64 {
-	if p.Polaziste != nil {
-		return p.Polaziste
+// smjerPromjene je 1 kad voda raste, −1 kad pada, a 0 kad se do zadnjeg dana
+// promijeni manje od 3 cm.
+func smjerPromjene(d float64) int {
+	switch {
+	case d >= 3:
+		return 1
+	case d <= -3:
+		return -1
 	}
-	return p.Sada
+	return 0
 }
 
-// promjena je koliko se voda do zadnjeg dana prognoze promijeni od
-// polazišta prognoze (ili sadašnjeg mjerenja kad polazište nije zapisano);
-// ne kad prognoze ili mjerenja nema (BezMjerenja) ni kad prognoza polazi od
-// kvara (PolaziOdKvara).
+// smjerSporan javlja da voda od Sada do zadnjeg dana ide u drugom smjeru nego
+// od broja od kojeg je prognoza krenula (Polaziste). Tada se ne zna raste li
+// ili pada: od Sada bi pisalo ono što prognoza ne kaže, a od Polaziste ono
+// što se ne slaže s brojevima u tablici.
+func (p postajaSazetka) smjerSporan() bool {
+	k, _, ok := p.kraj()
+	return ok && p.Sada != nil && p.Polaziste != nil && smjerPromjene(k-*p.Sada) != smjerPromjene(k-*p.Polaziste)
+}
+
+// promjena je koliko se voda do zadnjeg dana prognoze promijeni od Sada, da
+// se slaže s brojevima u tablici; ne kad prognoze ili mjerenja nema
+// (BezMjerenja), kad prognoza polazi od kvara (PolaziOdKvara) ni kad smjer
+// nije siguran (smjerSporan).
 func (p postajaSazetka) promjena() (float64, bool) {
 	k, _, ok := p.kraj()
-	pol := p.polaziste()
-	if !ok || pol == nil || p.BezMjerenja != "" || p.PolaziOdKvara != "" {
+	if !ok || p.Sada == nil || p.BezMjerenja != "" || p.PolaziOdKvara != "" || p.smjerSporan() {
 		return 0, false
 	}
-	return k - *pol, true
+	return k - *p.Sada, true
 }
 
 // terminiKrajnosti slaže sve prognozirane vodostaje postaje (+6 h, +12 h i
@@ -356,7 +371,7 @@ func recenicaRijeke(voda string, postaje []postajaSazetka) string {
 	}
 	if najveca != nil && math.Abs(najvecaPromjena) >= 5 {
 		k, ik, _ := najveca.kraj()
-		fmt.Fprintf(&b, ": %s s %s na %s cm do %s", najveca.Ime, cmS(*najveca.polaziste()), cmS(k), danS(najveca.Naslovi[ik]))
+		fmt.Fprintf(&b, ": %s s %s na %s cm do %s", najveca.Ime, cmS(*najveca.Sada), cmS(k), danS(najveca.Naslovi[ik]))
 		if q := najveca.danQ(ik); q != nil && najveca.SadaQ != nil {
 			if najveca.QPrema != "" {
 				fmt.Fprintf(&b, " (protok prema %s s %s na %s m³/s)", genitivPostaje(najveca.QPrema), qS(*najveca.SadaQ), qS(*q))
