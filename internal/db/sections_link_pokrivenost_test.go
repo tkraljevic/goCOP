@@ -579,6 +579,8 @@ func TestLinkNewGaugesPomaknutePoddionice(t *testing.T) {
 	vezana := func() models.SectionPart { return dio("treći", 3, "Gornja Magla", "st-a") }
 	drugaVoda := b()
 	drugaVoda.WatercourseCode = "voda-crna"
+	maknutaNaDrugoj := dio("nulti", 0, "Gornja Magla")
+	maknutaNaDrugoj.WatercourseCode = "voda-crna"
 	bezOpisa := func(dijelovi ...models.SectionPart) []models.SectionPart {
 		for i := range dijelovi {
 			dijelovi[i].Extent, dijelovi[i].KmFrom = "", nil
@@ -596,6 +598,9 @@ func TestLinkNewGaugesPomaknutePoddionice(t *testing.T) {
 		{"isto bez opisa", bezOpisa(b(), maknuta(), vezana()), bezOpisa(maknuta(), vezana(), prazna), "[[] [st-a] []]"},
 		{"prvoj promijenjena voda", []models.SectionPart{b(), maknuta(), vezana()}, []models.SectionPart{drugaVoda, maknuta(), vezana()}, "[[st-b] [] [st-a]]"},
 		{"umetnuta na početak", []models.SectionPart{vezana(), maknuta()}, []models.SectionPart{dio("nov", 0, "Donji Ključ"), vezana(), maknuta()}, "[[st-b] [st-a] []]"},
+		{"obrisana prva, isti naziv na novoj", []models.SectionPart{b(), maknuta()}, []models.SectionPart{maknuta(), dio("novi", 9, "Gornja Magla")}, "[[] []]"},
+		{"na tu vodu došla poddionica s druge", []models.SectionPart{maknutaNaDrugoj, maknuta()}, []models.SectionPart{dio("nulti", 0, "Gornja Magla"), maknuta()}, "[[] []]"},
+		{"dodana zadnja, isti naziv dotad vezan", []models.SectionPart{b(), vezana()}, []models.SectionPart{b(), vezana(), dio("novi", 9, "Gornja Magla")}, "[[st-b] [st-a] [st-a]]"},
 		{"zamijenjen red", []models.SectionPart{maknuta(), vezana()}, []models.SectionPart{vezana(), maknuta()}, "[[st-a] []]"},
 	} {
 		sec := dionicaPodrucja61(p.sad...)
