@@ -73,7 +73,7 @@ func nastaloIzdanja(c *CitacPrognoza, izdano time.Time) time.Time {
 // ili razlog zašto ga nema (sadaMjerenjem); racun je broj lanca.
 func (h *PrognozeHandler) sadaLetve(ctx context.Context, st models.Station, l *PregledLetve, racun float64, izdano, nastalo time.Time) {
 	od, do := izdano.Add(-SadaUnatrag), izdano.Add(30*time.Minute)
-	sva, p, err := h.ocitanjaISito(ctx, st, od, do)
+	sva, p, procjena, err := h.ocitanjaISitoIProcjena(ctx, st, od, do)
 	if err != nil {
 		l.BezMjerenja = BezMjerenjaNeProvjereno
 		return
@@ -81,7 +81,7 @@ func (h *PrognozeHandler) sadaLetve(ctx context.Context, st models.Station, l *P
 	uzima := prosijano(prednostUSatuSRucnim(sva, p), p, prognoza.Prosijano.Izbaceno)
 	switch z := zadnjeSVodostajem(uzima); {
 	case z == nil:
-		l.BezMjerenja = h.razlogBezMjerenja(ctx, st, sva, do)
+		l.BezMjerenja = h.razlogBezMjerenja(ctx, st, sva, procjena, do)
 	case p != nil && z.Source != models.ReadingSourceManual && p.UKvaru(z.MeasuredAt):
 		l.BezMjerenja = BezMjerenjaKvar
 	default:
@@ -230,6 +230,7 @@ func bliziRacunu(a, b models.Reading, racun float64) bool {
 // (kratkiRazlog).
 const (
 	BezMjerenja24h          = "u zadnja 24 h nema mjerenja"
+	BezMjerenjaProcjena     = "upisana je samo procjena, prognoza je ne uzima"
 	BezMjerenjaKvar         = "mjerni uređaj je u kvaru"
 	BezMjerenjaCekaRucno    = "vrijednosti mjernog uređaja čekaju ručno očitanje"
 	BezMjerenjaNeProvjereno = "mjerenja se sad ne daju provjeriti"
@@ -242,15 +243,25 @@ const (
 
 // razlogBezMjerenja kaže zašto letva u zadnja 24 h nema mjerenja koje
 // prognoza uzima, kad su sva očitanja prozora (sva, bez ručnih koja ne
-// ulaze) poznata: nema nijednog, zadnje čeka ručno očitanje, stanje čekanja
-// se ne da provjeriti, ili ih je sito izbacilo kao kvar (ručna oznaka,
-// gornja granica letve, kvar koji potvrđuje susjed).
-func (h *PrognozeHandler) razlogBezMjerenja(ctx context.Context, st models.Station, sva []models.Reading, do time.Time) string {
+// ulaze) poznata: nema nijednog (ili je upisana samo procjena), zadnje čeka
+// ručno očitanje, stanje čekanja se ne da provjeriti, ili ih je sito
+// izbacilo kao kvar (ručna oznaka, gornja granica letve, kvar koji
+// potvrđuje susjed).
+func (h *PrognozeHandler) razlogBezMjerenja(ctx context.Context, st models.Station, sva []models.Reading, procjena bool, do time.Time) string {
 	z := zadnjeSVodostajem(sva)
 	if z == nil {
-		return BezMjerenja24h
+		return razlogBezOcitanja(procjena)
 	}
 	return h.razlogBezMjerenjaZa(ctx, st, *z, do)
+}
+
+// razlogBezOcitanja razlikuje prozor bez ikakvog vodostaja od prozora u
+// kojem je upisana samo ručna procjena.
+func razlogBezOcitanja(procjena bool) string {
+	if procjena {
+		return BezMjerenjaProcjena
+	}
+	return BezMjerenja24h
 }
 
 // razlogBezMjerenjaZa provjerava čeka li očitanje z ručno očitanje; kad se
@@ -271,25 +282,26 @@ func (h *PrognozeHandler) razlogBezMjerenjaZa(ctx context.Context, st models.Sta
 // (lanacIzKvara): kao razlogBezMjerenja, a kad sito x nije izbacilo ni vidi
 // u kvaru, nego se samo ne slaže s ručnim, BezMjerenjaRazlikaRucno.
 func (h *PrognozeHandler) razlogPolaska(ctx context.Context, st models.Station, x models.Reading, p prognoza.Prosijano, do time.Time) string {
-	r := h.razlogBezMjerenja(ctx, st, []models.Reading{x}, do)
+	r := h.razlogBezMjerenja(ctx, st, []models.Reading{x}, false, do)
 	if r == BezMjerenjaKvar && !p.Izbaceno(x.MeasuredAt) && !p.UKvaru(x.MeasuredAt) {
 		return BezMjerenjaRazlikaRucno
 	}
 	return r
 }
 
+var kratkiRazlozi = map[string]string{
+	BezMjerenja24h:          "nema mjerenja 24 h",
+	BezMjerenjaProcjena:     "samo procjena",
+	BezMjerenjaKvar:         "mjerni uređaj u kvaru",
+	BezMjerenjaCekaRucno:    "čeka ručno očitanje",
+	BezMjerenjaNeProvjereno: "ne da se provjeriti",
+}
+
 // kratkiRazlog je razlog bez mjerenja kako stane na karticu letve, i na
 // mobitelu
 func kratkiRazlog(razlog string) string {
-	switch razlog {
-	case BezMjerenja24h:
-		return "nema mjerenja 24 h"
-	case BezMjerenjaKvar:
-		return "mjerni uređaj u kvaru"
-	case BezMjerenjaCekaRucno:
-		return "čeka ručno očitanje"
-	case BezMjerenjaNeProvjereno:
-		return "ne da se provjeriti"
+	if k, ima := kratkiRazlozi[razlog]; ima {
+		return k
 	}
 	return razlog
 }

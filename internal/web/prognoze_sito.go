@@ -185,23 +185,39 @@ func izbacenoIliUKvaru(p prognoza.Prosijano, t time.Time) bool { return p.Izbace
 // kakva jesu, i sud sita o njima. Bez sita, ili kad se očitanja ne daju
 // pročitati ili prosijati, sud je nil; uz grešku sita nema ni očitanja.
 func (h *PrognozeHandler) ocitanjaISito(ctx context.Context, st models.Station, od, do time.Time) ([]models.Reading, *prognoza.Prosijano, error) {
-	rs, err := h.readings.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), From: od, To: do})
-	rs, _ = rucnoZaRacun(rs)
+	rs, p, _, err := h.ocitanjaISitoIProcjena(ctx, st, od, do)
+	return rs, p, err
+}
+
+// ocitanjaISitoIProcjena je ocitanjaISito koje uz to javlja postoji li u
+// prozoru ručna procjena vodostaja koju rucnoZaRacun izbacuje.
+func (h *PrognozeHandler) ocitanjaISitoIProcjena(ctx context.Context, st models.Station, od, do time.Time) ([]models.Reading, *prognoza.Prosijano, bool, error) {
+	sirova, err := h.readings.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), From: od, To: do})
+	procjena := imaRucnuProcjenu(sirova)
+	rs, _ := rucnoZaRacun(sirova)
 	if err != nil || h.sito == nil || st.Code == "" {
-		return rs, nil, err
+		return rs, nil, procjena, err
 	}
 	sito := h.sito()
 	if sito == nil {
-		return rs, nil, nil
+		return rs, nil, procjena, nil
 	}
 	p, err := h.prosijano(ctx, sito, st, rs, od, do)
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
 			log.Printf("prognoze: sito letve %s se ne da pročitati: %v", st.Code, err)
 		}
-		return nil, nil, err
+		return nil, nil, false, err
 	}
-	return rs, &p, nil
+	return rs, &p, procjena, nil
+}
+
+// imaRucnuProcjenu javlja postoji li u očitanjima ručna procjena vodostaja
+// koju prognoza namjerno ne uzima (models.BiljeskaProcjena).
+func imaRucnuProcjenu(rs []models.Reading) bool {
+	return slices.ContainsFunc(rs, func(rd models.Reading) bool {
+		return rd.Source == models.ReadingSourceManual && rd.LevelCm != nil && rd.VrstaBiljeske == models.BiljeskaProcjena
+	})
 }
 
 // bezAutomatskih miče automatska očitanja za koja ne kaže da ne valjaju;
