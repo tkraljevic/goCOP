@@ -41,9 +41,9 @@ type StupanjVala struct {
 	// ovdje, a ne samo na valu, da ispis trenutka ne mora tražiti roditelja.
 	Korak string
 
-	// Nagadano znači da prijelaz praga nije uhvaćen između dva mjerenja nego
-	// pada na sam rub niza: val je počeo prije prvog ili traje iza zadnjeg
-	// podatka. Trajanje je tada najmanje toliko, a ne točno toliko.
+	// PocetakNaRubu i KrajNaRubu znače da prijelaz praga nije uhvaćen između
+	// dva dovoljno bliska mjerenja nego pada na rub niza ili na rupu u
+	// podacima dulju od tri dana. Trajanje je tada najmanje toliko, a ne točno.
 	PocetakNaRubu bool
 	KrajNaRubu    bool
 }
@@ -56,7 +56,8 @@ func (s StupanjVala) Raspon() time.Duration { return s.Zavrsilo.Sub(s.Pocelo) }
 // Prekidan javlja je li stanje unutar vala bilo prekinuto pa se vratilo.
 func (s StupanjVala) Prekidan() bool { return s.Navrata > 1 }
 
-// NaRubu javlja dodiruje li stupanj rub niza, pa je trajanje donja granica.
+// NaRubu javlja dodiruje li stupanj rub niza ili dugu rupu u podacima, pa je
+// trajanje donja granica.
 func (s StupanjVala) NaRubu() bool { return s.PocetakNaRubu || s.KrajNaRubu }
 
 // TrajanjeHR je trajanje kako se čita: kratko u satima, dulje u danima.
@@ -137,7 +138,7 @@ func (v Val) VrhLabel() string { return fmt.Sprintf("%+d cm", int(math.Round(v.V
 // Godina je hidrološka pripadnost vala — godina u kojoj je počeo.
 func (v Val) Godina() int { return v.Pocelo.Year() }
 
-// NaRubu javlja dodiruje li val rub niza.
+// NaRubu javlja dodiruje li val rub niza ili dugu rupu u podacima.
 func (v Val) NaRubu() bool {
 	for _, s := range v.Stupnjevi {
 		if s.NaRubu() {
@@ -179,9 +180,10 @@ func (s Station) PragoviObrane() []PragObrane {
 // Niz mora biti složen po vremenu uzlazno i izražen u centimetrima na letvi.
 //
 // Prijelaz praga se ne stavlja na mjerenje nego se pravocrtno interpolira
-// između dva susjedna: dnevni niz zna samo da je voda jučer bila ispod a danas
-// iznad, pa bi stavljanje prijelaza na mjerenje trajanje sustavno skraćivalo
-// ili produljivalo za do jedan cijeli dan.
+// između dva susjedna ako nisu dalje od RazmakSpajanjaValova: dnevni niz zna
+// samo da je voda jučer bila ispod a danas iznad, pa bi stavljanje prijelaza
+// na mjerenje trajanje sustavno skraćivalo ili produljivalo za do jedan cijeli
+// dan, dok dulju rupu u podacima ne premošćujemo da ne izmislimo mjesece vala.
 func Valovi(niz []HidroTocka, pragovi []PragObrane) []Val {
 	if len(pragovi) == 0 || len(niz) < 2 {
 		return nil
@@ -269,7 +271,7 @@ func sastaviVal(niz []HidroTocka, od, do int, pragovi []PragObrane) (Val, bool) 
 
 // iznadPraga zbraja vrijeme koje je voda stvarno provela iznad praga i broji
 // koliko je puta prag prešla naviše. Granice svakog navrata traže se jednako
-// kao i inače — pravocrtno između dva mjerenja.
+// kao i inače — pravocrtno samo između mjerenja do tri dana razmaka.
 func iznadPraga(niz []HidroTocka, od, do int, prag float64) (time.Duration, int) {
 	var ukupno time.Duration
 	var navrata int
@@ -280,40 +282,31 @@ func iznadPraga(niz []HidroTocka, od, do int, prag float64) (time.Duration, int)
 		switch {
 		case iznad && !u:
 			navrata++
-			if i > 0 && niz[i-1].Vrijednost < prag {
-				pocetak = izmedu(niz[i-1], niz[i], prag)
-			} else {
-				pocetak = niz[i].Kad
-			}
+			pocetak, _ = ulazUPrag(niz, i, prag)
 			u = true
 		case !iznad && u:
-			ukupno += izmedu(niz[i-1], niz[i], prag).Sub(pocetak)
+			kraj, _ := izlazIzPraga(niz, i-1, prag)
+			ukupno += kraj.Sub(pocetak)
 			u = false
 		}
 	}
 	if u {
-		kraj := niz[do].Kad
-		if do+1 < len(niz) && niz[do+1].Vrijednost < prag {
-			kraj = izmedu(niz[do], niz[do+1], prag)
-		}
+		kraj, _ := izlazIzPraga(niz, do, prag)
 		ukupno += kraj.Sub(pocetak)
 	}
 	return ukupno, navrata
 }
 
 // prijelazGore je trenutak u kojem je voda prvi put prešla prag naviše.
-// Traži se par mjerenja koji prag obuhvaća, pa se točka između njih nađe
-// pravocrtno. Kad takvog para nema — val počinje na samom rubu niza — vraća se
-// prvo mjerenje iznad praga i oznaka da je to donja granica.
+// Traži se par mjerenja do tri dana razmaka koji prag obuhvaća, pa se točka
+// između njih nađe pravocrtno. Kad takvog para nema — rub niza ili dulja
+// rupa u podacima — vraća se prvo mjerenje iznad praga i oznaka donje granice.
 func prijelazGore(niz []HidroTocka, od, do int, prag float64) (time.Time, bool) {
 	for i := od; i <= do; i++ {
 		if niz[i].Vrijednost < prag {
 			continue
 		}
-		if i > 0 && niz[i-1].Vrijednost < prag {
-			return izmedu(niz[i-1], niz[i], prag), false
-		}
-		return niz[i].Kad, true
+		return ulazUPrag(niz, i, prag)
 	}
 	return niz[od].Kad, true
 }
@@ -324,12 +317,27 @@ func prijelazDolje(niz []HidroTocka, od, do int, prag float64) (time.Time, bool)
 		if niz[i].Vrijednost < prag {
 			continue
 		}
-		if i+1 < len(niz) && niz[i+1].Vrijednost < prag {
-			return izmedu(niz[i], niz[i+1], prag), false
-		}
-		return niz[i].Kad, true
+		return izlazIzPraga(niz, i, prag)
 	}
 	return niz[do].Kad, true
+}
+
+// ulazUPrag nalazi prijelaz praga naviše pred mjerenjem i ili vraća to
+// mjerenje s oznakom ruba kad je prethodno predaleko ili ga nema.
+func ulazUPrag(niz []HidroTocka, i int, prag float64) (time.Time, bool) {
+	if i > 0 && niz[i-1].Vrijednost < prag && niz[i].Kad.Sub(niz[i-1].Kad) <= RazmakSpajanjaValova {
+		return izmedu(niz[i-1], niz[i], prag), false
+	}
+	return niz[i].Kad, true
+}
+
+// izlazIzPraga nalazi prijelaz praga naniže iza mjerenja i ili vraća to
+// mjerenje s oznakom ruba kad je sljedeće predaleko ili ga nema.
+func izlazIzPraga(niz []HidroTocka, i int, prag float64) (time.Time, bool) {
+	if i+1 < len(niz) && niz[i+1].Vrijednost < prag && niz[i+1].Kad.Sub(niz[i].Kad) <= RazmakSpajanjaValova {
+		return izmedu(niz[i], niz[i+1], prag), false
+	}
+	return niz[i].Kad, true
 }
 
 // izmedu nalazi trenutak u kojem pravac između dva mjerenja siječe prag.
@@ -434,7 +442,7 @@ type ZbrojStupnja struct {
 	UkupnoIznad time.Duration // vrijeme iznad praga, uključivo s višim stanjima
 	Najdulji    time.Duration
 	NajduljiKad time.Time // početak najduljeg
-	NaRubu      bool      // barem jedan val dodiruje rub niza
+	NaRubu      bool      // barem jedan val dodiruje rub niza ili dugu rupu u podacima
 }
 
 // UkupnoHR i NajduljeHR su trajanja kako se čitaju.
