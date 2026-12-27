@@ -107,8 +107,8 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
   datoteci. Kad se ne daju pročitati izdanja, umjesto prazne datoteke dobiješ poruku.
 - **Postavke prognoze.** Kad se spremljeni način prikaza ne da pročitati, stranica to
   kaže i ne dopušta spremanje, da se tvoj izbor ne izgubi.
-- **Letva izvan prognoze.** Kartica razlikuje čekanje ručnog očitanja, kvar koji je
-  prepoznao program i kvar koji je označio operater.
+- **Letva izvan prognoze.** Kartica razlikuje letvu koja čeka ručno očitanje od one
+  kojoj je uređaj u kvaru, i kaže kad se to nije dalo provjeriti.
 - **Pomoćnik i protok.** Za letvu koja javlja samo protok daje zadnji protok i kaže je
   li izmjeren ili procijenjen. Kad se podatak ne da pročitati, kaže to, a ne da ga
   nema.
@@ -117,7 +117,8 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 - **Strane prognoze.** Mađarska, austrijska i srpska prognoza preuzimaju se svaka u
   svom roku. Kad je jedna stranica spora, ostale više ne ostanu bez podataka.
 - **Prognoza koja nije otišla drugima.** Kad se izračunata prognoza ne zapiše za
-  razmjenu, program piše da je ostala na ovom računalu. Prije je pisao da je izdana.
+  razmjenu, satni krug i „Pripremi model” pišu da je ostala na ovom računalu. Prije
+  su pisali da je izdana.
 - **Kiša po danima.** Na stranici Prognoze › Vrijeme oborina od 23 do 24 sata broji
   se u dan u kojem je pala.
 - **Snijeg u Alpama.** Uz sliv s puno snijega piše kad upozorenje na topljenje nije
@@ -126,7 +127,8 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
   u podacima stoji znak +, kao i na stranici. I pomoćnik kaže da je trajanje
   najmanje toliko.
 - **Premještena letva.** Kad letvu iz Plana premjestiš na drugu poddionicu iste vode,
-  zadrži vezu na registar.
+  zadrži vezu na registar. Ako istodobno dodaš ili obrišeš poddionicu te vode, provjeri
+  je li letva i dalje na dionici.
 - **Pomoćnik i izmjene.** Programima koji rade s pomoćnikom javlja se koji alat
   mijenja postojeće podatke, pa mogu tražiti potvrdu.
 - **Izvoz pitanja za učenje.** Dva pitanja iz iste minute više nemaju istu oznaku.
