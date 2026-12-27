@@ -195,7 +195,7 @@
         {{if .SadaUredjaj}}<div class="prog-druga prog-polazi" title="Lanac polazi od ručnog očitanja. Provjeri i ručno očitanje i mjerni uređaj.">{{.SadaUredjaj}}</div>{{end}}
         {{if .SadaIzracunato}}<div class="prog-druga{{if .SadaPolaziOdKvara}} prog-polazi{{end}}" title="{{.SadaIzracunatoOblacic}}">{{.SadaIzracunato}}</div>{{end}}
         {{if .SadaBezMjerenja}}<div class="prog-druga prog-bez-mjerenja" title="{{.SadaOblacic}}">{{.SadaBezMjerenja}}<br>{{.SadaRazlog}}</div>{{end}}
-        {{if .ZadnjeMjerenje}}<div class="prog-druga">{{.ZadnjeMjerenje}}</div>{{end}}
+        {{if .ZadnjeMjerenje}}<div class="prog-druga prog-zadnje">{{.ZadnjeMjerenje}}</div>{{end}}
         {{with .Prelazak}}<span class="prog-prelazak prelazak-{{.Razina}}"
           title="Prvi termin u kojem prognoza prelazi ovaj prag">{{.Tekst}}</span>{{end}}
       </div>

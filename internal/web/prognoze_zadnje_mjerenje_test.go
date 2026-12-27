@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -149,5 +151,46 @@ func TestZadnjeMjerenjeRazlikujeCekanjeIKvarove(t *testing.T) {
 	}
 	if !strings.Contains(dnevnik.String(), "čekanje ručnog se ne da pročitati") {
 		t.Errorf("greška čekanja nije u dnevniku: %q", dnevnik.String())
+	}
+}
+
+// Natpis uz zadnje mjerenje (npr. „… vidi napomene.”) u predlošku ima svoju
+// klasu, a u style.css ta klasa dopušta prijelom i ograničava širinu (i na
+// mobitelu), da na uskom zaslonu ne stisne ime letve.
+func TestZadnjeMjerenjePrijelomUStilu(t *testing.T) {
+	predlozak, err := os.ReadFile("../../web/templates/prognoze.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const ocekivano = `{{if .ZadnjeMjerenje}}<div class="prog-druga prog-zadnje">{{.ZadnjeMjerenje}}</div>{{end}}`
+	if !strings.Contains(string(predlozak), ocekivano) {
+		t.Errorf("predložak nema očekivani redak s vlastitom klasom za ZadnjeMjerenje: %s", ocekivano)
+	}
+
+	stilBytes, err := os.ReadFile("../../web/static/css/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stil := string(stilBytes)
+	pravilo := regexp.MustCompile(`\.prog-sad\s*>\s*\.prog-zadnje[^{]*\{[^}]*\}`)
+	podudaranja := pravilo.FindAllString(stil, -1)
+	if len(podudaranja) < 2 {
+		t.Fatalf("style.css treba osnovno i mobilno pravilo za .prog-sad > .prog-zadnje, nađeno %d: %v", len(podudaranja), podudaranja)
+	}
+	imaPrijelom, imaSirinu, imaMobSirinu := false, false, false
+	for _, p := range podudaranja {
+		if strings.Contains(p, "white-space: normal") {
+			imaPrijelom = true
+		}
+		if strings.Contains(p, "max-width: 14rem") {
+			imaSirinu = true
+		}
+		if strings.Contains(p, "max-width: 9.5rem") {
+			imaMobSirinu = true
+		}
+	}
+	if !imaPrijelom || !imaSirinu || !imaMobSirinu {
+		t.Errorf("pravila za .prog-sad > .prog-zadnje nepotpuna (prijelom=%v, širina=%v, mobitel=%v): %v",
+			imaPrijelom, imaSirinu, imaMobSirinu, podudaranja)
 	}
 }
