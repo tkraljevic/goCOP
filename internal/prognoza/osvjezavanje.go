@@ -253,15 +253,17 @@ func (o *Osvjezivac) Osvjezi(ctx context.Context) (*Ishod, error) {
 		}
 	}
 
-	sada, ok := ZadnjiZajednicki(nizovi, vrhovi)
+	sadaVrijeme := time.Now()
+	sada, ok := ZadnjiZajednicki(nizovi, vrhovi, sadaVrijeme)
 	if !ok {
 		return nil, bezUlaznihOcitanja(ctx)
 	}
 	ishod := &Ishod{Sada: sada, Promasaji: promasaji, Izbor: izbor,
 		Vrhovi: map[Izvor]int64{}, BezPrognoze: map[string]error{}}
+	doSada := satOcitanja(sadaVrijeme.Unix())
 	var najsvjeziji int64
 	for iz := range vrhovi {
-		if z, ima := nizovi[iz].Zadnji(); ima {
+		if z, ima := nizovi[iz].ZadnjiSatDo(doSada); ima {
 			ishod.Vrhovi[iz] = z
 			najsvjeziji = max(najsvjeziji, z)
 		}
@@ -1158,14 +1160,17 @@ const ZaostatakVrha = 3
 // mjerenja (Odluke (5. 12. 2026.), glavni agent).
 const ZaostatakBezPrognoze = 12
 
-// ZadnjiZajednicki je sat za koji se prognoza izdaje: zadnji koji imaju sve
-// ulazne letve, s tim da vrh smije kasniti do ZaostatakVrha. Uzeti kasniji
-// značilo bi računati iz onoga čega još nema.
-func ZadnjiZajednicki(nizovi map[Izvor]Niz, vrhovi map[Izvor]bool) (int64, bool) {
+// ZadnjiZajednicki je sat za koji se prognoza izdaje: zadnji do sadašnjeg
+// sata (zaokruženog na puni sat kao očitanja, satOcitanja) koji imaju sve
+// ulazne letve, s tim da vrh smije kasniti do ZaostatakVrha. Očitanja u
+// budućnosti ne pomiču sat izdanja. Uzeti kasniji značilo bi računati iz
+// onoga čega još nema.
+func ZadnjiZajednicki(nizovi map[Izvor]Niz, vrhovi map[Izvor]bool, sada time.Time) (int64, bool) {
+	do := satOcitanja(sada.Unix())
 	var najkasniji, granica int64
 	prvi := true
 	for iz := range vrhovi {
-		z, ima := nizovi[iz].Zadnji()
+		z, ima := nizovi[iz].ZadnjiSatDo(do)
 		if !ima {
 			return 0, false
 		}

@@ -469,3 +469,26 @@ func TestSIznova(t *testing.T) {
 		t.Error("krug sa SIznova ne traži račun iznova")
 	}
 }
+
+// Očitanje glavne letve s vremenom u budućnosti ne smije pomaknuti sat
+// izdanja unaprijed niti ga upisati kao zadnji sat vrha.
+func TestOsvjeziIgnoriraBuduceOcitanje(t *testing.T) {
+	zadnji := time.Now().UTC().Truncate(time.Hour)
+	ocitanja := probneOcitanja(t, 120, zadnji)
+	sutra := zadnji.Add(24 * time.Hour)
+	if _, err := ocitanja.Exec(`INSERT INTO readings (station_id, measured_at, level_cm, source) VALUES ('1', ?, 105, 'import')`, sutra); err != nil {
+		t.Fatal(err)
+	}
+	o := probniOsvjezivac(t, ocitanja)
+	ishod, err := o.Osvjezi(context.Background())
+	if err != nil {
+		t.Fatalf("Osvjezi: %v", err)
+	}
+	want := zadnji.Unix() / 3600
+	if ishod.Sada != want {
+		t.Errorf("sat izdanja = %d, želim %d (pomaknut budućim očitanjem %d)", ishod.Sada, want, sutra.Unix()/3600)
+	}
+	if z := ishod.Vrhovi[Izvor{Letva: "gornja", Velicina: "vodostaj"}]; z != want {
+		t.Errorf("vrh gornja = %d, želim %d", z, want)
+	}
+}
