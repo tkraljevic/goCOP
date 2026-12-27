@@ -3,6 +3,7 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
+	"log"
 	"slices"
 	"strings"
 	"time"
@@ -181,7 +182,8 @@ type LetvaObjJa struct {
 	Name   string `json:"name"`
 	Water  string `json:"water,omitempty"`
 	Page   string `json:"page"`
-	Exists bool   `json:"in_registry"`
+	Exists *bool  `json:"in_registry,omitempty"`
+	Note   string `json:"note,omitempty"`
 }
 
 // PogonJa je pogon crpne stanice
@@ -367,15 +369,25 @@ func (iz IzvoriRegistara) letveObjekta(ctx context.Context, o *models.Structure)
 	return out
 }
 
-// letvaObjekta je letva iz registra; letva koje nema ostaje s imenom
+// letvaObjekta je letva iz registra; letva koje nema ostaje s imenom i
+// in_registry=false, a pri grešci čitanja ne tvrdi da je nema nego javlja napomenu.
 func (iz IzvoriRegistara) letvaObjekta(ctx context.Context, strana, id, ime string) LetvaObjJa {
-	out := LetvaObjJa{Side: strana, ID: id, Name: ime, Page: "/readings/station/" + id}
+	ne := false
+	out := LetvaObjJa{Side: strana, ID: id, Name: ime, Page: "/readings/station/" + id, Exists: &ne}
 	sid, err := uuid.Parse(id)
 	if err != nil {
 		return out
 	}
-	if st, err := iz.Letve.GetStation(ctx, sid); err == nil && st != nil {
-		out.Code, out.Name, out.Water, out.Exists = st.Code, st.Name, st.Watercourse, true
+	st, err := iz.Letve.GetStation(ctx, sid)
+	if err != nil {
+		log.Printf("pomoćnik: letva objekta %s se ne da pročitati: %v", id, err)
+		out.Exists = nil
+		out.Note = "Letva se sad ne da pročitati iz registra."
+		return out
+	}
+	if st != nil {
+		da := true
+		out.Code, out.Name, out.Water, out.Exists = st.Code, st.Name, st.Watercourse, &da
 	}
 	return out
 }

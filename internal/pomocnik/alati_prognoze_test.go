@@ -233,7 +233,7 @@ func TestVrhIStadijPrognoze(t *testing.T) {
 	if krajLanca(IzdanjeLetve{Izdanje: Izdanje{Izdano: izdano}}) != nil {
 		t.Error("kraj lanca bez lanca")
 	}
-	if pragPrognoze(st, 300.9) != "prag pripremnog stanja" || pragPrognoze(st, 299.9) != "" {
+	if pragPrognoze(st, 300.9) != "prag pripremnog stanja" || pragPrognoze(st, 299.5) != "prag pripremnog stanja" || pragPrognoze(st, 299.4) != "" {
 		t.Error("prag letve")
 	}
 	st.KotaNM = true

@@ -96,7 +96,7 @@ func TestTijekLetveBezOznacenogKvara(t *testing.T) {
 	iz := o.izvori(nil)
 	iz.Stadij = lazniStadij{k: kvarA}
 	l := ravnicaIz(t, iz).Latest
-	if l == nil || l.LevelCm != 470 || l.Change24hCm == nil || *l.Change24hCm != 5 || l.Trend != trendRaste {
+	if l == nil || l.LevelCm == nil || *l.LevelCm != 470 || l.Change24hCm == nil || *l.Change24hCm != 5 || l.Trend != trendRaste {
 		t.Fatalf("zadnje i tijek %+v", l)
 	}
 	iz.Stadij = nil

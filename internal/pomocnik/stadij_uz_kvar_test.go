@@ -111,7 +111,7 @@ func TestGetStationUzKvar(t *testing.T) {
 			iz.Stadij = s.stadij
 			l := ravnicaIz(t, iz)
 			provjeriPrag(t, "vs_thresholds", l.VsThresholds.Reached, l.VsThresholds.StadijUzKvarJa, s.prag, s.status, s.razlog, s.od)
-			if (l.Latest != nil) != (s.vodostaj != 0) || (l.Latest != nil && l.Latest.LevelCm != s.vodostaj) {
+			if (l.Latest != nil) != (s.vodostaj != 0) || (l.Latest != nil && (l.Latest.LevelCm == nil || *l.Latest.LevelCm != s.vodostaj)) {
 				t.Fatalf("latest: %+v; treba %d cm", l.Latest, s.vodostaj)
 			}
 			if s.ime == "A" && (l.Latest.Trend != "" || l.Latest.Change24hUnknown != "" || l.Latest.FlowM3s != nil || l.Latest.AgeHours != 8 || l.Latest.Source != IzvorRucno) {
@@ -160,7 +160,7 @@ func TestGetStationPrekoUpisaBezVodostaja(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if l := ravnicaIz(t, o.izvori(lazniKvarovi{})); l.Latest == nil || l.Latest.LevelCm != 410 || l.VsThresholds.Reached != "prag redovne obrane" {
+	if l := ravnicaIz(t, o.izvori(lazniKvarovi{})); l.Latest == nil || l.Latest.LevelCm == nil || *l.Latest.LevelCm != 410 || l.VsThresholds.Reached != "prag redovne obrane" {
 		t.Errorf("latest %+v, vs_thresholds %+v", l.Latest, l.VsThresholds)
 	}
 	greska := o.izvori(lazniKvarovi{})

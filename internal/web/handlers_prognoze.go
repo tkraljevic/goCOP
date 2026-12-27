@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
+	"log"
 	"math"
 	"net/http"
 	"slices"
@@ -76,6 +78,7 @@ type PrognozeHandler struct {
 	// parObale daje letvu s druge obale; nil je prognoza.DrugaObala, a
 	// testovi zadaju izmišljeni par
 	parObale func(string) (string, bool)
+	greske   dnevnikGresaka // greške čitanja koje se ponavljaju dok kvar traje
 	// slivoviRegistra daje međuslivove registra za izbor kiše u dnevnom modelu
 	slivoviRegistra func(context.Context) []models.Sliv
 	// kisomjeriRegistra daje kišomjere registra za izbor kiše jednog kišomjera
@@ -83,7 +86,7 @@ type PrognozeHandler struct {
 
 	pricuvno func(ctx context.Context) (prognoza.PricuvniPodaci, bool) // pričuvni Excel
 
-	opcije         func(ctx context.Context) models.Opcije // način prikaza (satni, dnevni, kombinacija)
+	opcije         func(ctx context.Context) (models.Opcije, error) // način prikaza (satni, dnevni, kombinacija)
 	izmijeniOpcije func(ctx context.Context, p *models.UserPermissions, izmjena func(*models.Opcije)) error
 
 	napomena       func(ctx context.Context) string // napomena administratora na vrhu stranice
@@ -369,6 +372,9 @@ type CelijaDana struct {
 	// IzSatne: dan bi davao dnevni model, ali ga u ovom izdanju nema, pa
 	// stoji satna; BezDnevne: dnevne nema, a satna do dana ne seže.
 	IzSatne, BezDnevne bool
+	// DnevneNeprocitane: dnevne se nisu dale pročitati, pa se ne zna ima li
+	// ih izdanje.
+	DnevneNeprocitane bool
 	// IzSusjeda: letva nema dnevni model, pa dan daju susjedi s njim
 	// (prognoze_susjedi.go).
 	IzSusjeda bool
@@ -389,6 +395,8 @@ func (c CelijaDana) ZastoPrazno() string {
 		doseg = " (+" + strconv.Itoa(c.doseg) + " h)"
 	}
 	switch {
+	case c.BezDnevne && c.DnevneNeprocitane:
+		return "Dnevna prognoza trenutačno se ne da pročitati, a satna ne seže do ovog dana" + doseg
 	case c.BezDnevne:
 		return "Dnevne prognoze u ovom izdanju nema, a satna ne seže do ovog dana" + doseg
 	case c.doseg > 0:
@@ -416,8 +424,10 @@ func (c CelijaDana) Oznaka() OznakaModela {
 		return oznakaDnevnog
 	case c.IzSusjeda:
 		return oznakaSusjeda
+	case c.IzSatne && c.DnevneNeprocitane:
+		return oznakaBezProcitaneDnevne
 	case c.IzSatne:
-		return OznakaModela{Tekst: "s", Naslov: "samo satna prognoza; dnevna ovaj put nije izračunata, pa je ovaj dan manje pouzdan", Upozorenje: true}
+		return oznakaBezDnevne
 	}
 	return oznakaSatnog
 }
@@ -427,25 +437,38 @@ var (
 	oznakaDnevnog     = OznakaModela{Tekst: "d", Naslov: "iz dnevnog modela"}
 	oznakaKombinacije = OznakaModela{Tekst: "ds", Naslov: "satni lanac i dnevni model zajedno"}
 	oznakaSusjeda     = OznakaModela{Tekst: "p", Naslov: "iz susjednih letvi s dnevnim modelom; raspon je procijenjen iz susjeda"}
+	oznakaBezDnevne   = OznakaModela{Tekst: "s", Upozorenje: true,
+		Naslov: "samo satna prognoza; dnevna ovaj put nije izračunata, pa je ovaj dan manje pouzdan"}
+	oznakaBezProcitaneDnevne = OznakaModela{Tekst: "s", Upozorenje: true,
+		Naslov: "samo satna prognoza; dnevna se trenutačno ne da pročitati, pa je ovaj dan manje pouzdan"}
 )
 
 // Model kaže koji je model dao vrijednost dana, za skriveni redak izvoza.
 func (c CelijaDana) Model() string {
 	switch {
 	case c.BezDnevne:
-		return "nema (dnevni nije izdan)"
+		return "nema " + c.zastoBezDnevnog()
 	case c.CmV == nil:
 		return ""
 	case c.Dnevna:
 		return "dnevni"
 	case c.IzSatne:
-		return "satni (dnevni nije izdan)"
+		return "satni " + c.zastoBezDnevnog()
 	case c.IzSusjeda:
 		return "iz susjeda"
 	case c.Kombinacija:
 		return "satni i dnevni"
 	}
 	return "satni"
+}
+
+// zastoBezDnevnog kaže u skrivenom retku izvoza zašto dan nije iz dnevnog
+// modela: nije izdan ili se nije dao pročitati.
+func (c CelijaDana) zastoBezDnevnog() string {
+	if c.DnevneNeprocitane {
+		return "(dnevni nije pročitan)"
+	}
+	return "(dnevni nije izdan)"
 }
 
 // ocekujeDnevnu javlja bi li letva u izdanju imala dnevnu prognozu: cilj
@@ -483,13 +506,18 @@ type PrognozePageData struct {
 	ActiveNav      string
 	ViewAsBanner
 
-	Izdano     string
-	IzdaoCvor  string // čvor koji je izdao, kad je izdanje stiglo razmjenom
-	IzdanoSat  int64  // sat izdanja od epohe
-	Oborina    string // je li dnevni model računao s kišom, i zašto ne
-	BezKise    bool
-	Nema       bool
-	Razlog     string
+	Izdano      string
+	IzdaoCvor   string // čvor koji je izdao, kad je izdanje stiglo razmjenom
+	IzdanoSat   int64  // sat izdanja od epohe
+	Oborina     string // je li dnevni model računao s kišom, i zašto ne
+	BezKise     bool
+	Nema        bool
+	NeProcitano bool   // baza prognoza nije se dala pročitati (za razliku od prazne)
+	PonovnoURL  string // adresa gumba „Pokušaj ponovno” pri grešci čitanja
+	Razlog      string
+	// BezDnevnih kaže da se dnevne prognoze izdanja ne daju pročitati, pa su
+	// pokazane samo satne; prazno kad su pročitane.
+	BezDnevnih string
 	Udio       int
 	Dosezi     []int
 	Letve      []LetvaPrognoze
@@ -528,12 +556,13 @@ type PrognozePageData struct {
 	postajeM map[string]models.Station
 	prikaz   map[string]nizPrikaza // niz po satu koji pokazuju i tablica i grafovi
 
-	NacinPrikaza   string // koji model daje dane u tablici i na grafovima, opisno
-	Opcije         models.Opcije
-	SmijeMijenjati bool                 // može mijenjati način prikaza (uprava)
-	SmijeNapomenu  bool                 // može upisati napomenu o podacima (globalni administrator)
-	Snijeg         *KarticaSnijega      // kartica „Model snijega” postavki; nil bez baze prognoza
-	Led            *KarticaLedaPostavki // kartica „Led” postavki: sezona prognoze leda
+	NacinPrikaza      string // koji model daje dane u tablici i na grafovima, opisno
+	Opcije            models.Opcije
+	OpcijeNeprocitane bool                 // opće opcije se nisu dale pročitati, pa spremanje ostaje zaključano
+	SmijeMijenjati    bool                 // može mijenjati način prikaza (uprava)
+	SmijeNapomenu     bool                 // može upisati napomenu o podacima (globalni administrator)
+	Snijeg            *KarticaSnijega      // kartica „Model snijega” postavki; nil bez baze prognoza
+	Led               *KarticaLedaPostavki // kartica „Led” postavki: sezona prognoze leda
 
 	MozeGenerirati bool // ima krug preuzimanja, pa gumb „Generiraj” ima što pokrenuti
 	// SmijeGenerirati: ima krug preuzimanja, a osoba je dežurni ili
@@ -573,14 +602,13 @@ func (h *PrognozeHandler) ShowPostavke(w http.ResponseWriter, r *http.Request) {
 	data.Ranije = h.ranijiIzvoz(r)
 	data.Cuvanje = h.cuvanjeDana(r, data.Ranije, data.Permissions)
 	data.SmijeNapomenu = h.napomena != nil && data.Permissions != nil && data.Permissions.IsGlobalAdmin
-	if !data.MozeGenerirati && !data.MozePripremiti && data.Ranije.Od == "" && !data.SmijeNapomenu {
+	if !data.imaPostavke() {
 		http.Redirect(w, r, "/prognoze", http.StatusSeeOther)
 		return
 	}
 	data.Izdano, _ = h.zadnjeIzdanje()
 	data.Tjedna = tjedniPrikaz(data.MozePripremiti, h.tjedna)
-	data.Opcije = h.nacini(r.Context())
-	data.SmijeMijenjati = h.izmijeniOpcije != nil && data.Permissions != nil && data.Permissions.IsGlobalAdmin
+	h.ucitajOpcijePostavki(r.Context(), &data)
 	data.Snijeg = h.karticaSnijega(r)
 	data.Led = h.karticaLedaPostavki(r, data.Permissions)
 	if data.SmijeNapomenu {
@@ -591,28 +619,57 @@ func (h *PrognozeHandler) ShowPostavke(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// SetOpcije daje čitanje i izmjenu općih opcija, u kojima je i način
-// prikaza prognoze. Izmjena mijenja samo polja ove stranice, a ostale
+// imaPostavke javlja ima li osoba na Postavkama prognoze išta za raditi ili
+// pročitati; inače se vodi na Prognoze.
+func (d PrognozePageData) imaPostavke() bool {
+	return d.MozeGenerirati || d.MozePripremiti || d.Ranije.Od != "" || d.Ranije.NeProcitano || d.SmijeNapomenu
+}
+
+// SetOpcije daje čitanje (s greškom) i izmjenu općih opcija, u kojima je i
+// način prikaza prognoze. Izmjena mijenja samo polja ove stranice, a ostale
 // opcije (Administracija › Opcije) ostavlja kakve jesu.
-func (h *PrognozeHandler) SetOpcije(citaj func(ctx context.Context) models.Opcije,
+func (h *PrognozeHandler) SetOpcije(citaj func(ctx context.Context) (models.Opcije, error),
 	izmijeni func(ctx context.Context, p *models.UserPermissions, izmjena func(*models.Opcije)) error) {
 	h.opcije, h.izmijeniOpcije = citaj, izmijeni
 }
 
-// nacini vraća način prikaza za graf, tablicu i Excel.
-func (h *PrognozeHandler) nacini(ctx context.Context) models.Opcije {
+// citajOpcije čita opće opcije s greškom čitanja; bez izvora vraća zadane bez greške.
+func (h *PrognozeHandler) citajOpcije(ctx context.Context) (models.Opcije, error) {
 	if h.opcije == nil {
-		return models.Opcije{}
+		return models.Opcije{}, nil
 	}
 	return h.opcije(ctx)
+}
+
+// ucitajOpcijePostavki čita opće opcije za Postavke prognoze; kad se ne daju
+// pročitati, bilježi grešku u dnevnik i zaključava spremanje zadanog.
+func (h *PrognozeHandler) ucitajOpcijePostavki(ctx context.Context, data *PrognozePageData) {
+	o, err := h.citajOpcije(ctx)
+	if err != nil {
+		log.Printf("Postavke prognoze: opcije nisu pročitane: %v", err)
+		data.OpcijeNeprocitane = true
+		return // obrazac pokazuje zadano, ne napola pročitan zapis
+	}
+	data.Opcije = o
+	data.SmijeMijenjati = h.izmijeniOpcije != nil && data.Permissions != nil && data.Permissions.IsGlobalAdmin
+}
+
+// nacini vraća način prikaza za graf, tablicu i Excel; pri grešci čitanja
+// bilježi uzrok u dnevnik i vraća zadani način prikaza.
+func (h *PrognozeHandler) nacini(ctx context.Context) models.Opcije {
+	o, err := h.citajOpcije(ctx)
+	if err != nil {
+		h.greske.zapisi(time.Now(), "opcije", "prognoze: opcije prikaza nisu pročitane: %v", err)
+		return models.Opcije{}
+	}
+	return o
 }
 
 // zadnjaMjerenjaOdvojenih upisuje zadnje mjerenje s vremenom letvama iz zapisa
 // modela koje u satu izdanja nisu izmjerene. Zadnje mjerenje je prosijano
 // kao „sada”. Kad poslije njega postoji očitanje uređaja koje je sito
-// izbacilo ili vidi u kvaru, uz njega piše da kasnije vrijednosti nisu
-// uzete, a kad mjerenja nema, nego samo takva očitanja, da je uređaj u
-// kvaru.
+// izbacilo ili vidi u kvaru, uz njega piše zašto kasnije vrijednosti nisu
+// uzete (opisUzKvar), a kad mjerenja nema, stoji samo taj razlog.
 func (h *PrognozeHandler) zadnjaMjerenjaOdvojenih(ctx context.Context, opisane []LetvaPrognoze, letve []PregledLetve, postaje map[string]models.Station, izdano time.Time, u []prognoza.Upozorenje) {
 	if h.readings == nil {
 		return
@@ -622,8 +679,8 @@ func (h *PrognozeHandler) zadnjaMjerenjaOdvojenih(ctx context.Context, opisane [
 		if !ima || !letve[i].Odvojena || len(letve[i].Sada) > 0 {
 			continue
 		}
-		opis, kasnije := h.zadnjeMjerenjeIKvar(ctx, st, izdano)
-		opisane[i].ZadnjeMjerenje = opisUzKvar(opis, kasnije, imaIzbacenih(u, st.Code))
+		opis, razlog := h.zadnjeMjerenjeIKvar(ctx, st, izdano)
+		opisane[i].ZadnjeMjerenje = opisUzKvar(opis, razlog, imaIzbacenih(u, st.Code))
 	}
 }
 
@@ -632,18 +689,28 @@ func (h *PrognozeHandler) zadnjaMjerenjaOdvojenih(ctx context.Context, opisane [
 const ZadnjeNeProvjereno = "Zadnje mjerenje sad se ne da provjeriti."
 
 // opisUzKvar dopuni opis zadnjeg mjerenja kad poslije njega ima vrijednosti
-// mjernog uređaja koje nisu uzete; uz napomenu izdanja o izbačenom očitanju
-// upućuje na napomene. Bez zadnjeg mjerenja kaže da je uređaj u kvaru.
-func opisUzKvar(opis string, kasnije, napomena bool) string {
-	switch {
-	case opis != "" && kasnije && napomena:
-		return opis + ". Kasnije vrijednosti mjernog uređaja nisu uzete, vidi napomene."
-	case opis != "" && kasnije:
-		return opis + ". Kasnije vrijednosti mjernog uređaja nisu uzete."
-	case kasnije:
-		return "Mjerni uređaj je u kvaru, mjerenja nema."
+// mjernog uređaja koje nisu uzete, razlikujući čekanje ručnog očitanja, kvar
+// i neprovjeren kvar istim riječima kao kartica letve s prognozom.
+func opisUzKvar(opis, razlog string, napomena bool) string {
+	if razlog == "" {
+		return opis
 	}
-	return opis
+	if opis == "" {
+		if razlog == BezMjerenjaNeProvjereno {
+			return velikoSlovo(razlog) + "."
+		}
+		return velikoSlovo(razlog) + ", mjerenja nema."
+	}
+	switch razlog {
+	case BezMjerenjaCekaRucno:
+		return opis + ". Kasnije " + BezMjerenjaCekaRucno + "."
+	case BezMjerenjaNeProvjereno:
+		return opis + ". Kasnije vrijednosti mjernog uređaja sad se ne daju provjeriti."
+	}
+	if napomena {
+		return opis + ". Kasnije vrijednosti mjernog uređaja nisu uzete, vidi napomene."
+	}
+	return opis + ". Kasnije vrijednosti mjernog uređaja nisu uzete."
 }
 
 // imaIzbacenih javlja ima li izdanje napomenu da je račun letvi izbacio
@@ -661,25 +728,68 @@ func (h *PrognozeHandler) zadnjeMjerenje(ctx context.Context, st models.Station,
 	return opis
 }
 
-// zadnjeMjerenjeIKvar je opis zadnjeg mjerenja (zadnjeMjerenje) i ima li
-// poslije njega, ili bez njega, očitanje uređaja koje sito izbacuje ili
-// vidi u kvaru. Kao za „sada”, takvo očitanje nije mjerenje, a u satu s
-// ručnim očitanjem bira se jedno, kao u lancu. Kad se sito ne da pročitati,
-// opis to kaže (ZadnjeNeProvjereno).
-func (h *PrognozeHandler) zadnjeMjerenjeIKvar(ctx context.Context, st models.Station, izdano time.Time) (string, bool) {
+// zadnjeMjerenjeIKvar je opis zadnjeg mjerenja (zadnjeMjerenje) i razlog
+// (BezMjerenja*) kad poslije njega, ili bez njega, postoji očitanje uređaja
+// koje sito izbacuje ili vidi u kvaru. Kao za „sada”, takvo očitanje nije
+// mjerenje, a u satu s ručnim očitanjem bira se jedno, kao u lancu. Kad se
+// sito ne da pročitati, opis to kaže (ZadnjeNeProvjereno).
+func (h *PrognozeHandler) zadnjeMjerenjeIKvar(ctx context.Context, st models.Station, izdano time.Time) (opis, razlog string) {
 	sva, p, err := h.ocitanjaISito(ctx, st, izdano.Add(-prognoza.Unatrag), izdano)
 	if err != nil {
-		return ZadnjeNeProvjereno, false
+		return ZadnjeNeProvjereno, ""
 	}
 	zadnje := zadnjeSVodostajem(prosijano(prednostUSatuSRucnim(sva, p), p, izbacenoIliUKvaru))
-	kasnije := p != nil && slices.ContainsFunc(sva, func(rd models.Reading) bool {
-		return rd.Source != models.ReadingSourceManual && rd.LevelCm != nil && izbacenoIliUKvaru(*p, rd.MeasuredAt) &&
-			(zadnje == nil || rd.MeasuredAt.After(zadnje.MeasuredAt))
-	})
-	if zadnje == nil {
-		return "", kasnije
+	if kasnije := zadnjeIzbacenoPoslije(sva, p, zadnje); kasnije != nil {
+		razlog = h.razlogIzbacenog(ctx, st, *kasnije, *p, izdano)
 	}
-	return fmt.Sprintf("Zadnje mjerenje: %d cm, %s", *zadnje.LevelCm, satUpozorenja(zadnje.MeasuredAt)), kasnije
+	if zadnje == nil {
+		return "", razlog
+	}
+	return fmt.Sprintf("Zadnje mjerenje: %d cm, %s", *zadnje.LevelCm, satUpozorenja(zadnje.MeasuredAt)), razlog
+}
+
+// zadnjeIzbacenoPoslije nalazi najkasnije automatsko očitanje s vodostajem
+// koje je sito izbacilo ili vidi u kvaru, a novije je od zadnjeg prihvaćenog.
+func zadnjeIzbacenoPoslije(sva []models.Reading, p *prognoza.Prosijano, zadnje *models.Reading) *models.Reading {
+	if p == nil {
+		return nil
+	}
+	var naj *models.Reading
+	for i := range sva {
+		rd := &sva[i]
+		if jeIzbacenoUredjaja(*rd, *p) && novijeOd(rd.MeasuredAt, zadnje) && novijeOd(rd.MeasuredAt, naj) {
+			naj = rd
+		}
+	}
+	return naj
+}
+
+// jeIzbacenoUredjaja javlja je li rd automatsko očitanje s vodostajem koje
+// sito izbacuje ili vidi u kvaru.
+func jeIzbacenoUredjaja(rd models.Reading, p prognoza.Prosijano) bool {
+	return rd.Source != models.ReadingSourceManual && rd.LevelCm != nil && izbacenoIliUKvaru(p, rd.MeasuredAt)
+}
+
+// novijeOd javlja je li t kasnije od očitanja ref (uvijek true kad je ref nil).
+func novijeOd(t time.Time, ref *models.Reading) bool {
+	return ref == nil || t.After(ref.MeasuredAt)
+}
+
+// razlogIzbacenog kaže zašto očitanje uređaja nije uzeto: čekanje ručnog
+// očitanja, prepoznat kvar, ručna oznaka kvara ili neprovjeren kvar.
+func (h *PrognozeHandler) razlogIzbacenog(ctx context.Context, st models.Station, x models.Reading, p prognoza.Prosijano, izdano time.Time) string {
+	if !p.Izbaceno(x.MeasuredAt) {
+		return BezMjerenjaKvar
+	}
+	c, err := h.readings.CekanjeRucnog(ctx, st.Code, izdano)
+	if err != nil {
+		h.greske.zapisi(time.Now(), "čekanje ručnog", "prognoze, zadnje mjerenje %s: čekanje ručnog se ne da pročitati: %v", st.Code, err)
+		return BezMjerenjaNeProvjereno
+	}
+	if c.Ceka() && satOcitanjaWeb(x.MeasuredAt) >= satOcitanjaWeb(c.Od) {
+		return BezMjerenjaCekaRucno
+	}
+	return BezMjerenjaKvar
 }
 
 // odDanaZa je od kojeg dana (1 = prvi) vrijednost daje dnevni model, po
@@ -723,28 +833,40 @@ func jeDnevniCilj(letva string) bool {
 	return false
 }
 
+// valjanNacinPrognoze svodi vrijednost iz obrasca na jedan od poznatih načina prikaza.
+func valjanNacinPrognoze(s string) string {
+	if s == models.PrognozaSatni || s == models.PrognozaDnevni {
+		return s
+	}
+	return models.PrognozaKombinacija
+}
+
 // SpremiPostavke sprema način prikaza prognoze (graf, tablica, Excel).
 func (h *PrognozeHandler) SpremiPostavke(w http.ResponseWriter, r *http.Request) {
 	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
 	if h.izmijeniOpcije == nil || perms == nil || !perms.IsGlobalAdmin {
-		redirectWith(w, r, "/prognoze/postavke#prikaz", "error", "Način prikaza mijenja globalni administrator.")
+		redirectWith(w, r, "/prognoze/postavke", "error", "Način prikaza mijenja globalni administrator.")
 		return
 	}
-	valjan := func(s string) string {
-		if s == models.PrognozaSatni || s == models.PrognozaDnevni {
-			return s
-		}
-		return models.PrognozaKombinacija
-	}
 	err := h.izmijeniOpcije(r.Context(), perms, func(o *models.Opcije) {
-		o.PrognozaPrikaz = valjan(r.FormValue("prognoza_prikaz"))
+		o.PrognozaPrikaz = valjanNacinPrognoze(r.FormValue("prognoza_prikaz"))
 		o.PrognozaBezSusjeda = r.FormValue("prognoza_susjedi") != "1" // „samo satni lanac” šalje prazno
 	})
 	if err != nil {
-		redirectWith(w, r, "/prognoze/postavke#prikaz", "error", "Način prikaza prognoze nije spremljen: "+err.Error()+".")
+		redirectWith(w, r, "/prognoze/postavke", "error", porukaNespremljenogPrikaza(err)) // poruka je na vrhu stranice, pa bez sidra
 		return
 	}
 	redirectWith(w, r, "/prognoze/postavke#prikaz", "success", "Način prikaza prognoze je spremljen.")
+}
+
+// porukaNespremljenogPrikaza kaže zašto način prikaza nije spremljen, bez
+// teksta baze: on ide u dnevnik programa.
+func porukaNespremljenogPrikaza(err error) string {
+	if errors.Is(err, service.ErrOpcijeNeprocitane) { // razlog je već u dnevniku
+		return "Način prikaza nije spremljen jer se postavke trenutačno ne daju pročitati. Pokušaj ponovno malo kasnije."
+	}
+	log.Printf("Postavke prognoze: način prikaza nije spremljen: %v", err)
+	return "Način prikaza nije spremljen. Pokušaj ponovno."
 }
 
 // SetPostavke daje predložak stranice „Postavke prognoze”.
@@ -777,19 +899,62 @@ func (h *PrognozeHandler) zaglavlje(r *http.Request) PrognozePageData {
 	return data
 }
 
+// Poruke kad se prognoza ili samo njezin dnevni dio ne da pročitati.
+const (
+	porukaNeprocitanePrognoze = "Prognoza se trenutačno ne da pročitati. Pokušaj ponovno."
+	porukaNeprocitanihDnevnih = "Dnevne prognoze trenutačno se ne daju pročitati, pa su pokazane samo satne. " +
+		"Dani do kojih satna ne seže ostaju prazni."
+)
+
+// ucitajIzdanjeZaPrikaz čita satnu i dnevnu prognozu za stranicu i izvoz;
+// razlikuje praznu bazu od greške čitanja i upisuje razlog u data. Kad se ne
+// daju pročitati samo dnevne, satne se svejedno pokazuju, uz upozorenje: u
+// obrani od poplava bolje su samo satne nego nikakva prognoza.
+func (h *PrognozeHandler) ucitajIzdanjeZaPrikaz(c *CitacPrognoza, r *http.Request, data *PrognozePageData) (time.Time, []PregledLetve, map[string][]prognoza.DnevnaIzdana, bool) {
+	if c == nil {
+		data.Nema, data.Razlog = true, "Baza prognoza nije otvorena."
+		return time.Time{}, nil, nil, false
+	}
+	izdano, letve, err := c.Pregled()
+	if err != nil {
+		h.greske.zapisi(time.Now(), "izdanje", "prognoze: čitanje izdanja: %v", err)
+		data.Nema, data.NeProcitano, data.Razlog = true, true, porukaNeprocitanePrognoze
+		data.PonovnoURL = r.URL.RequestURI()
+		return time.Time{}, nil, nil, false
+	}
+	if len(letve) == 0 {
+		data.Nema, data.Razlog = true, "Nijedna prognoza još nije izdana."
+		return time.Time{}, nil, nil, false
+	}
+	dnevne, err := c.DnevnoZa(izdano)
+	if err != nil {
+		h.greske.zapisi(time.Now(), "dnevne", "prognoze: čitanje dnevnih prognoza: %v", err)
+		data.BezDnevnih, data.PonovnoURL = porukaNeprocitanihDnevnih, r.URL.RequestURI()
+	}
+	return izdano, letve, dnevne, true
+}
+
+// oznaciNeprocitaneDnevne kaže svakom danu da se dnevne nisu dale pročitati,
+// da uz njega ne piše kako ih u izdanju nema.
+func oznaciNeprocitaneDnevne(data *PrognozePageData) {
+	if data.BezDnevnih == "" {
+		return
+	}
+	for i := range data.Letve {
+		for k := range data.Letve[i].Dani {
+			data.Letve[i].Dani[k].DnevneNeprocitane = true
+		}
+	}
+}
+
 // podaci slaže sve što pregled prognoza pokazuje; isto služi i izvozu.
 // nacin bira model po danu (models.Prognoza…), isti za tablicu i grafove.
 func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData {
 	data := h.zaglavlje(r)
 	data.NacinPrikaza = models.NatpisNacinaPrognoze(nacin)
 	c := h.citacZahtjeva(r)
-	if c == nil {
-		data.Nema, data.Razlog = true, "Baza prognoza nije otvorena."
-		return data
-	}
-	izdano, letve, err := c.Pregled()
-	if err != nil || len(letve) == 0 {
-		data.Nema, data.Razlog = true, "Nijedna prognoza još nije izdana."
+	izdano, letve, dnevne, ok := h.ucitajIzdanjeZaPrikaz(c, r, &data)
+	if !ok {
 		return data
 	}
 	data.Izdano = izdano.In(models.Zagreb).Format("2.1.2006. u 15:04")
@@ -799,7 +964,7 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 	h.sadaIzdanja(r.Context(), postaje, letve, c, izdano)
 	data.Letve = h.opisiLetve(postaje, letve)
 	opisiSada(data.Letve, letve, izdano)
-	upozorenja, _ := c.Upozorenja(izdano)
+	upozorenja, upozZapisano, upozErr := c.Upozorenja(izdano)
 	h.zadnjaMjerenjaOdvojenih(r.Context(), data.Letve, letve, postaje, izdano, upozorenja)
 	izbor := c.Izbor(izdano)
 	if iz, ima := izbor["oborina"]; ima {
@@ -809,7 +974,6 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 		oznaciIzborom(&data.Letve[i], izbor, postaje)
 	}
 	data.Bliski = BliziDosezi
-	dnevne, _ := c.DnevnoZa(izdano)
 	tude := map[string]map[string]map[int64]TudaVrijednost{}
 	for _, t := range tudiIzvori {
 		tude[t.izvor] = c.Tude(t.izvor, izdano)
@@ -850,8 +1014,9 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 		izdanoH: data.IzdanoSat, nacin: nacin, susjedi: susjedi, srednjak: srednjaci, krivulje: h.krivuljeSusjeda(r.Context())})
 	celijeIzNiza(data.Letve, data.prikaz, ciljevi, data.IzdanoSat, postaje)
 	satniStupci(data.Letve, data.prikaz)
+	oznaciNeprocitaneDnevne(&data)
 	oznaciPrelaske(data.Letve, postaje, ciljevi, data.IzdanoSat)
-	upozorenjaStranice(&data, c, izdano, sadZahtjeva(r), postaje)
+	primijeniUpozorenjaStranice(&data, upozorenja, upozZapisano, upozErr, izdano, sadZahtjeva(r), postaje)
 	data.Tablice = poVodama(data.Letve, postaje)
 	data.Izdaje = h.centar(data.CurrentUser)
 	data.pregled, data.dnevne, data.postajeM = letve, dnevne, postaje
@@ -1028,7 +1193,7 @@ func (h *PrognozeHandler) opisiLetve(popis map[string]models.Station, letve []Pr
 			q, imaQ := l.Po["protok"][d]
 			v := VrijednostPrognoze{DosegH: d, Ima: imaCm || imaQ}
 			if imaCm {
-				v.Cm, v.CmRaspon = brojHRf(cm.Vrijednost, 0), granice(cm)
+				v.Cm, v.CmRaspon = cmPrognoze(cm.Vrijednost), granice(cm)
 				v.CmV = ptr(cm.Vrijednost, true)
 				v.Slabija = !cm.BoljaOdPostojanosti
 			}
@@ -1072,6 +1237,10 @@ func granice(v PregledVrijednost) string {
 	return rasponUz(v.Vrijednost, v.Dolje, v.Gore)
 }
 
+// cmPrognoze piše prognozirani vodostaj u cijelim centimetrima istim
+// zaokruživanjem (math.Round) po kojem se računaju stadij, Excel i alati pomoćnika.
+func cmPrognoze(v float64) string { return brojHRf(math.Round(v), 0) }
+
 // rasponUz piše raspon kao ±, kao i mađarska prognoza, kad je simetričan;
 // kad nije — a nije ondje gdje je vrijednost prošla kroz krivulju protoka, pa
 // je Botovu u centimetrima raspon ispod vrijednosti kraći nego iznad — piše
@@ -1084,7 +1253,7 @@ func rasponUz(v, dolje, gore float64) string {
 	if math.Abs(d-g) <= 1 {
 		return "±" + brojHRf(math.Max(d, g), 0)
 	}
-	return rasponHR(dolje, gore, 0)
+	return rasponHR(math.Round(dolje), math.Round(gore), 0)
 }
 
 // uVelicini piše sadašnju vrijednost.
@@ -1096,7 +1265,7 @@ func uVelicini(sada map[string]float64, velicina string) string {
 	if velicina == "protok" {
 		return brojProtoka(v)
 	}
-	return brojHRf(v, 0)
+	return cmPrognoze(v) // kad letva nije izmjerena, „sada” je izračunato, pa ima i decimale
 }
 
 // PregledVrijednost je jedna prognozirana vrijednost na pregledu.
@@ -1580,9 +1749,9 @@ func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.St
 func natpisNaUscu(naziv string, sada float64, bez string) string {
 	ime, _ := imeIDrzava(naziv)
 	if bez != "" {
-		return ime + " " + brojHRf(sada, 0) + " cm, " + bez
+		return ime + " " + cmPrognoze(sada) + " cm, " + bez
 	}
-	return ime + " " + brojHRf(sada, 0) + " cm"
+	return ime + " " + cmPrognoze(sada) + " cm"
 }
 
 // opisDnevnogCilja kaže iz čega dnevni model računa letvu koja nema satni
@@ -1822,14 +1991,15 @@ func (h *PrognozeHandler) mjerenoUnatrag(ctx context.Context, postaje map[string
 	return out
 }
 
-// razinaObrane je najviša faza obrane čiji je prag dosegnut.
+// razinaObrane je najviša faza obrane čiji je prag dosegnut zaokruženim vodostajem.
 func razinaObrane(st models.Station, cm float64) string {
+	v := math.Round(cm)
 	razina := ""
 	for _, p := range []struct {
 		ime  string
 		prag models.Threshold
 	}{{"prep", st.Prep}, {"regular", st.Regular}, {"emerg", st.Emergency}, {"crit", st.State}} {
-		if p.prag.IsUsable() && cm >= float64(*p.prag.Cm) {
+		if p.prag.IsUsable() && v >= float64(*p.prag.Cm) {
 			razina = p.ime
 		}
 	}
@@ -1895,7 +2065,7 @@ func celijeDana(letva string, odDana int, l PregledLetve, ciljevi []int64, dnevn
 			c.QRaspon = rasponProtoka(q.Vrijednost, q.Dolje, q.Gore)
 		}
 		if ima {
-			c.Cm = brojHRf(v, 0)
+			c.Cm = cmPrognoze(v)
 			c.CmV = ptr(v, true)
 			c.Raspon = rasponUz(v, dolje, gore)
 			c.Razina = razinaObrane(st, v)
@@ -1908,7 +2078,7 @@ func celijeDana(letva string, odDana int, l PregledLetve, ciljevi []int64, dnevn
 			if !ima {
 				continue
 			}
-			tc := TudaCelija{Oznaka: iz.oznaka, Klasa: iz.klasa, Naslov: iz.naslov, Cm: brojHRf(v.Cm, 0), CmV: v.Cm}
+			tc := TudaCelija{Oznaka: iz.oznaka, Klasa: iz.klasa, Naslov: iz.naslov, Cm: cmPrognoze(v.Cm), CmV: v.Cm}
 			if v.PlusMin > 0 {
 				tc.Raspon = "±" + brojHRf(v.PlusMin, 0)
 			}

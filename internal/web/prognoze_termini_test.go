@@ -2,7 +2,6 @@ package web
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -96,7 +95,7 @@ func TestCipDanaCrtaSvojDoseg(t *testing.T) {
 		if tm.Doseg > 0 {
 			zeli = prikaz["botovo"].Cm[tm.Doseg].Vrijednost
 		}
-		if v := n.V[0][i]; v == nil || fmt.Sprintf("%.1f", *v) != fmt.Sprintf("%.1f", zeli) {
+		if v := n.V[0][i]; v == nil || brojHRf(*v, -1) != cmPrognoze(zeli) {
 			t.Errorf("%s: Botovo na profilu %v, u nizu prikaza %.1f", tm.Naslov, v, zeli)
 		}
 	}

@@ -75,6 +75,8 @@
 </div>
 
 {{if .Zastarjelo}}<div class="prog-traka prog-zastarjelo" role="alert">{{icon "clock"}}<span>{{.Zastarjelo}}</span></div>{{end}}
+{{if .BezDnevnih}}<div class="prog-traka prog-bez-dnevnih" role="alert">{{icon "triangle-alert"}}<span>{{.BezDnevnih}}
+  <a href="{{.PonovnoURL}}" class="prog-jos">Pokušaj ponovno</a></span></div>{{end}}
 {{with .GlavnoUpozorenje}}<div class="prog-traka prog-glavno-upozorenje" role="alert">{{icon "triangle-alert"}}
   <span>{{.Sto}}{{if .Upitno}} <span class="prog-upitno">{{.Upitno}}</span>{{end}}{{if $.JosUpozorenja}}
     <a href="#upozorenja-izdanja" class="prog-jos">i još {{$.JosUpozorenja}}</a>{{end}}</span></div>{{end}}
@@ -89,7 +91,11 @@
 {{if .Nema}}
 <div class="table-card" style="padding:1.25rem;">
   <p>{{.Razlog}}</p>
+  {{if .NeProcitano}}
+  <p><a href="{{if .PonovnoURL}}{{.PonovnoURL}}{{else}}/prognoze{{end}}" class="btn btn-secondary">Pokušaj ponovno</a></p>
+  {{else}}
   <p class="reg-card-sub">Prognoza se uvijek može izračunati iznova iz istih mjerenja.</p>
+  {{end}}
 </div>
 {{else}}
 
@@ -527,8 +533,8 @@
     <dd><sup class="prog-oznaka">s</sup> je satni lanac, <sup class="prog-oznaka">d</sup> dnevni model,
       <sup class="prog-oznaka">ds</sup> oba zajedno,
       a <sup class="prog-oznaka">p</sup> vrijednost iz susjednih postaja.
-      <sup class="prog-oznaka prog-oznaka-satna">s</sup> u drugoj boji znači da dnevnog modela u tom izdanju
-      nema; dani do kojih satni lanac ne seže tada ostaju prazni.</dd>
+      <sup class="prog-oznaka prog-oznaka-satna">s</sup> u drugoj boji znači da {{if .BezDnevnih}}se dnevni model sad ne da pročitati{{else}}dnevnog modela u tom izdanju
+      nema{{end}}; dani do kojih satni lanac ne seže tada ostaju prazni.</dd>
 
     <dt>Raspon</dt>
     <dd>Voda ostane u rasponu u {{.Udio}} % slučajeva. Kad dolazi veliki val, od trećeg dana češće

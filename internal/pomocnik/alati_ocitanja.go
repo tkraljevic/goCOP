@@ -447,7 +447,7 @@ func (iz IzvoriOcitanja) ocitanjeJa(st *models.Station, rd models.Reading) Ocita
 	}
 	if rd.FlowM3s != nil {
 		q := models.ZaokruziProtok(*rd.FlowM3s)
-		o.FlowM3s, o.FlowHow = &q, models.OpisProtoka(rd.FlowMethod, rd.FlowNote)
+		o.FlowM3s, o.FlowHow = &q, opisProtokaOcitanja(rd)
 	}
 	o.Threshold = iz.pragOcitanja(st, rd)
 	return o
@@ -638,7 +638,7 @@ func zadnjeJa(l letvaUzSazetak, sad time.Time) ZadnjeJa {
 		Origin: rd.OriginLabel(), Quality: models.QualityLabel(rd.Quality), ChangeCm: l.g.Trend(), Threshold: dosegnutiPrag(l.g.Phase)}
 	if rd.LevelCm == nil && rd.FlowM3s != nil {
 		q := models.ZaokruziProtok(*rd.FlowM3s)
-		z.FlowM3s, z.FlowHow = &q, models.OpisProtoka(rd.FlowMethod, rd.FlowNote)
+		z.FlowM3s, z.FlowHow = &q, opisProtokaOcitanja(rd)
 	}
 	return z
 }

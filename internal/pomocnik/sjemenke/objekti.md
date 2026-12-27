@@ -60,7 +60,8 @@ samom objektu ostaju zapornica, stanje i sati agregata. Zato su u
 `get_structure` vodostaji očitanja (`level_cm` za prvu stranu,
 `level_other_side_cm` za drugu) pročitani s letava objekta. Za cijeli
 niz vodostaja jedne strane koristi alate letava s id-om letve iz
-`gauges`; to su ista očitanja.
+`gauges`; to su ista očitanja. Kad uz letvu stoji `note` da se sad ne da
+pročitati, a `in_registry` nema, reci to; ne reci da letve nema u registru.
 
 Uz zadnja očitanja objekta stoji koliko je sati staro najnovije
 (`age_hours`) i kasni li (`stale`, starije od 36 sati). Kad kasni, reci da

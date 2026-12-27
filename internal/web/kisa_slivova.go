@@ -203,11 +203,11 @@ func (s *Server) izdanjePorasta(ctx context.Context, dnevne map[string][]prognoz
 	if sat, ranije := IzdanjeZahtjeva(ctx); ranije {
 		return time.Unix(sat*3600, 0)
 	}
-	t, ima := s.prognoze.ZadnjeIzdano()
-	if !ima {
-		return time.Time{}
+	t, _, err := s.prognoze.ZadnjeIzdano()
+	if err != nil {
+		log.Printf("porast letava uz kišu: zadnje izdanje nije pročitano: %v", err)
 	}
-	return t
+	return t // bez izdanja nula
 }
 
 // slivUKisi slaže međusliv za pločicu: ime, najveći porast svake letve u

@@ -90,7 +90,7 @@ func TestAlatiUBPragIzZadnjegDobrog(t *testing.T) {
 			}
 			vs := v.letva.VsThresholds
 			pragIz(t, "get_station", vs.StadijUzKvarJa, pomocnik.PragNepotvrden, dobro, 398)
-			if vs.Reached != redovna || vs.ThresholdNote != razlog || *vs.LevelCm != 398 || v.letva.Latest.LevelCm != 120 {
+			if vs.Reached != redovna || vs.ThresholdNote != razlog || *vs.LevelCm != 398 || v.letva.Latest == nil || v.letva.Latest.LevelCm == nil || *v.letva.Latest.LevelCm != 120 {
 				t.Errorf("get_station: %+v, latest %+v", vs, v.letva.Latest)
 			}
 			if v.izvan == nil || v.poredu != nil || v.izvan.Threshold != redovna || v.izvan.Reason != razlog || v.izvan.ThresholdNote != "" {

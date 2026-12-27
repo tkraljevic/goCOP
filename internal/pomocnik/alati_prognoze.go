@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"gocop/internal/models"
@@ -74,6 +75,9 @@ type Izdanje struct {
 	Model           string // kad je namješten satni lanac (RFC 3339); prazno kad se ne zna
 	Nacin           string // koji model daje dane na zaslonu, opisno
 	Zastarjelo      string // upozorenje stranice kad je izdanje staro
+	// Dio izdanja koji se trenutačno ne da pročitati: bez ovoga bi izgledalo
+	// kao da ga u izdanju nema
+	DnevneNeprocitane, UpozorenjaNeprocitana bool
 }
 
 // SatNiza je vrijednost niza u jednom satu od izdanja; Model kaže iz čega
@@ -178,6 +182,10 @@ var razloziBezPrognoze = map[string]string{
 	"":                 "U ovom izdanju za letvu nema nijedne vrijednosti unaprijed, pa naše prognoze nema.",
 }
 
+// bezPrognozeNeprocitano je rečenica uz letvu bez vrijednosti unaprijed kad
+// se dnevne prognoze izdanja ne daju pročitati: tada se ne zna ima li je
+const bezPrognozeNeprocitano = "Dnevne prognoze trenutačno se ne daju pročitati, pa se ne zna ima li naše prognoze za ovu letvu."
+
 // Dodaci rečenici o letvi bez prognoze
 const (
 	bezPrognozeMjerenje = " Stoji samo zadnje mjerenje."
@@ -187,7 +195,14 @@ const (
 // razlogBezPrognoze je rečenica uz letvu u izdanju bez ijedne vrijednosti
 // unaprijed: zašto naše prognoze nema i, kad je ima, gdje je tuđa
 func (izd IzdanjeLetve) razlogBezPrognoze(tuda bool) string {
-	out := razloziBezPrognoze[izd.BezRacuna] + bezPrognozeMjerenje
+	razlog := razloziBezPrognoze[izd.BezRacuna]
+	switch izd.BezRacuna {
+	case BezRacunaVrhModela, BezRacunaDnevni, "":
+		if izd.DnevneNeprocitane {
+			razlog = bezPrognozeNeprocitano
+		}
+	}
+	out := razlog + bezPrognozeMjerenje
 	if tuda {
 		out += bezPrognozeTuda
 	}
@@ -341,6 +356,7 @@ type IzdanjeJa struct {
 	ModelAgeDays  *int       `json:"model_age_days,omitempty"`
 	DisplayMode   string     `json:"display_mode,omitempty"`
 	Stale         string     `json:"stale,omitempty"`
+	UnreadNote    string     `json:"unread_note,omitempty"` // što se od izdanja ne da pročitati
 }
 
 // TerminJa je vrijednost prognoze u jednom satu, zaokružena kao na zaslonu
@@ -426,7 +442,7 @@ func (iz IzvoriPrognoze) getForecast(ctx context.Context, k Korisnik, ulaz json.
 // izdanja
 func izdanjeJa(i Izdanje) IzdanjeJa {
 	out := IzdanjeJa{IssuedAt: i.Izdano.In(models.Zagreb), IssuedBy: i.Izdavac, Received: i.Primljeno, Version: i.Verzija,
-		ModelFittedAt: i.Model, DisplayMode: i.Nacin, Stale: i.Zastarjelo}
+		ModelFittedAt: i.Model, DisplayMode: i.Nacin, Stale: i.Zastarjelo, UnreadNote: i.neprocitano()}
 	if !i.Nastalo.IsZero() {
 		n := i.Nastalo.In(models.Zagreb)
 		out.ComputedAt = &n
@@ -436,6 +452,19 @@ func izdanjeJa(i Izdanje) IzdanjeJa {
 		out.ModelAgeDays = &dana
 	}
 	return out
+}
+
+// neprocitano su rečenice o dijelovima izdanja koji se trenutačno ne daju
+// pročitati; prazno kad je pročitano sve
+func (i Izdanje) neprocitano() string {
+	var s []string
+	if i.DnevneNeprocitane {
+		s = append(s, "Dnevne prognoze ovog izdanja trenutačno se ne daju pročitati, pa su vrijednosti samo iz satne prognoze.")
+	}
+	if i.UpozorenjaNeprocitana {
+		s = append(s, "Upozorenja uz ovo izdanje trenutačno se ne daju pročitati, pa se ne vidi je li pri izdavanju sve radilo.")
+	}
+	return strings.Join(s, " ")
 }
 
 // uNasem je vrijeme u našem vremenu; nil ostaje nil
@@ -524,14 +553,14 @@ func (p prognozaLetve) naZaslonu(naslov string, h int) TerminJa {
 	return t
 }
 
-// pragPrognoze je prag letve koji vrijednost doseže („prag redovne obrane”,
-// isto pravilo kao boja ćelije na stranici); razini akumulacije pragovi ne
-// pripadaju. Nije proglašena obrana: nju daje get_defense_status.
+// pragPrognoze je prag letve koji zaokružena vrijednost doseže („prag redovne
+// obrane”, isto pravilo kao boja ćelije na stranici); razini akumulacije
+// pragovi ne pripadaju. Nije proglašena obrana: nju daje get_defense_status.
 func pragPrognoze(st *models.Station, cm float64) string {
 	if st.KotaNM {
 		return ""
 	}
-	return pragStadija(st.CalculateDefensePhase(int(math.Floor(cm))))
+	return pragStadija(st.CalculateDefensePhase(int(math.Round(cm))))
 }
 
 // zaslon su vrijednosti na zaslonu za 24, 48, 72 i 96 h
