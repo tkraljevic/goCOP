@@ -89,7 +89,11 @@
 {{if .Nema}}
 <div class="table-card" style="padding:1.25rem;">
   <p>{{.Razlog}}</p>
+  {{if .NeProcitano}}
+  <p><a href="{{if .PonovnoURL}}{{.PonovnoURL}}{{else}}/prognoze{{end}}" class="btn btn-secondary">Pokušaj ponovno</a></p>
+  {{else}}
   <p class="reg-card-sub">Prognoza se uvijek može izračunati iznova iz istih mjerenja.</p>
+  {{end}}
 </div>
 {{else}}
 

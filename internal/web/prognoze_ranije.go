@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -122,21 +123,27 @@ func trazeniSat(q url.Values, granica time.Time) (time.Time, error) {
 	return t, nil
 }
 
-// nadjiRanije traži izdanje za traženi sat; ok je false kad do njega nema
-// nijednog.
-func nadjiRanije(c *CitacPrognoza, trazeno time.Time) (RanijeIzdanje, bool) {
-	izdano, ok := c.IzdanjeDo(trazeno)
-	if !ok {
-		return RanijeIzdanje{}, false
+// nadjiRanije traži izdanje za traženi sat; ok je false bez greške kad do
+// njega nema nijednog, a greška znači da se baza prognoza ne da pročitati.
+func nadjiRanije(c *CitacPrognoza, trazeno time.Time) (RanijeIzdanje, bool, error) {
+	izdano, ok, err := c.IzdanjeDo(trazeno)
+	if err != nil || !ok {
+		return RanijeIzdanje{}, false, err
 	}
 	iz := RanijeIzdanje{Trazeno: trazeno, Izdano: izdano}
 	if o, ima := c.OpisIzdanja(izdano); ima {
 		iz.Nastalo, iz.Zapis = o.Nastalo, true
 	}
-	_, iz.Upozorenja = c.Upozorenja(izdano)
-	dnevne, _ := c.DnevnoZa(izdano)
+	_, iz.Upozorenja, err = c.Upozorenja(izdano)
+	if err != nil {
+		return RanijeIzdanje{}, false, err
+	}
+	dnevne, err := c.DnevnoZa(izdano)
+	if err != nil {
+		return RanijeIzdanje{}, false, err
+	}
 	iz.Dnevna, iz.Kisa = len(dnevne) > 0, c.KisaZapisana(izdano)
-	return iz, true
+	return iz, true, nil
 }
 
 // dvaPuta javlja je li mjesni sat trenutka t dvoznačan — na jesenski
@@ -294,9 +301,15 @@ func (h *PrognozeHandler) zahtjevRanijeg(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "Ranije izdanje: "+err.Error()+".", http.StatusBadRequest)
 		return r, false
 	}
-	iz, ok := nadjiRanije(c, trazeno)
+	iz, ok, err := nadjiRanije(c, trazeno)
+	if err != nil {
+		log.Printf("prognoze: ranije izdanje: %v", err)
+		http.Error(w, porukaNeprocitanePrognoze, http.StatusInternalServerError)
+		return r, false
+	}
 	if !ok {
-		http.Error(w, bezRanijeg(c, trazeno), http.StatusNotFound)
+		poruka, status := bezRanijegStatus(c, trazeno)
+		http.Error(w, poruka, status)
 		return r, false
 	}
 	if o := q.Get("izdanje"); o != "" && o != iz.oznaka() {
@@ -308,13 +321,29 @@ func (h *PrognozeHandler) zahtjevRanijeg(w http.ResponseWriter, r *http.Request)
 	return r.WithContext(UzRanijeIzdanje(r.Context(), iz)), true
 }
 
-// bezRanijeg kaže zašto za traženi sat izdanja nema.
-func bezRanijeg(c *CitacPrognoza, trazeno time.Time) string {
-	if prvo, ima := c.PrvoIzdanje(); ima {
-		return fmt.Sprintf("Za %s ni ranije nema sačuvane prognoze; najstarije izdanje u bazi je %s.",
-			satRanijeg(trazeno), satRanijeg(prvo))
+// bezRanijegStatus daje poruku i HTTP status kad ranije izdanje nije nađeno
+// ili se baza prognoza nije dala pročitati.
+func bezRanijegStatus(c *CitacPrognoza, trazeno time.Time) (string, int) {
+	poruka, greska := bezRanijeg(c, trazeno)
+	if greska {
+		return poruka, http.StatusInternalServerError
 	}
-	return "Nijedna prognoza još nije izdana."
+	return poruka, http.StatusNotFound
+}
+
+// bezRanijeg kaže zašto za traženi sat izdanja nema; greska je true kad se
+// baza prognoza nije dala pročitati.
+func bezRanijeg(c *CitacPrognoza, trazeno time.Time) (string, bool) {
+	prvo, ima, err := c.PrvoIzdanje()
+	if err != nil {
+		log.Printf("prognoze: najstarije izdanje: %v", err)
+		return porukaNeprocitanePrognoze, true
+	}
+	if ima {
+		return fmt.Sprintf("Za %s ni ranije nema sačuvane prognoze; najstarije izdanje u bazi je %s.",
+			satRanijeg(trazeno), satRanijeg(prvo)), false
+	}
+	return "Nijedna prognoza još nije izdana.", false
 }
 
 // oznaciRanije u podacima za izvoz označava ranije izdanje: uz vrijeme
@@ -395,9 +424,14 @@ func (h *PrognozeHandler) ranijiIzvoz(r *http.Request) RanijiIzvoz {
 		return out
 	}
 	out.Dan, out.Sat, out.Drugi = trazeno.Format("2006-01-02"), trazeno.Hour(), drugiSat(trazeno)
-	iz, ok := nadjiRanije(c, trazeno)
+	iz, ok, err := nadjiRanije(c, trazeno)
+	if err != nil {
+		log.Printf("prognoze: ranije izdanje: %v", err)
+		out.Poruka = porukaNeprocitanePrognoze
+		return out
+	}
 	if !ok {
-		out.Poruka = bezRanijeg(c, trazeno)
+		out.Poruka, _ = bezRanijeg(c, trazeno)
 		return out
 	}
 	out.Poruka = iz.Poruka()

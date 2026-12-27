@@ -378,9 +378,9 @@ func TestPorukaRanijegIstaNaSvimCvorovima(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer c.Close()
-		iz, ok := nadjiRanije(c, satOdEpohe(sat))
-		if !ok {
-			t.Fatal("izdanja nema")
+		iz, ok, err := nadjiRanije(c, satOdEpohe(sat))
+		if err != nil || !ok {
+			t.Fatalf("izdanja nema: %v", err)
 		}
 		return iz.Poruka()
 	}

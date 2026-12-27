@@ -3,6 +3,7 @@ package web
 import (
 	"cmp"
 	"fmt"
+	"log"
 	"net/url"
 	"slices"
 	"strings"
@@ -73,10 +74,25 @@ type pisacUpozorenja struct {
 // sklopljene napomene, zastarjelost i redak na kartici svake letve kojoj je
 // prognoza upitna.
 func upozorenjaStranice(data *PrognozePageData, c *CitacPrognoza, izdano, sad time.Time, postaje map[string]models.Station) {
-	u, zapisano := c.Upozorenja(izdano)
+	u, zapisano, err := c.Upozorenja(izdano)
+	primijeniUpozorenjaStranice(data, u, zapisano, err, izdano, sad, postaje)
+}
+
+// primijeniUpozorenjaStranice upisuje već pročitana upozorenja izdanja u
+// podatke stranice, a grešku čitanja bilježi u dnevnik i pokazuje kao
+// upozorenje.
+func primijeniUpozorenjaStranice(data *PrognozePageData, u []prognoza.Upozorenje, zapisano bool, err error, izdano, sad time.Time, postaje map[string]models.Station) {
 	p := pisacUpozorenja{postaje: postaje, letve: data.Letve, dani: data.Dani}
 	data.Upozorenja, data.Napomene = p.slozi(u)
-	data.Napomene = append(data.Napomene, bezZapisa(zapisano, data.IzdaoCvor)...)
+	if err != nil {
+		log.Printf("prognoze: čitanje upozorenja: %v", err)
+		data.Upozorenja = append(data.Upozorenja, UpozorenjeStranice{
+			Sto:    "Upozorenja uz ovo izdanje trenutačno se ne daju pročitati, pa se ne vidi je li pri izdavanju sve radilo.",
+			tezina: prognoza.TezinaUpozorenje,
+		})
+	} else {
+		data.Napomene = append(data.Napomene, bezZapisa(zapisano, data.IzdaoCvor)...)
+	}
 	data.Zastarjelo = zastarjelo(izdano, sad)
 	p.oznaciLetve(u)
 }

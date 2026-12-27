@@ -476,8 +476,8 @@ func TestIzdavacBezZapisa(t *testing.T) {
 		t.Errorf("vlastito izdanje: %+v", n)
 	}
 	var nema *CitacPrognoza
-	if u, zapisano := nema.Upozorenja(time.Now()); u != nil || zapisano {
-		t.Errorf("bez baze: %v %v", u, zapisano)
+	if u, zapisano, err := nema.Upozorenja(time.Now()); u != nil || zapisano || err != nil {
+		t.Errorf("bez baze: %v %v %v", u, zapisano, err)
 	}
 }
 

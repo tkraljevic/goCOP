@@ -42,7 +42,7 @@ func (h *PrognozeHandler) IzvoziPrognoze(w http.ResponseWriter, r *http.Request)
 	h.godisnje(r.Context(), zaSazetak)
 	data := h.podaci(r, h.nacini(r.Context()).PrognozaPrikaz)
 	if data.Nema {
-		http.Error(w, data.Razlog, http.StatusNotFound)
+		http.Error(w, data.Razlog, statusBezPrognoze(data))
 		return
 	}
 	oznaciRanije(&data, r)
@@ -72,6 +72,15 @@ func (h *PrognozeHandler) IzvoziPrognoze(w http.ResponseWriter, r *http.Request)
 	// Skriveni list s podacima grafova ide na kraj knjige.
 	sort.SliceStable(k.Listovi, func(i, j int) bool { return !k.Listovi[i].Skriven && k.Listovi[j].Skriven })
 	posaljiXLSX(w, ime, k)
+}
+
+// statusBezPrognoze bira HTTP status izvoza kad podataka nema: 500 pri
+// grešci čitanja baze, 404 kad prognoze stvarno nema.
+func statusBezPrognoze(data PrognozePageData) int {
+	if data.NeProcitano {
+		return http.StatusInternalServerError
+	}
+	return http.StatusNotFound
 }
 
 // listPrognoze piše jednu vodu.

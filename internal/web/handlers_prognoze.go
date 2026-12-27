@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"log"
 	"math"
 	"net/http"
 	"slices"
@@ -483,18 +484,20 @@ type PrognozePageData struct {
 	ActiveNav      string
 	ViewAsBanner
 
-	Izdano     string
-	IzdaoCvor  string // čvor koji je izdao, kad je izdanje stiglo razmjenom
-	IzdanoSat  int64  // sat izdanja od epohe
-	Oborina    string // je li dnevni model računao s kišom, i zašto ne
-	BezKise    bool
-	Nema       bool
-	Razlog     string
-	Udio       int
-	Dosezi     []int
-	Letve      []LetvaPrognoze
-	Profili    []*UzduzniProfil
-	BezProfila string // zašto profila nema, kad ga nema
+	Izdano      string
+	IzdaoCvor   string // čvor koji je izdao, kad je izdanje stiglo razmjenom
+	IzdanoSat   int64  // sat izdanja od epohe
+	Oborina     string // je li dnevni model računao s kišom, i zašto ne
+	BezKise     bool
+	Nema        bool
+	NeProcitano bool   // baza prognoza nije se dala pročitati (za razliku od prazne)
+	PonovnoURL  string // adresa gumba „Pokušaj ponovno” pri grešci čitanja
+	Razlog      string
+	Udio        int
+	Dosezi      []int
+	Letve       []LetvaPrognoze
+	Profili     []*UzduzniProfil
+	BezProfila  string // zašto profila nema, kad ga nema
 	// Termini su čipovi iznad profila (sada, +12 h, dani); Termin je
 	// odabrani, iz adrese (?dan=), istaknut na profilu i u karticama letvi.
 	Termini []TerminProfila
@@ -777,19 +780,51 @@ func (h *PrognozeHandler) zaglavlje(r *http.Request) PrognozePageData {
 	return data
 }
 
+const (
+	porukaNeprocitanePrognoze = "Prognoza se trenutačno ne da pročitati. Pokušaj ponovno."
+	porukaNeprocitanihDnevnih = "Dnevne prognoze trenutačno se ne daju pročitati. Pokušaj ponovno."
+)
+
+// oznaciGreskuPrognoze zapisuje uzrok greške čitanja prognoza u dnevnik i
+// puni poruku te poveznicu za novi pokušaj.
+func oznaciGreskuPrognoze(data *PrognozePageData, r *http.Request, sto, poruka string, err error) {
+	log.Printf("prognoze: %s: %v", sto, err)
+	data.Nema, data.NeProcitano, data.Razlog = true, true, poruka
+	data.PonovnoURL = r.URL.RequestURI()
+}
+
+// ucitajIzdanjeZaPrikaz čita satnu i dnevnu prognozu za stranicu i izvoz;
+// razlikuje praznu bazu od greške čitanja i upisuje razlog u data.
+func ucitajIzdanjeZaPrikaz(c *CitacPrognoza, r *http.Request, data *PrognozePageData) (time.Time, []PregledLetve, map[string][]prognoza.DnevnaIzdana, bool) {
+	if c == nil {
+		data.Nema, data.Razlog = true, "Baza prognoza nije otvorena."
+		return time.Time{}, nil, nil, false
+	}
+	izdano, letve, err := c.Pregled()
+	if err != nil {
+		oznaciGreskuPrognoze(data, r, "čitanje izdanja", porukaNeprocitanePrognoze, err)
+		return time.Time{}, nil, nil, false
+	}
+	if len(letve) == 0 {
+		data.Nema, data.Razlog = true, "Nijedna prognoza još nije izdana."
+		return time.Time{}, nil, nil, false
+	}
+	dnevne, err := c.DnevnoZa(izdano)
+	if err != nil {
+		oznaciGreskuPrognoze(data, r, "čitanje dnevnih prognoza", porukaNeprocitanihDnevnih, err)
+		return time.Time{}, nil, nil, false
+	}
+	return izdano, letve, dnevne, true
+}
+
 // podaci slaže sve što pregled prognoza pokazuje; isto služi i izvozu.
 // nacin bira model po danu (models.Prognoza…), isti za tablicu i grafove.
 func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData {
 	data := h.zaglavlje(r)
 	data.NacinPrikaza = models.NatpisNacinaPrognoze(nacin)
 	c := h.citacZahtjeva(r)
-	if c == nil {
-		data.Nema, data.Razlog = true, "Baza prognoza nije otvorena."
-		return data
-	}
-	izdano, letve, err := c.Pregled()
-	if err != nil || len(letve) == 0 {
-		data.Nema, data.Razlog = true, "Nijedna prognoza još nije izdana."
+	izdano, letve, dnevne, ok := ucitajIzdanjeZaPrikaz(c, r, &data)
+	if !ok {
 		return data
 	}
 	data.Izdano = izdano.In(models.Zagreb).Format("2.1.2006. u 15:04")
@@ -799,7 +834,7 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 	h.sadaIzdanja(r.Context(), postaje, letve, c, izdano)
 	data.Letve = h.opisiLetve(postaje, letve)
 	opisiSada(data.Letve, letve, izdano)
-	upozorenja, _ := c.Upozorenja(izdano)
+	upozorenja, upozZapisano, upozErr := c.Upozorenja(izdano)
 	h.zadnjaMjerenjaOdvojenih(r.Context(), data.Letve, letve, postaje, izdano, upozorenja)
 	izbor := c.Izbor(izdano)
 	if iz, ima := izbor["oborina"]; ima {
@@ -809,7 +844,6 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 		oznaciIzborom(&data.Letve[i], izbor, postaje)
 	}
 	data.Bliski = BliziDosezi
-	dnevne, _ := c.DnevnoZa(izdano)
 	tude := map[string]map[string]map[int64]TudaVrijednost{}
 	for _, t := range tudiIzvori {
 		tude[t.izvor] = c.Tude(t.izvor, izdano)
@@ -851,7 +885,7 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 	celijeIzNiza(data.Letve, data.prikaz, ciljevi, data.IzdanoSat, postaje)
 	satniStupci(data.Letve, data.prikaz)
 	oznaciPrelaske(data.Letve, postaje, ciljevi, data.IzdanoSat)
-	upozorenjaStranice(&data, c, izdano, sadZahtjeva(r), postaje)
+	primijeniUpozorenjaStranice(&data, upozorenja, upozZapisano, upozErr, izdano, sadZahtjeva(r), postaje)
 	data.Tablice = poVodama(data.Letve, postaje)
 	data.Izdaje = h.centar(data.CurrentUser)
 	data.pregled, data.dnevne, data.postajeM = letve, dnevne, postaje

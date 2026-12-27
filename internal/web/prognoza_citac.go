@@ -2,6 +2,7 @@ package web
 
 import (
 	"database/sql"
+	"log"
 	"math"
 	"time"
 
@@ -55,13 +56,16 @@ func (c *CitacPrognoza) doTudih(izvor string) int64 {
 }
 
 // IzdanjeDo traži izdanje za sat t: taj sat kad je tada izdano, inače
-// najbliže ranije; ok je false kad do t nema nijednog izdanja.
-func (c *CitacPrognoza) IzdanjeDo(t time.Time) (time.Time, bool) {
+// najbliže ranije; ok je false bez greške kad do t nema nijednog izdanja.
+func (c *CitacPrognoza) IzdanjeDo(t time.Time) (time.Time, bool, error) {
 	if c == nil || c.db == nil {
-		return time.Time{}, false
+		return time.Time{}, false, nil
 	}
 	sat, ok, err := prognoza.IzdanjeDo(c.db, t.Unix()/3600)
-	return satOdEpohe(sat), ok && err == nil
+	if err != nil || !ok {
+		return time.Time{}, false, err
+	}
+	return satOdEpohe(sat), true, nil
 }
 
 // ZadnjeIzdano je sat zadnjeg izdanja u bazi prognoza.
@@ -73,13 +77,17 @@ func (c *CitacPrognoza) ZadnjeIzdano() (time.Time, bool) {
 	return satOdEpohe(sat), ok && err == nil
 }
 
-// PrvoIzdanje je najstarije izdanje u bazi prognoza.
-func (c *CitacPrognoza) PrvoIzdanje() (time.Time, bool) {
+// PrvoIzdanje je najstarije izdanje u bazi prognoza; bez izdanja vraća false
+// bez greške.
+func (c *CitacPrognoza) PrvoIzdanje() (time.Time, bool, error) {
 	if c == nil || c.db == nil {
-		return time.Time{}, false
+		return time.Time{}, false, nil
 	}
 	sat, ok, err := prognoza.PrvoIzdanje(c.db)
-	return satOdEpohe(sat), ok && err == nil
+	if err != nil || !ok {
+		return time.Time{}, false, err
+	}
+	return satOdEpohe(sat), true, nil
 }
 
 // PocetciZapisa kaže od kojeg sata baza ima koji dio izdanja; ok je false
@@ -175,9 +183,19 @@ func (c *CitacPrognoza) ZaLetvu(letva, velicina string) *PrognozaNiza {
 	if r.Err() != nil || len(p.Tocke) < 2 {
 		return nil
 	}
-	u, _ := c.Upozorenja(p.Izdano)
-	p.Upitno = upitnoLetve(u, letva)
+	p.Upitno = c.upozorenjaLetve(p.Izdano, letva)
 	return p
+}
+
+// upozorenjaLetve daje natpis upitnosti za graf letve i zapisuje grešku u
+// dnevnik programa ako se upozorenja izdanja ne daju pročitati.
+func (c *CitacPrognoza) upozorenjaLetve(izdano time.Time, letva string) string {
+	u, _, err := c.Upozorenja(izdano)
+	if err != nil {
+		log.Printf("prognoza letve %s: upozorenja se ne daju pročitati: %v", letva, err)
+		return ""
+	}
+	return upitnoLetve(u, letva)
 }
 
 // DnevnoZa čita dnevnu prognozu istog izdanja kao satna: za svaku letvu dan
@@ -205,14 +223,13 @@ func (c *CitacPrognoza) PolazistaZa(izdano time.Time) map[string]float64 {
 }
 
 // Upozorenja čita upozorenja koja je izdavač zapisao uz izdanje. zapisano
-// je false kad ih izdavač nije bilježio (starija inačica) ili se ne daju
-// pročitati: tada se ne zna radi li sve, pa se ne smije reći da radi.
-func (c *CitacPrognoza) Upozorenja(izdano time.Time) ([]prognoza.Upozorenje, bool) {
+// je false kad ih izdavač nije bilježio (starija inačica); greška znači da se
+// upozorenja nisu dala pročitati.
+func (c *CitacPrognoza) Upozorenja(izdano time.Time) ([]prognoza.Upozorenje, bool, error) {
 	if c == nil || c.db == nil {
-		return nil, false
+		return nil, false, nil
 	}
-	u, zapisano, err := prognoza.UpozorenjaIzdanja(c.db, izdano.Unix()/3600)
-	return u, zapisano && err == nil
+	return prognoza.UpozorenjaIzdanja(c.db, izdano.Unix()/3600)
 }
 
 // TudaVrijednost je jedna vrijednost tuđe prognoze.

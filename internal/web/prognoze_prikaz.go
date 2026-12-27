@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"log"
 	"math"
 	"time"
 
@@ -595,8 +596,7 @@ func (h *PrognozeHandler) PrikazZaLetvu(ctx context.Context, letva, velicina str
 	if p == nil {
 		return nil
 	}
-	u, _ := c.Upozorenja(izdano)
-	p.Upitno = upitnoLetve(u, letva)
+	p.Upitno = c.upozorenjaLetve(izdano, letva)
 	return p
 }
 
@@ -615,7 +615,10 @@ type nizoviIzdanja struct {
 // lancem, kao i tablica.
 func (h *PrognozeHandler) nizoviIzdanja(ctx context.Context, c *CitacPrognoza, izdano time.Time, letve []PregledLetve,
 	postaje map[string]models.Station) nizoviIzdanja {
-	dnevne, _ := c.DnevnoZa(izdano) // bez dnevne prognoze niz ide satnim lancem, kao i tablica
+	dnevne, err := c.DnevnoZa(izdano) // bez dnevne prognoze niz ide satnim lancem, kao i tablica
+	if err != nil {
+		log.Printf("prognoze: čitanje dnevnih prognoza: %v", err)
+	}
 	naslovi, ciljevi := daniPregleda(izdano)
 	susjedi, srednjaci := h.susjediIzdanja(ctx, postaje, izdano)
 	return nizoviIzdanja{dnevne: dnevne, naslovi: naslovi, ciljevi: ciljevi,
