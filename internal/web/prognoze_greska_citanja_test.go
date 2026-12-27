@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -70,14 +71,33 @@ func citacBezTablice(t *testing.T, put, tablica string) *CitacPrognoza {
 	return c
 }
 
+// uhvacenDnevnik čuva zapise dnevnika programa za provjeru u testu. Zaključava
+// se jer u njega mogu pisati i poslovi koje je stranica ostavila u pozadini.
+type uhvacenDnevnik struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (d *uhvacenDnevnik) Write(p []byte) (int, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.b.Write(p)
+}
+
+func (d *uhvacenDnevnik) String() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.b.String()
+}
+
 // hvatajDnevnik preusmjerava log.Printf u spremnik dok test traje.
-func hvatajDnevnik(t *testing.T) *bytes.Buffer {
+func hvatajDnevnik(t *testing.T) *uhvacenDnevnik {
 	t.Helper()
-	var buf bytes.Buffer
+	d := &uhvacenDnevnik{}
 	stari := log.Writer()
-	log.SetOutput(&buf)
+	log.SetOutput(d)
 	t.Cleanup(func() { log.SetOutput(stari) })
-	return &buf
+	return d
 }
 
 // Kad se baza prognoza ne da pročitati, stranica i izvoz ne smiju tvrditi da
