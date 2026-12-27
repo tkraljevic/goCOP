@@ -26,18 +26,18 @@ func TestPolazistaZa(t *testing.T) {
 		t.Fatal(err)
 	}
 	izdano := time.Unix(100*3600, 0)
-	if p := c.PolazistaZa(izdano); p["batina"] != -53 {
-		t.Errorf("polazišta %v", p)
+	if p, err := c.PolazistaZa(izdano); err != nil || p["batina"] != -53 {
+		t.Errorf("polazišta %v, %v", p, err)
 	}
-	if p := c.PolazistaZa(time.Time{}); p != nil {
-		t.Errorf("bez izdanja %v", p)
+	if p, err := c.PolazistaZa(time.Time{}); err != nil || p != nil {
+		t.Errorf("bez izdanja %v, %v", p, err)
 	}
 	var nema *CitacPrognoza
-	if p := nema.PolazistaZa(izdano); p != nil {
-		t.Errorf("bez čitača %v", p)
+	if p, err := nema.PolazistaZa(izdano); err != nil || p != nil {
+		t.Errorf("bez čitača %v, %v", p, err)
 	}
 	c.Close()
-	if p := c.PolazistaZa(izdano); p != nil {
-		t.Errorf("zatvorena baza %v", p)
+	if p, err := c.PolazistaZa(izdano); err == nil || p != nil {
+		t.Errorf("zatvorena baza %v, %v", p, err)
 	}
 }

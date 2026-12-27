@@ -110,6 +110,16 @@ type osnovaIzdanja struct {
 	zajednicko pomocnik.IzdanjeLetve
 }
 
+// izborZaPomocnik čita izbor rezervi i kiše za alat pomoćnika; pri grešci
+// čitanja zapisuje uzrok u dnevnik programa i vraća prazan izbor.
+func izborZaPomocnik(c *CitacPrognoza, izdano time.Time, kontekst string) map[string]prognoza.Izbor {
+	izbor, err := c.Izbor(izdano)
+	if err != nil {
+		log.Printf("pomoćnik, %s: izbor izdanja se ne da pročitati: %v", kontekst, err)
+	}
+	return izbor
+}
+
 // osnovaIzdanja čita izdanje sata (nula: zadnje) i računa nizove svih letava
 func (p PrognozePomocnika) osnovaIzdanja(ctx context.Context, sat time.Time) (osnovaIzdanja, error) {
 	c, _, err := p.citac(sat)
@@ -121,7 +131,7 @@ func (p PrognozePomocnika) osnovaIzdanja(ctx context.Context, sat time.Time) (os
 		return osnovaIzdanja{}, cmpGreska(err, pomocnik.ErrBezIzdanja)
 	}
 	h := p.s.prognozeH
-	o := osnovaIzdanja{letve: letve, postaje: h.postaje(ctx), izbor: c.Izbor(izdano), zapisi: h.zapisiModela()}
+	o := osnovaIzdanja{letve: letve, postaje: h.postaje(ctx), izbor: izborZaPomocnik(c, izdano, "prognoza"), zapisi: h.zapisiModela()}
 	h.sadaIzdanja(ctx, o.postaje, letve, c, izdano)
 	o.n = h.nizoviIzdanja(ctx, c, izdano, letve, o.postaje)
 	o.u, _, err = c.Upozorenja(izdano)
@@ -422,7 +432,7 @@ func (p PrognozePomocnika) Kisa(ctx context.Context, sat time.Time) (pomocnik.Ki
 	case err == nil:
 		kisa, _ := c.KisaIzdanja(izdano) // izdanje bez zapisane kiše nema međuslivova
 		out.Izdano, out.Izdanja = izdano, slivoviIzdanja(kisa, nazivi)
-		if iz, ima := c.Izbor(izdano)["oborina"]; ima {
+		if iz, ima := izborZaPomocnik(c, izdano, "kiša")["oborina"]; ima {
 			out.Racun, out.BezKise = iz.Opis, iz.Inacica == 2
 		}
 	case !sat.IsZero():

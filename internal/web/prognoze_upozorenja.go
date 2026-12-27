@@ -563,7 +563,7 @@ func letveUpozorenja(u prognoza.Upozorenje) []string {
 // i otvorena upozorenja koja imenuju ijednu od zadanih letvi, za napomenu
 // lista izvoza; svako u svom retku.
 func upozorenjaIzvoza(data PrognozePageData, letve []LetvaPrognoze) string {
-	s := neprazno(data.Zastarjelo, data.BezDnevnih)
+	s := neprazno(data.Zastarjelo, data.BezDnevnih, data.BezDijelova)
 	for _, u := range data.Upozorenja {
 		if slices.ContainsFunc(letve, func(l LetvaPrognoze) bool { return slices.Contains(u.letve, l.Kod) }) {
 			s = append(s, "Upozorenje: "+strings.TrimSpace(u.Sto+" "+u.Upitno))
@@ -580,7 +580,7 @@ func upozorenjaIzvoza(data PrognozePageData, letve []LetvaPrognoze) string {
 // sažetka; prazno kad ih nema. Letve koje imaju samo dnevnu prognozu tada
 // nemaju ni svoj list, pa sažetak kaže i to.
 func upozorenjaSazetka(data PrognozePageData) string {
-	s := neprazno(data.Zastarjelo, data.BezDnevnih)
+	s := neprazno(data.Zastarjelo, data.BezDnevnih, data.BezDijelova)
 	if data.BezDnevnih != "" {
 		s = append(s, "Letve koje imaju samo dnevnu prognozu nisu u ovom izvozu.")
 	}

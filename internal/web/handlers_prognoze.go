@@ -521,11 +521,14 @@ type PrognozePageData struct {
 	// BezDnevnih kaže da se dnevne prognoze izdanja ne daju pročitati, pa su
 	// pokazane samo satne; prazno kad su pročitane.
 	BezDnevnih string
-	Udio       int
-	Dosezi     []int
-	Letve      []LetvaPrognoze
-	Profili    []*UzduzniProfil
-	BezProfila string // zašto profila nema, kad ga nema
+	// BezDijelova kaže koji se prateći dijelovi izdanja (tuđe prognoze,
+	// podaci o rezervama i kiši) trenutačno ne daju pročitati.
+	BezDijelova string
+	Udio        int
+	Dosezi      []int
+	Letve       []LetvaPrognoze
+	Profili     []*UzduzniProfil
+	BezProfila  string // zašto profila nema, kad ga nema
 	// Termini su čipovi iznad profila (sada, +12 h, dani); Termin je
 	// odabrani, iz adrese (?dan=), istaknut na profilu i u karticama letvi.
 	Termini []TerminProfila
@@ -950,6 +953,49 @@ func oznaciNeprocitaneDnevne(data *PrognozePageData) {
 	}
 }
 
+// ucitajIzborZaPrikaz čita izbor rezervi i kiše izdanja; pri grešci čitanja
+// bilježi uzrok u dnevnik i dodaje kratku poruku na stranicu.
+func (h *PrognozeHandler) ucitajIzborZaPrikaz(c *CitacPrognoza, izdano time.Time, r *http.Request, data *PrognozePageData) map[string]prognoza.Izbor {
+	izbor, err := c.Izbor(izdano)
+	if err != nil {
+		h.greske.zapisi(time.Now(), "izbor", "prognoze: čitanje rezervi i kiše: %v", err)
+		dodajNeprocitaniDio(data, r, "podaci o rezervama i kiši")
+		return nil
+	}
+	return izbor
+}
+
+// ucitajTudeZaPrikaz čita tuđe prognoze za sve izvore; pri grešci čitanja
+// bilježi uzrok u dnevnik i dodaje kratku poruku na stranicu bez skrivanja
+// ostalih prognoza.
+func (h *PrognozeHandler) ucitajTudeZaPrikaz(c *CitacPrognoza, izdano time.Time, r *http.Request, data *PrognozePageData) map[string]map[string]map[int64]TudaVrijednost {
+	tude := map[string]map[string]map[int64]TudaVrijednost{}
+	greska := false
+	for _, t := range tudiIzvori {
+		m, err := c.Tude(t.izvor, izdano)
+		if err != nil {
+			h.greske.zapisi(time.Now(), "tuđe prognoze", "prognoze: čitanje tuđih prognoza (%s): %v", t.oznaka, err)
+			greska = true
+		}
+		tude[t.izvor] = m
+	}
+	if greska {
+		dodajNeprocitaniDio(data, r, "tuđe prognoze")
+	}
+	return tude
+}
+
+// dodajNeprocitaniDio upisuje dio izdanja koji se trenutačno ne da pročitati
+// u poruku na vrhu stranice i postavlja poveznicu za novi pokušaj.
+func dodajNeprocitaniDio(data *PrognozePageData, r *http.Request, dio string) {
+	if data.BezDijelova == "" {
+		data.BezDijelova = "Trenutačno se ne daju pročitati: " + dio + "."
+	} else {
+		data.BezDijelova = strings.TrimSuffix(data.BezDijelova, ".") + ", " + dio + "."
+	}
+	data.PonovnoURL = r.URL.RequestURI()
+}
+
 // podaci slaže sve što pregled prognoza pokazuje; isto služi i izvozu.
 // nacin bira model po danu (models.Prognoza…), isti za tablicu i grafove.
 func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData {
@@ -969,7 +1015,7 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 	opisiSada(data.Letve, letve, izdano)
 	upozorenja, upozZapisano, upozErr := c.Upozorenja(izdano)
 	h.zadnjaMjerenjaOdvojenih(r.Context(), data.Letve, letve, postaje, izdano, upozorenja)
-	izbor := c.Izbor(izdano)
+	izbor := h.ucitajIzborZaPrikaz(c, izdano, r, &data)
 	if iz, ima := izbor["oborina"]; ima {
 		data.Oborina, data.BezKise = iz.Opis, iz.Inacica == 2
 	}
@@ -977,10 +1023,7 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 		oznaciIzborom(&data.Letve[i], izbor, postaje)
 	}
 	data.Bliski = BliziDosezi
-	tude := map[string]map[string]map[int64]TudaVrijednost{}
-	for _, t := range tudiIzvori {
-		tude[t.izvor] = c.Tude(t.izvor, izdano)
-	}
+	tude := h.ucitajTudeZaPrikaz(c, izdano, r, &data)
 	var ciljevi []int64
 	data.Dani, ciljevi = daniPregleda(izdano)
 	data.Termini = terminiProfila(data.Dani, ciljevi, data.IzdanoSat)

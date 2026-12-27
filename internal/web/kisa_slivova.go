@@ -129,8 +129,9 @@ func (s *Server) podaciKiseSlivova(ctx context.Context) kisaSlivovaPodaci {
 	}
 	nazivSliva, nazivLetve := s.naziviSlivova(ctx), s.naziviLetava(ctx)
 	p.Izdano = s.izdanjePorasta(ctx, dnevne)
+	polazista, polazistaGreska := s.ucitajPolazistaKise(p.Izdano)
 	izvor := izvorPorasta{izdano: p.Izdano, nizovi: s.prognozeH.nizoviZaslona(ctx, p.Izdano), dnevne: dnevne,
-		polazista: s.prognoze.PolazistaZa(p.Izdano)}
+		polazista: polazista}
 	for _, st := range stanja {
 		x := slivUKisi(st, nazivSliva[st.Sliv], nazivLetve, izvor)
 		p.Slivovi = append(p.Slivovi, x)
@@ -139,7 +140,33 @@ func (s *Server) podaciKiseSlivova(ctx context.Context) kisaSlivovaPodaci {
 		}
 	}
 	postaviOcjenuKise(&p)
+	dodajNapomenuPolazista(&p, polazistaGreska)
 	return p
+}
+
+// ucitajPolazistaKise čita vodostaje u satu izdanja za porast na kartici
+// kiše po slivovima; pri grešci čitanja zapisuje uzrok u dnevnik programa.
+func (s *Server) ucitajPolazistaKise(izdano time.Time) (map[string]float64, bool) {
+	polazista, err := s.prognoze.PolazistaZa(izdano)
+	if err != nil {
+		s.greskeKise.zapisi(time.Now(), "polazišta", "kiša po slivovima: polazišta izdanja se ne daju pročitati: %v", err)
+		return nil, true
+	}
+	return polazista, false
+}
+
+// dodajNapomenuPolazista dodaje kartici kiše kratku poruku kad se polazišta
+// prognoze trenutačno ne daju pročitati.
+func dodajNapomenuPolazista(p *kisaSlivovaPodaci, greska bool) {
+	if !greska {
+		return
+	}
+	const poruka = "Polazišta prognoze trenutačno se ne daju pročitati, pa je porast računat od dnevnog prosjeka."
+	if p.Djelomicno == "" {
+		p.Djelomicno = poruka
+		return
+	}
+	p.Djelomicno += " " + poruka
 }
 
 // naziviSlivova su imena međuslivova iz registra kišomjera po oznaci
