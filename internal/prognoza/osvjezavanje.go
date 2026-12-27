@@ -1472,8 +1472,11 @@ func KrivuljaZa(krivulje []models.HQKrivulja, kad time.Time) *models.HQKrivulja 
 // krivulju, jer je ona rastuća. Granica koja iz krivulje ispadne ne briše
 // protok (rasponKrozKrivulju). Bez krivulje za taj dan protoka nema.
 func (o *Osvjezivac) protokKrozKrivulju(ctx context.Context, letva string, d []DnevnaIzdana) {
-	krivulje, err := o.ucitajKrivulje(ctx, letva)
-	if err != nil || len(krivulje) == 0 {
+	if len(d) == 0 {
+		return
+	}
+	krivulje := o.krivuljeZaPretvorbu(ctx, letva, "protok")
+	if len(krivulje) == 0 {
 		return
 	}
 	for i := range d {
@@ -1488,6 +1491,18 @@ func (o *Osvjezivac) protokKrozKrivulju(ctx context.Context, letva string, d []D
 		qd, qg, _ := rasponKrozKrivulju(k, "protok", q, d[i].Dolje, d[i].Gore)
 		d[i].Q, d[i].QDolje, d[i].QGore, d[i].ImaQ = q, qd, qg, true
 	}
+}
+
+// krivuljeZaPretvorbu čita krivulje protoka letve za pretvorbu prognoze u
+// veličinu ciljna; grešku čitanja zapisuje u dnevnik programa i u upozorenja
+// izdanja, a kad krivulje stvarno nema vraća nil bez upozorenja.
+func (o *Osvjezivac) krivuljeZaPretvorbu(ctx context.Context, letva, ciljna string) []models.HQKrivulja {
+	krivulje, err := o.ucitajKrivulje(ctx, letva)
+	if err != nil {
+		zabiljeziGreskuKrivulje(ctx, letva, ciljna, err)
+		return nil
+	}
+	return krivulje
 }
 
 func (o *Osvjezivac) ucitajKrivulje(ctx context.Context, letva string) ([]models.HQKrivulja, error) {
@@ -1591,13 +1606,13 @@ func (o *Osvjezivac) uDrugojVelicini(ctx context.Context, izdane []Izdana) []Izd
 	if len(izdane) == 0 {
 		return nil
 	}
-	krivulje, err := o.ucitajKrivulje(ctx, izdane[0].Letva)
-	if err != nil || len(krivulje) == 0 {
-		return nil
-	}
 	ciljna := "vodostaj"
 	if izdane[0].Velicina == "vodostaj" {
 		ciljna = "protok"
+	}
+	krivulje := o.krivuljeZaPretvorbu(ctx, izdane[0].Letva, ciljna)
+	if len(krivulje) == 0 {
+		return nil
 	}
 	out := make([]Izdana, 0, len(izdane))
 	for _, i := range izdane {

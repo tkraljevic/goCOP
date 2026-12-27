@@ -1,10 +1,13 @@
 package prognoza
 
 import (
+	"bytes"
 	"context"
+	"log"
 	"reflect"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -293,5 +296,107 @@ func TestZapisiJavljaGreskuSvakogKoraka(t *testing.T) {
 	}
 	if err := (&Osvjezivac{Baza: baza}).Zapisi(nil); err != nil {
 		t.Errorf("bez ishoda: %v", err)
+	}
+}
+
+// zakljucaniZapisnik je thread-safe spremnik za hvatanje dnevnika programa u testu.
+type zakljucaniZapisnik struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (z *zakljucaniZapisnik) Write(p []byte) (int, error) {
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	return z.buf.Write(p)
+}
+
+func (z *zakljucaniZapisnik) String() string {
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	return z.buf.String()
+}
+
+// Kad se krivulja protoka ne da pročitati iz arhive, uDrugojVelicini i
+// protokKrozKrivulju ne zaustavljaju izdanje, nego grešku zapisuju u dnevnik
+// programa i u upozorenja izdanja običnim riječima (bez teksta greške baze).
+// Letva koja krivulju stvarno nema ne dobiva upozorenje.
+func TestGreskaCitanjaKrivuljeUpozorenje(t *testing.T) {
+	sat := satU(2026, 10, 1)
+	dnevnik := &zakljucaniZapisnik{}
+	stari := log.Writer()
+	log.SetOutput(dnevnik)
+	t.Cleanup(func() { log.SetOutput(stari) })
+
+	// 1. Letva koja krivulju stvarno nema: nema ni upozorenja ni zapisa u dnevnik.
+	prazna := arhivaKrivulja(t)
+	ctxPrazna := sBiljeznikomNeprovjerenih(context.Background())
+	oPrazna := &Osvjezivac{Arhiva: prazna}
+	oPrazna.uDrugojVelicini(ctxPrazna, []Izdana{{Letva: "bez-krivulje", Velicina: "vodostaj", Izdano: sat, Ciljni: sat + 1, Vrijednost: 150}})
+	oPrazna.protokKrozKrivulju(ctxPrazna, "bez-krivulje", []DnevnaIzdana{{Letva: "bez-krivulje", Ciljni: sat + 24, Vrijednost: 150}})
+	if u := upozorenjaNeprovjerenih(ctxPrazna); len(u) != 0 {
+		t.Fatalf("letva bez krivulje dobila upozorenje: %+v", u)
+	}
+	if dnevnik.String() != "" {
+		t.Fatalf("letva bez krivulje pisala u dnevnik: %q", dnevnik.String())
+	}
+
+	// 2. Pokvarena arhiva (bez tablice hq_odsjecci): uDrugojVelicini i
+	// protokKrozKrivulju bilježe jedno upozorenje za protok, drugo za vodostaj,
+	// a tekst greške baze ide samo u dnevnik programa.
+	pokvarena := arhivaKrivulja(t)
+	dodajPravcuKrivulju(t, pokvarena, 1, "proba", "2020-01-01", "")
+	dodajPravcuKrivulju(t, pokvarena, 2, "druga", "2020-01-01", "")
+	if _, err := pokvarena.Exec(`DROP TABLE hq_odsjecci`); err != nil {
+		t.Fatal(err)
+	}
+	ctx := sBiljeznikomNeprovjerenih(context.Background())
+	o := &Osvjezivac{Arhiva: pokvarena}
+	if got := o.uDrugojVelicini(ctx, []Izdana{{Letva: "proba", Velicina: "vodostaj", Izdano: sat, Ciljni: sat + 1, Vrijednost: 150}}); got != nil {
+		t.Fatalf("pokvarena arhiva dala vrijednosti: %+v", got)
+	}
+	d := []DnevnaIzdana{{Letva: "proba", Ciljni: sat + 24, Vrijednost: 150}}
+	o.protokKrozKrivulju(ctx, "proba", d)
+	if d[0].ImaQ {
+		t.Fatalf("pokvarena arhiva postavila ImaQ: %+v", d[0])
+	}
+	// Prazan popis dnevnih ne dodaje upozorenje.
+	o.protokKrozKrivulju(ctx, "prazna-dnevna", nil)
+	// Pretvorba protoka u vodostaj bilježi da nedostaje prognoza vodostaja.
+	o.uDrugojVelicini(ctx, []Izdana{{Letva: "druga", Velicina: "protok", Izdano: sat, Ciljni: sat + 1, Vrijednost: 200}})
+
+	ishod := &Ishod{Sada: sat}
+	ishod.primiNeprovjerene(ctx)
+	if len(ishod.Upozorenja) != 2 {
+		t.Fatalf("očekivana 2 upozorenja (dedup za proba + druga), dobiveno %+v", ishod.Upozorenja)
+	}
+	poLetvi := map[string]Upozorenje{}
+	for _, u := range ishod.Upozorenja {
+		poLetvi[u.Letva] = u
+		if strings.Contains(u.Opis, "hq_odsjecci") || strings.Contains(u.Opis, "no such table") {
+			t.Errorf("tekst greške baze u upozorenju za korisnika: %q", u.Opis)
+		}
+		if u.Tezina != TezinaNapomena {
+			t.Errorf("težina upozorenja za %s = %d, želim %d", u.Letva, u.Tezina, TezinaNapomena)
+		}
+	}
+	if u, ima := poLetvi["proba"]; !ima || !strings.Contains(u.Opis, "krivulja protoka") || !strings.Contains(u.Opis, "protoka") {
+		t.Errorf("upozorenje za proba: %+v", u)
+	}
+	if u, ima := poLetvi["druga"]; !ima || !strings.Contains(u.Opis, "krivulja protoka") || !strings.Contains(u.Opis, "vodostaja") {
+		t.Errorf("upozorenje za druga: %+v", u)
+	}
+	if !strings.Contains(dnevnik.String(), "hq_odsjecci") {
+		t.Errorf("greška čitanja nije zapisana u dnevnik programa: %q", dnevnik.String())
+	}
+
+	// 3. Upozorenje putuje u zapisu izdanja bez promjene oblika.
+	baza := praznaBazaPrognoza(t)
+	if _, err := SpremiZapisIzdanja(baza, ZapisIzdanja{Izdano: sat, Upozorenja: ishod.Upozorenja}); err != nil {
+		t.Fatalf("SpremiZapisIzdanja: %v", err)
+	}
+	procitano, _, err := UpozorenjaIzdanja(baza, sat)
+	if err != nil || !reflect.DeepEqual(procitano, ishod.Upozorenja) {
+		t.Errorf("pročitana upozorenja = %+v (%v), želim %+v", procitano, err, ishod.Upozorenja)
 	}
 }
