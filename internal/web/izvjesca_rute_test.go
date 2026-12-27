@@ -624,3 +624,130 @@ func TestIzvjescePovrsineProvjera(t *testing.T) {
 		t.Errorf("neovlašten korisnik dobio %d umjesto 403", wNeovl.Code)
 	}
 }
+
+func TestSektorskoRuteNaknadniDnevnikIPregled(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "sekt_naknadni.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	for _, q := range []string{
+		`INSERT INTO sectors (id, name, vgo_name, center_cop) VALUES ('B', 'Sektor B', 'VGO Osijek', 'COP Osijek')`,
+		`INSERT INTO areas (id, sector_id, name, vgi_name, subcenter) VALUES (16, 'B', 'Baranja', 'VGI Baranja', 'Darda')`,
+		`INSERT INTO sections (code, area_id, sector_id, description, created_at, updated_at) VALUES ('B.16.1', 16, 'B', 'Dunav l.o.', '2026-01-01', '2026-01-01')`,
+	} {
+		if _, err := baza.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec := ledger.New(baza, "test")
+	sections := repository.NewSectionRepository(baza, rec)
+	journals := repository.NewJournalRepository(baza, rec)
+	svc := service.NewIzvjescaService(repository.NewIzvjescaRepository(baza, rec), sections, nil, nil, nil, journals, nil)
+	svc.SetSektorska(repository.NewSektorskaIzvjescaRepository(baza, rec))
+	templatesFS, err := fs.Sub(webassets.Files, "templates")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := func(stranica string) *template.Template {
+		t.Helper()
+		tp, err := template.New("base.html").Funcs(templateFuncs()).ParseFS(templatesFS, DijeloviPredloska(stranica)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tp
+	}
+	h := NewIzvjescaHandler(func() *service.IzvjescaService { return svc }, tmpl("izvjesca.html"), tmpl("izvjesce_form.html"), tmpl("izvjesce.html"))
+	h.SetSektorsko(tmpl("sektorsko_form.html"), tmpl("sektorsko.html"))
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /sektorsko-izvjesce/{id}", h.ShowSektorsko)
+	mux.HandleFunc("GET /sektorsko-izvjesce/{id}/uredi", h.ShowSektorskoUredi)
+	mux.HandleFunc("POST /sektorsko-izvjesce/{id}", h.HandleSektorskoSpremi)
+
+	voditelj := &models.User{ID: uuid.New(), FullName: "Voditelj Centra"}
+	uprava := &models.UserPermissions{AdminSectors: map[string]bool{"B": true}, AllowedSectors: map[string]bool{"B": true}}
+	zovi := func(metoda, putanja string, obrazac url.Values) *httptest.ResponseRecorder {
+		t.Helper()
+		var r *http.Request
+		if obrazac != nil {
+			r = httptest.NewRequest(metoda, putanja, strings.NewReader(obrazac.Encode()))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		} else {
+			r = httptest.NewRequest(metoda, putanja, nil)
+		}
+		ctx := context.WithValue(context.WithValue(r.Context(), contextKeyUser, voditelj), contextKeyPerms, uprava)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r.WithContext(ctx))
+		return w
+	}
+
+	ctx := context.Background()
+	dan := time.Now().In(models.Zagreb).AddDate(0, 0, -1)
+	dan = time.Date(dan.Year(), dan.Month(), dan.Day(), 0, 0, 0, 0, models.Zagreb)
+	danStr := dan.Format("2006-01-02")
+
+	// Nacrt spremljen prije otvaranja dnevnika COP-a.
+	nacrt := &models.SektorskoIzvjesce{Sektor: "B", Dan: dan, Sadrzaj: models.SektorskiSadrzaj{Hidrometeo: "Kiša."}}
+	if err := svc.SpremiSektorsko(ctx, voditelj, uprava, nacrt, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	prijeUpdated := nacrt.UpdatedAt
+
+	// Naknadno je otvoren prazan dnevnik COP-a za sektor.
+	obrana := &models.Journal{Kind: models.JournalKindDefense, CentarSektor: "B", Title: "Dnevnik COP-a", Year: dan.Year(), StartedAt: &dan}
+	if err := journals.SaveJournal(ctx, obrana); err != nil {
+		t.Fatal(err)
+	}
+
+	// Samo pregled ne upisuje ništa u bazu.
+	if w := zovi(http.MethodGet, "/sektorsko-izvjesce/"+nacrt.ID, nil); w.Code != http.StatusOK {
+		t.Fatalf("pregled: %d", w.Code)
+	}
+	if g, err := svc.GetSektorsko(ctx, nacrt.ID); err != nil || g.JournalID != "" || !g.UpdatedAt.Equal(prijeUpdated) {
+		t.Fatalf("pregled je promijenio bazu: JournalID=%q updated=%v err=%v", g.JournalID, g.UpdatedAt, err)
+	}
+
+	// Otvaranje obrasca za uređivanje prepoznaje otvoren dnevnik (ne piše da ga nema),
+	// ali ništa ne upisuje u bazu.
+	w := zovi(http.MethodGet, "/sektorsko-izvjesce/"+nacrt.ID+"/uredi", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("uređivanje: %d", w.Code)
+	}
+	if !strings.Contains(w.Body.String(), "Dnevnik COP-a nema zapisa za taj dan.") ||
+		strings.Contains(w.Body.String(), "Nema otvorenog dnevnika COP-a za sektor") {
+		t.Errorf("obrazac još piše da dnevnika nema:\n%s", w.Body.String())
+	}
+	if g, err := svc.GetSektorsko(ctx, nacrt.ID); err != nil || g.JournalID != "" || !g.UpdatedAt.Equal(prijeUpdated) {
+		t.Fatalf("otvaranje obrasca je upisalo u bazu: JournalID=%q updated=%v err=%v", g.JournalID, g.UpdatedAt, err)
+	}
+
+	// Kad se doda zapis u dnevnik, obrazac ga nudi, a spremanje ga preuzme.
+	h1 := dan.Add(7 * time.Hour)
+	e := &models.JournalEntry{JournalID: obrana.ID, Date: dan.Add(8 * time.Hour), HappenedAt: &h1, Kind: models.EntryKindReport, Text: "Naknadna dojava.", UserName: "Ana Anić"}
+	if err := journals.SaveEntry(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	w = zovi(http.MethodGet, "/sektorsko-izvjesce/"+nacrt.ID+"/uredi", nil)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Naknadna dojava.") {
+		t.Fatalf("obrazac ne nudi naknadni zapis: %d", w.Code)
+	}
+	w = zovi(http.MethodPost, "/sektorsko-izvjesce/"+nacrt.ID, url.Values{"sektor": {"B"}, "dan": {danStr}, "hidrometeo": {"Kiša."}, "zapis": {e.ID}})
+	if w.Code != http.StatusSeeOther || strings.Contains(w.Header().Get("Location"), "error=") {
+		t.Fatalf("spremanje: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	if g, err := svc.GetSektorsko(ctx, nacrt.ID); err != nil || g.JournalID != "" || len(g.Sadrzaj.Zapisi) != 1 || g.Sadrzaj.Zapisi[0].ID != e.ID {
+		t.Fatalf("nakon spremanja u bazi: JournalID=%q zapisi=%+v err=%v", g.JournalID, g.Sadrzaj.Zapisi, err)
+	}
+
+	// Nepostojeće izvješće i osoba bez uprave sektora dobivaju 404 odnosno 403.
+	if w := zovi(http.MethodGet, "/sektorsko-izvjesce/"+uuid.NewString()+"/uredi", nil); w.Code != http.StatusNotFound {
+		t.Errorf("uređivanje nepostojećeg: %d", w.Code)
+	}
+	rBez := httptest.NewRequest(http.MethodGet, "/sektorsko-izvjesce/"+nacrt.ID+"/uredi", nil)
+	ctxBez := context.WithValue(context.WithValue(rBez.Context(), contextKeyUser, voditelj), contextKeyPerms, &models.UserPermissions{AllowedSectors: map[string]bool{"B": true}})
+	wBez := httptest.NewRecorder()
+	mux.ServeHTTP(wBez, rBez.WithContext(ctxBez))
+	if wBez.Code != http.StatusForbidden {
+		t.Errorf("uređivanje bez uprave: %d", wBez.Code)
+	}
+}
