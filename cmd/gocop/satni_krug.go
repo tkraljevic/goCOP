@@ -137,7 +137,7 @@ type satniKrug struct {
 	posluzitelj arhivaKisomjera
 	razmjenaArh *razmjenaArhive // nil bez arhive
 	podaci      string          // stablo izvornih datoteka arhive; prazno bez njega
-	objavi      func(context.Context, *prognoza.Ishod)
+	objavi      func(context.Context, *prognoza.Ishod) error
 	svjeza      *svjezaArhiva // dnevno ulaganje svježih podataka; nil bez njega
 	rokStrane   time.Duration // rok jedne strane prognoze; prazno znači podjelu minute na sve izvore
 
@@ -467,8 +467,7 @@ func (k *satniKrug) izracunajIIzdaj(ctx context.Context) {
 		javniUvoznik.Redak("prognoza: zapis: %v", err)
 		return
 	}
-	objaviIzdanje(ctx, ishod)
-	javiIzdanje(javniUvoznik, ishod)
+	javiIzdanje(javniUvoznik, ishod, objaviIzdanje(ctx, ishod))
 }
 
 // javiPreskoceno kaže zašto krug nije izdao novu prognozu. Kad stoji jer
@@ -489,14 +488,22 @@ func javiPreskoceno(uvoznik *javnivodostaji.Uvoznik, ishod *prognoza.Ishod) {
 	uvoznik.Redak("%s", poruka)
 }
 
-// javiIzdanje upisuje u dnevnik kruga za koji je sat prognoza izdana, s
-// koliko letvi i vrijednosti, letve bez prognoze i upozorenja izdanja
-func javiIzdanje(uvoznik *javnivodostaji.Uvoznik, ishod *prognoza.Ishod) {
+// javiIzdanje upisuje u dnevnik kruga za koji je sat prognoza izdana (ili da
+// je izračunata ali nije zapisana za razmjenu), s koliko letvi i vrijednosti,
+// letve bez prognoze i upozorenja izdanja
+func javiIzdanje(uvoznik *javnivodostaji.Uvoznik, ishod *prognoza.Ishod, objaviErr error) {
 	koliko := letveIVrijednosti(ishod.Letvi(), len(ishod.Izdane))
-	log.Printf("prognoza: izdana za %s UTC (%.0f h unatrag), %s",
-		time.Unix(ishod.Sada*3600, 0).UTC().Format("2006-01-02 15:04"), ishod.Zaostatak(time.Now()).Hours(), koliko)
-	uvoznik.Redak("prognoza izdana za %s, %s",
-		time.Unix(ishod.Sada*3600, 0).In(models.Zagreb).Format("2.1. u 15:04"), koliko)
+	satUTC := time.Unix(ishod.Sada*3600, 0).UTC().Format("2006-01-02 15:04")
+	satHR := time.Unix(ishod.Sada*3600, 0).In(models.Zagreb).Format("2.1. u 15:04")
+	if objaviErr != nil {
+		log.Printf("prognoza: izračunata za %s UTC (%.0f h unatrag), %s, ali nije zapisana za razmjenu",
+			satUTC, ishod.Zaostatak(time.Now()).Hours(), koliko)
+		uvoznik.Redak("prognoza je izračunata za %s (%s), ali nije zapisana za razmjenu; ostala je na ovom računalu", satHR, koliko)
+	} else {
+		log.Printf("prognoza: izdana za %s UTC (%.0f h unatrag), %s",
+			satUTC, ishod.Zaostatak(time.Now()).Hours(), koliko)
+		uvoznik.Redak("prognoza izdana za %s, %s", satHR, koliko)
+	}
 	for letva, zasto := range ishod.BezPrognoze {
 		uvoznik.Redak("bez prognoze %s: %v", letva, zasto)
 	}

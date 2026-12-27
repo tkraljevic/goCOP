@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/poslovi"
 	"gocop/internal/prognoza"
@@ -31,7 +32,7 @@ func TestPripremaModelaUciDnevneIznova(t *testing.T) {
 		zaboravljeno = 0
 		k, uvoznik := okolinaKruga(t, izdaje)
 		priprema := pripremaModela(k.mreza, k.osvjezivac.Arhiva, k.prognoze, uvoznik, k.osvjezivac,
-			func(context.Context, *prognoza.Ishod) { t.Error("objava bez namještenog modela") })
+			func(context.Context, *prognoza.Ishod) error { t.Error("objava bez namještenog modela"); return nil })
 		// Arhiva je prazna, pa namještanje pada; dnevni modeli su već bačeni.
 		err := priprema(context.Background(), &poslovi.Posao{})
 		if err == nil {
@@ -245,9 +246,66 @@ func TestPripremaModelaKojaNijeUspjela(t *testing.T) {
 // idućeg kruga.
 func TestPripremaModelaDokKrugTraje(t *testing.T) {
 	izdano, err := izdajNovimModelom(context.Background(), &poslovi.Posao{}, true, nil,
-		func(context.Context, *prognoza.Ishod) { t.Error("objava dok krug traje") })
+		func(context.Context, *prognoza.Ishod) error { t.Error("objava dok krug traje"); return nil })
 	if err != nil || izdano != "novi model vrijedi od idućeg satnog kruga, jer krug upravo traje" {
 		t.Errorf("%q, %v", izdano, err)
+	}
+}
+
+// Kad u pripremi modela slanje razmjenom ne uspije, model i prognoza ostaju
+// na ovom računalu, a ishod posla jasno kaže da prognoza nije zapisana za
+// razmjenu.
+func TestPripremaModelaKadSlanjeRazmjenomNeUspije(t *testing.T) {
+	k, _ := izdavackiKrug(t)
+	k.objavi = func(context.Context, *prognoza.Ishod) error {
+		return errors.New("knjiga se ne da zapisati")
+	}
+	p := &poslovi.Posao{}
+	lazniModel(t, p, nil)
+
+	sazetak, err := pripremi(k, p)
+	if err != nil {
+		t.Fatalf("priprema ne smije pasti kad je prognoza već spremljena: %v", err)
+	}
+	if strings.Contains(sazetak, "prognoza je izdana") {
+		t.Errorf("sažetak ne smije reći da je prognoza izdana: %q", sazetak)
+	}
+	if !strings.Contains(sazetak, "nije zapisana za razmjenu; ostala je na ovom računalu") {
+		t.Errorf("sažetak: %q", sazetak)
+	}
+	var broj int
+	if err := k.prognoze.QueryRow(`SELECT count(*) FROM izdane`).Scan(&broj); err != nil || broj == 0 {
+		t.Errorf("izračunata prognoza mora ostati spremljena: broj=%d err=%v", broj, err)
+	}
+}
+
+// objavljivacIzdanja vraća nil kad zapis u knjigu uspije, a kad baza ne radi
+// zapiše grešku u dnevnik programa i vrati je pozivatelju.
+func TestObjavljivacIzdanjaVracaGresku(t *testing.T) {
+	k, _ := izdavackiKrug(t)
+	rec := ledger.New(k.baza, "probni-cvor")
+	objavi := objavljivacIzdanja(k.baza, rec, k.prognoze, nil, "Probni")
+
+	ishod, err := k.osvjezivac.Osvjezi(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := k.osvjezivac.Zapisi(ishod); err != nil {
+		t.Fatal(err)
+	}
+	if err := objavi(context.Background(), ishod); err != nil {
+		t.Fatalf("uredna objava: %v", err)
+	}
+
+	if err := k.baza.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dnevnik := dnevnikTesta(t)
+	if err := objavi(context.Background(), ishod); err == nil {
+		t.Fatal("objava u zatvorenu bazu mora vratiti grešku")
+	}
+	if !strings.Contains(dnevnik.String(), "prognoza: slanje razmjenom:") {
+		t.Errorf("dnevnik: %s", dnevnik)
 	}
 }
 

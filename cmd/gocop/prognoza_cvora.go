@@ -315,14 +315,6 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 	}
 	osvjezivac := &prognoza.Osvjezivac{Baza: pb, Ocitanja: ocitanjaRO,
 		Arhiva: arhivaRO, ArhivaPut: o.arhivaPut, Najdalje: 96, Model: prognoza.ModelLanac, Cvor: nazivCvora, Pragovi: o.pragovi, Kvarovi: o.kvarovi, Granica: o.granica}
-	// Izdanje putuje razmjenom: ostali čvorovi ga upišu u svoju bazu
-	// prognoza, a namješteni model ide uz njega kad se promijeni.
-	var oborineDB *sql.DB // baza oborina; kiša ide uz izdanje
-	objaviIzdanje := func(ctx context.Context, ishod *prognoza.Ishod) {
-		if err := objaviPrognozu(ctx, database, recorder, pb, oborineDB, ishod, nazivCvora); err != nil {
-			log.Printf("prognoza: slanje razmjenom: %v", err)
-		}
-	}
 	if !ulogePostavljene && ulogeErr == nil {
 		zadrziUlogeOdPrije(pb, peersService)
 	}
@@ -341,8 +333,10 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 		return osvjezivac.PricuvniIzracun(ctx, pb, time.Now(), models.Zagreb)
 	})
 	server.SetKisaSlivova(kisaSlivova(osvjezivac, arhivaRO, pb, peersService))
-	oborineUvoznik, kisUvoznik, ob := pripremiOborine(database, dbPath, node, server, osvjezivac)
-	oborineDB = ob
+	oborineUvoznik, kisUvoznik, oborineDB := pripremiOborine(database, dbPath, node, server, osvjezivac)
+	// Izdanje putuje razmjenom: ostali čvorovi ga upišu u svoju bazu
+	// prognoza, a namješteni model i kiša idu uz njega.
+	objaviIzdanje := objavljivacIzdanja(database, recorder, pb, oborineDB, nazivCvora)
 	ledUvoznik := pripremiLed(database, arhivaRO, oborineUvoznik, server)
 	// Svježa arhiva, ulaganje kišomjera i snijeg na tlu grade i izdaju jedan
 	// za drugim, a ne da jedan drugome odgodi gradnju za sat (redArhive).
@@ -376,6 +370,18 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 		&urednikModela{pb: pb, arhiva: arhivaRO, ocitanja: ocitanjaRO, mreza: peersService, krug: javniUvoznik,
 			izdaj: izdajPrimijenjenim(osvjezivac, objaviIzdanje)})
 	return pb
+}
+
+// objavljivacIzdanja vraća funkciju koja izdanje prognoze upisuje u knjigu za
+// razmjenu, a grešku upisa bilježi u dnevnik programa i vraća pozivatelju.
+func objavljivacIzdanja(baza *sql.DB, rec *ledger.Recorder, pb, oborine *sql.DB, cvor string) func(context.Context, *prognoza.Ishod) error {
+	return func(ctx context.Context, ishod *prognoza.Ishod) error {
+		if err := objaviPrognozu(ctx, baza, rec, pb, oborine, ishod, cvor); err != nil {
+			log.Printf("prognoza: slanje razmjenom: %v", err)
+			return err
+		}
+		return nil
+	}
 }
 
 // zadrziUlogeOdPrije: čvor od prije uloga zadrži što je radio — ako je
@@ -671,7 +677,7 @@ var (
 // model): namjesti lanac iz arhive, provjerom unatrag zapiše promašaje i odmah
 // izda prognozu novim modelom. Dnevni modeli uče se iznova već idući krug, a
 // ne tek iza zagrebačke ponoći.
-func pripremaModela(peersService *peers.Service, arhivaRO, pb *sql.DB, javniUvoznik *javnivodostaji.Uvoznik, osvjezivac *prognoza.Osvjezivac, objaviIzdanje func(context.Context, *prognoza.Ishod)) func(ctx context.Context, p *poslovi.Posao) error {
+func pripremaModela(peersService *peers.Service, arhivaRO, pb *sql.DB, javniUvoznik *javnivodostaji.Uvoznik, osvjezivac *prognoza.Osvjezivac, objaviIzdanje func(context.Context, *prognoza.Ishod) error) func(ctx context.Context, p *poslovi.Posao) error {
 	return func(ctx context.Context, p *poslovi.Posao) error {
 		if !ulogecvora.Izdaje(peersService) {
 			return fmt.Errorf("model nije pripremljen: ovo računalo ne izdaje prognozu, pa model prima razmjenom. Model se priprema na računalu kojemu je uključeno „Izdaje prognozu” (Administracija → Ovo računalo i mreža → Uloge ovog računala)")
@@ -738,7 +744,7 @@ func prepisiModel(iz, u *sql.DB) error {
 // završnu poruku pripreme. Ako satni krug upravo traje, novo izdanje
 // pričeka idući sat: dva izdavanja istog sata ne idu jedno preko drugog.
 func izdajNovimModelom(ctx context.Context, p *poslovi.Posao, krugTraje bool, osvjezivac *prognoza.Osvjezivac,
-	objaviIzdanje func(context.Context, *prognoza.Ishod)) (string, error) {
+	objaviIzdanje func(context.Context, *prognoza.Ishod) error) (string, error) {
 	if krugTraje {
 		return "novi model vrijedi od idućeg satnog kruga, jer krug upravo traje", nil
 	}
@@ -752,7 +758,10 @@ func izdajNovimModelom(ctx context.Context, p *poslovi.Posao, krugTraje bool, os
 	if err := iznova.Zapisi(ishod); err != nil {
 		return "", fmt.Errorf("model je spremljen, ali zapis prognoze nije uspio: %w", err)
 	}
-	objaviIzdanje(ctx, ishod)
-	return "prognoza je izdana novim modelom za " +
-		time.Unix(ishod.Sada*3600, 0).In(models.Zagreb).Format("2.1. u 15:04"), nil
+	sat := time.Unix(ishod.Sada*3600, 0).In(models.Zagreb).Format("2.1. u 15:04")
+	if err := objaviIzdanje(ctx, ishod); err != nil {
+		return "prognoza je izračunata novim modelom za " + sat +
+			", ali nije zapisana za razmjenu; ostala je na ovom računalu", nil
+	}
+	return "prognoza je izdana novim modelom za " + sat, nil
 }

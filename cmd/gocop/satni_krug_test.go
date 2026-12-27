@@ -60,7 +60,7 @@ func okolinaKruga(t *testing.T, izdaje bool) (*satniKrug, *javnivodostaji.Uvozni
 	k := &satniKrug{
 		uvoznik: uvoznik, mreza: mreza, baza: baza, prognoze: pb,
 		osvjezivac: &prognoza.Osvjezivac{Baza: pb, Ocitanja: baza, Arhiva: praznaArhiva, Najdalje: 96, Model: prognoza.ModelLanac, Cvor: "Probni"},
-		objavi:     func(context.Context, *prognoza.Ishod) { t.Error("objava bez izračuna") },
+		objavi:     func(context.Context, *prognoza.Ishod) error { t.Error("objava bez izračuna"); return nil },
 	}
 	return k, uvoznik
 }
