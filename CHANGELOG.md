@@ -4,6 +4,33 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## Neizdano
+
+Preglednik, gost i analitičar na Naslovnoj opet vide stanje obrane. Prognoze jasnije
+kažu što je izmjereno, a Pomoć pokazuje kako izgleda Naslovna za svaku ulogu.
+
+- **Naslovna: stanje obrane.** Pregledniku, gostu i analitičaru pisalo je da stanje
+  nije dostupno. Sad vide sve sektore, a preglednik u Događanjima i zapise pojedinih
+  sektora.
+- **Naslovna: riječ uz broj.** U zadnjem retku kartice piše „od toga 1 važan”, a ne
+  „1 važnih”.
+- **Pomoć: Naslovna.** Uz opis kartice stoji slika s označenim dijelovima, a ispod
+  popisa uloga slika Naslovne za svaku ulogu. Tekst jasnije kaže tko što vidi.
+- **Dnevni listovi: paraf.** Svugdje u programu piše „paraf”, a ne „parafa”.
+- **Prognoze: uređaj u kvaru koji čeka i ručno očitanje.** Kartica, oblačić, izvoz i
+  pomoćnik navode oba razloga.
+- **Prognoze: uređaj koji se oporavio.** Kad mjerni uređaj proradi u satu izdanja,
+  kartica više ne piše da prognoza polazi od kvara.
+- **Prognoze: očitanje s krivim satom.** Očitanje s vremenom u budućnosti više ne
+  pomiče sat izdanja.
+- **Prognoze: protok.** Kad se krivulja protoka ne da pročitati, izdanje to kaže u
+  napomenama, a prognoza vodostaja izađe kao i inače.
+- **Uzdužni profil.** Crta „sada” prekida se na letvi bez dobrog mjerenja.
+- **Sažetak u Excelu.** Kad se očitanje poslije izdanja ispravi, „raste” i „pada” i
+  dalje se slažu s brojevima u tablici.
+- **Izvješće sektora.** Nacrt spremljen prije otvaranja dnevnika COP-a pronađe dnevnik
+  čim se otvori.
+
 ## 0.0.98-alfa — 27. 12. 2026.
 
 Na Karti se opet vide gumbi uz alate za crtanje, pa se crtež može izvesti. U aktu uz
