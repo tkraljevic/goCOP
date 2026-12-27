@@ -2495,8 +2495,9 @@ textarea {
 .pomoc-tekst li { margin-bottom: 0.4rem; }
 /* gumb i naziv polja iz obrasca, prikazani u tekstu kako izgledaju u programu */
 .btn.pomoc-gumb { min-height: 0; padding: 4px var(--space-12); pointer-events: none; vertical-align: middle; }
-/* ikona alata za crtanje: na bijeloj pločici i u tamnoj temi, kao gumb na karti */
+/* ikona alata za crtanje na pločici, kao gumb na karti; u tamnoj temi svijetla na tamnom */
 .pomoc-alat { width: 20px; height: 20px; box-sizing: content-box; padding: 3px; border: 1px solid var(--border); border-radius: 6px; background: #fff; vertical-align: middle; }
+:root[data-theme="dark"] .pomoc-alat { background: transparent; border-color: #a8a5a0; filter: invert(1) brightness(1.25); }
 .pomoc-polje { text-transform: uppercase; font-size: 0.9em; letter-spacing: 0.03em; }
 .pomoc-pojmovi dt { font-weight: 700; color: var(--text-strong); margin-top: 0.6rem; }
 .pomoc-pojmovi dd { margin: 0.1rem 0 0; color: var(--text-secondary); }
@@ -7809,6 +7810,10 @@ button.karta-nedostaje-ucrtaj { padding: 0; border: 0; background: none; font-fa
 .leaflet-pm-toolbar .gocop-pm-prianjanje { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2344474e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15M5 8l4 4M12 15l4 4'/%3E%3C/svg%3E"); }
 .leaflet-pm-toolbar .gocop-pm-ponisti { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2344474e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-4'/%3E%3C/svg%3E"); }
 .leaflet-pm-toolbar .gocop-pm-ponovi { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2344474e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15 14 5-5-5-5M20 9H9a5 5 0 0 0 0 10h4'/%3E%3C/svg%3E"); }
+/* ikone alata su tamnosive slike, pa ih u tamnoj temi treba posvijetliti */
+:root[data-theme="dark"] .leaflet-pm-toolbar .control-icon { filter: invert(1) brightness(1.25); }
+/* uključen alat: sjena se na tamnom ne vidi, pa ga označi boja, kao gumb Prekini crtu */
+:root[data-theme="dark"] .leaflet-pm-toolbar .button-container.active > .leaflet-buttons-control-button { background: var(--md-sys-color-secondary-container); box-shadow: none; }
 .leaflet-pm-toolbar .leaflet-buttons-control-button.pm-disabled { cursor: default; }
 .leaflet-pm-toolbar .leaflet-buttons-control-button.pm-disabled .control-icon { opacity: 0.35; }
 .leaflet-pm-actions-container .leaflet-pm-action.action-brisi-uputa { pointer-events: none; font-weight: 400; opacity: 0.85; }

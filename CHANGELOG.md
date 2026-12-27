@@ -35,6 +35,10 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 - **Opće opcije.** Kad se ne daju pročitati, stranica kaže da se tada ne mogu ni
   spremiti i gdje prijaviti grešku.
 - **Pomoćnik.** Kaže kad se tuđe prognoze ili kiša izdanja ne daju pročitati.
+- **Crtanje na Karti.** U tamnoj temi ikone alata sad se dobro vide, a uključen alat,
+  npr. prianjanje, označen je bojom.
+- **Pomoć.** Uz svaki alat za crtanje stoji njegova ikona. U Pojmovniku su novi
+  pojmovi WGS84, HTRS96/TM, KML, GeoJSON i ENC.
 
 ## 0.0.97-alfa — u pripremi
 
