@@ -114,6 +114,22 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
   nema.
 - **Pomoćnik i obrana.** Za zadanu dionicu daje povijest obrane i kad dionica
   trenutačno nije u obrani.
+- **Strane prognoze.** Mađarska, austrijska i srpska prognoza preuzimaju se svaka u
+  svom roku. Kad je jedna stranica spora, ostale više ne ostanu bez podataka.
+- **Prognoza koja nije otišla drugima.** Kad se izračunata prognoza ne zapiše za
+  razmjenu, program piše da je ostala na ovom računalu. Prije je pisao da je izdana.
+- **Kiša po danima.** Na stranici Prognoze › Vrijeme oborina od 23 do 24 sata broji
+  se u dan u kojem je pala.
+- **Snijeg u Alpama.** Uz sliv s puno snijega piše kad upozorenje na topljenje nije
+  provjereno i zašto.
+- **Trajanje vala u Excelu.** Uz val koji dodiruje početak ili kraj niza ili dugu rupu
+  u podacima stoji znak +, kao i na stranici. I pomoćnik kaže da je trajanje
+  najmanje toliko.
+- **Premještena letva.** Kad letvu iz Plana premjestiš na drugu poddionicu iste vode,
+  zadrži vezu na registar.
+- **Pomoćnik i izmjene.** Programima koji rade s pomoćnikom javlja se koji alat
+  mijenja postojeće podatke, pa mogu tražiti potvrdu.
+- **Izvoz pitanja za učenje.** Dva pitanja iz iste minute više nemaju istu oznaku.
 - **Upis i popis očitanja u Pomoći.** Koraci pokazuju gumbe kakvi su u programu, a
   nazivi polja pisani su kao u obrascu.
 
