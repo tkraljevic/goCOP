@@ -834,11 +834,7 @@ func (h *PrognozeHandler) izvrsiRadnjuRacuna(r *http.Request, letva string) (str
 	case "odbaci":
 		return "Nacrt za letvu " + ime + " je odbačen.", h.urednik.ObrisiNacrt(letva)
 	case "primijeni":
-		poruka := "Model letve " + ime + " je primijenjen. Prva prognoza stiže pri sljedećem računu prognoze."
-		if prognoza.GlavnaLetva(letva) {
-			poruka = "Model letve " + ime + " je primijenjen i prognoza je izdana novim modelom."
-		}
-		return poruka, h.urednik.PrimijeniNacrt(letva, tko, strings.TrimSpace(r.PostForm.Get("razlog")))
+		return h.primijeniNacrtPoruka(letva, ime, tko, strings.TrimSpace(r.PostForm.Get("razlog")))
 	case "vrati-nacrt":
 		return "Prethodni račun letve " + ime + " učitan je u nacrt. Pripremi ga, probaj i primijeni.", h.prethodniUNacrt(letva, tko)
 	case "vrati":
@@ -848,6 +844,27 @@ func (h *PrognozeHandler) izvrsiRadnjuRacuna(r *http.Request, letva string) (str
 		return "Model letve " + ime + " je uklonjen. Od sljedećeg računa prognoze letva radi kao prije njega.", h.urednik.UkloniModel(letva)
 	}
 	return h.spremiNacrtIzObrasca(r, letva, ime, tko)
+}
+
+// ErrIzdanjeNijeZaRazmjenu javlja da je model primijenjen i prognoza
+// izračunata novim modelom, ali izdanje nije zapisano za razmjenu.
+var ErrIzdanjeNijeZaRazmjenu = errors.New("prognoza je izračunata novim modelom, ali nije zapisana za razmjenu; ostala je na ovom računalu")
+
+// primijeniNacrtPoruka primjenjuje nacrt modela letve i vraća poruku o ishodu.
+// Kad za letvu glavnog lanca prognoza nije zapisana za razmjenu, model ostaje
+// primijenjen i poruka to jasno kaže umjesto tvrdnje da je izdana.
+func (h *PrognozeHandler) primijeniNacrtPoruka(letva, ime, tko, razlog string) (string, error) {
+	err := h.urednik.PrimijeniNacrt(letva, tko, razlog)
+	if errors.Is(err, ErrIzdanjeNijeZaRazmjenu) {
+		return "Model letve " + ime + " je primijenjen; " + ErrIzdanjeNijeZaRazmjenu.Error() + ".", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if prognoza.GlavnaLetva(letva) {
+		return "Model letve " + ime + " je primijenjen i prognoza je izdana novim modelom.", nil
+	}
+	return "Model letve " + ime + " je primijenjen. Prva prognoza stiže pri sljedećem računu prognoze.", nil
 }
 
 // prethodniUNacrt učita prethodni račun letve glavnog lanca u nacrt. Model se ne

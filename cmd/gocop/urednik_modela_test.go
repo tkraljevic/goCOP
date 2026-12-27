@@ -458,6 +458,12 @@ func TestUrednikPrimjenaNaGlavniLanac(t *testing.T) {
 	}
 	modelSKasnjenjem(t, pb, 3)
 	nacrt()
+	u.izdaj = func(context.Context, string) error { return web.ErrIzdanjeNijeZaRazmjenu }
+	if err := primijeni(); !errors.Is(err, web.ErrIzdanjeNijeZaRazmjenu) || kasnjenjeUModelu(t, pb) != 5 || imaNacrt() {
+		t.Errorf("primjena kad razmjena ne uspije mora sačuvati model i obrisati nacrt: %v, kašnjenje %d, nacrt %v", err, kasnjenjeUModelu(t, pb), imaNacrt())
+	}
+	modelSKasnjenjem(t, pb, 3)
+	nacrt()
 	u.izdaj = func(context.Context, string) error { return errors.New("gornja nema svježe očitanje") }
 	if err := primijeni(); err == nil || !strings.Contains(err.Error(), "vraćen je prethodni") || !strings.Contains(err.Error(), "gornja nema svježe očitanje") ||
 		kasnjenjeUModelu(t, pb) != 3 || !imaNacrt() {
@@ -515,13 +521,13 @@ func TestIzdavanjePrimijenjenimModelom(t *testing.T) {
 		t.Error("račun bez modela mora javiti grešku")
 	}
 	// Greška slanja razmjenom ne smije srušiti primjenu niti odbaciti izračunatu
-	// prognozu: ide u dnevnik, a izdavanje završava bez greške.
+	// prognozu, ali mora javiti pozivatelju da prognoza nije zapisana za razmjenu.
 	k2, _ := izdavackiKrug(t)
 	dnevnik := dnevnikTesta(t)
 	if err := izdajPrimijenjenim(k2.osvjezivac, func(context.Context, *prognoza.Ishod) error {
 		return errors.New("knjiga je zaključana")
-	})(context.Background(), "donja"); err != nil {
-		t.Errorf("greška razmjene ne smije vratiti grešku primjeni: %v", err)
+	})(context.Background(), "donja"); !errors.Is(err, web.ErrIzdanjeNijeZaRazmjenu) {
+		t.Errorf("greška razmjene mora vratiti ErrIzdanjeNijeZaRazmjenu: %v", err)
 	}
 	if !strings.Contains(dnevnik.String(), "nije zapisana za razmjenu; ostala je na ovom računalu") {
 		t.Errorf("dnevnik: %s", dnevnik)
