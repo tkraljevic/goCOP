@@ -21,8 +21,8 @@ func TestDatumUzVodostajDrugogDana(t *testing.T) {
 		recenica, trenutak string
 	}{
 		{"isti dan", akt(u(10, 7, 0), u(10, 8, 30)), "311 cm u 07:00 sati, s tendencijom", "u 07:00"},
-		{"dan prije", akt(u(9, 19, 0), u(10, 7, 0)), "311 cm dana 9. 3. 2026. u 19:00 sati, s tendencijom", "9. 3. 2026. u 19:00"},
-		{"akt vrijedi od sutra", akt(u(10, 19, 0), u(11, 7, 0)), "311 cm dana 10. 3. 2026. u 19:00 sati, s tendencijom", "10. 3. 2026. u 19:00"},
+		{"dan prije", akt(u(9, 19, 0), u(10, 7, 0)), "311 cm dana 09.03.2026. u 19:00 sati, s tendencijom", "9. 3. 2026. u 19:00"},
+		{"akt vrijedi od sutra", akt(u(10, 19, 0), u(11, 7, 0)), "311 cm dana 10.03.2026. u 19:00 sati, s tendencijom", "10. 3. 2026. u 19:00"},
 		// 00:30 kod nas je u UTC-u još prethodni dan
 		{"poslije ponoći istog dana", akt(u(10, 0, 30).UTC(), u(10, 7, 0)), "311 cm u 00:30 sati, s tendencijom", "u 00:30"},
 		{"bez vremena očitanja", akt(time.Time{}, u(10, 7, 0)), "311 cm, s tendencijom", ""},

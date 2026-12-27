@@ -553,13 +553,12 @@ func (a Akt) NositeljFunkcije(duties []Duty) bool {
 
 // Osnova je rečenica o vodostaju ili prognozi po kojoj se akt donosi, bez
 // uvodnog "Na temelju…" i bez završnog "donosim". Kad vodostaj nije od dana s
-// kojeg akt vrijedi, uz sat piše i datum.
+// kojeg akt vrijedi, uz sat piše i datum, u obliku ostalih datuma na aktu.
 func (a Akt) Osnova() string {
-	kad := a.VodostajTrenutak()
 	if a.vodostajDrugogDana() {
-		kad = "dana " + kad
+		return a.osnova("dana " + a.VodostajKad.In(Zagreb).Format("02.01.2006. ") + satVodostaja(a.VodostajKad))
 	}
-	return a.osnova(kad)
+	return a.OsnovaBezDatuma()
 }
 
 // OsnovaBezDatuma je Osnova kakva se pisala dok uz vodostaj nije stajao datum
@@ -570,7 +569,7 @@ func (a Akt) OsnovaBezDatuma() string {
 	return a.osnova(satVodostaja(a.VodostajKad))
 }
 
-// VodostajTrenutak kaže kad je očitan vodostaj iz akta: „u 19:00”, a kad nije
+// VodostajTrenutak za zaslon kaže kad je očitan vodostaj iz akta: „u 19:00”, a kad nije
 // od dana s kojeg akt vrijedi, „29. 12. 2026. u 19:00”
 func (a Akt) VodostajTrenutak() string {
 	switch {

@@ -273,7 +273,7 @@ func TestZamjenaVodostajaUNacrtuBezDatuma(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if datum := "420 cm dana " + kad.In(models.Zagreb).Format("2. 1. 2006. u 15:04") + " sati"; !strings.Contains(a.Uvod, datum) {
+	if datum := "420 cm dana " + kad.In(models.Zagreb).Format("02.01.2006. u 15:04") + " sati"; !strings.Contains(a.Uvod, datum) {
 		t.Fatalf("uvod %q nema %q", a.Uvod, datum)
 	}
 	if err := o.akti.Spremi(ctx, o.dezOvl, a); err != nil {
