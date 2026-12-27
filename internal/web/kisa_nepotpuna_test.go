@@ -37,7 +37,7 @@ func TestNepotpunaKisaNePiseNula(t *testing.T) {
 
 	// 1. Excel sažetak (recenicaKise / opisJaceKiseSlivova)
 	saz := recenicaKise([]prognoza.StanjeSliva{stA, stB, stC}, nil)
-	if !strings.Contains(saz, "međusliv A, jaka kiša: u zadnja tri dana palo je —, a u sljedeća dva očekuje se još —") {
+	if !strings.Contains(saz, "međusliv A, jaka kiša: u zadnja tri dana palo je barem 65 mm, a u sljedeća dva očekuje se još barem 12 mm") {
 		t.Errorf("sažetak za nepotpun sliv A: %q", saz)
 	}
 	if !strings.Contains(saz, "Kiša nije potpuna") || !strings.Contains(saz, "A") {
@@ -65,8 +65,8 @@ func TestNepotpunaKisaNePiseNula(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := b.String()
-	if !strings.Contains(html, "72 h <strong>—</strong> · očekuje se 48 h <strong>—</strong>") {
-		t.Errorf("pločica kiše ne piše crticu za nepotpune zbrojeve:\n%s", html)
+	if !strings.Contains(html, "72 h <strong>barem 65 mm</strong> · očekuje se 48 h <strong>barem 12 mm</strong>") {
+		t.Errorf("pločica kiše ne piše „barem” za nepotpune zbrojeve:\n%s", html)
 	}
 	if !strings.Contains(html, "Kiša nije potpuna") || !strings.Contains(html, "Sliv Prvi") {
 		t.Errorf("pločica kiše bez napomene o nepotpunoj kiši za Sliv Prvi:\n%s", html)
@@ -160,10 +160,10 @@ func TestNepotpunaKisaPodignutaRazina(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := b.String()
-	if !strings.Contains(html, "palo i očekuje se u 72 sata") || !strings.Contains(html, "očekuje se 48 h <strong>—</strong>") {
+	if !strings.Contains(html, "palo i očekuje se u 72 sata") || !strings.Contains(html, "očekuje se 48 h <strong>barem 60 mm</strong>") {
 		t.Errorf("pločica za sutra 60 mm bez prekosutra:\n%s", html)
 	}
-	if !strings.Contains(html, "palo u zadnja 72 sata") || !strings.Contains(html, "72 h <strong>—</strong>") {
+	if !strings.Contains(html, "palo u zadnja 72 sata") || !strings.Contains(html, "72 h <strong>barem 60 mm</strong>") {
 		t.Errorf("pločica za bez jučer:\n%s", html)
 	}
 	if !strings.Contains(html, "Kiša nije potpuna") {
@@ -189,10 +189,10 @@ func TestNepotpunaKisaPodignutaRazina(t *testing.T) {
 		kn.Retci[1].Rijetko == "" || !strings.Contains(kn.Retci[1].Palo, "palo u 72 h: —") {
 		t.Errorf("retci kartice: %+v", kn.Retci)
 	}
-	if opA := opisKise(sA); !strings.Contains(opA, "u 3 dana s prognozom") || strings.Contains(opA, "u 2 dana") {
+	if opA := opisKise(sA); !strings.Contains(opA, "u 3 dana s prognozom") || !strings.Contains(opA, "još barem 60 mm u 2 dana") {
 		t.Errorf("opisKise A: %q", opA)
 	}
-	if opB := opisKise(sB); !strings.Contains(opB, "u 3 dana") || strings.Contains(opB, "0 mm u 3 dana") {
+	if opB := opisKise(sB); !strings.HasPrefix(opB, "barem 60 mm u 3 dana (25 mm u zadnja 24 h)") {
 		t.Errorf("opisKise B: %q", opB)
 	}
 
@@ -207,10 +207,19 @@ func TestNepotpunaKisaPodignutaRazina(t *testing.T) {
 
 	// 4. Sažetak u Excelu
 	saz := recenicaKise([]prognoza.StanjeSliva{stA, stB}, nil)
-	if !strings.Contains(saz, "međusliv A, jaka kiša: u zadnja tri dana palo je 5 mm, a u sljedeća dva očekuje se još —") ||
-		!strings.Contains(saz, "međusliv B, jaka kiša: u zadnja tri dana palo je —, a u sljedeća dva očekuje se još 0 mm") ||
+	if !strings.Contains(saz, "međusliv A, jaka kiša: u zadnja tri dana palo je 5 mm, a u sljedeća dva očekuje se još barem 60 mm") ||
+		!strings.Contains(saz, "međusliv B, jaka kiša: u zadnja tri dana palo je barem 60 mm, a u sljedeća dva očekuje se još 0 mm") ||
 		!strings.Contains(saz, "Kiša nije potpuna") {
 		t.Errorf("sažetak: %q", saz)
+	}
+
+	if got := mmBarem(0, false); got != "—" {
+		t.Errorf("nepotpun zbroj bez poznate kiše: %q", got)
+	}
+	// Redoslijed tablice gleda i kišu koja se zna: 60 mm sutra ide prije 5 mm
+	manji := SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "C", Ima: true, Razina: 2, ImaPalo72: true, ImaDolazi48: true, Palo24: 5, Dolazi48: 5}}
+	if red, _ := kisaPoMedjuslivovima(&kisaSlivovaPodaci{Slivovi: []SlivUKisi{manji, sA}}, nil); len(red) != 2 || red[0].Oznaka != "A" {
+		t.Errorf("međusliv s nepotpunom kišom nije prvi: %+v", red)
 	}
 
 	// 5. Pomoćnik (slivKartice)

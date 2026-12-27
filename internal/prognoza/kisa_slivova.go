@@ -369,15 +369,24 @@ func kisaSliva(n DnevniNiz) StanjeSliva {
 // nedostaje vrijedi kao 0: poznati dani su donja granica stvarnog zbroja, pa
 // već poznata jaka kiša diže upozorenje i kad jedan dan nedostaje.
 func razinaKiseStanja(p PragoviKise, st StanjeSliva) (int, string, string) {
-	palo72 := st.Palo72
-	if !st.ImaPalo72 {
-		palo72 = poznatiZbrojDana(st, 0, 2)
+	return razinaKise(p, st.Palo24, st.BaremPalo72(), st.Palo24+st.BaremDolazi48())
+}
+
+// BaremPalo72 je kiša u zadnja 72 h koja se zna: cijeli zbroj, a kad neki
+// dan nedostaje, zbroj ostalih.
+func (s StanjeSliva) BaremPalo72() float64 {
+	if s.ImaPalo72 {
+		return s.Palo72
 	}
-	dolazi48 := st.Dolazi48
-	if !st.ImaDolazi48 {
-		dolazi48 = poznatiZbrojDana(st, 3, 4)
+	return poznatiZbrojDana(s, 0, 2)
+}
+
+// BaremDolazi48 je kiša u sljedećih 48 h koja se zna, kao BaremPalo72.
+func (s StanjeSliva) BaremDolazi48() float64 {
+	if s.ImaDolazi48 {
+		return s.Dolazi48
 	}
-	return razinaKise(p, st.Palo24, palo72, st.Palo24+dolazi48)
+	return poznatiZbrojDana(s, 3, 4)
 }
 
 // poznatiZbrojDana zbraja poznate dane u st.Dani[od..do], brojeći dan koji

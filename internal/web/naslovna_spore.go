@@ -567,15 +567,16 @@ func redakKarticeKise(s SlivUKisi, sporedno string, hitno bool) RedakKartice {
 // opisKise: „52 mm u 3 dana (0 mm u zadnja 24 h) · još 15 mm u 2 dana ·
 // ovoliko kiše padne prosječno jednom godišnje (u 3 dana) · porast u
 // prognozi: …”. Pokazuje sva tri razdoblja, jer prag može prijeći kiša bilo
-// kojeg od njih, a uz učestalost kaže kojeg.
+// kojeg od njih, a uz učestalost kaže kojeg. Kad nekog dana nema, piše
+// „barem” i zbroj dana koji se znaju.
 func opisKise(s SlivUKisi) string {
 	palo := brojHRf(s.Palo24, 0) + " mm u zadnja 24 h"
-	if s.ImaPalo72 && s.Palo72 > 0 {
-		palo = brojHRf(s.Palo72, 0) + " mm u 3 dana (" + brojHRf(s.Palo24, 0) + " mm u zadnja 24 h)"
+	if u72 := s.BaremPalo72(); s.ImaPalo72 && u72 > 0 || u72 > s.Palo24 {
+		palo = barem(s.ImaPalo72) + brojHRf(u72, 0) + " mm u 3 dana (" + palo + ")"
 	}
 	dijelovi := []string{palo}
-	if s.ImaDolazi48 && s.Dolazi48 > 0 {
-		dijelovi = append(dijelovi, "još "+brojHRf(s.Dolazi48, 0)+" mm u 2 dana")
+	if u48 := s.BaremDolazi48(); u48 > 0 {
+		dijelovi = append(dijelovi, "još "+barem(s.ImaDolazi48)+brojHRf(u48, 0)+" mm u 2 dana")
 	}
 	if s.Ucestalost != "" {
 		u := s.Ucestalost
@@ -588,6 +589,14 @@ func opisKise(s SlivUKisi) string {
 		dijelovi = append(dijelovi, p)
 	}
 	return strings.Join(dijelovi, " · ")
+}
+
+// barem stoji ispred zbroja kiše kojem nedostaje neki dan
+func barem(potpun bool) string {
+	if potpun {
+		return ""
+	}
+	return "barem "
 }
 
 // prozoriOpisa kažu u retku kartice iz kojeg je razdoblja učestalost

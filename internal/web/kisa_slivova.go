@@ -304,9 +304,10 @@ func najveciPorast(d []prognoza.DnevnaIzdana, polaziste float64, imaPolaziste bo
 func cijeliCm(v float64) float64 { return math.Round(v) }
 
 var kisaSlivovaTmpl = template.Must(template.New("kisa").Funcs(template.FuncMap{
-	"mm":  func(v float64) string { return strings.Replace(strconv.FormatFloat(v, 'f', 1, 64), ".", ",", 1) },
-	"cm":  func(v float64) string { return strconv.FormatFloat(v, 'f', 0, 64) },
-	"sat": func(t time.Time) string { return t.In(models.Zagreb).Format("02.01. u 15 h") },
+	"mmBarem": mmBarem,
+	"mm":      func(v float64) string { return strings.Replace(strconv.FormatFloat(v, 'f', 1, 64), ".", ",", 1) },
+	"cm":      func(v float64) string { return strconv.FormatFloat(v, 'f', 0, 64) },
+	"sat":     func(t time.Time) string { return t.In(models.Zagreb).Format("02.01. u 15 h") },
 	"icon": func(name string) template.HTML {
 		return template.HTML(`<svg class="icon" aria-hidden="true"><use href="/static/img/icons.svg#` + template.HTMLEscapeString(name) + `"/></svg>`)
 	},
@@ -324,7 +325,7 @@ var kisaSlivovaTmpl = template.Must(template.New("kisa").Funcs(template.FuncMap{
       <strong>{{.Sliv}} · {{.Naziv}}</strong>
       <span class="reg-card-sub">{{.Zasto}} — {{.Ucestalost}}{{if .Zadrzano}} · ` + prognoza.TekstZadrzano + `{{end}}</span>
     </div>
-    <div class="kisa-brojke">palo 24 h <strong>{{mm .Palo24}} mm</strong> · 72 h <strong>{{if .ImaPalo72}}{{mm .Palo72}} mm{{else}}—{{end}}</strong> · očekuje se 48 h <strong>{{if .ImaDolazi48}}{{mm .Dolazi48}} mm{{else}}—{{end}}</strong></div>
+    <div class="kisa-brojke">palo 24 h <strong>{{mm .Palo24}} mm</strong> · 72 h <strong>{{if .ImaPalo72}}{{mm .Palo72}} mm{{else}}{{mmBarem .BaremPalo72 false}}{{end}}</strong> · očekuje se 48 h <strong>{{if .ImaDolazi48}}{{mm .Dolazi48}} mm{{else}}{{mmBarem .BaremDolazi48 false}}{{end}}</strong></div>
     <div class="kisa-letve">{{icon "trending-up"}} Voda će rasti na:
       {{range $i, $l := .Letve}}{{if $i}}, {{end}}<strong>{{$l.Naziv}}</strong>{{if $l.Ima}}{{if ge $l.Cm 5.0}} <span class="kisa-porast">+{{cm $l.Cm}} cm {{$l.Kada}}</span>{{end}}{{end}}{{end}}
       {{with .BezPrognoze}}<span class="reg-card-sub">({{.}})</span>{{end}}
