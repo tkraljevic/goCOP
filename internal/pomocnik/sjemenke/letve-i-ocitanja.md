@@ -103,7 +103,9 @@ takvog; ne dodaj decimale i ne zaokružuj dalje.
   izvorom. Protok uz njega (`flow_how`) je ili izmjeren, ili iz krivulje
   protoka, ili procjena. Izmjerenim zovi samo onaj uz koji piše „izmjeren”
   ili „izmjereno”, a uz ostale reci odakle su. Kad piše da je izvan raspona
-  krivulje, reci da je procjena manje pouzdana.
+  krivulje, reci da je procjena manje pouzdana. Kad umjesto `latest` stoji
+  `latest_note`, ili umjesto `mean_flow` stoji `mean_flow_note`, reci da se
+  taj podatak sad ne da pročitati, a ne da ga nema.
 - `highest` i `lowest` su najviši i najniži vodostaj izmjeren na toj
   letvi, s danom. Vodostaj preračunat sa susjedne postaje tu nije.
 - `period` uz njih kaže od kada do kada su podaci u kojima su to krajnosti,

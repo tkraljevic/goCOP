@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"strings"
 	"testing"
 	"time"
 
 	"gocop/internal/models"
 	"gocop/internal/repository"
+	"gocop/internal/service"
 )
 
 // Letva koja javlja samo protok (bez vodostaja) u get_station vraća zadnji
@@ -96,17 +98,60 @@ func TestGetStationSamoProtok(t *testing.T) {
 			if !sl.mjer && strings.Contains(strings.ToLower(l.Latest.FlowHow), "izmjer") {
 				t.Errorf("%s ne smije izgledati kao izmjeren: %q", sl.ime, l.Latest.FlowHow)
 			}
+			// isti protok drugi alati opisuju istim riječima
+			for alat, ulaz := range map[string]string{"get_latest_readings": `{}`, "get_readings": `{"station":"p-tiho"}`} {
+				raw, err := pozoviJSON(t, s, k, alat, ulaz)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if want := `"flow_how":"` + sl.zelim + `"`; !strings.Contains(raw, want) {
+					t.Errorf("%s nema %s: %s", alat, want, raw)
+				}
+			}
 		})
 	}
 
-	// 3. Greška čitanja očitanja kad vodostaja nema vraća grešku alata.
-	t.Run("greska citanja protoka", func(t *testing.T) {
+	// 3. Protok koji se ne da pročitati ne ruši alat: ostalo o letvi dolazi, a
+	// napomena kaže što nedostaje. Protok nađen u bazi daje se i kad se
+	// starija očitanja iz arhive ne daju pročitati.
+	t.Run("greška čitanja protoka", func(t *testing.T) {
+		var dnevnik strings.Builder
+		stari := log.Writer()
+		log.SetOutput(&dnevnik)
+		t.Cleanup(func() { log.SetOutput(stari) })
 		o := novaOkolinaOcitanja(t)
 		iz := o.izvori(nil)
-		errBaza := errors.New("izmišljena greška čitanja")
-		iz.Ocitanja = ocitanjaGreskaProtoka{Ocitanja: iz.Ocitanja, err: errBaza}
-		if err := iz.sadaIKrajnosti(context.Background(), *o.tiho, &LetvaJa{}); !errors.Is(err, errBaza) {
-			t.Errorf("očekujem grešku čitanja protoka, dobio: %v", err)
+		citac := &ocitanjaSamoProtoka{Ocitanja: iz.Ocitanja, err: errors.New("izmišljena greška čitanja")}
+		iz.Ocitanja = citac
+		var out LetvaJa
+		if err := iz.sadaIKrajnosti(context.Background(), *o.tiho, &out); err != nil {
+			t.Fatalf("greška čitanja protoka srušila je cijeli alat: %v", err)
+		}
+		if out.Latest != nil || out.LatestNote != napomenaNeprocitanogProtoka || !strings.Contains(dnevnik.String(), "izmišljena greška čitanja") {
+			t.Errorf("latest=%+v, napomena %q, dnevnik %q", out.Latest, out.LatestNote, dnevnik.String())
+		}
+		citac.popis = []models.Reading{{MeasuredAt: sadOcitanja.Add(-time.Hour), FlowM3s: new(45.2)}}
+		out = LetvaJa{}
+		if err := iz.sadaIKrajnosti(context.Background(), *o.tiho, &out); err != nil || out.Latest == nil || out.LatestNote != "" {
+			t.Errorf("protok iz baze uz nečitljivu arhivu: %+v, %q, %v", out.Latest, out.LatestNote, err)
+		}
+		if citac.filtar.Limit != ocitanjaZaProtok {
+			t.Errorf("čita se cijela povijest letve: %+v", citac.filtar)
+		}
+	})
+
+	// Protok uređaja pod ručnom oznakom kvara nije zadnji protok letve.
+	t.Run("uređaj pod oznakom kvara", func(t *testing.T) {
+		o := novaOkolinaOcitanja(t)
+		iz := o.izvori(nil)
+		iz.Stadij = lazniStadij{k: service.KvarIz([]models.KvarUredjaja{{Letva: o.tiho.Code, Od: sadOcitanja.Add(-3 * time.Hour)}},
+			false, service.UredjajLetve{})}
+		iz.Ocitanja = &ocitanjaSamoProtoka{Ocitanja: iz.Ocitanja, popis: []models.Reading{
+			{MeasuredAt: sadOcitanja.Add(-time.Hour), FlowM3s: new(900.0), Source: models.ReadingSourceImport},
+			{MeasuredAt: sadOcitanja.Add(-5 * time.Hour), FlowM3s: new(45.2), Source: models.ReadingSourceImport}}}
+		var out LetvaJa
+		if err := iz.sadaIKrajnosti(context.Background(), *o.tiho, &out); err != nil || out.Latest == nil || *out.Latest.FlowM3s != 45 {
+			t.Errorf("latest=%+v, %v", out.Latest, err)
 		}
 	})
 
@@ -120,21 +165,22 @@ func TestGetStationSamoProtok(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(string(uputa), "za letvu\n  koja javlja samo protok") && !strings.Contains(string(uputa), "get_station") {
-			t.Errorf("uputa mora opisati get_station za letvu samo s protokom")
-		}
 		if !strings.Contains(string(uputa), "u `latest` alata `get_station`") {
 			t.Errorf("uputa letve-i-ocitanja.md mora navesti da i get_station vraća flow_m3s i flow_how")
 		}
 	})
 }
 
-// ocitanjaGreskaProtoka za List vraća zadanu grešku, a ostalo prosljeđuje.
-type ocitanjaGreskaProtoka struct {
+// ocitanjaSamoProtoka za List vraća zadani popis i grešku i pamti što se
+// tražilo, a ostalo prosljeđuje.
+type ocitanjaSamoProtoka struct {
 	Ocitanja
-	err error
+	popis  []models.Reading
+	err    error
+	filtar repository.ReadingFilter
 }
 
-func (o ocitanjaGreskaProtoka) List(context.Context, repository.ReadingFilter) ([]models.Reading, error) {
-	return nil, o.err
+func (o *ocitanjaSamoProtoka) List(_ context.Context, f repository.ReadingFilter) ([]models.Reading, error) {
+	o.filtar = f
+	return o.popis, o.err
 }

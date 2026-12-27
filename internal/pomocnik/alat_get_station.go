@@ -26,6 +26,7 @@ type LetvaJa struct {
 	Country          string         `json:"country,omitempty"`
 	LevelIsElevation bool           `json:"level_is_elevation,omitempty"`
 	Latest           *SadaLetveJa   `json:"latest,omitempty"`
+	LatestNote       string         `json:"latest_note,omitempty"` // zašto zadnjeg protoka nema
 	VsThresholds     *PragoviSadaJa `json:"vs_thresholds,omitempty"`
 	Highest          *VodostajJa    `json:"highest,omitempty"`
 	Lowest           *VodostajJa    `json:"lowest,omitempty"`
@@ -314,7 +315,9 @@ func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, 
 	}
 	sada := iz.stanjeSada(ctx, st, rd)
 	out.VsThresholds = sada.pragovi
-	if out.Latest, err = iz.zadnjeOcitanjeLetve(ctx, st, sada); err != nil {
+	if rd == nil {
+		out.Latest, out.LatestNote = iz.sadaSamoProtok(ctx, st)
+	} else if out.Latest, err = iz.sadaLetve(ctx, st, sada); err != nil {
 		return err
 	}
 	zadnjiDan := zadnjiDanOcitanja(rd, out.Latest)
@@ -337,21 +340,21 @@ func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, 
 	return nil
 }
 
-// zadnjeOcitanjeLetve vraća zadnji vodostaj s protokom, a za letvu bez
-// vodostaja (koja nije pod ručnom oznakom kvara) zadnji protok letve.
-func (iz IzvoriOcitanja) zadnjeOcitanjeLetve(ctx context.Context, st models.Station, sada sadaUzKvar) (*SadaLetveJa, error) {
-	if sada.rd == nil && !sada.oznacen {
-		return iz.sadaSamoProtok(ctx, st)
-	}
-	return iz.sadaLetve(ctx, st, sada)
-}
+// napomenaNeprocitanogProtoka je latest_note kad se očitanja letve bez
+// vodostaja ne daju pročitati.
+const napomenaNeprocitanogProtoka = "Zadnji protok ove letve sad se ne da pročitati."
 
 // sadaSamoProtok slaže zadnji protok letve koja ne javlja vodostaj, istim
-// nazivima polja kao alat za zadnja očitanja.
-func (iz IzvoriOcitanja) sadaSamoProtok(ctx context.Context, st models.Station) (*SadaLetveJa, error) {
+// nazivima polja kao alat za zadnja očitanja. Greška čitanja ide u dnevnik
+// programa, a u odgovor napomena: ostali podaci letve zbog nje ne nestaju.
+func (iz IzvoriOcitanja) sadaSamoProtok(ctx context.Context, st models.Station) (*SadaLetveJa, string) {
 	rd, err := iz.zadnjiProtok(ctx, st)
-	if err != nil || rd == nil {
-		return nil, err
+	if err != nil {
+		log.Printf("pomoćnik: zadnji protok letve %s se ne da pročitati: %v", st.Code, err)
+		return nil, napomenaNeprocitanogProtoka
+	}
+	if rd == nil {
+		return nil, ""
 	}
 	sati, kasni, upitno := starostOcitanja(rd.MeasuredAt, iz.Sat())
 	q := models.ZaokruziProtok(*rd.FlowM3s)
@@ -364,29 +367,37 @@ func (iz IzvoriOcitanja) sadaSamoProtok(ctx context.Context, st models.Station) 
 		FlowM3s:  &q,
 		FlowHow:  opisProtokaOcitanja(*rd),
 		protok:   rd.FlowM3s,
-	}, nil
+	}, ""
 }
 
-// zadnjiProtok nalazi najnovije očitanje letve s upisanim protokom.
+// ocitanjaZaProtok je koliko se zadnjih očitanja letve pregleda za zadnji
+// protok: uz očitanje svaki sat to je oko tri tjedna. Bez granice bi se za
+// jedan broj čitala cijela povijest letve.
+const ocitanjaZaProtok = 500
+
+// zadnjiProtok nalazi najnovije očitanje letve s upisanim protokom, bez
+// vrijednosti uređaja pod ručnom oznakom kvara.
 func (iz IzvoriOcitanja) zadnjiProtok(ctx context.Context, st models.Station) (*models.Reading, error) {
-	sva, err := iz.Ocitanja.List(ctx, repository.ReadingFilter{StationID: st.ID.String()})
-	if err != nil {
+	sva, err := iz.Ocitanja.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), Limit: ocitanjaZaProtok})
+	if len(sva) == 0 {
 		return nil, err
 	}
-	for i := range sva {
-		if sva[i].FlowM3s != nil {
-			return &sva[i], nil
+	k, _ := iz.kvarLetveZa(ctx, &st, sva[len(sva)-1].MeasuredAt)
+	for _, rd := range bezOznacenih(sva, k) {
+		if rd.FlowM3s != nil {
+			return &rd, nil // i kad se arhiva ne da pročitati: u njoj su starija
 		}
 	}
-	return nil, nil
+	return nil, err
 }
 
-// opisProtokaOcitanja opisuje kako je dobiven protok očitanja bez vodostaja;
-// procijenjen ili nepouzdan protok ne zove izmjerenim ni bez upisane metode.
+// opisProtokaOcitanja opisuje kako je dobiven protok upisan uz očitanje;
+// procijenjen ili nepouzdan ne zove izmjerenim ni bez upisane metode. Uz
+// vodostaj se bilješka o procjeni odnosi na njega, pa o protoku ne govori.
 func opisProtokaOcitanja(rd models.Reading) string {
 	if rd.FlowMethod == "" {
 		switch {
-		case rd.VrstaBiljeske == models.BiljeskaProcjena:
+		case rd.LevelCm == nil && rd.VrstaBiljeske == models.BiljeskaProcjena:
 			return models.OpisProtoka(models.FlowMethodProcjena, rd.FlowNote)
 		case !rd.IsMeasured():
 			return models.QualityLabel(rd.Quality)
