@@ -9,7 +9,8 @@ kada: kad korisnik pita traje li obrana, koji je stadij na dionici, tko ju je pr
 - **Traje li obrana i koji stadij**: `get_defense_status`. Bez dionice
   daje stanje svih dionica po sektoru i području, dionice u obrani prve;
   uz `only_in_defense` samo one u obrani. Sa šifrom dionice daje i
-  povijest obrana za razdoblje.
+  povijest obrana za razdoblje (uz zadanu dionicu `only_in_defense` se
+  zanemaruje).
 - **Koje dionice postoje**, na kojoj vodi ili u kojem području:
   `list_sections`; `query` traži i po imenu branjenog područja. Obalu
   kaže `bank` („lijeva obala”); kad je nema, obalu ne dopisuj iz opisa.

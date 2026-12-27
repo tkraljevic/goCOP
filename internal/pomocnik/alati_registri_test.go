@@ -336,8 +336,8 @@ func TestGetDefenseStatusPovijest(t *testing.T) {
 	if otv := pozovi[OdgovorObrane](t, s, k, "get_defense_status", `{"section":"P.91.2"}`); len(otv.Sections[0].History) != 1 || !otv.Sections[0].History[0].Ongoing {
 		t.Errorf("otvorena epizoda: %+v", otv.Sections[0].History)
 	}
-	if nema := pozovi[OdgovorObrane](t, s, k, "get_defense_status", `{"section":"P.92.1","only_in_defense":true}`); nema.Total != 0 {
-		t.Errorf("dionica izvan obrane uz only_in_defense: %+v", nema)
+	if dio := pozovi[OdgovorObrane](t, s, k, "get_defense_status", `{"section":"P.92.1","only_in_defense":true}`); dio.Total != 1 || dio.InDefense != 0 {
+		t.Errorf("dionica izvan obrane uz only_in_defense: %+v", dio)
 	}
 	for _, ulaz := range []string{`{"section":"P.91.1","to":"jučer"}`, `{"section":"P.99.9"}`} {
 		if _, err := pozoviJSON(t, s, k, "get_defense_status", ulaz); err == nil {
