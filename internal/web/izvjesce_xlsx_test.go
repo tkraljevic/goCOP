@@ -234,3 +234,65 @@ func TestExcelLetveJedinstveniDatumi(t *testing.T) {
 		t.Errorf("očitanja još sadrže zapis 02.01.2006.")
 	}
 }
+
+// Kad val dodiruje rub niza ili rupu u podacima dulju od tri dana, Excel
+// historijata uz trajanja stavlja znak + i objašnjenje ispod tablice; kad
+// takvog vala nema, ni znaka ni objašnjenja nema.
+func TestExcelHistorijataZnakPlusNaRubuVala(t *testing.T) {
+	const objasnjenje = "Znak + znači da val dodiruje rub niza ili rupu u podacima dulju od tri dana i da je trajanje najmanje toliko."
+
+	// Bez ruba: izvještaj ostaje isti, bez znaka + i bez objašnjenja.
+	bezRuba := probnoIzvjesce(t)
+	bezRuba.Dio = izvjesceHistorijat
+	sBez := tekstKnjigeLetve(t, bezRuba)
+	if strings.Contains(sBez, objasnjenje) || strings.Contains(sBez, " h +") {
+		t.Errorf("izvještaj bez ruba ne smije imati znak + ni objašnjenje")
+	}
+
+	// S valom na rubu niza (niz počinje već iznad praga pripremnog stanja):
+	cm := func(v int) *int { return &v }
+	st := models.Station{
+		Code: "gornja-magla", Name: "Gornja Magla",
+		Prep:    models.Threshold{Cm: cm(250)},
+		Regular: models.Threshold{Cm: cm(400)},
+	}
+	pragovi := st.PragoviObrane()
+	poc := time.Date(2025, 4, 1, 0, 0, 0, 0, time.UTC)
+	var niz []models.HidroTocka
+	for i := 0; i < 30; i++ {
+		niz = append(niz, models.HidroTocka{Kad: poc.Add(time.Duration(i) * time.Hour), Vrijednost: 320})
+	}
+	niz = append(niz, models.HidroTocka{Kad: poc.Add(30 * time.Hour), Vrijednost: 150})
+	valovi := models.Valovi(niz, pragovi)
+	zbroj := models.ZbrojValova(valovi, pragovi)
+	if len(valovi) != 1 || !valovi[0].NaRubu() || !zbroj[0].NaRubu {
+		t.Fatalf("priprema testa: val na rubu nije označen (%+v, %+v)", valovi, zbroj)
+	}
+
+	iz := IzvjesceLetve{
+		Dio:         izvjesceHistorijat,
+		Station:     st,
+		Valovi:      valovi,
+		ValoviZbroj: zbroj,
+		ValoviNiz:   models.RazdobljeNiza{Od: poc, Do: poc.Add(30 * time.Hour), Zapisa: len(niz)},
+		Sastavio:    "Ivana Ivić",
+		Kad:         time.Date(2026, 9, 9, 11, 0, 0, 0, models.Zagreb),
+	}
+	s := tekstKnjigeLetve(t, iz)
+	pr := valovi[0].StupanjZa(models.PhasePrep)
+	for _, want := range []string{
+		zbroj[0].UkupnoHR() + " +",
+		zbroj[0].UkupnoIznadHR() + " +",
+		zbroj[0].NajduljeHR() + " +",
+		brojHR(pr.Sati()) + " h +",
+		objasnjenje,
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("Excel s rubnim valom nema %q", want)
+		}
+	}
+	// Stupanj koji nije dosegnut nema znak +.
+	if strings.Contains(s, "— +") {
+		t.Error("nedosegnuti stupanj ne smije dobiti znak +")
+	}
+}

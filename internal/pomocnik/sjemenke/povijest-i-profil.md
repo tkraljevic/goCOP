@@ -70,6 +70,10 @@ po vodostaju počeo i završio koji stadij. To nije proglašena obrana, nego
 što bi bilo po vodostaju. Proglašene obrane čitaj s
 `get_defense_status` i `list_events`.
 
+Kad uz trajanje stoji `hours_are_at_least`, val dodiruje početak ili kraj
+niza ili rupu u podacima dulju od tri dana, pa je mogao trajati i dulje.
+Reci „najmanje 52 sata”, a ne „52 sata”.
+
 ## Kako čitati get_longitudinal_profile
 
 - Letve idu nizvodno, sa stacionažom u riječnim kilometrima (`rkm`).

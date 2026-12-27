@@ -98,15 +98,7 @@ func dopuniObjekt(polja url.Values, rd, staro *models.Reading) {
 	if !polja.Has("structure_state") {
 		rd.StructureState = staro.StructureState
 	}
-	if !polja.Has("ag_hours_1") {
-		rd.AgHours1 = staro.AgHours1
-	}
-	if !polja.Has("ag_hours_2") {
-		rd.AgHours2 = staro.AgHours2
-	}
-	if !polja.Has("ag_hours_3") {
-		rd.AgHours3 = staro.AgHours3
-	}
+	dopuniSate(polja, rd, staro)
 }
 
 func dopuniZapornicu(polja url.Values, rd, staro *models.Reading) {
@@ -127,24 +119,4 @@ func dopuniLed(polja url.Values, rd, staro *models.Reading) {
 	if rd.Led == models.LedLedohod && !polja.Has("led_posto") {
 		rd.LedPosto = staro.LedPosto
 	}
-}
-
-// agregatiObrasca su polja za sate rada agregata u obrascu očitanja: na crpnoj
-// stanici onoliko koliko stanica ima crpki (i sve već upisane), a na drugom
-// objektu samo agregati koje očitanje već nosi, da se pri izmjeni ne izgube.
-func agregatiObrasca(st *models.Structure, rd models.Reading) []PoljeAgregata {
-	sati := rd.SatiAgregata()
-	var out []PoljeAgregata
-	if st.IsPumpingStation() {
-		for i := range st.AgregataZaOcitanje(rd) {
-			out = append(out, PoljeAgregata{Broj: i + 1, Sati: sati[i]})
-		}
-		return out
-	}
-	for i, v := range sati {
-		if v != nil {
-			out = append(out, PoljeAgregata{Broj: i + 1, Sati: v})
-		}
-	}
-	return out
 }

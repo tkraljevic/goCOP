@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	gocopdb "gocop/internal/db"
 	"gocop/internal/models"
 	"gocop/internal/peers"
+	"gocop/internal/repository"
 
 	_ "modernc.org/sqlite"
 )
@@ -95,12 +97,13 @@ type PaketData struct {
 	SuccessMessage string
 	ErrorMessage   string
 
-	Kljuc      string
-	Manifest   arhiva.Manifest
-	Zateceno   *models.StanjeLetve // što je o toj letvi već u arhivi; nil kad ničega nema
-	Odlazi     *arhiva.Odlazak     // što bi ugradnja obrisala; nil kad se ne da izračunati
-	Greska     string
-	DrugaLetva bool // paket je za drugu letvu od one s koje se učitava
+	Kljuc        string
+	Manifest     arhiva.Manifest
+	Zateceno     *models.StanjeLetve // što je o toj letvi već u arhivi; nil kad ničega nema
+	Odlazi       *arhiva.Odlazak     // što bi ugradnja obrisala; nil kad se ne da izračunati
+	ArhivaGreska string              // arhiva se nije dala pročitati pa se ne zna što bi se zamijenilo
+	Greska       string
+	DrugaLetva   bool // paket je za drugu letvu od one s koje se učitava
 
 	// RazlikeIzvora su postavke s kojima je paket složen a razlikuju se od
 	// ovdašnjih. Ugradnja ih ne mijenja — izvori su zajednički svim letvama —
@@ -129,7 +132,7 @@ func (h *StationsHandler) IzveziPaket(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "arhiva se ne otvara: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer db.Close()
+	defer db.Close() //nolint:errcheck // veza samo za čitanje
 
 	// Broj izdanja daje katalog, ne čovjek: isti broj dok se sadržaj ne
 	// promijeni, sljedeći čim se promijeni.
@@ -178,6 +181,11 @@ func (h *StationsHandler) PregledPaketa(w http.ResponseWriter, r *http.Request) 
 	pd := PaketData{CurrentUser: data.CurrentUser, Permissions: data.Permissions,
 		Station: data.Station, ActiveNav: "registers"}
 
+	if kljuc := kljucPonovnogPregleda(r); kljuc != "" {
+		h.ponoviPregledPaketa(w, r, pd, kljuc)
+		return
+	}
+
 	if err := r.ParseMultipartForm(najveciPaket); err != nil {
 		pd.Greska = "datoteka se nije dala pročitati: " + err.Error()
 		h.pisiPregled(w, pd)
@@ -203,23 +211,13 @@ func (h *StationsHandler) PregledPaketa(w http.ResponseWriter, r *http.Request) 
 		h.pisiPregled(w, pd)
 		return
 	}
-	n, err := spremiUcitano(privremena, f)
-	if err != nil {
+	if _, err := spremiUcitano(privremena, f); err != nil {
 		os.Remove(privremena.Name())
 		pd.Greska = "datoteka se nije dala spremiti: " + err.Error()
 		h.pisiPregled(w, pd)
 		return
 	}
-
-	otvorena, err := os.Open(privremena.Name())
-	if err != nil {
-		os.Remove(privremena.Name())
-		pd.Greska = err.Error()
-		h.pisiPregled(w, pd)
-		return
-	}
-	sadrzaj, potpis, err := h.procitajPotpisan(r, otvorena, n)
-	otvorena.Close()
+	sadrzaj, potpis, err := h.procitajPrivremeniPaket(r, privremena.Name())
 	pd.Potpis = potpis
 	if err != nil {
 		os.Remove(privremena.Name())
@@ -228,35 +226,140 @@ func (h *StationsHandler) PregledPaketa(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	pd.Manifest = sadrzaj.Manifest
-	pd.DrugaLetva = drugaLetva(sadrzaj.Manifest.Letva, data.Station.Code)
-	if pd.DrugaLetva {
-		os.Remove(privremena.Name())
+	h.dovrsiPregled(w, r, pd, privremena.Name(), sadrzaj)
+}
+
+const porukaNeprocitaneArhive = "Arhiva se trenutačno ne da pročitati, pa se ne zna što bi ugradnja zamijenila ili obrisala. Pokušaj ponovno kad arhiva bude slobodna."
+
+func kljucPonovnogPregleda(r *http.Request) string {
+	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-www-form-urlencoded") {
+		return ""
+	}
+	if err := r.ParseForm(); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(r.PostFormValue("kljuc"))
+}
+
+// ponoviPregledPaketa ponovno čita već učitan paket i uspoređuje ga s arhivom
+// bez ponovnog odabira datoteke.
+func (h *StationsHandler) ponoviPregledPaketa(w http.ResponseWriter, r *http.Request, pd PaketData, kljuc string) {
+	spremni, ima := cekaju.uzmi(kljuc)
+	if !ima {
+		pd.Greska = "Priprema je istekla — odaberi datoteku paketa ponovno."
 		h.pisiPregled(w, pd)
 		return
 	}
-	if a := h.arh(); a != nil {
-		pd.Zateceno = a.StanjeLetve(r.Context(), data.Station.Code)
+	sadrzaj, potpis, err := h.procitajPrivremeniPaket(r, spremni.put)
+	if err != nil {
+		if rmErr := os.Remove(spremni.put); rmErr != nil && !os.IsNotExist(rmErr) {
+			log.Printf("pregled paketa: brisanje privremene datoteke: %v", rmErr)
+		}
+		pd.Greska = err.Error()
+		h.pisiPregled(w, pd)
+		return
+	}
+	pd.Potpis = potpis
+	h.dovrsiPregled(w, r, pd, spremni.put, sadrzaj)
+}
+
+func (h *StationsHandler) procitajPrivremeniPaket(r *http.Request, put string) (*arhiva.Sadrzaj, string, error) {
+	f, err := os.Open(put)
+	if err != nil {
+		return nil, "", fmt.Errorf("pripremljena datoteka više nije dostupna — odaberi paket ponovno")
+	}
+	defer f.Close() //nolint:errcheck // datoteka otvorena samo za čitanje
+	st, err := f.Stat()
+	if err != nil {
+		return nil, "", err
+	}
+	return h.procitajPotpisan(r, f, st.Size())
+}
+
+func (h *StationsHandler) dovrsiPregled(w http.ResponseWriter, r *http.Request, pd PaketData, putDatoteke string, sadrzaj *arhiva.Sadrzaj) {
+	pd.Manifest = sadrzaj.Manifest
+	pd.DrugaLetva = drugaLetva(sadrzaj.Manifest.Letva, pd.Station.Code)
+	if pd.DrugaLetva {
+		if rmErr := os.Remove(putDatoteke); rmErr != nil && !os.IsNotExist(rmErr) {
+			log.Printf("pregled paketa: brisanje privremene datoteke: %v", rmErr)
+		}
+		h.pisiPregled(w, pd)
+		return
 	}
 	pd.StariPaket = sadrzaj.Manifest.Inacica < 2
-	if put := h.arhivaPutFn(); put != "" {
-		usporediSArhivom(&pd, put, sadrzaj)
-	}
-	pd.Kljuc = cekaju.spremi(privremena.Name(), sadrzaj.Manifest.Letva)
+	h.usporediPregledSArhivom(r.Context(), &pd, pd.Station.Code, sadrzaj)
+	pd.Kljuc = cekaju.spremi(putDatoteke, sadrzaj.Manifest.Letva)
 	h.pisiPregled(w, pd)
 }
 
-// usporediSArhivom dopunjuje pregled onim što arhiva o letvi već drži:
-// razlike izvora i koliko bi ugradnja obrisala. Arhiva se samo čita, a što
-// se ne da pročitati, na pregledu izostane.
-func usporediSArhivom(pd *PaketData, put string, sadrzaj *arhiva.Sadrzaj) {
-	if db, err := sql.Open("sqlite", gocopdb.SamoZaCitanje(put)); err == nil {
-		pd.RazlikeIzvora, _ = arhiva.RazlikeIzvora(db, sadrzaj)
-		if o, err := arhiva.StoOdlazi(db, sadrzaj); err == nil {
-			pd.Odlazi = &o
-		}
-		_ = db.Close() // samo čitanje: ništa nije upisano, pa nema što izgubiti
+func (h *StationsHandler) usporediPregledSArhivom(ctx context.Context, pd *PaketData, letva string, sadrzaj *arhiva.Sadrzaj) {
+	put := ""
+	if h.arhivaPutFn != nil {
+		put = h.arhivaPutFn()
 	}
+	a, zatvori, err := otvoriZaStanje(h.arh(), put)
+	if err != nil {
+		log.Printf("pregled paketa (%s): %v", letva, err)
+		pd.ArhivaGreska = porukaNeprocitaneArhive
+		return
+	}
+	defer zatvori()
+	if a == nil {
+		return
+	}
+	z, err := a.StanjeLetve(ctx, letva)
+	if err != nil {
+		log.Printf("pregled paketa (%s): %v", letva, err)
+		pd.ArhivaGreska = porukaNeprocitaneArhive
+		return
+	}
+	pd.Zateceno = z
+	if put != "" {
+		if err := usporediSArhivom(pd, put, sadrzaj); err != nil {
+			log.Printf("pregled paketa (%s): %v", letva, err)
+			pd.ArhivaGreska = porukaNeprocitaneArhive
+		}
+	}
+}
+
+func otvoriZaStanje(a *repository.ArhivaRepository, put string) (*repository.ArhivaRepository, func(), error) {
+	prazno := func() {}
+	if a != nil {
+		return a, prazno, nil
+	}
+	if put == "" {
+		return nil, prazno, nil
+	}
+	otv, err := repository.OpenArhiva(put)
+	if err != nil || otv == nil {
+		return nil, prazno, err
+	}
+	return otv, func() { _ = otv.Close() }, nil //nolint:errcheck // veza samo za čitanje
+}
+
+// usporediSArhivom dopunjuje pregled onim što arhiva o letvi već drži:
+// razlike izvora i koliko bi ugradnja obrisala. Arhiva se samo čita; ako bilo
+// koji dio usporedbe ne uspije, vraća grešku.
+func usporediSArhivom(pd *PaketData, put string, sadrzaj *arhiva.Sadrzaj) error {
+	if _, err := os.Stat(put); err != nil {
+		return fmt.Errorf("arhiva %s: %w", put, err)
+	}
+	db, err := sql.Open("sqlite", gocopdb.SamoZaCitanje(put)+"&_pragma=busy_timeout(3000)")
+	if err != nil {
+		return fmt.Errorf("otvaranje arhive: %w", err)
+	}
+	defer db.Close() //nolint:errcheck // veza samo za čitanje
+	razlike, err := arhiva.RazlikeIzvora(db, sadrzaj)
+	if err != nil {
+		return fmt.Errorf("razlike izvora: %w", err)
+	}
+	odlazi, err := arhiva.StoOdlazi(db, sadrzaj)
+	if err != nil {
+		return fmt.Errorf("izračun brisanja: %w", err)
+	}
+	pd.RazlikeIzvora = razlike
+	pd.Odlazi = &odlazi
+	return nil
 }
 
 // UgradiPaket upisuje pripremljeni paket nakon potvrde.

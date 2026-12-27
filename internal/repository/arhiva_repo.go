@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -32,12 +33,12 @@ type ArhivaRepository struct {
 	put string
 	// zapamceno drži izračune iz arhive (sati satnog vodostaja, dosezi i
 	// sažetak spojenih nizova, pregled niza) dok se datoteka arhive ne
-	// promijeni (otisakDatoteke). Arhiva se mijenja samo ugradnjom paketa ili
+	// promijeni (OtisakDatoteke). Arhiva se mijenja samo ugradnjom paketa ili
 	// alatom arhive, a te brojke stranice traže pri svakom otvaranju; s
 	// otiskom se ne mogu razići s podacima iz kojih su nastale.
 	zapamcenoMu     sync.Mutex
 	zapamceno       map[string]any
-	zapamcenoOtisak otisakDatoteke
+	zapamcenoOtisak OtisakDatoteke
 }
 
 // satniLetve je ishod SatniVodostaj.
@@ -76,13 +77,21 @@ func zapamti[T any](ctx context.Context, r *ArhivaRepository, kljuc string, izra
 	return x, nil
 }
 
-// otisakDatoteke su veličina i vrijeme izmjene arhive i njezina dnevnika
+// OtisakDatoteke su veličina i vrijeme izmjene arhive i njezina dnevnika
 // (-wal): svaki upis u arhivu mijenja barem jedno od toga.
-type otisakDatoteke [4]int64
+type OtisakDatoteke [4]int64
+
+// OtisakArhive je sadašnji otisak datoteke arhive; nula kad čitač nema datoteku.
+func (r *ArhivaRepository) OtisakArhive() OtisakDatoteke {
+	if r == nil || r.put == "" {
+		return OtisakDatoteke{}
+	}
+	return r.otisakArhive()
+}
 
 // otisakArhive je sadašnji otisak datoteke arhive.
-func (r *ArhivaRepository) otisakArhive() otisakDatoteke {
-	var o otisakDatoteke
+func (r *ArhivaRepository) otisakArhive() OtisakDatoteke {
+	var o OtisakDatoteke
 	for i, dodatak := range []string{"", "-wal"} {
 		if fi, err := os.Stat(r.put + dodatak); err == nil {
 			o[2*i], o[2*i+1] = fi.Size(), fi.ModTime().UnixNano()
@@ -91,35 +100,65 @@ func (r *ArhivaRepository) otisakArhive() otisakDatoteke {
 	return o
 }
 
-// OpenArhiva otvara arhivu za čitanje. Vraća nil bez greške kad datoteke nema.
+// OpenArhiva otvara arhivu za čitanje. Vraća nil bez greške samo kad datoteke
+// nema ili je prazna (0 bajtova, ostane kad se prvo pisanje prekine);
+// oštećena, zauzeta ili nečitljiva datoteka vraća grešku, a datoteku ne dira.
 func OpenArhiva(path string) (*ArhivaRepository, error) {
+	ima, err := postojiArhiva(path)
+	if err != nil || !ima {
+		return nil, err
+	}
 	db, err := sql.Open("sqlite", gocopdb.SamoZaCitanje(path)+"&_pragma=busy_timeout(3000)")
 	if err != nil {
 		return nil, err
 	}
-	if err := db.Ping(); err != nil {
+	if err := provjeriBazuArhive(db, path); err != nil {
 		db.Close()
-		return nil, nil
-	}
-	var n int
-	if err := db.QueryRow(`SELECT count(*) FROM nizovi`).Scan(&n); err != nil {
-		db.Close()
-		return nil, nil
+		return nil, err
 	}
 	// Arhiva se otvara samo za čitanje, pa se ovdje ne može dopuniti. Starije
 	// arhive nemaju napomenu uz niz; čitanje mora raditi i s njima, jer čvor
 	// koji je preuzeo staro izdanje ne smije ostati bez povijesti.
 	r := &ArhivaRepository{db: db, put: path}
+	r.procitajStupceArhive()
+	return r, nil
+}
+
+func postojiArhiva(path string) (bool, error) {
+	fi, err := os.Stat(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, fmt.Errorf("arhiva %s: %w", path, err)
+	}
+	if fi.IsDir() {
+		return false, fmt.Errorf("arhiva %s je mapa, a ne datoteka", path)
+	}
+	return fi.Size() > 0, nil
+}
+
+func provjeriBazuArhive(db *sql.DB, path string) error {
+	if err := db.Ping(); err != nil {
+		return fmt.Errorf("otvaranje arhive %s: %w", path, err)
+	}
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM nizovi`).Scan(&n); err != nil {
+		return fmt.Errorf("čitanje arhive %s: %w", path, err)
+	}
+	return nil
+}
+
+func (r *ArhivaRepository) procitajStupceArhive() {
 	var ima int
-	if err := db.QueryRow(
+	if err := r.db.QueryRow(
 		`SELECT count(*) FROM pragma_table_info('nizovi') WHERE name = 'napomena'`).Scan(&ima); err == nil {
 		r.imaNapomenu = ima > 0
 	}
-	if err := db.QueryRow(
+	if err := r.db.QueryRow(
 		`SELECT count(*) FROM pragma_table_info('profili') WHERE name = 'crtaj'`).Scan(&ima); err == nil {
 		r.imaCrtaj = ima > 0
 	}
-	return r, nil
 }
 
 func (r *ArhivaRepository) Close() error {
@@ -1133,19 +1172,24 @@ func (r *ArhivaRepository) izbrojiSatni(ctx context.Context, letva string) (satn
 
 // StanjeLetve je kratak opis onoga što arhiva o letvi već drži: koliko
 // nizova i zapisa, i koje razdoblje. Pregled paketa ga pokazuje prije
-// ugradnje, a što bi ugradnja obrisala računa arhiva.StoOdlazi.
-func (r *ArhivaRepository) StanjeLetve(ctx context.Context, letva string) *models.StanjeLetve {
+// ugradnje, a što bi ugradnja obrisala računa arhiva.StoOdlazi. Vraća
+// (nil, nil) kad arhive nema ili letva nema nijednog niza, a grešku kad se
+// arhiva ne da pročitati.
+func (r *ArhivaRepository) StanjeLetve(ctx context.Context, letva string) (*models.StanjeLetve, error) {
 	if r == nil || letva == "" {
-		return nil
+		return nil, nil
 	}
 	var s models.StanjeLetve
 	err := r.db.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(zapisa),0),
 		coalesce(min(nullif(od,'')),''), coalesce(max(nullif(do_,'')),'')
 		FROM nizovi WHERE letva = ?`, letva).Scan(&s.Nizova, &s.Zapisa, &s.Od, &s.Do)
-	if err != nil || s.Nizova == 0 {
-		return nil
+	if err != nil {
+		return nil, fmt.Errorf("stanje letve %s u arhivi: %w", letva, err)
 	}
-	return &s
+	if s.Nizova == 0 {
+		return nil, nil
+	}
+	return &s, nil
 }
 
 // RedNizova je zbroj nizova arhive jedne veličine, vrste i izvora.
@@ -1324,7 +1368,9 @@ type GodinaVodostaja struct {
 var PreracunKaoMjerenje = map[string]bool{"preracun-bezdan": true}
 
 // GodisnjiVodostaji vraća po godinama srednjak, najniži i najviši vodostaj
-// letve iz spojenog niza, od najstarije godine. Godina je po UTC-u.
+// letve iz spojenog niza, od najstarije godine. Godina je po našem vremenu,
+// kao u SpojGodine: Nova godina je uvijek u zimskom računanju, pa se vrijeme
+// pomiče za sat, a dnevni zapis u ponoć UTC-a ostaje u istom danu.
 func (r *ArhivaRepository) GodisnjiVodostaji(ctx context.Context, letva string) ([]GodinaVodostaja, error) {
 	return r.GodisnjeVrijednosti(ctx, letva, "vodostaj")
 }
@@ -1342,7 +1388,7 @@ func (r *ArhivaRepository) GodisnjeVrijednosti(ctx context.Context, letva, velic
 	sort.Strings(kaoMjerenje)
 	u := strings.Join(kaoMjerenje, ",")
 	citaj := func(korak string, fn func(g *GodinaVodostaja, sr, mn, mx float64, n, preracunato, susjedno int)) error {
-		rows, err := r.db.QueryContext(ctx, `SELECT CAST(strftime('%Y', vrijeme, 'unixepoch') AS INTEGER) AS g,
+		rows, err := r.db.QueryContext(ctx, `SELECT CAST(strftime('%Y', vrijeme + 3600, 'unixepoch') AS INTEGER) AS g,
 			avg(vrijednost), min(vrijednost), max(vrijednost), count(*),
 			sum(izvor LIKE 'preracun-%' AND izvor NOT IN (`+u+`)), sum(izvor IN (`+u+`))
 			FROM spoj WHERE letva = ? AND velicina = ? AND korak = ? GROUP BY g`, letva, velicina, korak)

@@ -136,6 +136,7 @@ func TestPrimateljiNacrtaKrozRute(t *testing.T) {
 		"Popis složen sada jednak je popisu u nacrtu", `name="potvrda_primatelja" value="1" form="ovjera-obrazac" required`, "Ponovno složi primatelje",
 		"Sken nosi popis primatelja s ispisa, uz upozorenje koje i dalje stoji: svejedno ovjeravam")
 	vidjela := otisakSaStranice(t, nacrt)
+	nacrtOtisak := otisakNacrtaSaStranice(t, nacrt)
 	// tko s nacrtom ne radi, vidi upozorenje, ali ne i radnje
 	if w := zovi(marko, markoOvl, http.MethodGet, "/akti/"+a.ID, nil).Body.String(); !strings.Contains(w, "Popis primatelja u nacrtu nije potpun") ||
 		strings.Contains(w, "Ponovno složi primatelje") || strings.Contains(w, `name="otisak"`) {
@@ -154,7 +155,7 @@ func TestPrimateljiNacrtaKrozRute(t *testing.T) {
 	if l := ovjeri(url.Values{"id": {a.ID}, "potvrda_primatelja": {"1"}}); !strings.Contains(l, "pregledaj popis primatelja") {
 		t.Errorf("ovjera bez otiska: %s", l)
 	}
-	if l := ovjeri(url.Values{"id": {a.ID}, "otisak": {vidjela}}); !strings.Contains(l, "Ovjera traži izričitu potvrdu") || !strings.Contains(l, "B.34.1") {
+	if l := ovjeri(url.Values{"id": {a.ID}, "otisak": {vidjela}, "otisak_nacrta": {nacrtOtisak}}); !strings.Contains(l, "Ovjera traži izričitu potvrdu") || !strings.Contains(l, "B.34.1") {
 		t.Errorf("ovjera bez potvrde dok stoji upozorenje: %s", l)
 	}
 	if n, _ := akti.Get(ctx, a.ID); n.Ovjeren() {
@@ -168,7 +169,7 @@ func TestPrimateljiNacrtaKrozRute(t *testing.T) {
 	}
 	stranica(a.ID, "Razlika prema popisu u nacrtu:", "+ Ravnateljstvo civilne zaštite &lt;rcz@primjer.hr&gt;", "razlikuje se od nacrta (dodano 1, uklonjeno 0)",
 		"a popis složen sada bio bi drukčiji (dodano 1, uklonjeno 0): svejedno ovjeravam")
-	if l := ovjeri(url.Values{"id": {a.ID}, "otisak": {vidjela}, "potvrda_primatelja": {"1"}}); !strings.Contains(l, "otkad je stranica otvorena") {
+	if l := ovjeri(url.Values{"id": {a.ID}, "otisak": {vidjela}, "otisak_nacrta": {nacrtOtisak}, "potvrda_primatelja": {"1"}}); !strings.Contains(l, "otkad je stranica otvorena") {
 		t.Errorf("ovjera sa zastarjelim popisom: %s", l)
 	}
 
@@ -185,7 +186,7 @@ func TestPrimateljiNacrtaKrozRute(t *testing.T) {
 	nacrt = stranica(a.ID, "Popis složen sada jednak je popisu u nacrtu")
 
 	// ovjera uz kvačicu: potvrda se bilježi i pokazuje uz akt
-	if l := ovjeri(url.Values{"id": {a.ID}, "otisak": {otisakSaStranice(t, nacrt)}, "potvrda_primatelja": {"1"}}); !strings.Contains(l, "success") {
+	if l := ovjeri(url.Values{"id": {a.ID}, "otisak": {otisakSaStranice(t, nacrt)}, "otisak_nacrta": {otisakNacrtaSaStranice(t, nacrt)}, "potvrda_primatelja": {"1"}}); !strings.Contains(l, "success") {
 		t.Fatalf("ovjera uz potvrdu: %s", l)
 	}
 	ovjeren, _ := akti.Get(ctx, a.ID)

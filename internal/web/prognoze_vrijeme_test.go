@@ -229,7 +229,7 @@ func kisaRegije() kisaSlivovaPodaci {
 }
 
 func kisaStanje(sliv string, palo, dolazi float64, razina int, ucestalost string) prognoza.StanjeSliva {
-	return prognoza.StanjeSliva{Sliv: sliv, Palo24: palo, Dolazi48: dolazi, Ima: true, Razina: razina, Ucestalost: ucestalost,
+	return prognoza.StanjeSliva{Sliv: sliv, Palo24: palo, Dolazi48: dolazi, Ima: true, ImaDolazi48: true, Razina: razina, Ucestalost: ucestalost,
 		Pragovi: prognoza.PragoviKise{Dan1: [3]float64{30, 50, 80}, Dan3: [3]float64{50, 80, 120}, Godina: 30}}
 }
 
@@ -494,13 +494,13 @@ func TestRedakSliva(t *testing.T) {
 	}
 	// razinu daje kiša palih 72 sata: uz rijetkost piše razdoblje, jer ga
 	// stupci (palo 24 h, očekivano 48 h) ne pokazuju
-	r = redakSliva(SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "G", Ima: true, Palo24: 10, Dolazi48: 0, Palo72: 70, Razina: 2,
+	r = redakSliva(SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "G", Ima: true, ImaPalo72: true, ImaDolazi48: true, Palo24: 10, Dolazi48: 0, Palo72: 70, Razina: 2,
 		Zasto: "palo u zadnja 72 sata", Ucestalost: "ovoliko kiše padne prosječno jednom godišnje"}})
 	if r.Rijetko != "jednom godišnje · palo u 72 h" || r.Ukratko != "10 · 0 mm" || r.Dolazi6 != "—" {
 		t.Errorf("tri dana: %+v", r)
 	}
 	// kiša za 6 dana stoji u stupcu i u kratkom retku za mobitel
-	r = redakSliva(SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "G", Ima: true, Palo24: 10, Dolazi48: 5, Dolazi6: 30, ImaDolazi6: true}})
+	r = redakSliva(SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "G", Ima: true, ImaDolazi48: true, Palo24: 10, Dolazi48: 5, Dolazi6: 30, ImaDolazi6: true}})
 	if r.Dolazi6 != "30 mm" || r.Ukratko != "10 · 5 mm · 6 dana 30 mm" {
 		t.Errorf("6 dana: %+v", r)
 	}
@@ -520,13 +520,16 @@ func TestRedakSliva(t *testing.T) {
 // Dan prognoze iz satnih: rupa u oborini je sat bez podatka, temperatura
 // bez vrijednosti ne ulazi u raspon, snijeg se dopiše.
 func TestDanTocke(t *testing.T) {
-	var z zbrojDana
+	ponocDan := time.Date(2026, 11, 6, 0, 0, 0, 0, models.Zagreb)
+	sat := ponocDan.Unix()/3600 + 2
+	zbrojevi := make([]zbrojDana, 1)
 	f := func(v float64) sql.NullFloat64 { return sql.NullFloat64{Float64: v, Valid: true} }
-	z.dodaj(sql.NullFloat64{}, f(1), f(30))
-	z.dodaj(f(0.6), sql.NullFloat64{}, f(-0.4))
-	z.dodaj(f(0.6), f(3/0.7), sql.NullFloat64{}) // Open-Meteo 3 cm snijega spremljen kao mm vode
-	z.dodaj(f(0), f(0), f(4.6))
-	d := z.dan(time.Date(2026, 11, 6, 0, 0, 0, 0, models.Zagreb), 1)
+	upisiSatUDane(zbrojevi, ponocDan, sat, sql.NullFloat64{}, f(1), f(30))
+	upisiSatUDane(zbrojevi, ponocDan, sat+1, f(0.6), sql.NullFloat64{}, f(-0.4))
+	upisiSatUDane(zbrojevi, ponocDan, sat+2, f(0.6), f(3/0.7), sql.NullFloat64{}) // Open-Meteo 3 cm snijega spremljen kao mm vode
+	upisiSatUDane(zbrojevi, ponocDan, sat+3, f(0), f(0), f(4.6))
+	z := zbrojevi[0]
+	d := z.dan(ponocDan, 1)
 	if z.sati != 3 || d != (DanVremena{Naslov: "Pet 6. 11.", Ikona: "cloud-rain", Temp: "0 / 5 °C", Kisa: "kiša 1 mm · snijeg 3 cm"}) {
 		t.Errorf("dan: %+v %+v", z, d)
 	}
@@ -601,6 +604,91 @@ func TestDaniPrognozeSamoStvarni(t *testing.T) {
 	}
 	if d := daniTocke(o.sp, "izv", sada); len(d) != 1 || d[0].Naslov != "Danas" || d[0].Temp != "" {
 		t.Errorf("dan s nečitljivim satom: %+v", d)
+	}
+}
+
+// Zapis sata u tablici satne označava kraj sata: oborina i snijeg iz 0 h
+// pripadaju danu prije (23–24 h), dok temperatura ostaje na danu zapisa.
+// Prvi dan ne smije dobiti jučerašnji zadnji sat, a zadnji ne smije izgubiti
+// svoj zadnji sat (0 h dana poslije).
+func TestDaniTockeKisaOd23Do24PripadaDanuPrije(t *testing.T) {
+	o := novaKisaOkolina(t)
+	sada := time.Date(2026, 11, 6, 10, 0, 0, 0, models.Zagreb)
+	ponoc := ponocDana(sada)
+	kraj := ponoc.AddDate(0, 0, daniPrognoze)
+	upisi := func(sat int64, obo, snij, temp float64) {
+		t.Helper()
+		if _, err := o.obo.Exec(`INSERT OR REPLACE INTO satne (kisomjer, sat, oborina, snijeg, temperatura, prognoza, preuzeto)
+			VALUES ('izv', ?, ?, ?, ?, 1, 0)`, sat, obo, snij, temp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for sat := ponoc.Unix() / 3600; sat <= kraj.Unix()/3600; sat++ {
+		upisi(sat, 0, 0, 10)
+	}
+	// Jučerašnji zadnji sat (00:00 prvog dana): kiša i snijeg ne idu u 1. dan, temperatura ide.
+	upisi(ponoc.Unix()/3600, 50, 10, -2)
+	// Zadnji sat 1. dana (00:00 drugog dana): kiša i snijeg idu u 1. dan, temperatura u 2. dan.
+	dan1 := ponoc.AddDate(0, 0, 1).Unix() / 3600
+	upisi(dan1, 12, 5/cmSnijegaPoMm, 18)
+	// Zadnji sat zadnjeg dana (00:00 dana poslije): kiša i snijeg idu u 5. dan, temperatura ne.
+	upisi(kraj.Unix()/3600, 9, 3/cmSnijegaPoMm, -9)
+
+	dani := daniTocke(o.sp, "izv", sada)
+	if len(dani) != daniPrognoze {
+		t.Fatalf("dobiveno %d dana, želim %d: %+v", len(dani), daniPrognoze, dani)
+	}
+	if dani[0].Kisa != "kiša 12 mm · snijeg 5 cm" || dani[0].Temp != "-2 / 10 °C" {
+		t.Errorf("prvi dan: %+v", dani[0])
+	}
+	if dani[1].Kisa != "kiša 0 mm" || dani[1].Temp != "10 / 18 °C" {
+		t.Errorf("drugi dan: %+v", dani[1])
+	}
+	if dani[4].Kisa != "kiša 9 mm · snijeg 3 cm" || dani[4].Temp != "10 / 10 °C" {
+		t.Errorf("zadnji dan: %+v", dani[4])
+	}
+}
+
+// Na dan pomaka sata u ožujku (23 sata) i listopadu (25 sati) dan se prikazuje,
+// kiša zadnjeg sata (0 h idućeg dana) ulazi u taj dan, a jučerašnja iz 0 h ne.
+func TestDaniTockePomakSata(t *testing.T) {
+	slucajevi := []struct {
+		naziv string
+		sada  time.Time
+		sati  int
+	}{
+		{"ožujak (23 h)", time.Date(2026, 3, 29, 10, 0, 0, 0, models.Zagreb), 23},
+		{"listopad (25 h)", time.Date(2026, 10, 25, 10, 0, 0, 0, models.Zagreb), 25},
+	}
+	for _, sl := range slucajevi {
+		t.Run(sl.naziv, func(t *testing.T) {
+			o := novaKisaOkolina(t)
+			ponoc := ponocDana(sl.sada)
+			sutra := ponoc.AddDate(0, 0, 1)
+			if int(sutra.Sub(ponoc).Hours()) != sl.sati {
+				t.Fatalf("trajanje dana %v, želim %d h", sutra.Sub(ponoc), sl.sati)
+			}
+			for sat := ponoc.Unix() / 3600; sat <= sutra.Unix()/3600; sat++ {
+				obo, temp := 0.0, 10.0
+				switch sat {
+				case ponoc.Unix() / 3600:
+					obo, temp = 40, 1
+				case sutra.Unix() / 3600:
+					obo, temp = 8, 20
+				}
+				if _, err := o.obo.Exec(`INSERT INTO satne (kisomjer, sat, oborina, snijeg, temperatura, prognoza, preuzeto)
+					VALUES ('izv', ?, ?, 0, ?, 1, 0)`, sat, obo, temp); err != nil {
+					t.Fatal(err)
+				}
+			}
+			dani := daniTocke(o.sp, "izv", sl.sada)
+			if len(dani) != 1 {
+				t.Fatalf("dobiveno %d dana, želim 1: %+v", len(dani), dani)
+			}
+			if dani[0].Kisa != "kiša 8 mm" || dani[0].Temp != "1 / 10 °C" {
+				t.Errorf("dan pomaka sata: %+v", dani[0])
+			}
+		})
 	}
 }
 
@@ -700,14 +788,18 @@ func TestPoveznicaKojuVidi(t *testing.T) {
 	}
 }
 
-// Palo u 72 h piše se samo kad niz ima i jučer i prekjučer
+// Palo u 72 h i očekivano u 48 h pišu se samo kad su svi dani poznati.
 func TestRedakSlivaPalo72(t *testing.T) {
-	st := prognoza.StanjeSliva{Sliv: "D", Ima: true, Palo24: 1, Palo72: 52, Dolazi48: 15, ImaDan: [5]bool{true, true, true, true, true}}
-	if r := redakSliva(SlivUKisi{StanjeSliva: st}); r.Palo72 != "52 mm" || r.Palo24 != "1 mm" {
+	st := prognoza.StanjeSliva{Sliv: "D", Ima: true, ImaPalo72: true, ImaDolazi48: true, Palo24: 1, Palo72: 52, Dolazi48: 15, ImaDan: [5]bool{true, true, true, true, true}}
+	if r := redakSliva(SlivUKisi{StanjeSliva: st}); r.Palo72 != "52 mm" || r.Palo24 != "1 mm" || r.Dolazi48 != "15 mm" {
 		t.Errorf("s tri dana: %+v", r)
 	}
-	st.ImaDan[0] = false
+	st.ImaDan[0], st.ImaPalo72 = false, false
 	if r := redakSliva(SlivUKisi{StanjeSliva: st}); r.Palo72 != "—" {
 		t.Errorf("bez prekjučer: %+v", r)
+	}
+	st.ImaDolazi48 = false
+	if r := redakSliva(SlivUKisi{StanjeSliva: st}); r.Dolazi48 != "—" {
+		t.Errorf("bez potpunih 48 h: %+v", r)
 	}
 }

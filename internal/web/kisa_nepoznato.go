@@ -7,17 +7,21 @@ import (
 )
 
 // ocjenaKise razdvaja međuslivove koji se mogu ocijeniti od onih bez podataka
-// o kiši ili bez povijesti (pragova) za usporedbu.
+// o kiši, bez povijesti (pragova) za usporedbu ili s nepotpunom kišom.
 type ocjenaKise struct {
 	ocijenjeno   int
 	bezPodataka  []string
 	bezUsporedbe []string
+	nepotpuni    []string
 }
 
 func (o *ocjenaKise) dodaj(ime string, st prognoza.StanjeSliva) {
 	switch {
 	case st.Razina > 0 || (st.Ima && st.Pragovi.Ima()):
 		o.ocijenjeno++
+		if st.NepotpunaOcjena() {
+			o.nepotpuni = append(o.nepotpuni, ime)
+		}
 	case !st.Ima:
 		o.bezPodataka = append(o.bezPodataka, ime)
 	default:
@@ -57,19 +61,23 @@ func razlogNeocijenjene(bezPodataka, bezUsporedbe []string) string {
 	}
 }
 
-// napomena navodi slivove koji se ne mogu ocijeniti kad je ostatak ocijenjen.
+// napomena navodi slivove koji se ne mogu ocijeniti ili kojima kiša nije
+// potpuna kad je ostatak ocijenjen.
 func (o ocjenaKise) napomena() string {
+	var dijelovi []string
 	switch {
 	case len(o.bezPodataka) > 0 && len(o.bezUsporedbe) > 0:
-		return "Ne može se ocijeniti: nema podataka o kiši (" + strings.Join(o.bezPodataka, ", ") +
-			"), nema povijesti za usporedbu (" + strings.Join(o.bezUsporedbe, ", ") + ")."
+		dijelovi = append(dijelovi, "Ne može se ocijeniti: nema podataka o kiši ("+strings.Join(o.bezPodataka, ", ")+
+			"), nema povijesti za usporedbu ("+strings.Join(o.bezUsporedbe, ", ")+").")
 	case len(o.bezPodataka) > 0:
-		return "Ne može se ocijeniti (nema podataka o kiši): " + strings.Join(o.bezPodataka, ", ") + "."
+		dijelovi = append(dijelovi, "Ne može se ocijeniti (nema podataka o kiši): "+strings.Join(o.bezPodataka, ", ")+".")
 	case len(o.bezUsporedbe) > 0:
-		return "Ne može se ocijeniti (nema povijesti za usporedbu): " + strings.Join(o.bezUsporedbe, ", ") + "."
-	default:
-		return ""
+		dijelovi = append(dijelovi, "Ne može se ocijeniti (nema povijesti za usporedbu): "+strings.Join(o.bezUsporedbe, ", ")+".")
 	}
+	if len(o.nepotpuni) > 0 {
+		dijelovi = append(dijelovi, "Kiša nije potpuna (nedostaje dan podataka): "+strings.Join(o.nepotpuni, ", ")+".")
+	}
+	return strings.Join(dijelovi, " ")
 }
 
 // praznaKarticaKise vraća stanje kartice Jače oborine kad nema redaka jake kiše.

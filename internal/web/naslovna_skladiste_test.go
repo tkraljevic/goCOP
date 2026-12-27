@@ -136,10 +136,10 @@ func TestNaslovnaSkladistara(t *testing.T) {
 	}
 	h := &DashboardHandler{izvori: izvori}
 	prosinac := time.Date(2026, 12, 2, 10, 0, 0, 0, models.Zagreb)
-	if k := h.popisiZaRijesiti(context.Background(), jedno, prosinac); k.Broj != 1 || !strings.Contains(k.Redovi[0].Glavno, "Osijek") {
+	if k := h.popisiZaRijesiti(context.Background(), jedno, false, prosinac, neprocitanoNaslovne{}); k.Broj != 1 || !strings.Contains(k.Redovi[0].Glavno, "Osijek") {
 		t.Errorf("popis u prosincu: %+v", k)
 	}
-	if k := h.popisiZaRijesiti(context.Background(), jedno, sadNaslovne); k.Prazno == nil {
+	if k := h.popisiZaRijesiti(context.Background(), jedno, false, sadNaslovne, neprocitanoNaslovne{}); k.Prazno == nil {
 		t.Errorf("popis u studenom: %+v", k)
 	}
 	dva := append(jedno, models.Skladiste{ID: "sk2", Naziv: "Darda", AreaID: 16, AreaName: "Mali sliv Baranja"})

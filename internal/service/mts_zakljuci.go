@@ -46,14 +46,14 @@ func zakljuciNacrt(z *repository.Zakljucenje, sk *models.Skladiste, u *models.Us
 	p, naDan := z.Popis, slozi(z.Vrste, z.NaDan)
 	prazna := nistaPrebrojano(p) // prije redaka koje slaganje doda s količinom iz knjige
 	if prazna {
-		if err := (praznaInventura{dan: p.Dan, danas: sad, naDan: naDan, sada: slozi(z.Vrste, z.Sada)}).provjeri(); err != nil {
+		if err := (praznaInventura{dan: p.Dan, danas: sad, naDan: naDan, sada: slozi(z.Vrste, z.Sada), upisana: z.Upisana}).provjeri(); err != nil {
 			return nil, err
 		}
 	} else if izvan := vrsteIzvanNacrta(p.Stavke, naDan); len(izvan) > 0 {
 		return nil, fmt.Errorf("U nacrtu nisu upisane vrste kojih po knjizi ima: %s. Klikni „Uredi”, prebroji dodane retke i spremi, pa inventuru zaključi ponovno.",
 			strings.Join(kolicine(izvan, razlicitoOdNule), ", "))
 	}
-	knjizno, vrste := knjiznoPoOblicima(naDan), poOznaci(z.Vrste)
+	knjizno, vrste := knjiznoStanja(z.NaDan), poOznaci(z.Vrste)
 	if bez := bezRetka(p.Stavke, vrste, z.Upisana); len(bez) > 0 {
 		return nil, fmt.Errorf("Ova je inventura već zaključena na drugom računalu, a u ovom nacrtu nema redaka koji su ondje prebrojani: %s. Klikni „Uredi”, prebroji ih i spremi, pa inventuru zaključi ponovno.",
 			strings.Join(bez, ", "))
@@ -91,8 +91,7 @@ func bezRetka(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredst
 	}
 	var out []string
 	for _, x := range upisana {
-		v := vrste[x.VrstaID]
-		if o := v.VodiKao(x.Oblik); !ima[x.VrstaID+"|"+o] {
+		if v, o := vrstaRetka(vrste, x.VrstaID, x.Oblik); !ima[x.VrstaID+"|"+o] {
 			out = append(out, nazivRetka(v, o))
 		}
 	}
@@ -105,8 +104,9 @@ func bezRetka(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredst
 // izdana upisala kao višak.
 func promjeneKnjiznog(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredstva, knjizno map[string]float64) []string {
 	var out []string
-	for _, st := range uzSadasnjeKnjizno(stavke, vrste, knjizno) {
-		if v := vrste[st.VrstaID]; st.KnjiznoPrije != nil {
+	for _, st := range uzSadasnjeKnjizno(stavke, knjizno) {
+		if st.KnjiznoPrije != nil {
+			v, _ := vrstaRetka(vrste, st.VrstaID, st.Oblik)
 			out = append(out, fmt.Sprintf("%s bilo %s, sada %s %s", nazivRetka(v, st.Oblik), kolicinaTekst(*st.KnjiznoPrije), kolicinaTekst(st.Knjizno), v.Jedinica))
 		}
 	}
@@ -115,14 +115,14 @@ func promjeneKnjiznog(stavke []models.PopisnaStavka, vrste map[string]models.Vrs
 
 // uzSadasnjeKnjizno vraća retke nacrta sa sadašnjim knjižnim stanjem (ključ
 // "vrsta|oblik"). Redak kojem se ono promijenilo pamti i koliko je bilo.
-// Prebrojano ostaje kako je upisano. Vrsta koje u katalogu nema ostaje kakva
-// jest, jer se njezino stanje ne vidi.
-func uzSadasnjeKnjizno(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredstva, knjizno map[string]float64) []models.PopisnaStavka {
+// Prebrojano ostaje kako je upisano. Isto vrijedi za vrstu obrisanu iz
+// kataloga: njezina roba i dalje stoji u knjizi.
+func uzSadasnjeKnjizno(stavke []models.PopisnaStavka, knjizno map[string]float64) []models.PopisnaStavka {
 	out := slices.Clone(stavke)
 	for i := range out {
 		st := &out[i]
 		k, prije := knjizno[st.VrstaID+"|"+st.Oblik], st.Knjizno
-		if _, uKatalogu := vrste[st.VrstaID]; uKatalogu && razlicitoOdNule(k-prije) {
+		if razlicitoOdNule(k - prije) {
 			st.Knjizno, st.KnjiznoPrije = k, &prije
 		}
 	}
@@ -140,6 +140,7 @@ func nistaPrebrojano(p *models.Popis) bool {
 type praznaInventura struct {
 	dan, danas  time.Time
 	naDan, sada []models.StanjeVrste
+	upisana     []models.Promet // usklađenja koja je ova inventura već upisala na drugom računalu
 }
 
 // provjeri odbija zaključiti praznu inventuru, jer bi izbrisala robu koju
@@ -147,7 +148,8 @@ type praznaInventura struct {
 // nijednog oblika nijedne vrste nema više od nule, a nekog ima manje, i kad
 // poslije usklađenja ni danas ničega nema: tada nule ispravljaju knjigu. Zbroj
 // po vrsti nije dovoljan. Uz prazno -30 i napunjeno 30 on je nula, a 30
-// napunjenih može doista stajati u skladištu.
+// napunjenih može doista stajati u skladištu. Roba koju je ista inventura
+// prebrojala na drugom računalu otpisuje se izričito, ne praznom inventurom.
 func (p praznaInventura) provjeri() error {
 	tada, minus := kolicine(p.naDan, viseOdNule), kolicine(p.naDan, manjeOdNule)
 	poslije := kolicine(p.poslijeUskladjenja(), razlicitoOdNule)
@@ -157,12 +159,37 @@ func (p praznaInventura) provjeri() error {
 			return fmt.Errorf("Prazna inventura na dan %s se ne zaključuje jer je manjak nastao poslije toga dana (%s). Napravi inventuru na današnji dan.",
 				p.dan.Format("2. 1. 2006."), prvihNekoliko(manjak))
 		}
-		return errors.New("Prazna inventura se ne zaključuje: upiši prebrojano stanje.")
+		return p.vecPrebrojano()
 	case len(poslije) > 0:
 		return p.promijenjenoPoslije(tada, poslije)
 	case len(tada) > 0:
 		return errors.New("Prazna inventura se ne zaključuje jer po stanju u skladištu još ima: " + prvihNekoliko(tada) +
 			". Upiši koliko je prebrojano. Ako u skladištu stvarno nema ničega, " + p.kakoOtpisati(len(minus) > 0))
+	}
+	return nil
+}
+
+// vecPrebrojano odlučuje o praznoj inventuri kojoj po knjizi nema što
+// ispraviti. Kad je drugo računalo po istoj inventuri upisalo robu, nule bi je
+// izbrisale, pa je prvo treba otpisati; kad je upisalo samo manjak, nule ga
+// ispravljaju.
+func (p praznaInventura) vecPrebrojano() error {
+	vrste := map[string]models.VrstaSredstva{}
+	for _, sv := range p.naDan {
+		vrste[sv.Vrsta.ID] = sv.Vrsta
+	}
+	var ima []string
+	for _, x := range p.upisana {
+		if v, o := vrstaRetka(vrste, x.VrstaID, x.Oblik); viseOdNule(x.Kolicina) {
+			ima = append(ima, nazivRetka(v, o)+" "+kolicinaTekst(x.Kolicina)+" "+v.Jedinica)
+		}
+	}
+	switch {
+	case len(p.upisana) == 0:
+		return errors.New("Prazna inventura se ne zaključuje: upiši prebrojano stanje.")
+	case len(ima) > 0:
+		return errors.New("Prazna inventura se ne zaključuje jer je na drugom računalu po njoj već prebrojano: " + prvihNekoliko(ima) +
+			". Upiši koliko je prebrojano. Ako u skladištu stvarno nema ničega, " + p.kakoOtpisati(true))
 	}
 	return nil
 }
@@ -273,13 +300,12 @@ func prvihNekoliko(popis []string) string {
 	return strings.Join(popis[:najvise], ", ") + " i drugo"
 }
 
-// knjiznoPoOblicima je knjižno stanje po vrsti i obliku (ključ "vrsta|oblik")
-func knjiznoPoOblicima(stanje []models.StanjeVrste) map[string]float64 {
+// knjiznoStanja je knjižno stanje po vrsti i obliku (ključ "vrsta|oblik"),
+// izravno iz redaka stanja — pa uključuje i vrste obrisane iz kataloga.
+func knjiznoStanja(stanja []models.Stanje) map[string]float64 {
 	knjizno := map[string]float64{}
-	for _, sv := range stanje {
-		for o, k := range sv.PoOblicima {
-			knjizno[sv.Vrsta.ID+"|"+o] = k
-		}
+	for _, st := range stanja {
+		knjizno[st.VrstaID+"|"+st.Oblik] += st.Kolicina
 	}
 	return knjizno
 }

@@ -114,7 +114,7 @@ func rukovateljBaze(t *testing.T, put string) *PrognozeHandler {
 			case ranije && sat < satStarog:
 				return nil, nil, errors.New("uz izdanje kiša po međuslivovima nije zapisana")
 			}
-			return []prognoza.StanjeSliva{{Sliv: "Z", Razina: 1, Palo72: palo, Dolazi48: 1}}, nil, nil
+			return []prognoza.StanjeSliva{{Sliv: "Z", Razina: 1, Palo72: palo, Dolazi48: 1, ImaPalo72: true, ImaDolazi48: true}}, nil, nil
 		}
 	}
 	return h
@@ -241,10 +241,10 @@ func TestPorukaRanijegIzdanja(t *testing.T) {
 	if _, ima := nema.OpisIzdanja(satOdEpohe(satStarog)); ima {
 		t.Error("opis izdanja bez baze")
 	}
-	if _, ima := nema.PocetciZapisa(); ima {
+	if _, ima, err := nema.PocetciZapisa(); ima || err != nil {
 		t.Error("početci zapisa bez baze")
 	}
-	if nema.KisaZapisana(satOdEpohe(satStarog)) {
+	if ima, err := nema.KisaZapisana(satOdEpohe(satStarog)); ima || err != nil {
 		t.Error("kiša bez baze")
 	}
 	if _, ranije := IzdanjeZahtjeva(context.Background()); ranije {
@@ -378,9 +378,9 @@ func TestPorukaRanijegIstaNaSvimCvorovima(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer c.Close()
-		iz, ok := nadjiRanije(c, satOdEpohe(sat))
-		if !ok {
-			t.Fatal("izdanja nema")
+		iz, ok, err := nadjiRanije(c, satOdEpohe(sat))
+		if err != nil || !ok {
+			t.Fatalf("izdanja nema: %v", err)
 		}
 		return iz.Poruka()
 	}

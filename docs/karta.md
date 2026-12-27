@@ -124,6 +124,10 @@ su jednom po pokretanju programa. Županije, gradovi i općine dolaze iz
 programa, a branjena područja iz mape `geometrija` uz bazu čvora. Gradovi i
 općine zadano su isključeni i učitavaju se tek kad se sloj uključi.
 
+Sloj Ostali objekti zadano je isključen (Odluke (26. 12. 2026.)). Karta ga
+sama uključi kad se objekt otvori s popisa *Ucrtano* ili kad se spremi nov
+crtež, da se vidi ono što se upravo gleda ili crta.
+
 ## Crtanje na Karti
 
 Objekti, tokovi vodotoka i letve crtaju se i ispravljaju samo na Karti

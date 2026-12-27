@@ -12,12 +12,15 @@ import (
 	"gocop/internal/repository"
 )
 
-// PrimjerIspravkaJa je jedno očitanje iz prijedloga: stara i nova
-// vrijednost; bez nove vrijednost odlazi, bez stare se vraća
+// PrimjerIspravkaJa je jedno očitanje iz prijedloga: vrijednost koja je sada
+// na očitanju i ona koja bi se upisala; bez nove vrijednost odlazi, a bez
+// stare je sada nema
 type PrimjerIspravkaJa struct {
 	Time time.Time `json:"time"`
 	Old  *float64  `json:"old,omitempty"`
 	New  *float64  `json:"new,omitempty"`
+	// Later, samo uz vraćanje: sadašnje stanje je od kasnije ili ručne izmjene
+	Later bool `json:"later_edit,omitempty"`
 }
 
 // LetvaIspravkaJa je ono što prijedlog kaže o jednoj letvi
@@ -29,6 +32,7 @@ type LetvaIspravkaJa struct {
 	Unchanged       int                 `json:"unchanged,omitempty"`
 	Restore         int                 `json:"restore,omitempty"`
 	Reinsert        int                 `json:"reinsert,omitempty"`
+	LaterEdits      int                 `json:"later_edits,omitempty"`
 	AlreadyRestored int                 `json:"already_restored,omitempty"`
 	NotRestorable   int                 `json:"not_restorable,omitempty"`
 	Examples        []PrimjerIspravkaJa `json:"examples,omitempty"`
@@ -103,7 +107,8 @@ func istaStavka(a, b repository.StavkaIspravka) bool {
 }
 
 func istoVracanje(a, b repository.StavkaVracanja) bool {
-	return a.Ocitanje == b.Ocitanje && a.Vrijednost == b.Vrijednost && (a.Obrisano == nil) == (b.Obrisano == nil)
+	return a.Ocitanje == b.Ocitanje && a.Vrijednost == b.Vrijednost && (a.Obrisano == nil) == (b.Obrisano == nil) &&
+		(a.Sadasnja == nil) == (b.Sadasnja == nil) && (a.Sadasnja == nil || *a.Sadasnja == *b.Sadasnja)
 }
 
 // planiraj slaže plan i prijedlog po letvama prema bazi kakva je sada
@@ -146,19 +151,32 @@ func letveVracanja(brojevi []repository.BrojVracanja, stavke []repository.Stavka
 	out := make([]LetvaIspravkaJa, 0, len(brojevi))
 	for _, b := range brojevi {
 		l := LetvaIspravkaJa{Code: b.Letva, Restore: b.Vraca, Reinsert: b.Ponovno, AlreadyRestored: b.VecVraceno,
-			NotRestorable: b.BezVrijednosti}
+			NotRestorable: b.BezVrijednosti, LaterEdits: b.Mijenjano}
 		if primjeri {
-			var svi []PrimjerIspravkaJa
-			for _, s := range stavke {
-				if s.Letva == b.Letva {
-					svi = append(svi, PrimjerIspravkaJa{Time: s.Kad.In(models.Zagreb), New: new(s.Vrijednost)})
-				}
-			}
-			l.Examples = rasporediPrimjere(svi)
+			l.Examples = primjeriVracanja(b.Letva, stavke)
 		}
 		out = append(out, l)
 	}
 	return out
+}
+
+// primjeriVracanja su primjeri vraćanja letve; prvo oni kojima bi se
+// izgubila kasnija ili ručna izmjena, jer njih osoba mora vidjeti
+func primjeriVracanja(letva string, stavke []repository.StavkaVracanja) []PrimjerIspravkaJa {
+	var kasnije, ostali []PrimjerIspravkaJa
+	for _, s := range stavke {
+		if s.Letva != letva {
+			continue
+		}
+		p := PrimjerIspravkaJa{Time: s.Kad.In(models.Zagreb), Old: s.Sadasnja, New: new(s.Vrijednost), Later: s.Mijenjano}
+		if s.Mijenjano {
+			kasnije = append(kasnije, p)
+		} else {
+			ostali = append(ostali, p)
+		}
+	}
+	out := slices.Concat(rasporediPrimjere(kasnije), rasporediPrimjere(ostali))
+	return out[:min(len(out), primjeraPoLetvi)]
 }
 
 // rasporediPrimjere uzima najviše primjeraPoLetvi primjera, ravnomjerno
@@ -205,8 +223,9 @@ func (iz IzvoriUpisa) predloziIspravak(ctx context.Context, k Korisnik, u ulazIs
 
 // upozorenjaIspravka javljaju što prijedlog ne dira i zašto
 func upozorenjaIspravka(z zahtjevIspravka, letve []LetvaIspravkaJa) []string {
-	var bezIzvora, bezVrijednosti int
+	var bezIzvora, bezVrijednosti, kasnije int
 	for _, l := range letve {
+		kasnije += l.LaterEdits
 		bezIzvora += l.NoSourceValue
 		bezVrijednosti += l.NotRestorable
 	}
@@ -218,6 +237,10 @@ func upozorenjaIspravka(z zahtjevIspravka, letve []LetvaIspravkaJa) []string {
 	if bezIzvora > 0 {
 		out = append(out, fmt.Sprintf("%d %s ispunjava uvjet, ali drugi izvor za taj trenutak nema vrijednost, pa se ne mijenja.",
 			bezIzvora, models.UzBrojHR(bezIzvora, "očitanje", "očitanja", "očitanja")))
+	}
+	if kasnije > 0 {
+		out = append(out, fmt.Sprintf("%d %s netko je mijenjao rukom ili poslije ispravka. Vraćanje poništava i tu izmjenu. "+
+			"Ako treba ostati, suzi razdoblje.", kasnije, models.UzBrojHR(kasnije, "očitanje", "očitanja", "očitanja")))
 	}
 	if bezVrijednosti > 0 {
 		out = append(out, fmt.Sprintf("%d %s nema spremljenu staru vrijednost (stariji zapis), pa se ne može vratiti.",

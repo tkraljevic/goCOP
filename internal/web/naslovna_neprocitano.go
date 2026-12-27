@@ -71,3 +71,16 @@ func spojiNapomenu(a, b string) string {
 	}
 	return a + " " + b
 }
+
+func prefiksSporedno(redovi []RedakKartice, oznaka string) {
+	for i := range redovi {
+		prefiksSporednoJedan(&redovi[i], oznaka)
+	}
+}
+
+func prefiksSporednoJedan(r *RedakKartice, oznaka string) {
+	if oznaka == "" {
+		return
+	}
+	r.Sporedno = strings.TrimSuffix(oznaka+" · "+r.Sporedno, " · ")
+}

@@ -154,12 +154,12 @@ func (s *AktService) ZamijeniVodostaj(ctx context.Context, perms *models.UserPer
 	if err != nil {
 		return nil, false, err
 	}
-	stara := a.Osnova()
+	stare := []string{a.Osnova(), a.OsnovaBezDatuma()}
 	a.VodostajNapomena = ""
 	if err := s.vodostajAkta(ctx, a, st, z); err != nil {
 		return nil, false, err
 	}
-	if rucniUvod, err = s.zamijeniOsnovu(ctx, a, stara); err != nil {
+	if rucniUvod, err = s.zamijeniOsnovu(ctx, a, stare); err != nil {
 		return nil, false, err
 	}
 	// nacrt ovjeren u međuvremenu ostaje ovjeren (Odluke (8. 10. 2026.), pitanje 4)
@@ -200,12 +200,15 @@ func (s *AktService) nacrtZaZamjenu(ctx context.Context, perms *models.UserPermi
 }
 
 // zamijeniOsnovu upisuje u uvod nacrta novu rečenicu o vodostaju na mjesto
-// stare. Kad stare u uvodu nema, jer ga je netko ispravio rukom, uvod se
+// stare. Stara može biti i bez datuma, kakvu je pisala ranija inačica
+// programa. Kad stare u uvodu nema, jer ga je netko ispravio rukom, uvod se
 // slaže iznova iz teksta akata sektora i vraća true.
-func (s *AktService) zamijeniOsnovu(ctx context.Context, a *models.Akt, stara string) (bool, error) {
-	if strings.Contains(a.Uvod, stara) {
-		a.Uvod = strings.Replace(a.Uvod, stara, a.Osnova(), 1)
-		return false, nil
+func (s *AktService) zamijeniOsnovu(ctx context.Context, a *models.Akt, stare []string) (bool, error) {
+	for _, stara := range stare {
+		if strings.Contains(a.Uvod, stara) {
+			a.Uvod = strings.Replace(a.Uvod, stara, a.Osnova(), 1)
+			return false, nil
+		}
 	}
 	zavrsno, poveznice := a.Zavrsno, a.Poveznice
 	_, err := s.upisiTekstIzSprance(ctx, a)

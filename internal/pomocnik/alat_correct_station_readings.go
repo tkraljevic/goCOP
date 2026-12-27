@@ -91,8 +91,9 @@ func alatCorrectStationReadings(iz IzvoriUpisa) Alat {
 			"korisniku, a tek kad potvrdi, pozovi alat s proposal i confirm=true. Stara vrijednost ostaje kao trag, pa se " +
 			"ispravak vraća radnjom restore. Kad se isti trenutak ispravi drugi put, trag ostaje od prvog ispravka: restore " +
 			"tada vraća izvorno preuzetu vrijednost, a restore uz oznaku drugog ispravka ne nađe ništa.",
-		Modul: models.ModuleReadings,
-		Upis:  true,
+		Modul:  models.ModuleReadings,
+		Upis:   true,
+		Ucinak: UpisMijenja,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"stations":{"type":"array","items":{"type":"string"},"description":"Šifre, imena ili identifikatori letava, najviše 20."},` +
 			`"from":{"type":"string","description":"Početak, YYYY-MM-DD ili YYYY-MM-DDTHH:MM (naše vrijeme)."},` +

@@ -45,6 +45,24 @@ func (k kvaroviZadani) Stanje(_ context.Context, sifra string) (*plato.Kvar, err
 	return k.stanje[sifra], k.greska
 }
 
+func (k kvaroviZadani) Stanja(ctx context.Context, sifre []string, javi func(string, *plato.Kvar)) error {
+	return stanjaPoRedu(ctx, k.Stanje, sifre, javi)
+}
+
+// stanjaPoRedu javlja stanje šifru po šifru, a greške skupi za kraj.
+func stanjaPoRedu(ctx context.Context, stanje func(context.Context, string) (*plato.Kvar, error), sifre []string, javi func(string, *plato.Kvar)) error {
+	var greske []error
+	for _, s := range sifre {
+		k, err := stanje(ctx, s)
+		if err != nil {
+			greske = append(greske, err)
+			continue
+		}
+		javi(s, k)
+	}
+	return errors.Join(greske...)
+}
+
 func (k kvaroviZadani) KvaroviRazdoblja(_ context.Context, sifra string, _, _ time.Time) ([]plato.Kvar, error) {
 	out := append([]plato.Kvar(nil), k.prestali[sifra]...)
 	if kv := k.stanje[sifra]; kv != nil {
@@ -248,7 +266,7 @@ func TestOkvirKvaraBezSusjedaIGreska(t *testing.T) {
 		t.Error("okvir bez prepoznavača")
 	}
 	var h ReadingsHandler
-	if h.mjerila() != nil || h.kvarLetve(context.Background(), kvaroviZadani{}, "") != nil {
+	if h.mjerila() != nil || stanjeMjerila(context.Background(), kvaroviZadani{}, "") != nil {
 		t.Error("prazan rukovatelj")
 	}
 }
@@ -275,7 +293,7 @@ func TestKvarMjerilaRubovi(t *testing.T) {
 	if z := h.znakoviMjerila(context.Background(), []models.GaugeSummary{{Key: "station:x"}}, time.Now()); len(z) != 0 {
 		t.Errorf("znakovi iz zatvorene baze %v", z)
 	}
-	if z := h.znakLetve(context.Background(), kvaroviZadani{}, models.GaugeSummary{Kind: models.StructureKindSluice}, 9); z != (ZnakLetve{}) {
+	if z := znakLetve(context.Background(), kvaroviZadani{}, models.GaugeSummary{Kind: models.StructureKindSluice}, "", nil, nil, 9); z != (ZnakLetve{}) {
 		t.Errorf("vodomjer ustave ima znak %+v", z)
 	}
 	s := &Server{}

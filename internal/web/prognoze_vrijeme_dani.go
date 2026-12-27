@@ -79,11 +79,13 @@ func (h *VrijemeHandler) daniPrognoze(ctx context.Context, lat, lon float64, sad
 	return daniVremena{Prazno: daniUIzradi}
 }
 
-// daniTocke zbraja satne vrijednosti točke po danu, od današnje ponoći
+// daniTocke zbraja satne vrijednosti točke po danu, od današnje ponoći.
+// Zapis sata označava kraj sata, pa se čita i 0 h dana poslije zadnjeg dana
+// (23–24 h zadnjeg dana).
 func daniTocke(sp *kisomjeri.Spremiste, code string, sada time.Time) []DanVremena {
 	ponoc := ponocDana(sada)
 	kraj := ponoc.AddDate(0, 0, daniPrognoze)
-	r, err := sp.DB.Query(`SELECT sat, oborina, snijeg, temperatura FROM satne WHERE kisomjer = ? AND sat >= ? AND sat < ?`,
+	r, err := sp.DB.Query(`SELECT sat, oborina, snijeg, temperatura FROM satne WHERE kisomjer = ? AND sat >= ? AND sat <= ?`,
 		code, ponoc.Unix()/3600, kraj.Unix()/3600)
 	if err != nil {
 		return nil
@@ -96,10 +98,7 @@ func daniTocke(sp *kisomjeri.Spremiste, code string, sada time.Time) []DanVremen
 		if r.Scan(&s, &obo, &snij, &temp) != nil {
 			continue
 		}
-		i := danOd(ponoc, time.Unix(s*3600, 0))
-		if i >= 0 && i < daniPrognoze {
-			zbrojevi[i].dodaj(obo, snij, temp)
-		}
+		upisiSatUDane(zbrojevi, ponoc, s, obo, snij, temp)
 	}
 	var out []DanVremena
 	for i, z := range zbrojevi {
@@ -110,6 +109,21 @@ func daniTocke(sp *kisomjeri.Spremiste, code string, sada time.Time) []DanVremen
 	return out
 }
 
+// upisiSatUDane ubraja oborinu i snijeg u dan u kojem je sat počeo (isto kao
+// stranica kišomjera: kraj sata minus minuta), a temperaturu u dan zapisa.
+func upisiSatUDane(zbrojevi []zbrojDana, ponoc time.Time, s int64, obo, snij, temp sql.NullFloat64) {
+	if !obo.Valid {
+		return
+	}
+	t := time.Unix(s*3600, 0)
+	if i := danOd(ponoc, t.Add(-time.Minute)); i >= 0 && i < len(zbrojevi) {
+		zbrojevi[i].dodajOborinu(obo.Float64, snij)
+	}
+	if i := danOd(ponoc, t); i >= 0 && i < len(zbrojevi) {
+		zbrojevi[i].dodajTemperaturu(temp)
+	}
+}
+
 // danOd je koji je dan od ponoći t, po našem vremenu (ljetno računanje
 // vremena mijenja duljinu dana)
 func danOd(ponoc, t time.Time) int {
@@ -118,16 +132,17 @@ func danOd(ponoc, t time.Time) int {
 	return int(math.Floor(d.Sub(ponoc).Hours() / 24))
 }
 
-// dodaj upisuje jedan sat; rupa u oborini je sat bez podatka
-func (z *zbrojDana) dodaj(obo, snij, temp sql.NullFloat64) {
-	if !obo.Valid {
-		return
-	}
+// dodajOborinu upisuje oborinu i snijeg jednog sata u zbroj dana.
+func (z *zbrojDana) dodajOborinu(obo float64, snij sql.NullFloat64) {
 	z.sati++
-	z.kisa += obo.Float64
+	z.kisa += obo
 	if snij.Valid {
 		z.snijeg += snij.Float64
 	}
+}
+
+// dodajTemperaturu upisuje temperaturu jednog sata u dnevni raspon.
+func (z *zbrojDana) dodajTemperaturu(temp sql.NullFloat64) {
 	if !temp.Valid {
 		return
 	}

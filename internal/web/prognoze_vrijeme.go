@@ -645,24 +645,43 @@ func redakSliva(s SlivUKisi) RedakSliva {
 		r.Naziv = s.Sliv
 	}
 	if s.Ima {
-		r.Palo24, r.Dolazi48 = mmSliva(s.Palo24), mmSliva(s.Dolazi48)
-		if s.ImaDan[0] && s.ImaDan[1] {
-			r.Palo72 = mmSliva(s.Palo72)
-		}
-		r.Ukratko = strings.TrimSuffix(r.Palo24, " mm") + " · " + r.Dolazi48
-		if s.ImaDolazi6 {
-			r.Dolazi6 = mmSliva(s.Dolazi6)
-			r.Ukratko += " · " + strconv.Itoa(prognoza.DaniKiseUnaprijed) + " dana " + r.Dolazi6
-		}
-		r.Rijetko = rijetkostKise(s.Razina, s.Ucestalost, s.Zasto, s.Pragovi.Ima())
-		if s.Zadrzano {
-			r.Rijetko = spoji(" · ", r.Rijetko, prognoza.TekstZadrzano)
-		}
+		popuniKisuRetka(&r, s)
 	}
 	if raste := porastiSliva(s.Letve); raste != "" {
 		r.Raste = raste
 	}
 	return r
+}
+
+// popuniKisuRetka upisuje iznose kiše i ocjenu rijetkosti kad sliv ima podatke
+// uživo; nepotpuni zbrojevi za 72 h i 48 h ostaju crtica.
+func popuniKisuRetka(r *RedakSliva, s SlivUKisi) {
+	r.Palo24 = mmSliva(s.Palo24)
+	if s.ImaPalo72 {
+		r.Palo72 = mmSliva(s.Palo72)
+	}
+	if s.ImaDolazi48 {
+		r.Dolazi48 = mmSliva(s.Dolazi48)
+	}
+	r.Ukratko = strings.TrimSuffix(r.Palo24, " mm") + " · " + r.Dolazi48
+	if s.ImaDolazi6 {
+		r.Dolazi6 = mmSliva(s.Dolazi6)
+		r.Ukratko += " · " + strconv.Itoa(prognoza.DaniKiseUnaprijed) + " dana " + r.Dolazi6
+	}
+	r.Rijetko = opisRijetkostiSliva(s)
+}
+
+// opisRijetkostiSliva daje opis rijetkosti kiše uz oznaku zadržavanja i
+// napomenu kad se zbog rupe ne može isključiti viša razina.
+func opisRijetkostiSliva(s SlivUKisi) string {
+	out := rijetkostKise(s.Razina, s.Ucestalost, s.Zasto, s.Pragovi.Ima())
+	if s.Zadrzano {
+		out = spoji(" · ", out, prognoza.TekstZadrzano)
+	}
+	if s.NepotpunaOcjena() {
+		out = spoji(" · ", out, "kiša nije potpuna")
+	}
+	return out
 }
 
 // mmSliva: cijeli milimetri, a ispod jednoga desetinka (da 0,4 ne bude 0)

@@ -691,7 +691,7 @@ gumb Ispravi: sat, vrstu, branjeno područje, tko je javio i tekst.
 ### `record_manual_readings`
 
 Upisuje više ručnih očitanja jedne letve odjednom, npr. iz poruka
-motritelja ili kad treba nadoknaditi zaostatak.
+mjeritelja ili kad treba nadoknaditi zaostatak.
 
 - **Tko ga dobiva:** ključ s upisom. Upisuje samo tko smije upisati ručno
   očitanje na toj letvi, tj. ima dužnost u sektoru koji letvu prati.
@@ -701,7 +701,7 @@ motritelja ili kad treba nadoknaditi zaostatak.
   postoji, i razliku prema mjernom uređaju.
 - **Pazi:** najviše 50 očitanja odjednom. Jedno današnje očitanje upisuje se
   u programu, ne ovim alatom.
-- **Primjer:** „Upiši jutarnja očitanja iz ovih poruka motritelja.”
+- **Primjer:** „Upiši jutarnja očitanja iz ovih poruka mjeritelja.”
 
 ### `correct_station_readings`
 

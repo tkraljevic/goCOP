@@ -11,8 +11,10 @@ package hvpovijest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -21,12 +23,14 @@ import (
 	"gocop/internal/hidroview"
 )
 
-// veličine koje uzimamo i kako se zovu u arhivi
-var uzimamo = []struct {
+type velicinaUzimanja struct {
 	Sifra    string
 	Velicina string
 	UCm      bool // vrijednost stiže u metrima
-}{
+}
+
+// veličine koje uzimamo i kako se zovu u arhivi
+var uzimamo = []velicinaUzimanja{
 	{hidroview.VelicinaSrednjiVodostaj, "vodostaj", true},
 	{hidroview.VelicinaTempVode, "temperatura", false},
 	{hidroview.VelicinaProtok, "protok", false},
@@ -45,10 +49,12 @@ type Zadatak struct {
 	Dnevnik            io.Writer
 }
 
-// Ishod kaže što je zapisano.
+// Ishod kaže što je zapisano i koje se veličine nisu dale preuzeti.
 type Ishod struct {
 	Zapisano    []string
 	Vrijednosti int
+	Neuspjele   []string
+	Uspjele     int
 }
 
 // Preuzmi traži zapisivače postaje, za svaki preuzme razdoblje i dopiše ga u
@@ -124,40 +130,80 @@ func Preuzmi(ctx context.Context, k *hidroview.Klijent, z Zadatak) (Ishod, error
 			}
 		}
 		for _, u := range uzimamo {
-			m := nadjiMjerenje(mjerenja, u.Sifra)
-			if m == nil {
-				pisi("  %-12s ovaj zapisivač tu veličinu ne mjeri\n", u.Velicina)
-				continue
-			}
-			redci, err := dohvati(ctx, k, m.ID, z.Od, z.Do, z.Komad, u.UCm, korak)
-			if err != nil {
-				pisi("  %-12s %v\n", u.Velicina, err)
-				continue
-			}
-			if len(redci) == 0 {
-				pisi("  %-12s nema vrijednosti u zadanom razdoblju\n", u.Velicina)
-				continue
-			}
-			pisi("  %-12s %d vrijednosti, %s … %s, zadnja %.3f\n", u.Velicina, len(redci),
-				redci[0].Vrijeme.Local().Format("02.01.2006. 15:04"),
-				redci[len(redci)-1].Vrijeme.Local().Format("02.01.2006. 15:04"),
-				redci[len(redci)-1].Vrijednost)
-			ishod.Vrijednosti += len(redci)
-			if z.Probno {
-				continue
-			}
-			put, err := arhiva.Dopuni(z.Koren, z.Sliv, z.Letva, oznaka, u.Velicina, vrsta, redci)
-			if err = arhiva.JaviOstatak(err, z.Dnevnik); err != nil {
+			if err := preuzmiVelicinu(ctx, k, z, oznaka, vrsta, korak, mjerenja, u, &ishod, pisi); err != nil {
 				return ishod, err
 			}
-			ishod.Zapisano = append(ishod.Zapisano, put)
-			pisi("    -> %s\n", put)
 		}
+	}
+	if err := provjeriIshod(ishod); err != nil {
+		return ishod, err
 	}
 	if z.Probno {
 		pisi("\nprobni prolaz — ništa nije zapisano\n")
 	}
 	return ishod, nil
+}
+
+func preuzmiVelicinu(ctx context.Context, k *hidroview.Klijent, z Zadatak,
+	oznaka, vrsta string, korak time.Duration, mjerenja []hidroview.Mjerenje,
+	u velicinaUzimanja, ishod *Ishod, pisi func(string, ...any)) error {
+	m := nadjiMjerenje(mjerenja, u.Sifra)
+	if m == nil {
+		pisi("  %-12s ovaj zapisivač tu veličinu ne mjeri\n", u.Velicina)
+		return nil
+	}
+	redci, err := dohvati(ctx, k, m.ID, z.Od, z.Do, z.Komad, u.UCm, korak)
+	if err != nil {
+		if prekinuto(ctx, err) {
+			return err
+		}
+		pisi("  %-12s %v\n", u.Velicina, err)
+		dodajNeuspjelu(ishod, u.Velicina)
+		return nil
+	}
+	ishod.Uspjele++
+	return spremiVelicinu(z, oznaka, vrsta, u.Velicina, redci, ishod, pisi)
+}
+
+func prekinuto(ctx context.Context, err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled)
+}
+
+func dodajNeuspjelu(ishod *Ishod, velicina string) {
+	if !slices.Contains(ishod.Neuspjele, velicina) {
+		ishod.Neuspjele = append(ishod.Neuspjele, velicina)
+	}
+}
+
+func spremiVelicinu(z Zadatak, oznaka, vrsta, velicina string,
+	redci []arhiva.Redak, ishod *Ishod, pisi func(string, ...any)) error {
+	if len(redci) == 0 {
+		pisi("  %-12s nema vrijednosti u zadanom razdoblju\n", velicina)
+		return nil
+	}
+	pisi("  %-12s %d vrijednosti, %s … %s, zadnja %.3f\n", velicina, len(redci),
+		redci[0].Vrijeme.Local().Format("02.01.2006. 15:04"),
+		redci[len(redci)-1].Vrijeme.Local().Format("02.01.2006. 15:04"),
+		redci[len(redci)-1].Vrijednost)
+	ishod.Vrijednosti += len(redci)
+	if z.Probno {
+		return nil
+	}
+	put, err := arhiva.Dopuni(z.Koren, z.Sliv, z.Letva, oznaka, velicina, vrsta, redci)
+	if err = arhiva.JaviOstatak(err, z.Dnevnik); err != nil {
+		return err
+	}
+	ishod.Zapisano = append(ishod.Zapisano, put)
+	pisi("    -> %s\n", put)
+	return nil
+}
+
+func provjeriIshod(ishod Ishod) error {
+	if len(ishod.Neuspjele) > 0 && ishod.Uspjele == 0 {
+		return fmt.Errorf("preuzimanje s HydroViewa nije uspjelo za %s; posao možeš ponoviti",
+			strings.Join(ishod.Neuspjele, ", "))
+	}
+	return nil
 }
 
 func vrijemeIliNikad(sek int64) string {

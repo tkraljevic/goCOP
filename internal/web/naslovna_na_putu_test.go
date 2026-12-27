@@ -40,7 +40,7 @@ func TestNaPutuNaNaslovnoj(t *testing.T) {
 	if r, err := h.stizeSkladistima(ctx, skladista); err != nil || len(r) != 1 || r[0].Glavno != "Stiže: 1 pošiljka" || r[0].URL != "/sredstva/skladista/draz" || !strings.HasPrefix(r[0].Sporedno, "CS Draž") {
 		t.Errorf("stiže u skladište: %+v %v", r, err)
 	}
-	if k := h.popisiZaRijesiti(ctx, skladista, sad); k.Broj != 1 || k.Prazno != nil {
+	if k := h.popisiZaRijesiti(ctx, skladista, false, sad, neprocitanoNaslovne{}); k.Broj != 1 || k.Prazno != nil {
 		t.Errorf("Čeka tebe skladištara: %+v", k)
 	}
 	if r, err := h.stizeNaTeren(ctx, "B", 34); err != nil || len(r) != 1 || r[0].Glavno != "Stiže na teren: 1 pošiljka" || r[0].URL != "/sredstva/na-terenu?sektor=B" {

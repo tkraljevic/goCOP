@@ -189,6 +189,11 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 	_, _ = fw.Write([]byte("%PDF-1.4\n% sken\n%%EOF\n"))
 	_ = mw.WriteField("potpisnik_id", anic.ID.String())
 	_ = mw.WriteField("potvrda_primatelja", "1") // dionica bez teritorija: Odluke (8. 10. 2026.), pitanje 19
+	if nacrt, err := akti.Get(ctx, id); err == nil && nacrt != nil {
+		if err := mw.WriteField("otisak_nacrta", nacrt.OtisakNacrta()); err != nil {
+			t.Fatal(err)
+		}
+	}
 	_ = mw.Close()
 	r := httptest.NewRequest(http.MethodPost, "/akti/"+id+"/sken", &tijelo)
 	r.Header.Set("Content-Type", mw.FormDataContentType())

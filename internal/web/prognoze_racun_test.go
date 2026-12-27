@@ -634,6 +634,19 @@ func TestPrimijeniIUkloniModel(t *testing.T) {
 		!slices.Equal(u.vraceni, []string{"potok-srednji|Ana Anić|ručno kašnjenje se pokazalo lošijim"}) {
 		t.Errorf("vrati: %q, %v", lok, u.vraceni)
 	}
+
+	// Glavni lanac: uspjeh javlja da je izdana, a greška razmjene da je model
+	// primijenjen i prognoza izračunata, ali ostala samo na ovom računalu.
+	fg := url.Values{"sektor": {"B"}, "vodotok": {oznakaImena("Potok Lug")}, "letva": {"donji-miholjac"}, "radnja": {"primijeni"},
+		"razlog": {"novi račun"}}
+	if lok := posaljiRacun(h, fg, admin, false); !strings.Contains(lok, "success=Model letve Donji Brod je primijenjen i prognoza je izdana novim modelom.") {
+		t.Errorf("primijeni glavni uspjeh: %q", lok)
+	}
+	u.greska = ErrIzdanjeNijeZaRazmjenu
+	if lok := posaljiRacun(h, fg, admin, false); !strings.Contains(lok, "success=Model letve Donji Brod je primijenjen; prognoza je izračunata novim modelom, ali nije zapisana za razmjenu; ostala je na ovom računalu.") ||
+		strings.Contains(lok, "prognoza je izdana") {
+		t.Errorf("primijeni glavni bez razmjene: %q", lok)
+	}
 }
 
 // Probani nacrt ima obrazac Primijeni s razlogom i, kad je račun negdje lošiji,

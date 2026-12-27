@@ -158,7 +158,7 @@ func primijeniOcitanje(ctx context.Context, tx *sql.Tx, v ledger.Version) error 
 			quality = excluded.quality, derived_from = excluded.derived_from, method = excluded.method,
 			observer = excluded.observer, user_id = excluded.user_id,
 			structure_state = excluded.structure_state, gate = excluded.gate, gate_pct = excluded.gate_pct, ag_hours_1 = excluded.ag_hours_1,
-			ag_hours_2 = excluded.ag_hours_2, ag_hours_3 = excluded.ag_hours_3, note = excluded.note,
+			ag_hours_2 = excluded.ag_hours_2, ag_hours_3 = excluded.ag_hours_3, ag_hours_dalje = excluded.ag_hours_dalje, note = excluded.note,
 			vrsta_biljeske = excluded.vrsta_biljeske,
 			preko_objekta = excluded.preko_objekta, updated_at = excluded.updated_at
 	`, readingArgs(&rd)...)

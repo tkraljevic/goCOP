@@ -115,7 +115,7 @@ func (p *Procjenitelj) PadoviStadija(ctx context.Context, sifra string, od, do t
 	if len(slices.DeleteFunc(padovi(tocke, s, nil), bezPraga)) == 0 {
 		return nil, nil // bez pada nema ni čitanja susjeda
 	}
-	nizovi, err := p.nizoviSusjeda(ctx, s.Susjedi, od.Add(-UlazDna), do)
+	nizovi, err := p.nizoviSusjeda(ctx, s.Susjedi, od.Add(-UlazDna), do, p.Ocitanja)
 	if err != nil {
 		return nil, err
 	}

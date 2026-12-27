@@ -60,6 +60,9 @@
   </div>
   {{end}}
 
+  {{if .ArhivaGreska}}
+  <div class="alert alert-danger">{{icon "triangle-alert"}} {{.ArhivaGreska}}</div>
+  {{else}}
   {{if .RazlikeIzvora}}
   <div class="alert alert-warning">
     <strong>Postavke izvora se razlikuju.</strong> Spojeni niz se računa ovdje, s ovdašnjim postavkama, pa se
@@ -115,15 +118,23 @@
   <div class="alert alert-success">{{icon "check"}} Arhiva o ovoj letvi zasad nema ništa — ugradnjom
     ne odlazi nijedan zapis.</div>
   {{end}}
+  {{end}}
   <p class="page-desc">Operativna očitanja se ne diraju. Ugradnja mijenja samo arhivu.</p>
 </section>
 
 <div class="kartica-podnozje">
   <a href="/stations/{{.Station.ID}}/historijat" class="btn btn-secondary">Odustani</a>
+  {{if .ArhivaGreska}}
+  <form method="POST" action="/stations/{{.Station.ID}}/paket/pregled" class="m-0">
+    <input type="hidden" name="kljuc" value="{{.Kljuc}}">
+    <button type="submit" class="btn btn-primary">{{icon "refresh-cw"}} Pokušaj ponovno</button>
+  </form>
+  {{else}}
   <form method="POST" action="/stations/{{.Station.ID}}/paket/ugradi" class="m-0">
     <input type="hidden" name="kljuc" value="{{.Kljuc}}">
     <button type="submit" class="btn btn-primary">{{icon "download"}} Ugradi historijat</button>
   </form>
+  {{end}}
 </div>
 {{end}}
 {{end}}

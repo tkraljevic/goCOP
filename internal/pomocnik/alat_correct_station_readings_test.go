@@ -155,6 +155,53 @@ func TestIspravakVodostajaKrozPomocnika(t *testing.T) {
 	}
 }
 
+// Vraćanje poništava i ono što je netko upisao poslije ispravka: prijedlog to
+// kaže upozorenjem, a primjer pokaže što je na očitanju sada. Kad se to
+// promijeni između prijedloga i potvrde, ništa se ne upisuje.
+func TestVracanjeUpozoravaNaKasnijuIzmjenu(t *testing.T) {
+	o := novaOkolinaPreuzetih(t)
+	rds := o.preuzmi(t, o.ravnica, []int{210, 812, 214, 815}, nil)
+	k := upisniKorisnik(korisnik("admin", true))
+	p, err := pozoviIspravakOcitanja[PrijedlogIspravkaOcitanjaJa](t, o.s, k, `{"stations":["p-ravnica"],"from":"2026-03-02","to":"2026-03-02",`+
+		`"quantity":"level","action":"replace","condition":"out_of_range","max":500,`+
+		`"series":[{"time":"2026-03-02T01:00","value":212},{"time":"2026-03-02T03:00","value":216}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pozoviIspravakOcitanja[UpisIspravkaOcitanjaJa](t, o.s, k, `{"proposal":"`+p.Proposal+`","confirm":true}`); err != nil {
+		t.Fatal(err)
+	}
+	upisi := func(cm int) {
+		t.Helper()
+		rd, err := o.repo.Get(context.Background(), rds[3].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rd.LevelCm = &cm
+		if err := o.repo.Update(context.Background(), rd); err != nil {
+			t.Fatal(err)
+		}
+	}
+	upisi(333)
+	vrati := `{"stations":["p-ravnica"],"from":"2026-03-02","to":"2026-03-02","quantity":"level","action":"restore"}`
+	pv, err := pozoviIspravakOcitanja[PrijedlogIspravkaOcitanjaJa](t, o.s, k, vrati)
+	if err != nil || pv.Total != 2 || pv.Stations[0].LaterEdits != 1 || len(pv.Warnings) != 1 || !strings.Contains(pv.Warnings[0], "poništava i tu izmjenu") {
+		t.Fatalf("prijedlog vraćanja %+v %v", pv, err)
+	}
+	// promijenjeno očitanje je prvo među primjerima
+	e := pv.Stations[0].Examples
+	if len(e) != 2 || !e[0].Later || *e[0].Old != 333 || *e[0].New != 815 || e[1].Later || *e[1].Old != 212 || *e[1].New != 812 {
+		t.Errorf("primjeri %+v", e)
+	}
+	upisi(334)
+	if _, err := pozoviIspravakOcitanja[UpisIspravkaOcitanjaJa](t, o.s, k, `{"proposal":"`+pv.Proposal+`","confirm":true}`); !errors.Is(err, ErrPrijedlog) {
+		t.Errorf("potvrda poslije nove izmjene: %v", err)
+	}
+	if v := o.cm(t, rds[3].ID); *v != 334 {
+		t.Errorf("izmjena je prepisana: %d", *v)
+	}
+}
+
 func TestIspravakProtokaKrozPomocnika(t *testing.T) {
 	o := novaOkolinaPreuzetih(t)
 	rds := o.preuzmi(t, o.ravnica, []int{410, 420, 120}, []float64{1, 1180.5, 3})

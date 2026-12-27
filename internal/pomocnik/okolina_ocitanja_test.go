@@ -185,6 +185,8 @@ type laznaOcitanja struct {
 	pregled, popis error
 	cekanja        map[string]models.CekanjeRucnog
 	ispravci       map[string]int
+	skokovi        map[string]int
+	skokoviErr     error
 	zadnje         *models.Reading // zadnje čiji vodostaj diže stadij
 }
 
@@ -207,6 +209,9 @@ func (l laznaOcitanja) CekanjaRucnog(context.Context, time.Time) map[string]mode
 	return l.cekanja
 }
 func (l laznaOcitanja) IspravciTelemetrije(context.Context) map[string]int { return l.ispravci }
+func (l laznaOcitanja) BrojNedavnihSkokova(context.Context, time.Time) (map[string]int, error) {
+	return l.skokovi, l.skokoviErr
+}
 
 // ustrojGreska javlja grešku sektora ili područja
 type ustrojGreska struct{ sektori, podrucja error }

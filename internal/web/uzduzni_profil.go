@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Uzdužni profil: kako se voda mijenja uzduž toka, od uzvodne letve prema ušću.
@@ -594,7 +595,8 @@ func pragoviUSlici(korisne []LetvaProfila, r *rasponCrteza, valOd, valDo, sirina
 // pravaLetva traži krajnju pravu letvu od i-te prema sredini, bez točke ušća
 // i akumulacije.
 func pravaLetva(korisne []LetvaProfila, i int) LetvaProfila {
-	for ; i >= 0 && i < len(korisne); i += 1 - 2*boolInt(i == len(korisne)-1) {
+	korak := 1 - 2*boolInt(i == len(korisne)-1)
+	for ; i >= 0 && i < len(korisne); i += korak {
 		if !korisne[i].Usce && !korisne[i].Akumulacija {
 			return korisne[i]
 		}
@@ -754,6 +756,27 @@ func (r *redoviNatpisa) zapamti(x float64, dolje bool) {
 	}
 }
 
+// smjestiRaspon stavlja natpis zadane širine u prvi red dok se ne preklapa s
+// prethodnim, inače u drugi red ili u onaj s više mjesta; vraća je li u drugom.
+func (r *redoviNatpisa) smjestiRaspon(lijevo, desno float64) bool {
+	const razmak = 12.0
+	dolje := false
+	switch {
+	case lijevo-r.gore >= razmak:
+	case lijevo-r.dolje >= razmak:
+		dolje = true
+	default:
+		dolje = lijevo-r.dolje > lijevo-r.gore
+	}
+	if dolje {
+		desno = max(desno, r.dolje)
+	} else {
+		desno = max(desno, r.gore)
+	}
+	r.zapamti(desno, dolje)
+	return dolje
+}
+
 // natpisiLetvi slaže točke letvi s natpisima i oznake kilometara. Letve koje
 // stoje preblizu (Sotin, Mohovo, Ilok) dobiju drugi red, da se imena ne
 // preklapaju.
@@ -814,6 +837,44 @@ func sidroURubu(p *UzduzniProfil, x float64) string {
 	return sidro
 }
 
+// sirinaNatpisaUsca procjenjuje širinu natpisa ušća u točkama crteža, da dulji
+// natpis sa satom mjerenja ne prijeđe rub ni susjedno ušće.
+func sirinaNatpisaUsca(u UsceUlaz) float64 {
+	tekst := u.Naziv
+	if u.Tekst != "" {
+		tekst += " · " + u.Tekst
+	}
+	return float64(utf8.RuneCountInString(tekst)) * 6.5
+}
+
+// sidroUsca sidri natpis ušća prema unutra kad bi centriran prešao rub
+// crteža ili stoji uz rub plohe.
+func sidroUsca(p *UzduzniProfil, x, sirina float64) string {
+	if s := sidroURubu(p, x); s != "middle" {
+		return s
+	}
+	pola := sirina / 2
+	if x-pola < 4 {
+		return "start"
+	}
+	if x+pola > float64(p.Width)-4 {
+		return "end"
+	}
+	return "middle"
+}
+
+// rasponNatpisaUsca vraća lijevi i desni rub natpisa ušća u točkama crteža.
+func rasponNatpisaUsca(x, sirina float64, sidro string) (float64, float64) {
+	switch sidro {
+	case "start":
+		return x, x + sirina
+	case "end":
+		return x - sirina, x
+	default:
+		return x - sirina/2, x + sirina/2
+	}
+}
+
 // natpisiUsca slaže oznake ušća redom toka, u dva reda kao i letve.
 func natpisiUsca(p *UzduzniProfil, usca []UsceUlaz, xOf func(float64) float64) []UsceProfila {
 	sort.Slice(usca, func(i, j int) bool { return usca[i].Rkm > usca[j].Rkm })
@@ -821,8 +882,10 @@ func natpisiUsca(p *UzduzniProfil, usca []UsceUlaz, xOf func(float64) float64) [
 	var out []UsceProfila
 	for _, u := range usca {
 		x := xOf(u.Rkm)
-		sidro := sidroURubu(p, x)
-		dolje := redovi.smjesti(x)
+		sirina := sirinaNatpisaUsca(u)
+		sidro := sidroUsca(p, x, sirina)
+		lijevo, desno := rasponNatpisaUsca(x, sirina, sidro)
+		dolje := redovi.smjestiRaspon(lijevo, desno)
 		out = append(out, UsceProfila{Naziv: u.Naziv, Tekst: u.Tekst, X: x, Sidro: sidro, Dolje: dolje})
 	}
 	return out
@@ -938,6 +1001,10 @@ func barJedan(natpisi []string) []string {
 	return natpisi
 }
 
+// nizZaOblacic slaže podatke oblačića uzdužnog profila. Vodostaji idu već
+// zaokruženi u cijele centimetre kao na kartici letve (cmPrognoze): skripta
+// polovicu ispod nule zaokružuje na drugu stranu, pa bi za istu prognozu
+// oblačić i kartica pokazali različit broj.
 func nizZaOblacic(korisne []LetvaProfila, crte []ProfilCrta, xOf func(float64) float64) template.JS {
 	var n nizProfila
 	for _, c := range crte {
@@ -950,13 +1017,13 @@ func nizZaOblacic(korisne []LetvaProfila, crte []ProfilCrta, xOf func(float64) f
 		n.Letve = append(n.Letve, l.Naziv)
 		n.Akum = append(n.Akum, l.Akumulacija)
 		n.X = append(n.X, math.Round(xOf(l.Rkm)*10)/10)
-		n.Jutro = append(n.Jutro, l.JutroCm)
-		n.Uob = append(n.Uob, math.Round(l.UobicajenoCm*10)/10)
-		n.Dugi = append(n.Dugi, math.Round(l.DugiMedijanCm*10)/10)
-		n.SV = append(n.SV, math.Round(l.SrednjakCm*10)/10)
+		n.Jutro = append(n.Jutro, math.Round(l.JutroCm))
+		n.Uob = append(n.Uob, math.Round(l.UobicajenoCm))
+		n.Dugi = append(n.Dugi, math.Round(l.DugiMedijanCm))
+		n.SV = append(n.SV, math.Round(l.SrednjakCm))
 		var sada *float64
 		if l.ImaSada {
-			v := l.SadaCm
+			v := math.Round(l.SadaCm)
 			sada = &v
 		}
 		n.Sada = append(n.Sada, sada)
@@ -966,7 +1033,7 @@ func nizZaOblacic(korisne []LetvaProfila, crte []ProfilCrta, xOf func(float64) f
 		red := make([]*float64, len(n.Sati))
 		for i, d := range n.Sati {
 			if v, ima := l.Cm[d]; ima {
-				v = math.Round(v*10) / 10
+				v = math.Round(v)
 				red[i] = &v
 			}
 		}

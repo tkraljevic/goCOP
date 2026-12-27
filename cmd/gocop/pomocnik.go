@@ -118,8 +118,8 @@ func (p *pomocnikCvora) Zatvori() error {
 
 // zadnjeIzdanjeServera je sat zadnjeg izdanja prognoze u bazi prognoza
 // poslužitelja (false bez baze); čita se pri pozivu alata
-func zadnjeIzdanjeServera(s *web.Server) func() (time.Time, bool) {
-	return func() (time.Time, bool) { return s.Prognoze().ZadnjeIzdano() }
+func zadnjeIzdanjeServera(s *web.Server) func() (time.Time, bool, error) {
+	return func() (time.Time, bool, error) { return s.Prognoze().ZadnjeIzdano() }
 }
 
 // skupineIz su skupine letava za compare_forecasts bez letve, kad ih izvor

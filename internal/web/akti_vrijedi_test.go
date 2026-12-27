@@ -155,7 +155,7 @@ func TestPotvrdaVrijediOdKrozObrazac(t *testing.T) {
 	if otisak == nil {
 		t.Fatal("stranica nacrta nema otisak popisa primatelja")
 	}
-	ovjera := url.Values{"otisak": {otisak[1]}, "potvrda_primatelja": {"1"}}
+	ovjera := url.Values{"otisak": {otisak[1]}, "otisak_nacrta": {otisakNacrtaSaStranice(t, stranica)}, "potvrda_primatelja": {"1"}}
 	if l = zovi(http.MethodPost, "/akti/"+id+"/ovjeri", ovjera).Header().Get("Location"); !strings.Contains(l, "error=") {
 		t.Errorf("ovjera bez potvrde „Vrijedi od”: %s", l)
 	}

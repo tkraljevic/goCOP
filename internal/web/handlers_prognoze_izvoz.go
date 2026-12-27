@@ -40,9 +40,9 @@ func (h *PrognozeHandler) IzvoziPrognoze(w http.ResponseWriter, r *http.Request)
 		zaSazetak = append(zaSazetak, g.Letve...)
 	}
 	h.godisnje(r.Context(), zaSazetak)
-	data := h.podaci(r, h.nacini(r.Context()).PrognozaPrikaz)
+	data := h.podaciZahtjeva(r)
 	if data.Nema {
-		http.Error(w, data.Razlog, http.StatusNotFound)
+		http.Error(w, data.Razlog, statusBezPrognoze(data))
 		return
 	}
 	oznaciRanije(&data, r)
@@ -66,12 +66,23 @@ func (h *PrognozeHandler) IzvoziPrognoze(w http.ResponseWriter, r *http.Request)
 	for i, g := range grafovi {
 		kodovi[i] = g.kod
 	}
-	listoviGodisnjih(k, z, data, grafovi, h.godisnje(r.Context(), kodovi), godisnjiVodostajiVrsta)
-	listoviGodisnjih(k, z, data, grafovi, h.godisnjeVelicine(r.Context(), "protok", kodovi), godisnjiProtociVrsta)
+	godVod, bezVod := h.godisnjeVelicine(r.Context(), "vodostaj", kodovi)
+	listoviGodisnjih(k, z, data, grafovi, godVod, bezVod, godisnjiVodostajiVrsta)
+	godPro, bezPro := h.godisnjeVelicine(r.Context(), "protok", kodovi)
+	listoviGodisnjih(k, z, data, grafovi, godPro, bezPro, godisnjiProtociVrsta)
 	listMetode(k, z, h.metoda(r))
 	// Skriveni list s podacima grafova ide na kraj knjige.
 	sort.SliceStable(k.Listovi, func(i, j int) bool { return !k.Listovi[i].Skriven && k.Listovi[j].Skriven })
 	posaljiXLSX(w, ime, k)
+}
+
+// statusBezPrognoze bira HTTP status izvoza kad podataka nema: 500 pri
+// grešci čitanja baze, 404 kad prognoze stvarno nema.
+func statusBezPrognoze(data PrognozePageData) int {
+	if data.NeProcitano {
+		return http.StatusInternalServerError
+	}
+	return http.StatusNotFound
 }
 
 // listPrognoze piše jednu vodu.
@@ -628,15 +639,7 @@ func listMetode(k *xlsxw.Knjiga, z ZaglavljeIzvoza, m PrognozeMetodaData) {
 		preko(T(m.BezLetvi, xlsxw.Tekst), 18)
 		return
 	}
-	dosezi := make([]string, len(m.RasponDo))
-	for i, d := range m.RasponDo {
-		dosezi[i] = tekstBroja(d)
-	}
-	uvod := "Uz ulaz satnog lanca stoje veličina, kašnjenje i prozor glačanja. Kašnjenje glavnog ulaza ide od " +
-		"male do velike vode. R je koeficijent korelacije računa s mjerenjima, a raspon pola širine raspona na " +
-		strings.Join(dosezi, " / ") + " h. Letve bez satnog lanca imaju samo dnevni model. „Dnevni od” je dan " +
-		"od kojeg na Dravi pri visokoj vodi računa dnevni model; pri niskoj i srednjoj to je 1. ili 2. dan. Na " +
-		"Batini, Aljmašu, Vukovaru i Iloku rade oba modela zajedno svih šest dana."
+	uvod := uvodLetvi(m)
 	preko(T(uvod, xlsxw.Tekst), visinaTeksta(uvod, int(sirina*1.1), 15, 0))
 	r := l.Redak()
 	l.Dodaj(T("Letva", xlsxw.Zaglavlje), T("Satni lanac — ulazi", xlsxw.Zaglavlje), T("R", xlsxw.Zaglavlje),
@@ -671,4 +674,18 @@ func listMetode(k *xlsxw.Knjiga, z ZaglavljeIzvoza, m PrognozeMetodaData) {
 		l.Dodaj(red...)
 		l.Visina(r, visina)
 	}
+}
+
+// uvodLetvi je tekst iznad tablice letvi: što stoji u stupcima, i napomena
+// kad se rasponi ne daju pročitati.
+func uvodLetvi(m PrognozeMetodaData) string {
+	dosezi := make([]string, len(m.RasponDo))
+	for i, d := range m.RasponDo {
+		dosezi[i] = tekstBroja(d)
+	}
+	return spoji(" ", "Uz ulaz satnog lanca stoje veličina, kašnjenje i prozor glačanja. Kašnjenje glavnog ulaza ide od "+
+		"male do velike vode. R je koeficijent korelacije računa s mjerenjima, a raspon pola širine raspona na "+
+		strings.Join(dosezi, " / ")+" h. Letve bez satnog lanca imaju samo dnevni model. „Dnevni od” je dan "+
+		"od kojeg na Dravi pri visokoj vodi računa dnevni model; pri niskoj i srednjoj to je 1. ili 2. dan. Na "+
+		"Batini, Aljmašu, Vukovaru i Iloku rade oba modela zajedno svih šest dana.", m.BezRaspona)
 }

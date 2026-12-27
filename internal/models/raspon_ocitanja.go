@@ -25,7 +25,8 @@ const (
 	KotaNajviseCm        = 40000
 	TemperaturaNajmanjeC = -5.0
 	TemperaturaNajviseC  = 45.0
-	ProtokNajviseM3s     = 100000.0
+	// Ista granica vrijedi i pri gradnji arhive
+	ProtokNajviseM3s = 20000.0
 	// Kiša s kišomjera uz letvu za jedan dan; najviše dnevne oborine u
 	// Hrvatskoj su oko polovice toga.
 	KisaNajviseMm = 300.0
@@ -232,7 +233,7 @@ func opisVremena(kad time.Time) string {
 func cijeliHR(v int) string { return strings.Replace(strconv.Itoa(v), "-", "−", 1) }
 
 // tisuceHR piše velik cijeli broj s razmakom među tisućicama, kako stoji u
-// Pomoći („40 000”, „100 000”)
+// Pomoći („20 000”, „40 000”)
 func tisuceHR(v int) string {
 	s := strconv.Itoa(v)
 	for i := len(s) - 3; i > 0; i -= 3 {

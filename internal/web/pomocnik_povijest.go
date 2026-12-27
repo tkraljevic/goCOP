@@ -106,7 +106,9 @@ func zadnjeIzArhive(ctx context.Context, a *repository.ArhivaRepository, st mode
 }
 
 // zadnjeOcitanje je najnovije očitanje letve s vodostajem koji ide u račun
-// (procjena ili nepouzdano se preskače)
+// (procjena, nepouzdano i vrijednost mjernog uređaja u kvaru se preskaču).
+// Kad se kvar uređaja ne da provjeriti, neprovjerena vrijednost uređaja se
+// ne uzima, dok ručno očitanje prolazi uvijek.
 func zadnjeOcitanje(ctx context.Context, h *StationsHandler, st models.Station) *pomocnik.VrijednostLetve {
 	if h.readingService == nil {
 		return nil
@@ -115,12 +117,30 @@ func zadnjeOcitanje(ctx context.Context, h *StationsHandler, st models.Station) 
 	if err != nil {
 		return nil
 	}
+	kandidati := doPrvogRucnogZaStadij(ocitanja)
+	dobra, ok := h.provjeraKvara().BezKvara(ctx, st.Code, st.Umjerenje(), kandidati)
+	if !ok || len(dobra) == 0 {
+		return nil
+	}
+	rd := dobra[0]
+	return &pomocnik.VrijednostLetve{Cm: float64(*rd.LevelCm), Kad: rd.MeasuredAt, Izvor: "očitanja"}
+}
+
+// doPrvogRucnogZaStadij izdvaja očitanja koja prolaze VodostajZaStadij do
+// prvog ručnog uključivo, pa najnovije ručno očitanje ne traži provjeru
+// kvara ranijih očitanja uređaja.
+func doPrvogRucnogZaStadij(ocitanja []models.Reading) []models.Reading {
+	var out []models.Reading
 	for _, rd := range ocitanja {
-		if rd.VodostajZaStadij() {
-			return &pomocnik.VrijednostLetve{Cm: float64(*rd.LevelCm), Kad: rd.MeasuredAt, Izvor: "očitanja"}
+		if !rd.VodostajZaStadij() {
+			continue
+		}
+		out = append(out, rd)
+		if rd.Source == models.ReadingSourceManual {
+			break
 		}
 	}
-	return nil
+	return out
 }
 
 // danNiza je najviši i najniži vodostaj jednog našeg dana
@@ -220,6 +240,7 @@ func (p PrognozePomocnika) Profil(ctx context.Context, voda string, sat time.Tim
 	}
 	out := pomocnik.UzduzniProfil{Voda: pr.Ime, Izdanje: p.opisIzdanja(ctx, c, izdano, sat), Jutro: pr.JutroOpis,
 		Nula: pr.NulaKratko, Pad: pr.Pad, Izostavljeno: pr.Izostavljeno}
+	out.Izdanje.DnevneNeprocitane = n.bezDnevnih
 	for _, t := range terminiProfila(n.naslovi, n.ciljevi, izdano.Unix()/3600) {
 		out.Termini = append(out.Termini, pomocnik.TerminProfila{Oznaka: t.Oznaka, Naslov: t.Naslov, Opis: t.Opis,
 			Doseg: t.Doseg, Kad: izdano.Add(time.Duration(t.Doseg) * time.Hour)})

@@ -29,7 +29,7 @@ func TestZaboraviJavna(t *testing.T) {
 	if _, err := repo.ImportBatch(ctx, []models.Reading{
 		javnoUBazi(satJavni(1, 6), 120, ""),
 		javnoUBazi(satJavni(1, 6).Add(10*time.Minute), 121, ""),
-		javnoUBazi(satJavni(2, 6), 130, "motritelj javio"),
+		javnoUBazi(satJavni(2, 6), 130, "mjeritelj javio"),
 		javnoUBazi(satJavni(2, 8), 999, ""),
 		javnoUBazi(satJavni(2, 9), 132, ""),
 		javnoUBazi(satJavni(5, 6), 150, ""), // poslije granice

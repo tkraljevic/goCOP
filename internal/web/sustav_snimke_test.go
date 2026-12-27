@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"gocop/internal/models"
+	"gocop/internal/uvoz/his2000"
 )
 
 // Snimka korita nosi kotu nule, ali ne i sustav u kojem su kote. Sustav se
@@ -29,18 +30,18 @@ func TestSustavSnimkeSePrepoznajeIzKoteNule(t *testing.T) {
 		{"nije broj", "kota", ""},
 		{"nula", "0", ""},
 	} {
-		if got := prepoznajSustav(p.kota, stara, nova); got != p.ocekuj {
+		if got := his2000.PrepoznajSustav(p.kota, stara, nova); got != p.ocekuj {
 			t.Errorf("%s (%q): dobiveno %q, očekivano %q", p.opis, p.kota, got, p.ocekuj)
 		}
 	}
 
 	// Letva koja novu kotu još nema ne smije snimku proglasiti HVRS71 samo
 	// zato što se ne poklapa sa starom.
-	if got := prepoznajSustav("121.356", stara, 0); got != "" {
+	if got := his2000.PrepoznajSustav("121.356", stara, 0); got != "" {
 		t.Errorf("bez upisane nove kote dobiveno %q, očekivano prazno", got)
 	}
 	// Ni obrnuto.
-	if got := prepoznajSustav("121.55", 0, nova); got != "" {
+	if got := his2000.PrepoznajSustav("121.55", 0, nova); got != "" {
 		t.Errorf("bez upisane stare kote dobiveno %q, očekivano prazno", got)
 	}
 }

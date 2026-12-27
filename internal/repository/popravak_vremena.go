@@ -83,6 +83,8 @@ var vrijednostOcitanja = strings.Join([]string{
 	`COALESCE('agregat 1: ' || ag_hours_1 || ' h; ', '')`,
 	`COALESCE('agregat 2: ' || ag_hours_2 || ' h; ', '')`,
 	`COALESCE('agregat 3: ' || ag_hours_3 || ' h; ', '')`,
+	`COALESCE((SELECT group_concat('agregat ' || (s.key + 4) || ': ' || s.value || ' h; ', '')
+		FROM json_each(CASE WHEN json_valid(ag_hours_dalje) THEN ag_hours_dalje END) s WHERE s.value IS NOT NULL), '')`,
 	`note`}, " || ")
 
 // danListaSQL je dan dnevnog lista za prikaz; prazno kad se ne da pročitati

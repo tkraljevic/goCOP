@@ -435,11 +435,17 @@ func (s *AktService) kvarStarijih(ctx context.Context, st *models.Station, sva [
 	return s.kvar.Letve(ctx, st, sva[len(sva)-1].MeasuredAt, sva[0].MeasuredAt)
 }
 
+// zaustavljaIzborOcitanja: kad starija očitanja drži zatvorena arhiva, nude se
+// ona iz baze; izbor staje tek kad u bazi nema nijednog.
+func zaustavljaIzborOcitanja(sva []models.Reading, err error) bool {
+	return err != nil && (!errors.Is(err, repository.ErrArhivaZaboravljenih) || len(sva) == 0)
+}
+
 // ocitanjaPrije su očitanja letve za akt (kao OcitanjaZaAkt) starija od
 // prije, najviše limit.
 func (s *AktService) ocitanjaPrije(ctx context.Context, stationID string, prije time.Time, limit int) ([]models.Reading, error) {
 	sva, err := s.readings.List(ctx, repository.ReadingFilter{StationID: stationID, To: prije.Add(-time.Nanosecond), Limit: limit})
-	if err != nil {
+	if zaustavljaIzborOcitanja(sva, err) {
 		return nil, err
 	}
 	return slices.DeleteFunc(sva, func(o models.Reading) bool { return !o.VodostajZaStadij() }), nil
@@ -1153,7 +1159,16 @@ func (s *AktService) Ovjeri(ctx context.Context, perms *models.UserPermissions, 
 	if err := potvrdeOvjere(u, a, p, s.PitanjeKvaraZaOvjeru(ctx, a), s.PregledPrimatelja(ctx, a), time.Now()); err != nil {
 		return nil, nil, err
 	}
-	return s.zakljuciOvjeru(ctx, perms, u, a, time.Now())
+	return s.zakljuciOvjeruSaSkenom(ctx, perms, u, a, time.Now(), nil, ocekivaniOtisakNacrta(a, p))
+}
+
+// ocekivaniOtisakNacrta je otisak koji nacrt mora imati u trenutku upisa
+// ovjere: onaj sa stranice, a bez njega onaj koji je ovjera upravo pročitala.
+func ocekivaniOtisakNacrta(a *models.Akt, p PotvrdaOvjere) string {
+	if p.OtisakNacrta != "" {
+		return p.OtisakNacrta
+	}
+	return a.OtisakNacrta()
 }
 
 // ovjeraSvojimOcima: akt ovjerava prijavljena osoba svojim očima
@@ -1423,13 +1438,13 @@ func (s *AktService) smijeStornirati(ctx context.Context, perms *models.UserPerm
 // dionicama mijenja se ovlašću samog akta, ne ovlastima onoga tko radnju
 // izvodi u programu.
 func (s *AktService) zakljuciOvjeru(ctx context.Context, potpisnikPerms *models.UserPermissions, u *models.User, a *models.Akt, sad time.Time) (*models.Akt, []string, error) {
-	return s.zakljuciOvjeruSaSkenom(ctx, potpisnikPerms, u, a, sad, nil)
+	return s.zakljuciOvjeruSaSkenom(ctx, potpisnikPerms, u, a, sad, nil, "")
 }
 
 // zakljuciOvjeruSaSkenom dovršava ovjeru kao zakljuciOvjeru; sken je sken
 // potpisanog akta kad se akt ovjerava skenom: postaje izvornik u istom
 // upisu, pa ostaje samo uz ovjeren akt.
-func (s *AktService) zakljuciOvjeruSaSkenom(ctx context.Context, potpisnikPerms *models.UserPermissions, u *models.User, a *models.Akt, sad time.Time, sken *repository.Izvornik) (*models.Akt, []string, error) {
+func (s *AktService) zakljuciOvjeruSaSkenom(ctx context.Context, potpisnikPerms *models.UserPermissions, u *models.User, a *models.Akt, sad time.Time, sken *repository.Izvornik, otisakNacrta string) (*models.Akt, []string, error) {
 	a.Godina = a.Vrijedi.In(models.Zagreb).Year()
 	a.Status = models.AktOvjeren
 	a.OvjerioID, a.Ovjerio, a.OvjerenoAt, a.Cvor = u.ID.String(), u.FullName, &sad, s.cvor
@@ -1438,7 +1453,7 @@ func (s *AktService) zakljuciOvjeruSaSkenom(ctx context.Context, potpisnikPerms 
 	// Broj se dodjeljuje u istom koraku u kojem se akt upisuje, pa ga ovaj
 	// čvor ne može dati dvaput (Odluke (8. 10. 2026.), pitanje 4); potpis
 	// ključem čvora pokriva i oznaku, pa nastaje tek kad je broj poznat.
-	if err := s.repo.OvjeriAktSaSkenom(ctx, a, s.potpisiKljucemCvora, sken); err != nil {
+	if err := s.repo.OvjeriAktSaSkenom(ctx, a, s.potpisiKljucemCvora, sken, otisakNacrta); err != nil {
 		return nil, nil, err
 	}
 	// akt je ovjeren: ostali koraci ne ovise o vezi s preglednikom
@@ -1614,7 +1629,7 @@ func (s *AktService) UcitajSkenirani(ctx context.Context, perms *models.UserPerm
 	}
 	h := sha256.Sum256(pdf)
 	a.Rucno = &models.RucniPotpis{PotpisnikID: potpisnik.ID.String(), Potpisnik: potpisnik.FullName, Sazetak: hex.EncodeToString(h[:]), Ucitao: u.FullName, UcitanoAt: time.Now()}
-	return s.zakljuciOvjeruSaSkenom(ctx, potpisnikPerms, potpisnik, a, time.Now(), &repository.Izvornik{AktID: a.ID, PDF: pdf, Sazetak: a.Rucno.Sazetak})
+	return s.zakljuciOvjeruSaSkenom(ctx, potpisnikPerms, potpisnik, a, time.Now(), &repository.Izvornik{AktID: a.ID, PDF: pdf, Sazetak: a.Rucno.Sazetak}, ocekivaniOtisakNacrta(a, p))
 }
 
 // smijeUcitatiSken: sken ovjere učitava osoba koja akt smije ovjeriti,
@@ -1683,7 +1698,7 @@ func (s *AktService) OcitanjaZaAkt(ctx context.Context, stationID string, limit 
 		limit = 200
 	}
 	sva, err := s.readings.List(ctx, repository.ReadingFilter{StationID: stationID, Limit: limit})
-	if err != nil {
+	if zaustavljaIzborOcitanja(sva, err) {
 		return nil, err
 	}
 	out := sva[:0]

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"log"
 	"math"
 	"time"
 
@@ -21,8 +22,8 @@ type Razmjena interface {
 type IzvoriRacunala struct {
 	Razmjena Razmjena
 	// ZadnjeIzdanje je sat zadnjeg izdanja prognoze u bazi prognoza; false
-	// kad baze ili izdanja nema
-	ZadnjeIzdanje func() (time.Time, bool)
+	// kad baze ili izdanja nema, a greška kad se baza ne da pročitati
+	ZadnjeIzdanje func() (time.Time, bool, error)
 	// Dnevnik je staza dnevnika čvora (gocop.log uz bazu); prazno: nema ga
 	Dnevnik string
 	Sat     func() time.Time // prazno: time.Now
@@ -32,6 +33,7 @@ type IzvoriRacunala struct {
 const (
 	bezRazmjene       = "Nijedna razmjena s drugim računalom još nije uspjela."
 	bezIzdanja        = "Na ovom računalu nema izdanja prognoze."
+	izdanjeNecitljivo = "Zadnje izdanje prognoze trenutačno se ne da pročitati, pa se ne zna kad je izdano."
 	samoAdminRacunala = "Stanje ostalih računala u mreži i dnevnik vidi samo globalni administrator."
 )
 
@@ -42,7 +44,7 @@ func AlatiRacunala(iz IzvoriRacunala) []Alat {
 		iz.Sat = time.Now
 	}
 	if iz.ZadnjeIzdanje == nil {
-		iz.ZadnjeIzdanje = func() (time.Time, bool) { return time.Time{}, false }
+		iz.ZadnjeIzdanje = func() (time.Time, bool, error) { return time.Time{}, false, nil }
 	}
 	return []Alat{{
 		Ime: "get_node_status",
@@ -115,7 +117,12 @@ func (iz IzvoriRacunala) getNodeStatus(ctx context.Context, k Korisnik, _ json.R
 
 // dodajIzdanje upisuje zadnje izdanje prognoze i koliko je sati staro
 func (iz IzvoriRacunala) dodajIzdanje(out *StanjeRacunalaJa, sad time.Time) {
-	izdano, ok := iz.ZadnjeIzdanje()
+	izdano, ok, err := iz.ZadnjeIzdanje()
+	if err != nil {
+		log.Printf("pomoćnik: zadnje izdanje prognoze se ne da pročitati: %v", err)
+		out.ForecastNote = izdanjeNecitljivo
+		return
+	}
 	if !ok {
 		out.ForecastNote = bezIzdanja
 		return

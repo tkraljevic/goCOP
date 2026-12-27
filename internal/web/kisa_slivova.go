@@ -129,8 +129,9 @@ func (s *Server) podaciKiseSlivova(ctx context.Context) kisaSlivovaPodaci {
 	}
 	nazivSliva, nazivLetve := s.naziviSlivova(ctx), s.naziviLetava(ctx)
 	p.Izdano = s.izdanjePorasta(ctx, dnevne)
+	polazista, polazistaGreska := s.ucitajPolazistaKise(p.Izdano)
 	izvor := izvorPorasta{izdano: p.Izdano, nizovi: s.prognozeH.nizoviZaslona(ctx, p.Izdano), dnevne: dnevne,
-		polazista: s.prognoze.PolazistaZa(p.Izdano)}
+		polazista: polazista}
 	for _, st := range stanja {
 		x := slivUKisi(st, nazivSliva[st.Sliv], nazivLetve, izvor)
 		p.Slivovi = append(p.Slivovi, x)
@@ -139,7 +140,33 @@ func (s *Server) podaciKiseSlivova(ctx context.Context) kisaSlivovaPodaci {
 		}
 	}
 	postaviOcjenuKise(&p)
+	dodajNapomenuPolazista(&p, polazistaGreska)
 	return p
+}
+
+// ucitajPolazistaKise čita vodostaje u satu izdanja za porast na kartici
+// kiše po slivovima; pri grešci čitanja zapisuje uzrok u dnevnik programa.
+func (s *Server) ucitajPolazistaKise(izdano time.Time) (map[string]float64, bool) {
+	polazista, err := s.prognoze.PolazistaZa(izdano)
+	if err != nil {
+		s.greskeKise.zapisi(time.Now(), "polazišta", "kiša po slivovima: polazišta izdanja se ne daju pročitati: %v", err)
+		return nil, true
+	}
+	return polazista, false
+}
+
+// dodajNapomenuPolazista dodaje kartici kiše kratku poruku kad se polazišta
+// prognoze trenutačno ne daju pročitati.
+func dodajNapomenuPolazista(p *kisaSlivovaPodaci, greska bool) {
+	if !greska {
+		return
+	}
+	const poruka = "Polazišta prognoze trenutačno se ne daju pročitati, pa je porast računat od dnevnog prosjeka."
+	if p.Djelomicno == "" {
+		p.Djelomicno = poruka
+		return
+	}
+	p.Djelomicno += " " + poruka
 }
 
 // naziviSlivova su imena međuslivova iz registra kišomjera po oznaci
@@ -203,11 +230,11 @@ func (s *Server) izdanjePorasta(ctx context.Context, dnevne map[string][]prognoz
 	if sat, ranije := IzdanjeZahtjeva(ctx); ranije {
 		return time.Unix(sat*3600, 0)
 	}
-	t, ima := s.prognoze.ZadnjeIzdano()
-	if !ima {
-		return time.Time{}
+	t, _, err := s.prognoze.ZadnjeIzdano()
+	if err != nil {
+		log.Printf("porast letava uz kišu: zadnje izdanje nije pročitano: %v", err)
 	}
-	return t
+	return t // bez izdanja nula
 }
 
 // slivUKisi slaže međusliv za pločicu: ime, najveći porast svake letve u
@@ -277,9 +304,10 @@ func najveciPorast(d []prognoza.DnevnaIzdana, polaziste float64, imaPolaziste bo
 func cijeliCm(v float64) float64 { return math.Round(v) }
 
 var kisaSlivovaTmpl = template.Must(template.New("kisa").Funcs(template.FuncMap{
-	"mm":  func(v float64) string { return strings.Replace(strconv.FormatFloat(v, 'f', 1, 64), ".", ",", 1) },
-	"cm":  func(v float64) string { return strconv.FormatFloat(v, 'f', 0, 64) },
-	"sat": func(t time.Time) string { return t.In(models.Zagreb).Format("02.01. u 15 h") },
+	"mmBarem": mmBarem,
+	"mm":      func(v float64) string { return strings.Replace(strconv.FormatFloat(v, 'f', 1, 64), ".", ",", 1) },
+	"cm":      func(v float64) string { return strconv.FormatFloat(v, 'f', 0, 64) },
+	"sat":     func(t time.Time) string { return t.In(models.Zagreb).Format("02.01. u 15 h") },
 	"icon": func(name string) template.HTML {
 		return template.HTML(`<svg class="icon" aria-hidden="true"><use href="/static/img/icons.svg#` + template.HTMLEscapeString(name) + `"/></svg>`)
 	},
@@ -297,7 +325,7 @@ var kisaSlivovaTmpl = template.Must(template.New("kisa").Funcs(template.FuncMap{
       <strong>{{.Sliv}} · {{.Naziv}}</strong>
       <span class="reg-card-sub">{{.Zasto}} — {{.Ucestalost}}{{if .Zadrzano}} · ` + prognoza.TekstZadrzano + `{{end}}</span>
     </div>
-    <div class="kisa-brojke">palo 24 h <strong>{{mm .Palo24}} mm</strong> · 72 h <strong>{{mm .Palo72}} mm</strong> · očekuje se 48 h <strong>{{mm .Dolazi48}} mm</strong></div>
+    <div class="kisa-brojke">palo 24 h <strong>{{mm .Palo24}} mm</strong> · 72 h <strong>{{if .ImaPalo72}}{{mm .Palo72}} mm{{else}}{{mmBarem .BaremPalo72 false}}{{end}}</strong> · očekuje se 48 h <strong>{{if .ImaDolazi48}}{{mm .Dolazi48}} mm{{else}}{{mmBarem .BaremDolazi48 false}}{{end}}</strong></div>
     <div class="kisa-letve">{{icon "trending-up"}} Voda će rasti na:
       {{range $i, $l := .Letve}}{{if $i}}, {{end}}<strong>{{$l.Naziv}}</strong>{{if $l.Ima}}{{if ge $l.Cm 5.0}} <span class="kisa-porast">+{{cm $l.Cm}} cm {{$l.Kada}}</span>{{end}}{{end}}{{end}}
       {{with .BezPrognoze}}<span class="reg-card-sub">({{.}})</span>{{end}}
@@ -326,8 +354,8 @@ var kisaSlivovaTmpl = template.Must(template.New("kisa").Funcs(template.FuncMap{
       {{range .Slivovi}}<tr{{if .Klasa}} class="{{.Klasa}}"{{end}}>
         <td><strong>{{.Sliv}}</strong> <span class="reg-card-sub">{{.Naziv}}</span></td>
         <td class="mono" style="text-align:right;">{{if .Ima}}{{mm .Palo24}}{{else}}—{{end}}</td>
-        <td class="mono" style="text-align:right;">{{if .Ima}}{{mm .Palo72}}{{else}}—{{end}}</td>
-        <td class="mono" style="text-align:right;">{{if .Ima}}{{mm .Dolazi48}}{{else}}—{{end}}</td>
+        <td class="mono" style="text-align:right;">{{if .ImaPalo72}}{{mm .Palo72}}{{else}}—{{end}}</td>
+        <td class="mono" style="text-align:right;">{{if .ImaDolazi48}}{{mm .Dolazi48}}{{else}}—{{end}}</td>
         <td class="mono reg-card-sub" style="text-align:right;">{{with index .Pragovi.Dan3 0}}{{mm .}}{{else}}—{{end}}</td>
       </tr>{{end}}
       </tbody>

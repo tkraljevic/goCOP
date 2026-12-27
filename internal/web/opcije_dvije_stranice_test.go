@@ -39,7 +39,7 @@ func TestSpremanjeJedneStraniceOpcijaCuvaDrugu(t *testing.T) {
 
 	opcijeH := NewAktiHandler(func() *service.AktService { return akti }, users, nil, nil, nil, nil, nil)
 	prognozeH := &PrognozeHandler{}
-	prognozeH.SetOpcije(akti.Opcije, akti.IzmijeniOpcije)
+	prognozeH.SetOpcije(akti.ProcitajOpcije, akti.IzmijeniOpcije)
 	bazaH := &DBMaintHandler{}
 	bazaH.SetIzmjenaOpcija(akti.IzmijeniOpcije)
 	uprava := &models.User{FullName: "Uprava", IsGlobalAdmin: true}

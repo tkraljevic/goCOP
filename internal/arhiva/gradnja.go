@@ -506,16 +506,28 @@ func (o Sirotan) redakIspisa() string {
 }
 
 // bezDatoteke vraća nizove, snimke korita i krivulje protoka koji stoje u
-// arhivi bez datoteke u stablu. Snimke i krivulje idu na isti popis, jer i njih
-// miče čovjek, a ne gradnja.
+// arhivi bez datoteke u stablu, a pritom briše ispravljene nizove bez
+// datoteke (za slaganje arhive). Snimke i krivulje idu na isti popis, jer i
+// njih miče čovjek, a ne gradnja.
 func bezDatoteke(db *sql.DB, koren string, nizovi map[string]*niz, samo string,
 	nedostupni map[string]bool) ([]Sirotan, error) {
+	return bezDatotekeUz(db, koren, nizovi, samo, nedostupni, true)
+}
+
+// bezDatotekeUz traži sirotane u arhivi; kad je brisiIspravljene laž (samo
+// pregled), ispravljene nizove bez datoteke preskače bez pisanja u bazu.
+func bezDatotekeUz(db *sql.DB, koren string, nizovi map[string]*niz, samo string,
+	nedostupni map[string]bool, brisiIspravljene bool) ([]Sirotan, error) {
 	out, err := nadiSirotane(db, nizovi, samo, nedostupni)
 	if err != nil {
 		return nil, err
 	}
-	if out, err = makniIspravljeneBezDatoteke(db, out); err != nil {
-		return nil, err
+	if brisiIspravljene {
+		if out, err = makniIspravljeneBezDatoteke(db, out); err != nil {
+			return nil, err
+		}
+	} else {
+		out = bezIspravljenihSirotana(out)
 	}
 	snimke, err := snimkeBezDatoteke(db, koren, samo)
 	if err != nil {
@@ -555,9 +567,52 @@ func krivuljeBezDatoteke(db Izvrsitelj, koren, samo string) ([]Sirotan, error) {
 	return out, nil
 }
 
+// citajPodmape vraća nazive podmapa u mapi, poredane po nazivu; mapa koje
+// nema vraća prazan popis bez greške.
+func citajPodmape(dir string) ([]string, error) {
+	unosi, err := os.ReadDir(dir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var imena []string
+	for _, u := range unosi {
+		if u.IsDir() {
+			imena = append(imena, u.Name())
+		}
+	}
+	return imena, nil
+}
+
+// datotekePodmape vraća sve datoteke iz <koren>/<sliv>/<letva>/<podmapa>/<uzorak>
+// bez filepath.Glob nad stazom korijena, poredane po slivu, letvi i nazivu.
+func datotekePodmape(koren, podmapa, uzorak string) ([]string, error) {
+	slivovi, err := citajPodmape(koren)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, sliv := range slivovi {
+		letve, err := citajPodmape(filepath.Join(koren, sliv))
+		if err != nil {
+			return nil, err
+		}
+		for _, letva := range letve {
+			puts, err := DatotekePoUzorku(filepath.Join(koren, sliv, letva, podmapa), uzorak)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, puts...)
+		}
+	}
+	return out, nil
+}
+
 // letveSDatotekomKrivulja vraća letve koje u stablu imaju datoteku krivulja.
 func letveSDatotekomKrivulja(koren string) (map[string]bool, error) {
-	puts, err := filepath.Glob(filepath.Join(koren, "*", "*", "hq", "*_hq_krivulje.csv"))
+	puts, err := datotekePodmape(koren, "hq", "*_hq_krivulje.csv")
 	if err != nil {
 		return nil, err
 	}
@@ -639,7 +694,7 @@ func snimkeBezSvojeDatoteke(sve []Sirotan, letve map[string]string, uStablu map[
 // datoteke snimki koje se ne daju pročitati. Dan snimke čita se iz datoteke,
 // kao i pri gradnji, a ne iz njezina imena.
 func snimkeUStablu(koren, samo string) (map[string]bool, []Sirotan, error) {
-	puts, err := filepath.Glob(filepath.Join(koren, "*", "*", "profil", "*.csv"))
+	puts, err := datotekePodmape(koren, "profil", "*.csv")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1124,11 +1179,11 @@ func mogucaVrijednost(velicina string, v float64) bool {
 // najviseOdNule su veličine koje ne mogu biti negativne, s granicom ispod
 // koje vrijednost još postoji.
 var najviseOdNule = map[string]float64{
-	"protok":         100000, // m³/s
-	"oborina":        1000,   // mm u satu ili danu; najveća satna u nas je ispod 100
-	"snijeg":         1000,   // mm vode u satu ili danu
-	"visina-snijega": 2000,   // cm
-	"snijeg-na-tlu":  20000,  // mm vode; na ledenjacima zna biti i nekoliko metara
+	"protok":         models.ProtokNajviseM3s,
+	"oborina":        1000,  // mm u satu ili danu; najveća satna u nas je ispod 100
+	"snijeg":         1000,  // mm vode u satu ili danu
+	"visina-snijega": 2000,  // cm
+	"snijeg-na-tlu":  20000, // mm vode; na ledenjacima zna biti i nekoliko metara
 }
 
 // citaj vraća retke datoteke kakvi jesu, bez nemogućih vrijednosti; ispade
@@ -1409,7 +1464,7 @@ func poravnanjaProfila(koren string) (map[string]Poravnanje, error) {
 }
 
 func profili(db *sql.DB, koren, samo string, poravnanja map[string]Poravnanje) error {
-	puts, err := filepath.Glob(filepath.Join(koren, "*", "*", "profil", "*.csv"))
+	puts, err := datotekePodmape(koren, "profil", "*.csv")
 	if err != nil {
 		return err
 	}
@@ -1574,7 +1629,7 @@ func kotaNule(ostatak string) (float64, string, error) {
 // a krivulja iz datoteke ne zamjenjuje drukčiju krivulju istog početka
 // valjanosti, nego se vraća kao neupisana.
 func krivulje(db *sql.DB, koren, samo string) (krivuljeGradnje, error) {
-	puts, err := filepath.Glob(filepath.Join(koren, "*", "*", "hq", "*_hq_krivulje.csv"))
+	puts, err := datotekePodmape(koren, "hq", "*_hq_krivulje.csv")
 	if err != nil {
 		return krivuljeGradnje{}, err
 	}
@@ -1951,6 +2006,11 @@ func ZadanaTocnost(izvor string) float64 { return zadanaTocnost(izvor) }
 // kaže je li točnost, red ili uključenost izvora postavka ovog računala.
 func ZadaniIzvori() []Izvor { return slices.Clone(zadaniIzvori) }
 
+const (
+	napomenaNoviIzvor = "novi izvor — uključiti ručno"
+	napomenaKvar      = "sati mjernog uređaja u kvaru; ne ulazi u račun"
+)
+
 // upisiZadaneIzvore puni tablicu prvi put i dopunjuje ju izvorima koji su se
 // u međuvremenu pojavili u nizovima. Novi izvor ulazi **isključen**: bolje da
 // čeka odluku nego da tiho promijeni brojeve po kojima se brani od poplave.
@@ -1969,10 +2029,26 @@ func upisiZadaneIzvore(db Izvrsitelj) error {
 	if _, err := db.Exec(`UPDATE izvori SET napomena = ? WHERE napomena = ?`, napomenaIspravljeno, napomenaPrijeSpoja); err != nil {
 		return fmt.Errorf("napomena ispravljenih izvora: %w", err)
 	}
+	if err := upisiKvarIzvore(db); err != nil {
+		return err
+	}
 	_, err := db.Exec(`INSERT OR IGNORE INTO izvori (naziv, tocnost, red, ukljucen, napomena)
-		SELECT DISTINCT izvor, ?, 20, 0, 'novi izvor — uključiti ručno'
-		FROM nizovi WHERE izvor NOT LIKE 'preracun-%'`, zadanaTocnost(""))
+		SELECT DISTINCT izvor, ?, 20, 0, ?
+		FROM nizovi WHERE izvor NOT LIKE 'preracun-%'`, zadanaTocnost(""), napomenaNoviIzvor)
 	return err
+}
+
+func upisiKvarIzvore(db Izvrsitelj) error {
+	if _, err := db.Exec(`INSERT OR IGNORE INTO izvori (naziv, tocnost, red, ukljucen, napomena)
+		SELECT DISTINCT izvor, ?, 20, 0, ? FROM nizovi WHERE izvor LIKE ?`,
+		zadanaTocnost(""), napomenaKvar, "%"+nastavakKvara); err != nil {
+		return fmt.Errorf("upis izvora u kvaru: %w", err)
+	}
+	if _, err := db.Exec(`UPDATE izvori SET napomena = ? WHERE naziv LIKE ? AND napomena = ?`,
+		napomenaKvar, "%"+nastavakKvara, napomenaNoviIzvor); err != nil {
+		return fmt.Errorf("napomena izvora u kvaru: %w", err)
+	}
+	return nil
 }
 
 // Izvori vraća sve izvore koje arhiva poznaje, po redu povjerenja. Služi
@@ -2018,7 +2094,10 @@ func PostaviIzvor(db *sql.DB, i Izvor) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("izvor %q: %w", i.Naziv, err)
 	}
-	i = zaUpis(prije, i)
+	i, err = zaUpis(prije, i)
+	if err != nil {
+		return nil, err
+	}
 	if _, err := db.Exec(`UPDATE izvori SET tocnost=?, red=?, ukljucen=?, mapa=?, napomena=? WHERE naziv=?`,
 		i.Tocnost, i.Red, i.Ukljucen, i.Mapa, i.Napomena, i.Naziv); err != nil {
 		return nil, fmt.Errorf("upis izvora %q: %w", i.Naziv, err)
@@ -2028,7 +2107,11 @@ func PostaviIzvor(db *sql.DB, i Izvor) ([]string, error) {
 	if !mijenjaSpoj(prije, i) {
 		return nil, nil
 	}
-	rows, err := db.Query(`SELECT DISTINCT letva FROM nizovi WHERE izvor=? ORDER BY letva`, i.Naziv)
+	return letveIzvora(db, i.Naziv)
+}
+
+func letveIzvora(db *sql.DB, naziv string) ([]string, error) {
+	rows, err := db.Query(`SELECT DISTINCT letva FROM nizovi WHERE izvor=? ORDER BY letva`, naziv)
 	if err != nil {
 		return nil, err
 	}
@@ -2045,17 +2128,21 @@ func PostaviIzvor(db *sql.DB, i Izvor) ([]string, error) {
 }
 
 // zaUpis je izvor kako se upisuje: preračunu kvačica ostaje kakva je bila,
-// jer je spajanje ne čita, a stranica je i ne šalje. Ispravljeni izvor i
-// niz kvarova uvijek su isključeni: ispravljeni ulazi u spoj uz svoj
-// izvorni niz (ispraviSatne), a niz kvarova nikad.
-func zaUpis(prije, i Izvor) Izvor {
+// jer je spajanje ne čita, a stranica je i ne šalje. Ispravljeni izvor je
+// uvijek isključen (ulazi u spoj uz svoj izvorni niz), a izravno uključivanje
+// niza kvarova (-kvar) odbija se s porukom jer ti sati ne smiju u račun.
+func zaUpis(prije, i Izvor) (Izvor, error) {
 	switch {
 	case JePreracun(i.Naziv):
 		i.Ukljucen = prije.Ukljucen
-	case JeIspravljeno(i.Naziv), jeKvar(i.Naziv):
+	case JeIspravljeno(i.Naziv):
 		i.Ukljucen = false
+	case jeKvar(i.Naziv):
+		if i.Ukljucen {
+			return i, fmt.Errorf("izvor %q čuva sate mjernog uređaja u kvaru i ne može se uključiti u spojeni niz", i.Naziv)
+		}
 	}
-	return i
+	return i, nil
 }
 
 // mijenjaSpoj javlja mijenja li izmjena izvora spojeni niz. Napomena ne
@@ -2525,7 +2612,7 @@ func Sirotani(db *sql.DB, koren string) ([]Sirotan, error) {
 			}
 		}
 	}
-	return bezDatoteke(db, koren, nizovi, "", nedostupni)
+	return bezDatotekeUz(db, koren, nizovi, "", nedostupni, false)
 }
 
 // MakniKrivulje briše iz arhive krivulje protoka letve kojoj datoteke krivulja

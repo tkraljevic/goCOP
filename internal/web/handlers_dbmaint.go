@@ -470,6 +470,31 @@ func brojRedakaBaze(ctx context.Context, db *sql.DB, upit, naziv string, dst *in
 	return true
 }
 
+// rokSazimanjaZaUpis provjerava upisani broj dana za „Sažmi povijest”.
+// Prazno polje znači zadani rok (DefaultKeepDays). Neispravan upis odbija
+// bez sažimanja i kaže koji broj prima.
+func rokSazimanjaZaUpis(sirovo string, brisanje bool) (int, error) {
+	s := strings.TrimSpace(sirovo)
+	if s == "" {
+		return DefaultKeepDays, nil
+	}
+	raspon := "cijeli broj 1 ili više"
+	if brisanje {
+		raspon = "cijeli broj 0 ili više"
+	}
+	days, err := strconv.Atoi(s)
+	if err != nil {
+		return 0, fmt.Errorf("rok sažimanja „%s” nije ispravan: upiši %s (ili ostavi prazno za %d dana)", s, raspon, DefaultKeepDays)
+	}
+	if days == 0 && !brisanje {
+		return 0, fmt.Errorf("rok sažimanja mora biti cijeli broj 1 ili više (za rok 0 prvo uključi Brisanje povijesti verzija u Opcijama)")
+	}
+	if days < 0 {
+		return 0, fmt.Errorf("rok sažimanja mora biti %s (ili ostavi prazno za %d dana)", raspon, DefaultKeepDays)
+	}
+	return days, nil
+}
+
 // HandleCompact sažima knjigu: ostaju zadnje verzije i spomenici
 func (h *DBMaintHandler) HandleCompact(w http.ResponseWriter, r *http.Request) {
 	if err := requireAdmin(r); err != nil {
@@ -480,9 +505,10 @@ func (h *DBMaintHandler) HandleCompact(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, "/administracija/baza", "error", "Neispravan zahtjev")
 		return
 	}
-	days, _ := strconv.Atoi(r.FormValue("days"))
-	if days < 1 && !(r.FormValue("days") == "0" && h.brisanjePovijesti(r.Context())) {
-		days = DefaultKeepDays
+	days, err := rokSazimanjaZaUpis(r.FormValue("days"), h.brisanjePovijesti(r.Context()))
+	if err != nil {
+		redirectWith(w, r, "/administracija/baza", "error", "Povijest izmjena nije sažeta: "+err.Error()+".")
+		return
 	}
 	// dnevni list vodočuvara složen iz povijesti prvo se upisuje kakav
 	// vrijedi, da sažimanje ne vrati nacrt preko predanog lista
@@ -776,9 +802,9 @@ func jeCop(put string) bool {
 func humanBytes(n int64) string {
 	switch {
 	case n >= 1<<30:
-		return fmt.Sprintf("%.2f GB", float64(n)/(1<<30))
+		return strings.Replace(fmt.Sprintf("%.2f GB", float64(n)/(1<<30)), ".", ",", 1)
 	case n >= 1<<20:
-		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+		return strings.Replace(fmt.Sprintf("%.1f MB", float64(n)/(1<<20)), ".", ",", 1)
 	case n >= 1<<10:
 		return fmt.Sprintf("%.0f KB", float64(n)/(1<<10))
 	}

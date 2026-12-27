@@ -255,8 +255,8 @@ func TestNizKvarovaNeUlaziUSpoj(t *testing.T) {
 	if _, err := db.Exec(`UPDATE izvori SET ukljucen = 1 WHERE naziv = 'hv-uzivo'`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := PostaviIzvor(db, Izvor{Naziv: kvar, Tocnost: 3, Red: 1, Ukljucen: true}); err != nil {
-		t.Fatal(err)
+	if _, err := PostaviIzvor(db, Izvor{Naziv: kvar, Tocnost: 3, Red: 1, Ukljucen: true}); err == nil {
+		t.Fatal("uključivanje niza kvarova mora biti odbijeno s porukom")
 	}
 	if n := broj(t, db, `SELECT count(*) FROM izvori WHERE naziv = ? AND ukljucen`, kvar); n != 0 {
 		t.Error("niz kvarova se dao uključiti na stranici izvora")

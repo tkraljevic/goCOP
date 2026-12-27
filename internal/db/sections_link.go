@@ -350,6 +350,223 @@ func (l *Linker) Link(ctx context.Context, sec *models.Section) error {
 	return nil
 }
 
+// LinkNewGauges veže vodomjere iz Plana na postaje za nove retke i prenosi
+// postojeću vezu za retke premještene na drugu poddionicu iste vode. Kad su se
+// poddionice vode promijenile, premještaj se ne da razlikovati od pomaknutog
+// rednog broja, pa se vežu samo dodani retci: maknuta letva ne smije se
+// vratiti. Kod nove dionice (prev == nil ili bez šifre) veže sve retke.
+func (l *Linker) LinkNewGauges(sec, prev *models.Section) {
+	if prev == nil || prev.Code == "" {
+		for i := range sec.Parts {
+			l.linkStations(&sec.Parts[i])
+		}
+		return
+	}
+	stari := vodomjeriPoPoddionici(prev.Parts)
+	nestali := l.nestaleVeze(sec.Parts, prev.Parts)
+	sad, prije := oznakePoddionica(sec.Parts), oznakePoddionica(prev.Parts)
+	dodani := l.bezMaknutih(dodaniVodomjeri(sec.Parts, prev.Parts), prev.Parts)
+	broj := map[string]int{}
+	for i := range sec.Parts {
+		p := &sec.Parts[i]
+		kljuc, voda := kljucPoddionice(p.WatercourseCode, broj), p.WatercourseCode
+		if istePoddionice(sad[voda], prije[voda]) {
+			l.veziNoveIPremjestene(p, stari[kljuc], nestali)
+			continue
+		}
+		l.linkGauges(p, noviVodomjeri(p, stari[kljuc], dodani))
+	}
+}
+
+// oznakePoddionica su po vodi, redom, oznake njezinih poddionica: obala, opis
+// dijela i kilometri na metar. Po njima se vidi stoji li poddionica na istom
+// mjestu na kojem je bila pri prošlom spremanju.
+func oznakePoddionica(parts []models.SectionPart) map[string][]string {
+	km := func(v *float64) string {
+		if v == nil {
+			return "-"
+		}
+		return fmt.Sprintf("%.3f", *v)
+	}
+	out := map[string][]string{}
+	for _, p := range parts {
+		out[p.WatercourseCode] = append(out[p.WatercourseCode],
+			strings.Join([]string{p.Bank, strings.TrimSpace(p.Extent), km(p.KmFrom), km(p.KmTo)}, "|"))
+	}
+	return out
+}
+
+// istePoddionice javlja da su poddionice jedne vode ostale iste i istim redom.
+// Dvije s istom oznakom ne razlikuju se, pa ni njihov red nije pouzdan.
+func istePoddionice(sad, prije []string) bool {
+	vidjeno := map[string]bool{}
+	for _, o := range sad {
+		if vidjeno[o] {
+			return false
+		}
+		vidjeno[o] = true
+	}
+	return slices.Equal(sad, prije)
+}
+
+// dodaniVodomjeri su nazivi kojih na vodi ima više redaka nego prije. Sam redni
+// broj poddionice nije dovoljan: kad se jedna poddionica obriše ili umetne,
+// ostale promijene broj, a njihovi su redci isti kao i prije.
+func dodaniVodomjeri(sad, prije []models.SectionPart) map[vodomjerNaVodi]bool {
+	brojSad, brojPrije := brojVodomjera(sad), brojVodomjera(prije)
+	out := map[vodomjerNaVodi]bool{}
+	for k, n := range brojSad {
+		if n > brojPrije[k] {
+			out[k] = true
+		}
+	}
+	return out
+}
+
+// bezMaknutih iz dodanih naziva izbacuje one koji su na toj vodi već stajali
+// bez veze na letvu koju registar ima. Kad se poddionice pomaknu, dodani se
+// redak ne razlikuje od onoga s kojeg je letva maknuta, pa bi se ona vratila;
+// takav redak veže osoba gumbom „Dodaj letvu”.
+func (l *Linker) bezMaknutih(dodani map[vodomjerNaVodi]bool, prije []models.SectionPart) map[vodomjerNaVodi]bool {
+	for _, p := range prije {
+		for _, g := range p.Gauges {
+			if g.IsGauge() && len(l.postajeVodomjera(g, p.WatercourseCode)) > 0 && l.vezaRedka(p, g) == "" {
+				delete(dodani, vodomjerNaVodi{p.WatercourseCode, strings.TrimSpace(g.StationName)})
+			}
+		}
+	}
+	return dodani
+}
+
+// brojVodomjera je broj redaka svakog naziva vodomjera na pojedinoj vodi.
+func brojVodomjera(parts []models.SectionPart) map[vodomjerNaVodi]int {
+	out := map[vodomjerNaVodi]int{}
+	for _, p := range parts {
+		for _, g := range p.Gauges {
+			out[vodomjerNaVodi{p.WatercourseCode, strings.TrimSpace(g.StationName)}]++
+		}
+	}
+	return out
+}
+
+// noviVodomjeri su redci poddionice kojih na njoj nije bilo, a na vodi su dodani.
+func noviVodomjeri(p *models.SectionPart, stari map[string]int, dodani map[vodomjerNaVodi]bool) []models.GaugeItem {
+	var out []models.GaugeItem
+	for _, g := range p.Gauges {
+		ime := strings.TrimSpace(g.StationName)
+		if stari[ime] == 0 && dodani[vodomjerNaVodi{p.WatercourseCode, ime}] {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+// vodomjerNaVodi je naziv vodomjera iz Plana na jednoj vodi
+type vodomjerNaVodi struct {
+	voda, ime string
+}
+
+// kljucDijela prepoznaje poddionicu između dva spremanja: po vodi i po redu
+// među poddionicama iste vode.
+type kljucDijela struct {
+	voda string
+	red  int
+}
+
+func kljucPoddionice(voda string, broj map[string]int) kljucDijela {
+	n := broj[voda]
+	broj[voda] = n + 1
+	return kljucDijela{voda: voda, red: n}
+}
+
+// vodomjeriPoPoddionici broji koliko se puta svaki naziv vodomjera pojavljuje
+// na pojedinoj poddionici.
+func vodomjeriPoPoddionici(parts []models.SectionPart) map[kljucDijela]map[string]int {
+	out := make(map[kljucDijela]map[string]int, len(parts))
+	broj := map[string]int{}
+	for _, p := range parts {
+		k := kljucPoddionice(p.WatercourseCode, broj)
+		imena := make(map[string]int, len(p.Gauges))
+		for _, g := range p.Gauges {
+			if g.IsGauge() {
+				imena[strings.TrimSpace(g.StationName)]++
+			}
+		}
+		out[k] = imena
+	}
+	return out
+}
+
+// nestaleVeze za svaki vodomjer koji je nestao s neke poddionice bilježi
+// identitet letve na koju je redak bio vezan na toj poddionici (ili prazno
+// ako stara poddionica vezu nije imala).
+func (l *Linker) nestaleVeze(sad, prije []models.SectionPart) map[vodomjerNaVodi][]string {
+	novi := vodomjeriPoPoddionici(sad)
+	out := map[vodomjerNaVodi][]string{}
+	broj := map[string]int{}
+	for _, p := range prije {
+		k := kljucPoddionice(p.WatercourseCode, broj)
+		ostalo := novi[k]
+		vidjeno := map[string]int{}
+		for _, g := range p.Gauges {
+			if !g.IsGauge() {
+				continue
+			}
+			ime := strings.TrimSpace(g.StationName)
+			vidjeno[ime]++
+			if vidjeno[ime] <= ostalo[ime] {
+				continue
+			}
+			vk := vodomjerNaVodi{p.WatercourseCode, ime}
+			out[vk] = append(out[vk], l.vezaRedka(p, g))
+		}
+	}
+	return out
+}
+
+// vezaRedka vraća identitet letve na koju je redak g bio vezan na poddionici p,
+// ili prazno ako takve veze u p.StationIDs nema.
+func (l *Linker) vezaRedka(p models.SectionPart, g models.GaugeItem) string {
+	ids := l.postajeVodomjera(g, p.WatercourseCode)
+	if len(ids) > 0 && slices.Contains(p.StationIDs, ids[0]) {
+		return ids[0]
+	}
+	return ""
+}
+
+// veziNoveIPremjestene za svaki vodomjer koji se pojavio na poddionici p
+// preuzima vezu sa stare poddionice iste vode ako je premješten, a ako je nov
+// na vodi, veže ga na registar.
+func (l *Linker) veziNoveIPremjestene(p *models.SectionPart, stari map[string]int, nestali map[vodomjerNaVodi][]string) {
+	vidjeno := map[string]int{}
+	var novi []models.GaugeItem
+	for _, g := range p.Gauges {
+		if !g.IsGauge() {
+			continue
+		}
+		ime := strings.TrimSpace(g.StationName)
+		vidjeno[ime]++
+		if vidjeno[ime] <= stari[ime] {
+			continue
+		}
+		vk := vodomjerNaVodi{p.WatercourseCode, ime}
+		if len(nestali[vk]) > 0 {
+			dodajVezuLetve(p, nestali[vk][0])
+			nestali[vk] = nestali[vk][1:]
+			continue
+		}
+		novi = append(novi, g)
+	}
+	l.linkGauges(p, novi)
+}
+
+// dodajVezuLetve dodaje identitet letve poddionici ako nije prazan i još ne stoji na njoj.
+func dodajVezuLetve(p *models.SectionPart, stID string) {
+	if stID != "" && !slices.Contains(p.StationIDs, stID) {
+		p.StationIDs = append(p.StationIDs, stID)
+	}
+}
+
 func (l *Linker) origin() string {
 	if l.Origin != "" {
 		return l.Origin
@@ -358,8 +575,8 @@ func (l *Linker) origin() string {
 }
 
 // LinkRegistries veže poddionice na vode i objekte. Vodomjere iz
-// dokumentacije i naslijeđeni teritorij ne dira: ono što je čovjek u
-// obrascu maknuo ne vraća se
+// dokumentacije i naslijeđeni teritorij ne dira: ono što je operater u
+// obrascu maknuo ne vraća se.
 func (l *Linker) LinkRegistries(ctx context.Context, sec *models.Section) error {
 	area, ok := l.areas[sec.AreaID]
 	if !ok {
@@ -377,7 +594,6 @@ func (l *Linker) LinkRegistries(ctx context.Context, sec *models.Section) error 
 		if err := l.linkStructures(ctx, p, area); err != nil {
 			return err
 		}
-		l.linkStations(p)
 	}
 	return nil
 }
@@ -406,37 +622,22 @@ func (l *Linker) linkWater(ctx context.Context, p *models.SectionPart, areaText 
 	return nil
 }
 
-// linkStations veže vodomjere poddionice na postaje po nazivu
+// linkStations veže sve vodomjere poddionice na postaje po nazivu
 func (l *Linker) linkStations(p *models.SectionPart) {
+	l.linkGauges(p, p.Gauges)
+}
+
+// linkGauges veže zadane vodomjere poddionice na postaje po nazivu
+func (l *Linker) linkGauges(p *models.SectionPart, gauges []models.GaugeItem) {
 	have := map[string]bool{}
 	for _, id := range p.StationIDs {
 		have[id] = true
 	}
-	for _, g := range p.Gauges {
+	for _, g := range gauges {
 		if !g.IsGauge() {
 			continue
 		}
-		name, stac := hydro.ParseStationName(g.StationName)
-		name = ImeIzProtoka(name)
-		key := hydro.StationKey(name)
-		if key == "" {
-			key = hydro.StationKey(g.StationName)
-		}
-		ids := l.stations[key]
-		if len(ids) == 0 {
-			if base, _, ok := strings.Cut(key, "-"); ok {
-				ids = l.stations[strings.TrimSpace(base)]
-			}
-		}
-		if len(ids) == 0 {
-			// "Ustava Kopačevo" u planu, a u registru dvije letve s dodatkom:
-			// (uzvodno) na Kanalu Kopačevo i (nizvodno) na Kopačkom ritu
-			ids = l.osnova[key]
-		}
-		if len(ids) > 1 {
-			ids = l.poStacionazi(ids, stac, p.WatercourseCode)
-		}
-		for _, id := range ids {
+		for _, id := range l.postajeVodomjera(g, p.WatercourseCode) {
 			if !have[id] {
 				have[id] = true
 				p.StationIDs = append(p.StationIDs, id)
@@ -444,6 +645,31 @@ func (l *Linker) linkStations(p *models.SectionPart) {
 			break
 		}
 	}
+}
+
+// postajeVodomjera su letve registra na koje upućuje redak vodomjera iz Plana
+func (l *Linker) postajeVodomjera(g models.GaugeItem, voda string) []string {
+	name, stac := hydro.ParseStationName(g.StationName)
+	name = ImeIzProtoka(name)
+	key := hydro.StationKey(name)
+	if key == "" {
+		key = hydro.StationKey(g.StationName)
+	}
+	ids := l.stations[key]
+	if len(ids) == 0 {
+		if base, _, ok := strings.Cut(key, "-"); ok {
+			ids = l.stations[strings.TrimSpace(base)]
+		}
+	}
+	if len(ids) == 0 {
+		// "Ustava Kopačevo" u planu, a u registru dvije letve s dodatkom:
+		// (uzvodno) na Kanalu Kopačevo i (nizvodno) na Kopačkom ritu
+		ids = l.osnova[key]
+	}
+	if len(ids) > 1 {
+		ids = l.poStacionazi(ids, stac, voda)
+	}
+	return ids
 }
 
 // reProtokElektrane čita vodomjer koji plan sektora A navodi kao protok
@@ -701,28 +927,10 @@ func LinkAllSections(ctx context.Context, database *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT code, area_id, sector_id, description, description_custom, length_km, embankment_km, notes, parts, created_at, updated_at FROM sections`)
+	secs, err := dioniceIzBaze(ctx, tx)
 	if err != nil {
 		return err
 	}
-	var secs []models.Section
-	for rows.Next() {
-		var s models.Section
-		var custom int
-		var parts sql.NullString
-		var notes sql.NullString
-		if err := rows.Scan(&s.Code, &s.AreaID, &s.SectorID, &s.Description, &custom, &s.LengthKm, &s.EmbankmentKm, &notes, &parts, &s.CreatedAt, &s.UpdatedAt); err != nil {
-			rows.Close()
-			return err
-		}
-		s.DescriptionCustom = custom != 0
-		s.Notes = notes.String
-		if parts.Valid && parts.String != "" {
-			_ = json.Unmarshal([]byte(parts.String), &s.Parts)
-		}
-		secs = append(secs, s)
-	}
-	rows.Close()
 	for i := range secs {
 		before, _ := json.Marshal(secs[i].Parts)
 		if err := linker.Link(ctx, &secs[i]); err != nil {
@@ -738,4 +946,55 @@ func LinkAllSections(ctx context.Context, database *sql.DB) error {
 		}
 	}
 	return tx.Commit()
+}
+
+// obnoviKazalaDionica obnavlja kazala svih dionica iz onoga što u njima piše,
+// bez novih veza. Kazalo zna zaostati: dionica primljena dok je letva bila
+// obrisana nema je u kazalu ni kad se letva poslije vrati. Dionici koja se ne
+// da pročitati kazala ostaju kakva jesu.
+func obnoviKazalaDionica(ctx context.Context, database *sql.DB) error {
+	tx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	secs, err := dioniceIzBaze(ctx, tx)
+	if err != nil {
+		return err
+	}
+	for i := range secs {
+		if secs[i].Parts == nil {
+			continue
+		}
+		if err := RebuildSectionIndexes(ctx, tx, &secs[i]); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// dioniceIzBaze čita sve dionice s površine. Dionica bez poddionica, ili s
+// poddionicama koje se ne daju pročitati, nema Parts.
+func dioniceIzBaze(ctx context.Context, tx Execer) ([]models.Section, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT code, area_id, sector_id, description, description_custom, length_km, embankment_km,
+		COALESCE(notes, ''), COALESCE(parts, ''), created_at, updated_at FROM sections`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var secs []models.Section
+	for rows.Next() {
+		var s models.Section
+		var custom int
+		var parts string
+		if err := rows.Scan(&s.Code, &s.AreaID, &s.SectorID, &s.Description, &custom, &s.LengthKm, &s.EmbankmentKm, &s.Notes, &parts, &s.CreatedAt, &s.UpdatedAt); err != nil {
+			return nil, err
+		}
+		s.DescriptionCustom = custom != 0
+		if json.Unmarshal([]byte(parts), &s.Parts) != nil {
+			s.Parts = nil
+		}
+		secs = append(secs, s)
+	}
+	return secs, rows.Err()
 }

@@ -76,7 +76,7 @@ func TestNoviIspravak(t *testing.T) {
 	}
 }
 
-// Plan iz ručnih očitanja: mjerni uređaj pokazuje 355, motritelj tri dana
+// Plan iz ručnih očitanja: mjerni uređaj pokazuje 355, mjeritelj tri dana
 // zaredom čita 312, 313 i 311. Ispravak vrijedi od drugog očitanja.
 func TestPlanIspravkaOdDrugogOcitanja(t *testing.T) {
 	upisana := []models.UpisanoOcitanje{rucno(0, 312), rucno(1, 313), rucno(2, 311)}
@@ -137,7 +137,7 @@ func TestSirovoU(t *testing.T) {
 // što je ručno očitanje stiglo. Sirova vrijednost ostaje uz očitanje.
 func TestPreuzimanjeIspravljaPoRucnom(t *testing.T) {
 	st := models.Station{ID: uuid.New(), Name: "Jezero", Code: "jezero", JavniURL: "https://mvodostaji.voda.hr/Home/PregledVodostajaPostaje?sektorID=2&bpID=0&postajaID=1", JavniUvoz: true}
-	kasno := preuzeto(1, 1, 355, 355) // upisano prije nego što je motritelj upisao drugo očitanje
+	kasno := preuzeto(1, 1, 355, 355) // upisano prije nego što je mjeritelj upisao drugo očitanje
 	sp := &probnoSpremiste{letve: []models.Station{st}, postojeca: map[int64]bool{},
 		vodostaji: []models.UpisanoOcitanje{rucno(0, 312), rucno(1, 313), kasno}}
 	u := NoviUvoznik(sp, nil)
@@ -380,7 +380,7 @@ func ispisQ(q *float64) any {
 
 // Ispad mjernog uređaja (izmišljeni brojevi): prije ispada vrijedi ispravak
 // −30, uređaj zatim ne javlja 23 sata. Poslije ispada pokazuje 339 u 7 h i
-// 337 u 8 h, a motritelj čita 318. Ručno u 7:40 uspoređuje se s uređajem u
+// 337 u 8 h, a mjeritelj čita 318. Ručno u 7:40 uspoređuje se s uređajem u
 // 8 h (najbliže) i daje −19. To je 11 cm od −30, pa bi bez pravila o ispadu
 // ispravak ostao −30 do drugog ručnog. Poslije ispada stari ispravak nije
 // potvrda: −19 vrijedi odmah i od kraja ispada, pa se usklađuju već upisana
@@ -422,7 +422,7 @@ func TestRucnoNakonIspadaOdmahPostavljaIspravak(t *testing.T) {
 	}
 }
 
-// Uređaj šuti do 8 h, a motritelj očita u 7:40 (izmišljeni brojevi). Ručno
+// Uređaj šuti do 8 h, a mjeritelj očita u 7:40 (izmišljeni brojevi). Ručno
 // se uspoređuje s uređajem u 8 h, pa se ispad broji do 8 h, a ne do ručnog:
 // novi ispravak −19 vrijedi odmah.
 func TestRucnoPrijeNegoSeUredjajJavio(t *testing.T) {

@@ -165,7 +165,7 @@
       <ul class="mb-0">{{range .}}<li>{{.}}</li>{{end}}</ul></div></div>
       {{if $.SmijeOvjeriti}}<label class="checkbox-label"><input type="checkbox" name="potvrda_primatelja" value="1" form="ovjera-obrazac" required> Ovjeravam u goCOP-u unatoč upozorenju o popisu primatelja</label>{{end}}{{end}}{{end}}
     {{if .SmijeOvjeriti}}
-    <form method="POST" action="/akti/{{$a.ID}}/ovjeri" id="ovjera-obrazac" onsubmit="return confirm('Ovjeriti akt u goCOP-u? Ovjera se potpisuje ključem ovog računala, akt dobiva broj i kod ovjere, a PDF sa žigom i potpisom postaje izvornik.{{with .Pregled}}{{if .Razlikuje}} Popis primatelja složen pri ovjeri razlikuje se od nacrta ({{.OpisRazlike}}); razlika je na stranici, pod Primatelji pri ovjeri.{{end}}{{end}}');">{{with .Pregled}}<input type="hidden" name="otisak" value="{{.Otisak}}">{{end}}<button type="submit" class="btn btn-primary" title="Hitna ovjera u programu, bez kvalificiranog potpisa">{{icon "check"}} Ovjeri u goCOP-u</button></form>
+    <form method="POST" action="/akti/{{$a.ID}}/ovjeri" id="ovjera-obrazac" onsubmit="return confirm('Ovjeriti akt u goCOP-u? Ovjera se potpisuje ključem ovog računala, akt dobiva broj i kod ovjere, a PDF sa žigom i potpisom postaje izvornik.{{with .Pregled}}{{if .Razlikuje}} Popis primatelja složen pri ovjeri razlikuje se od nacrta ({{.OpisRazlike}}); razlika je na stranici, pod Primatelji pri ovjeri.{{end}}{{end}}');">{{with .Pregled}}<input type="hidden" name="otisak" value="{{.Otisak}}" data-nije-zapis>{{end}}<input type="hidden" name="otisak_nacrta" value="{{$a.OtisakNacrta}}" data-nije-zapis><button type="submit" class="btn btn-primary" title="Hitna ovjera u programu, bez kvalificiranog potpisa">{{icon "check"}} Ovjeri u goCOP-u</button></form>
     <p class="form-help mb-0">Ovjera se potpisuje ključem ovog računala. Akt dobiva oznaku, a stanje dionica se mijenja. Ako treba papir sa žigom, u „Još” je ispis i sken.</p>
     {{end}}
   </section>
@@ -359,18 +359,24 @@
     <h2>Ispis, potpis i žig</h2>
     <p class="form-help mt-0">Kad treba i papir sa žigom, ispiši nacrt, rukovoditelj ga potpiše, udari žig i sken učitaj. Sken tada postaje izvornik i akt je time ovjeren.{{if not .SmijeOvjeriti}} Sken učitava onaj tko akt smije ovjeriti.{{end}}</p>
     <a href="/akti/{{$a.ID}}/za-ispis.pdf" target="_blank" class="btn btn-secondary">{{icon "printer"}} PDF za ispis</a>
-    {{if .SmijeOvjeriti}}<form method="POST" action="/akti/{{$a.ID}}/sken" enctype="multipart/form-data" class="akt-sken" data-max-datoteka="{{granicaDatoteke "/akti/{id}/sken"}}">
+    {{if .SmijeOvjeriti}}<form method="POST" action="/akti/{{$a.ID}}/sken" enctype="multipart/form-data" class="akt-sken" data-zadrzi-upisano data-stranica="/akti/{{$a.ID}}#ispis" data-max-datoteka="{{granicaDatoteke "/akti/{id}/sken"}}">
+      <input type="hidden" name="otisak_nacrta" value="{{$a.OtisakNacrta}}" data-nije-zapis>
       <div class="form-group list-polje">{{icon "upload"}}<label class="form-label" for="sken">Sken u PDF-u</label><input type="file" id="sken" name="sken" accept="application/pdf,.pdf" required class="form-control"></div>
       <div class="form-group list-polje">{{icon "user"}}<label class="form-label" for="potpisnik_id">Tko je potpisao</label>
         <select id="potpisnik_id" name="potpisnik_id" class="form-control" required>
           <option value="">— tko je potpisao —</option>
           {{range .MoguPotpisati}}<option value="{{.ID}}">{{.FullName}}{{with .PrimaryDuty}} · {{.Title}}{{end}}</option>{{end}}
         </select></div>
-      {{with .PitanjeKvara}}<label class="checkbox-label"><input type="checkbox" name="potvrda_kvar" value="1" required> {{.}} Svejedno ovjeravam s vodostajem s ispisa</label>{{end}}
-      {{with .PitanjeVrijedi}}<label class="checkbox-label"><input type="checkbox" name="potvrda_vrijedi" value="1" required> {{.}} Da, točno je upisan</label>{{end}}
+      {{with .PopisSaPapira}}<div class="akt-popis-ispisa">
+        <p class="form-help"><strong id="akt-popis-ispisa-naziv">Primatelji u nacrtu.</strong> Usporedi ih s popisom „O tome obavijest” na potpisanom papiru. Ako nije isti, ispiši nacrt ponovno i daj ga na potpis.</p>
+        <ul tabindex="0" aria-labelledby="akt-popis-ispisa-naziv">{{range .}}<li><span>{{.Broj}}</span> {{.Naziv}}{{with .Email}} <span class="akt-popis-ispisa-adresa">{{.}}</span>{{end}}</li>{{end}}</ul>
+      </div>{{end}}
+      {{with .OtisakPopisa}}<input type="hidden" name="otisak_popisa" value="{{.}}" data-nije-zapis>{{end}}
+      {{with .PitanjeKvara}}<label class="checkbox-label"><input type="checkbox" data-ne-vracaj name="potvrda_kvar" value="1" required> {{.}} Svejedno ovjeravam s vodostajem s ispisa</label>{{end}}
+      {{with .PitanjeVrijedi}}<label class="checkbox-label"><input type="checkbox" data-ne-vracaj name="potvrda_vrijedi" value="1" required> {{.}} Da, točno je upisan</label>{{end}}
       {{with .Pregled}}{{with .Upozorenja}}<div class="alert alert-warning">{{icon "triangle-alert"}} <div><strong>Upozorenje uz popis koji ulazi u ovjeru:</strong>
         <ul class="mb-0">{{range .}}<li>{{.}}</li>{{end}}</ul></div></div>{{end}}{{end}}
-      {{with .Pregled}}{{if or $a.UpozorenjaPrimatelja .Upozorenja .Razlikuje}}<label class="checkbox-label"><input type="checkbox" name="potvrda_primatelja" value="1" required> Sken nosi popis primatelja s ispisa{{if or $a.UpozorenjaPrimatelja .Upozorenja}}, uz upozorenje koje i dalje stoji{{end}}{{if .Razlikuje}}, a popis složen sada bio bi drukčiji ({{.OpisRazlike}}){{end}}: svejedno ovjeravam</label>{{end}}{{end}}
+      {{with .Pregled}}{{if or $a.UpozorenjaPrimatelja .Upozorenja .Razlikuje}}<label class="checkbox-label"><input type="checkbox" data-ne-vracaj name="potvrda_primatelja" value="1" required> Sken nosi popis primatelja s ispisa{{if or $a.UpozorenjaPrimatelja .Upozorenja}}, uz upozorenje koje i dalje stoji{{end}}{{if .Razlikuje}}, a popis složen sada bio bi drukčiji ({{.OpisRazlike}}){{end}}: svejedno ovjeravam</label>{{end}}{{end}}
       <button type="submit" class="btn btn-primary">{{icon "upload"}} Učitaj sken</button>
     </form>
     <p class="form-help mb-0">Potpis na skenu program ne može provjeriti, pa ovjeru bilježi na osobu koju odabereš i na onoga tko je sken učitao.</p>{{end}}
@@ -502,7 +508,7 @@
   <div class="akt-sazetak-glava"><h2>Dokument akta</h2>{{if not .IzvornikNijeOvdje}}<a href="/akti/{{$a.ID}}/akt.pdf" class="btn btn-secondary" target="_blank">Otvori PDF</a>{{end}}</div>
   <p class="akt-sazetak-naslov">{{if $a.Storniran}}PONIŠTEN · {{end}}{{$a.VrstaNaziv}} o {{$a.RadnjaLabel}} {{$a.Predmet}}{{if not $a.Ovjeren}} · NACRT{{end}}</p>
   <dl>
-    <dt>Letva</dt><dd>{{$a.StationName}}{{with $a.VodostajCm}} · {{.}} cm u {{(localTime $a.VodostajKad).Format "15:04"}}{{end}}</dd>
+    <dt>Letva</dt><dd>{{$a.StationName}}{{with $a.VodostajCm}} · {{.}} cm {{$a.VodostajTrenutak}}{{end}}</dd>
     <dt>Područje</dt><dd>BP {{$a.AreaID}}{{with .Podrucje}} {{.Name}}{{end}}</dd>
     <dt>Dionice</dt><dd>{{range $i, $d := $a.Dionice}}{{if $i}}, {{end}}{{$d.Code}}{{end}}</dd>
     <dt>Dana</dt><dd>{{vrijemeLista $a.Vrijedi}}</dd>

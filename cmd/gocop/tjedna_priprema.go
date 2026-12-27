@@ -83,7 +83,7 @@ type posluziteljTjedne interface {
 // objavi izdanje šalje razmjenom.
 func tjednaCvora(ctx context.Context, server posluziteljTjedne, uloge func() ulogecvora.Uloge, pb, arhiva, registar *sql.DB,
 	obrana func(context.Context) (string, bool), utijeku func() bool, osvjezivac *prognoza.Osvjezivac,
-	objavi func(context.Context, *prognoza.Ishod)) *tjednaPriprema {
+	objavi func(context.Context, *prognoza.Ishod) error) *tjednaPriprema {
 	izdaje := func() bool { return uloge().Izdaje }
 	t := &tjednaPriprema{pb: pb, arhiva: arhiva, izdaje: izdaje, obrana: obrana, sat: time.Now,
 		izdaj: func(ctx context.Context, p *poslovi.Posao) (string, error) {

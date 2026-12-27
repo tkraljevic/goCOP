@@ -46,7 +46,7 @@
   {{if $.SmijeMaknutiKvar}}
   <div class="d-flex gap-2" style="margin-top:0.5rem;">
     <form method="POST" action="/readings/station/{{$.Station.ID}}/kvar-uredjaja/{{.ID}}/zatvori" class="m-0"><button type="submit" class="btn btn-sm btn-primary">Uređaj opet radi</button></form>
-    <form method="POST" action="/readings/station/{{$.Station.ID}}/kvar-uredjaja/{{.ID}}/obrisi" class="m-0" onsubmit="return confirm({{if gt .Otvorenih 1}}'Uređaj nije bio u kvaru? Brišu se sve otvorene oznake ({{.Otvorenih}}), a prognoza opet uzima sva njegova očitanja, i ona iz vremena oznaka.'{{else}}'Uređaj nije bio u kvaru? Oznaka se briše, a prognoza opet uzima sva njegova očitanja, i ona iz vremena oznake.'{{end}})"><button type="submit" class="btn btn-sm btn-link">Oznaka je pogrešna</button></form>
+    <form method="POST" action="/readings/station/{{$.Station.ID}}/kvar-uredjaja/{{.ID}}/obrisi" class="m-0" onsubmit="return confirm({{if gt .Otvorenih 1}}{{if .PokrivaDruga}}'Uređaj nije bio u kvaru? Brišu se sve otvorene oznake ({{.Otvorenih}}). Dio istog vremena pokriva druga oznaka kvara, pa prognoza ta očitanja i dalje ne uzima.'{{else}}'Uređaj nije bio u kvaru? Brišu se sve otvorene oznake ({{.Otvorenih}}), a prognoza opet uzima sva njegova očitanja, i ona iz vremena oznaka.'{{end}}{{else if .PokrivaDruga}}'Uređaj nije bio u kvaru? Oznaka se briše. Dio istog vremena pokriva druga oznaka kvara, pa prognoza ta očitanja i dalje ne uzima.'{{else}}'Uređaj nije bio u kvaru? Oznaka se briše, a prognoza opet uzima sva njegova očitanja, i ona iz vremena oznake.'{{end}})"><button type="submit" class="btn btn-sm btn-link">Oznaka je pogrešna</button></form>
   </div>
   {{end}}
 </div>
@@ -259,6 +259,9 @@
     vodostaja i najvišeg praga obrane ove letve: to je kvar mjernog uređaja. Ako je voda stvarno tolika, upiši očitanje rukom.
   </p>
   {{end}}
+  {{with .NapomenaArhive}}
+  <p class="form-help mt-0 mb-3" data-arhiva-nedostupna>{{icon "triangle-alert"}} {{.}}</p>
+  {{end}}
   <form method="GET" action="" id="pogled" class="d-flex gap-2 items-center flex-wrap mb-3">
     <label class="filter-label m-0" for="pogledSel">Pogled</label>
     <select id="pogledSel" name="pogled" class="filter-select" style="max-width:12rem;" onchange="this.form.submit()">
@@ -305,7 +308,7 @@
       {{end}}
     </div>
     {{else}}
-    <div class="reg-empty" style="border:0;">Još nema očitanja na ovoj letvi.</div>
+    <div class="reg-empty" style="border:0;">{{if .NapomenaArhive}}U bazi za ovo razdoblje nema očitanja, a starija očitanja iz arhive sad nisu dostupna.{{else}}Još nema očitanja na ovoj letvi.{{end}}</div>
     {{end}}
   </div>
   {{template "pager" .Pager}}
@@ -619,10 +622,13 @@
     <span><i class="graf-uzorak-raspon"></i>raspon {{.Chart.PrognozaUdio}} %</span>
   </div>
   <p class="graf-natpis">{{.Chart.PrognozaNatpis}}</p>
+  {{else if .Chart.PrognozaNatpis}}
+  <p class="graf-natpis">{{.Chart.PrognozaNatpis}}</p>
   {{end}}
   {{else}}
-  <p class="prog-graf-poruka">{{or .GrafPoruka "U ovom razdoblju nema očitanja."}}</p>
+  <p class="prog-graf-poruka">{{or .GrafPoruka .NapomenaArhive "U ovom razdoblju nema očitanja."}}</p>
   {{end}}
   {{with .GrafNapomena}}<p class="graf-natpis" data-izvan-grafa>{{.}}</p>{{end}}
+  {{if and .SamoGraf .Chart .NapomenaArhive}}<p class="graf-natpis" data-arhiva-nedostupna>{{.NapomenaArhive}}</p>{{end}}
 {{if .SamoGraf}}</div>{{end}}
 {{end}}

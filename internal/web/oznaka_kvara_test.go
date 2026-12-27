@@ -613,8 +613,8 @@ func TestPotvrdaZatvoreneKojuPokrivaDruga(t *testing.T) {
 	if err := repo.Oznaci(ctx, &models.KvarUredjaja{Letva: uPrognozi.Code, Od: zatvorena.Do.Truncate(time.Hour)}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if s := stranica(); strings.Count(s, pokriva) != 1 || strings.Count(s, sama) != 1 {
-		t.Error("zatvorena uz otvorenu iz njezina sata zatvaranja: potvrda zatvorene ili otvorene kriva")
+	if s := stranica(); strings.Count(s, pokriva) != 2 || strings.Contains(s, sama) {
+		t.Error("zatvorena uz otvorenu iz njezina sata zatvaranja: obje potvrde moraju javiti da druga pokriva dio vremena")
 	}
 	// isto, bez baze i sata
 	sada := time.Date(2026, 12, 18, 15, 0, 0, 0, time.UTC)
@@ -628,7 +628,7 @@ func TestPotvrdaZatvoreneKojuPokrivaDruga(t *testing.T) {
 		{"otvorena u satu zatvaranja", []models.KvarUredjaja{{ID: "o", Od: kraj.Truncate(time.Hour)}, stara}, true},
 		{"otvorena sat poslije", []models.KvarUredjaja{{ID: "o", Od: kraj.Add(time.Hour)}, stara}, false},
 	} {
-		if r := popisOznaka(s.oznake, sada); r[1].PokrivaDruga != s.pokriva || r[0].PokrivaDruga {
+		if r := popisOznaka(s.oznake, sada); r[1].PokrivaDruga != s.pokriva || r[0].PokrivaDruga != s.pokriva {
 			t.Errorf("%s: %+v", s.ime, r)
 		}
 	}

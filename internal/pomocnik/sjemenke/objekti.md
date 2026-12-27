@@ -50,7 +50,8 @@ praćenje navedi posebno.
 - U očitanju `state` kaže je li stanica u mirovanju, pokretanju,
   zaustavljanju, sifoniranju ili u kvaru, a `pump_hours` sate rada
   svakog agregata redom (prazno mjesto znači da za taj agregat nije
-  upisano).
+  upisano). Agregat iza kraja popisa isto nema upisanih sati, a koliko ih
+  stanica ima, piše u `operation`.
 
 ## Vodostaj na objektu stoji na letvama
 
@@ -59,7 +60,8 @@ samom objektu ostaju zapornica, stanje i sati agregata. Zato su u
 `get_structure` vodostaji očitanja (`level_cm` za prvu stranu,
 `level_other_side_cm` za drugu) pročitani s letava objekta. Za cijeli
 niz vodostaja jedne strane koristi alate letava s id-om letve iz
-`gauges`; to su ista očitanja.
+`gauges`; to su ista očitanja. Kad uz letvu stoji `note` da se sad ne da
+pročitati, a `in_registry` nema, reci to; ne reci da letve nema u registru.
 
 Uz zadnja očitanja objekta stoji koliko je sati staro najnovije
 (`age_hours`) i kasni li (`stale`, starije od 36 sati). Kad kasni, reci da

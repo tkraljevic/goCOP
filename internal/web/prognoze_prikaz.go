@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"math"
+	"strings"
 	"time"
 
 	"gocop/internal/models"
@@ -361,7 +362,7 @@ func celijeLetveIzNiza(x *LetvaPrognoze, n nizPrikaza, ciljevi []int64, izdanoH 
 
 // upisiIzNiza stavlja u dan vrijednost niza, s oznakom po tome iz čega je.
 func upisiIzNiza(c *CelijaDana, cm, q tockaPrikaza, st models.Station) {
-	c.Cm, c.CmV, c.Raspon = brojHRf(cm.Vrijednost, 0), ptr(cm.Vrijednost, true), rasponUz(cm.Vrijednost, cm.Dolje, cm.Gore)
+	c.Cm, c.CmV, c.Raspon = cmPrognoze(cm.Vrijednost), ptr(cm.Vrijednost, true), rasponUz(cm.Vrijednost, cm.Dolje, cm.Gore)
 	c.Q, c.QV, c.QRaspon = "", nil, ""
 	if q.Ima {
 		c.Q, c.QV, c.QRaspon = brojProtoka(q.Vrijednost), ptr(q.Vrijednost, true), rasponProtoka(q.Vrijednost, q.Dolje, q.Gore)
@@ -369,10 +370,7 @@ func upisiIzNiza(c *CelijaDana, cm, q tockaPrikaza, st models.Station) {
 	c.IzSusjeda = cm.Susjedi > 0
 	c.Dnevna, c.Kombinacija = !c.IzSusjeda && cm.Dnevni == 1, !c.IzSusjeda && cm.Dnevni < 1
 	c.IzSatne, c.BezDnevne, c.Slabija = false, false, false
-	c.Razina, c.Moguce = razinaObrane(st, cm.Vrijednost), ""
-	if g := razinaObrane(st, cm.Gore); g != c.Razina {
-		c.Moguce = g
-	}
+	c.Razina, c.Moguce = razinaIMoguca(st, cm.Vrijednost, cm.Gore)
 }
 
 // oznakaTocke je oznaka vrijednosti niza: p kad u njoj ima susjeda, inače po
@@ -543,7 +541,7 @@ func (u ulazPrikaza) prikazIzSusjeda(l PregledLetve, vlastiti nizPrikaza, w floa
 // satniStupci upisuje stupce +6 h i +12 h iz niza, da tablica ondje pokazuje
 // isto što i graf: kad dnevni model daje već prvi dan, crta prema njemu kreće
 // od sata izdanja, pa i ti stupci nose dio dnevnog modela.
-func satniStupci(letve []LetvaPrognoze, prikaz map[string]nizPrikaza) {
+func satniStupci(letve []LetvaPrognoze, prikaz map[string]nizPrikaza, postaje map[string]models.Station) {
 	for i := range letve {
 		n, ima := prikaz[letve[i].Kod]
 		if !ima {
@@ -557,8 +555,9 @@ func satniStupci(letve []LetvaPrognoze, prikaz map[string]nizPrikaza) {
 			}
 			*v = VrijednostPrognoze{DosegH: d}
 			if cm := n.Cm[d]; cm.Ima {
-				v.Ima, v.Cm, v.CmRaspon, v.CmV = true, brojHRf(cm.Vrijednost, 0), granice(cm.PregledVrijednost), ptr(cm.Vrijednost, true)
+				v.Ima, v.Cm, v.CmRaspon, v.CmV = true, cmPrognoze(cm.Vrijednost), granice(cm.PregledVrijednost), ptr(cm.Vrijednost, true)
 				v.Slabija, v.Oznaka = !cm.BoljaOdPostojanosti, oznakaTocke(cm)
+				v.Razina, v.Moguce = razinaIMoguca(postaje[letve[i].Kod], cm.Vrijednost, cm.Gore)
 			}
 			if q := n.Q[d]; q.Ima {
 				v.Q, v.QRaspon, v.QV = brojProtoka(q.Vrijednost), rasponProtoka(q.Vrijednost, q.Dolje, q.Gore), ptr(q.Vrijednost, true)
@@ -571,6 +570,25 @@ func satniStupci(letve []LetvaPrognoze, prikaz map[string]nizPrikaza) {
 	}
 }
 
+// porukaGrafaBezPrognoze je kratka rečenica ispod grafa letve kad se izdanje
+// prognoze trenutačno ne da pročitati.
+const porukaGrafaBezPrognoze = "Prognoza se trenutačno ne da pročitati."
+
+// ucitajPregledZaLetvu čita zadnje izdanje za graf letve; pri grešci čitanja
+// bilježi uzrok u dnevnik i vraća poruku bez točaka prognoze. Letva koju
+// prognoza ne čita poruku ne dobiva: prognoze za nju ionako nema.
+func (h *PrognozeHandler) ucitajPregledZaLetvu(c *CitacPrognoza, letva string) (time.Time, []PregledLetve, *PrognozaNiza) {
+	izdano, letve, err := c.Pregled()
+	if err == nil {
+		return izdano, letve, nil
+	}
+	h.greske.zapisi(time.Now(), "izdanje", "prognoze: čitanje izdanja: %v", err)
+	if !prognoza.LetvaUlaziUPrognozu(letva) {
+		return time.Time{}, nil, nil
+	}
+	return time.Time{}, nil, &PrognozaNiza{NeProcitano: porukaGrafaBezPrognoze}
+}
+
 // PrikazZaLetvu je prognoza letve za graf na stranici letve, iz najnovijeg
 // izdanja: isti niz koji pokazuje tablica na stranici prognoza, od sata
 // izdanja do kraja šestog dana.
@@ -579,24 +597,27 @@ func (h *PrognozeHandler) PrikazZaLetvu(ctx context.Context, letva, velicina str
 	if c == nil || letva == "" {
 		return nil
 	}
-	izdano, letve, err := c.Pregled()
-	if err != nil || len(letve) == 0 {
-		return nil
+	izdano, letve, greska := h.ucitajPregledZaLetvu(c, letva)
+	if greska != nil || len(letve) == 0 {
+		return greska
 	}
 	// Niz ovisi o zadnjem mjerenju (sadaIzdanja), a točka u satu izdanja
 	// ostaje iz izdanja: starije mjerenje ondje bi bilo na krivom satu.
 	sada, postaje := sadaLetve(letve, letva, velicina), h.postaje(ctx)
 	h.sadaIzdanja(ctx, postaje, letve, c, izdano)
-	n, ima := h.nizoviIzdanja(ctx, c, izdano, letve, postaje).nizovi[letva]
+	n := h.nizoviIzdanja(ctx, c, izdano, letve, postaje)
+	niz, ima := n.nizovi[letva]
 	if !ima {
 		return nil
 	}
-	p := prognozaIzNiza(izdano, sada, n.uVelicini(velicina))
+	p := prognozaIzNiza(izdano, sada, niz.uVelicini(velicina))
 	if p == nil {
 		return nil
 	}
-	u, _ := c.Upozorenja(izdano)
-	p.Upitno = upitnoLetve(u, letva)
+	p.Upitno = c.upozorenjaLetve(izdano, letva)
+	if n.bezDnevnih && ocekujeDnevnu(letva) {
+		p.Upitno = strings.Join(neprazno(p.Upitno, "Dnevna prognoza trenutačno se ne da pročitati, pa je pokazana samo satna"), ". ")
+	}
 	return p
 }
 
@@ -608,17 +629,22 @@ type nizoviIzdanja struct {
 	dnevne  map[string][]prognoza.DnevnaIzdana
 	naslovi []string // naslovi stupaca dana
 	ciljevi []int64  // sati stupaca dana od epohe
+	// bezDnevnih: dnevne prognoze izdanja nisu se dale pročitati
+	bezDnevnih bool
 }
 
 // nizoviIzdanja slaže nizove izdanja istim pravilom kao tablica (način
 // prikaza, susjedi, krivulje susjeda); bez dnevne prognoze niz ide satnim
-// lancem, kao i tablica.
+// lancem, kao i tablica, a kad se dnevna nije dala pročitati, to i javlja.
 func (h *PrognozeHandler) nizoviIzdanja(ctx context.Context, c *CitacPrognoza, izdano time.Time, letve []PregledLetve,
 	postaje map[string]models.Station) nizoviIzdanja {
-	dnevne, _ := c.DnevnoZa(izdano) // bez dnevne prognoze niz ide satnim lancem, kao i tablica
+	dnevne, err := c.DnevnoZa(izdano)
+	if err != nil {
+		h.greske.zapisi(time.Now(), "dnevne", "prognoze: čitanje dnevnih prognoza: %v", err)
+	}
 	naslovi, ciljevi := daniPregleda(izdano)
 	susjedi, srednjaci := h.susjediIzdanja(ctx, postaje, izdano)
-	return nizoviIzdanja{dnevne: dnevne, naslovi: naslovi, ciljevi: ciljevi,
+	return nizoviIzdanja{dnevne: dnevne, bezDnevnih: err != nil, naslovi: naslovi, ciljevi: ciljevi,
 		nizovi: prikazIzdanja(ulazPrikaza{pregled: letve, dnevne: dnevne, postaje: postaje, ciljevi: ciljevi,
 			izdanoH: izdano.Unix() / 3600, nacin: h.nacini(ctx).PrognozaPrikaz, susjedi: susjedi, srednjak: srednjaci,
 			krivulje: h.krivuljeSusjeda(ctx)})}

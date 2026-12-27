@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -26,14 +27,24 @@ const (
 	kUstave         = "ustave"
 )
 
-// duznostPodrucja je valjana dužnost rukovoditelja ili zamjenika
+// duznostiPodrucja su sve valjane dužnosti rukovoditelja ili zamjenika
+// rukovoditelja branjenog područja osobe
+func duznostiPodrucja(u *models.User, sad time.Time) []models.Duty {
+	var out []models.Duty
+	for _, d := range models.VazecaZaduzenja(u.Duties, sad) {
+		if (d.Role == models.RoleAreaLeader || d.Role == models.RoleAreaDeputy) && d.AreaID != nil && d.SectorID != nil {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// duznostPodrucja je prva valjana dužnost rukovoditelja ili zamjenika
 // rukovoditelja branjenog područja; nil kad je nema. Zamjenik ima isti
 // zaslon kao rukovoditelj.
 func duznostPodrucja(u *models.User, sad time.Time) *models.Duty {
-	for _, d := range models.VazecaZaduzenja(u.Duties, sad) {
-		if (d.Role == models.RoleAreaLeader || d.Role == models.RoleAreaDeputy) && d.AreaID != nil && d.SectorID != nil {
-			return &d
-		}
+	if svi := duznostiPodrucja(u, sad); len(svi) > 0 {
+		return &svi[0]
 	}
 	return nil
 }
@@ -523,13 +534,112 @@ func (h *DashboardHandler) nepredaniPodrucja(ctx context.Context, perms *models.
 	return out
 }
 
-// karticaZaRijesitiPodrucja: akti na potpis, ovjera, nepredani listovi, nove
-// prijave svaka u svom retku i starije neriješene prijave u jednom
-func karticaZaRijesitiPodrucja(area int, sektor string, s stavkePodrucja, sad time.Time) KarticaNaslovne {
-	k := glavaKartice(kZaRijesiti)
-	for _, a := range s.Akti {
-		k.Redovi = append(k.Redovi, redakAkta(a))
+// zaRijesitiPodrucjaSve skuplja posao svih važećih dužnosti rukovoditelja
+// područja osobe; akte i nepredane listove čita jednom po sektoru
+func (h *DashboardHandler) zaRijesitiPodrucjaSve(ctx context.Context, perms *models.UserPermissions, duznosti []models.Duty, sad time.Time) KarticaNaslovne {
+	podrucja := map[int]string{}
+	for _, d := range duznosti {
+		podrucja[*d.AreaID] = *d.SectorID
 	}
+	if len(podrucja) == 1 {
+		return h.zaRijesitiPodrucja(ctx, perms, duznosti[0], sad)
+	}
+	k := glavaKartice(kZaRijesiti)
+	var n neprocitanoNaslovne
+	sektori := jedinstveniSektoriPodrucja(podrucja)
+	k.Redovi = append(k.Redovi, h.aktiSektoraPodrucja(ctx, perms, sektori, &n)...)
+	nepredaniPoBP := h.nepredaniSektoraPodrucja(ctx, perms, sektori, &n)
+	vidjenePrijave := map[string]bool{}
+	for _, area := range slices.Sorted(maps.Keys(podrucja)) {
+		redovi := h.redoviJednogPodrucja(ctx, perms, podrucja[area], area, nepredaniPoBP[area], vidjenePrijave, sad, &n)
+		prefiksSporedno(redovi, fmt.Sprintf("BP %d", area))
+		k.Redovi = append(k.Redovi, redovi...)
+	}
+	dovrsiZaRijesiti(&k, n)
+	return k
+}
+
+func jedinstveniSektoriPodrucja(podrucja map[int]string) []string {
+	vidjeni := map[string]bool{}
+	for _, s := range podrucja {
+		vidjeni[s] = true
+	}
+	return slices.Sorted(maps.Keys(vidjeni))
+}
+
+func (h *DashboardHandler) aktiSektoraPodrucja(ctx context.Context, perms *models.UserPermissions, sektori []string, n *neprocitanoNaslovne) []RedakKartice {
+	if h.izvori.AktiNaPotpis == nil {
+		return nil
+	}
+	vidjeni := map[string]bool{}
+	var out []RedakKartice
+	for _, sektor := range sektori {
+		akti, err := h.izvori.AktiNaPotpis(ctx, perms, sektor)
+		n.dodaj("akti na potpis", err)
+		for _, a := range akti {
+			if vidjeni[a.ID] {
+				continue
+			}
+			vidjeni[a.ID] = true
+			r := redakAkta(a)
+			if len(sektori) > 1 && a.AreaID == 0 {
+				prefiksSporednoJedan(&r, "Sektor "+sektor)
+			}
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func (h *DashboardHandler) nepredaniSektoraPodrucja(ctx context.Context, perms *models.UserPermissions, sektori []string, n *neprocitanoNaslovne) map[int][]models.VodocuvarskiList {
+	out := map[int][]models.VodocuvarskiList{}
+	if h.izvori.Nepredani == nil {
+		return out
+	}
+	for _, sektor := range sektori {
+		l, err := h.izvori.Nepredani(ctx, perms, sektor)
+		n.dodaj("nepredani dnevni listovi", err)
+		for _, x := range l {
+			out[x.AreaID] = append(out[x.AreaID], x)
+		}
+	}
+	return out
+}
+
+func (h *DashboardHandler) redoviJednogPodrucja(ctx context.Context, perms *models.UserPermissions, sektor string, area int, nepredani []models.VodocuvarskiList, vidjenePrijave map[string]bool, sad time.Time, n *neprocitanoNaslovne) []RedakKartice {
+	s := stavkePodrucja{Nepredani: nepredani}
+	if h.izvori.Listovi != nil {
+		var err error
+		s.Ovjera, err = h.izvori.Listovi(ctx, perms, repository.FiltarListova{AreaID: area, CekaPotvrdu: true, Limit: najviseListova})
+		n.dodaj("dnevni listovi za ovjeru", err)
+	}
+	if h.izvori.Prijave != nil {
+		prijave, err := h.izvori.Prijave(ctx, perms, repository.FiltarPrijava{Sektor: sektor, AreaID: area, Status: models.PrijavaObjavljena, Limit: 2000})
+		n.dodaj("prijave s terena", err)
+		s.Prijave = novePrijaveBezPonavljanja(prijave, vidjenePrijave)
+	}
+	var err error
+	s.Stize, err = h.stizeNaTeren(ctx, sektor, area)
+	n.dodaj("pošiljke na putu", err)
+	return redoviPodrucjaZaRijesiti(area, sektor, s, sad)
+}
+
+func novePrijaveBezPonavljanja(prijave []models.PrijavaSTerena, vidjene map[string]bool) []models.PrijavaSTerena {
+	var out []models.PrijavaSTerena
+	for _, p := range prijave {
+		if p.ID != "" && vidjene[p.ID] {
+			continue
+		}
+		if p.ID != "" {
+			vidjene[p.ID] = true
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+func redoviPodrucjaZaRijesiti(area int, sektor string, s stavkePodrucja, sad time.Time) []RedakKartice {
+	var redovi []RedakKartice
 	knjiga := fmt.Sprintf("/vodocuvar?sektor=%s&podrucje=%d", sektor, area)
 	var ovjera []models.VodocuvarskiList
 	for _, l := range s.Ovjera {
@@ -538,13 +648,23 @@ func karticaZaRijesitiPodrucja(area int, sektor string, s stavkePodrucja, sad ti
 		}
 	}
 	if n := len(ovjera); n > 0 {
-		k.Redovi = append(k.Redovi, redakListova(ovjera, fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "dnevni list čeka ovjeru", "dnevna lista čekaju ovjeru", "dnevnih listova čeka ovjeru")), knjiga+"&ceka="+cekaOvjeru))
+		redovi = append(redovi, redakListova(ovjera, fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "dnevni list čeka ovjeru", "dnevna lista čekaju ovjeru", "dnevnih listova čeka ovjeru")), knjiga+"&ceka="+cekaOvjeru))
 	}
 	if n := len(s.Nepredani); n > 0 {
-		k.Redovi = append(k.Redovi, redakListova(s.Nepredani, fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "dnevni list nije predan", "dnevna lista nisu predana", "dnevnih listova nije predano")), knjiga+"&ceka="+cekaPredaju))
+		redovi = append(redovi, redakListova(s.Nepredani, fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "dnevni list nije predan", "dnevna lista nisu predana", "dnevnih listova nije predano")), knjiga+"&ceka="+cekaPredaju))
 	}
-	k.Redovi = append(k.Redovi, redoviPrijava(s.Prijave, sektor, sad)...)
-	k.Redovi = append(k.Redovi, s.Stize...)
+	redovi = append(redovi, redoviPrijava(s.Prijave, sektor, sad)...)
+	return append(redovi, s.Stize...)
+}
+
+// karticaZaRijesitiPodrucja: akti na potpis, ovjera, nepredani listovi, nove
+// prijave svaka u svom retku i starije neriješene prijave u jednom
+func karticaZaRijesitiPodrucja(area int, sektor string, s stavkePodrucja, sad time.Time) KarticaNaslovne {
+	k := glavaKartice(kZaRijesiti)
+	for _, a := range s.Akti {
+		k.Redovi = append(k.Redovi, redakAkta(a))
+	}
+	k.Redovi = append(k.Redovi, redoviPodrucjaZaRijesiti(area, sektor, s, sad)...)
 	dovrsiZaRijesiti(&k, s.Neprocitano)
 	return k
 }

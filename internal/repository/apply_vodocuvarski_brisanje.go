@@ -1,7 +1,8 @@
 package repository
 
 import (
-	"gocop/internal/ledger"
+	"slices"
+
 	"gocop/internal/models"
 )
 
@@ -30,10 +31,32 @@ func ostatakNakonBrisanja(verzije []verzijaLista, i int) (verzijaLista, bool) {
 // brisanjeZnaTekst javlja je li w brisanje nacrta koje je vidjelo
 // vodočuvarov tekst nacrta v: v ga ima, a nije noviji od teksta u brisanju.
 // Zaključen list (predan, prenesen) brisanje nacrta ne dira.
-// Brisanje s nemogućim vremenom teksta vrijedi za sve verzije prije njega.
 func brisanjeZnaTekst(w, v verzijaLista) bool {
 	return w.arhivirana && prednostVerzije(w.list) == prednostNacrta && prednostVerzije(v.list) == prednostNacrta &&
-		v.list.NapisanoAt != nil && (!ledger.IspravnoVrijeme(napisano(w.list)) || !v.list.NapisanoAt.After(napisano(w.list)))
+		v.list.NapisanoAt != nil && tekstNijeNoviji(v, w)
+}
+
+// tekstNijeNoviji javlja da vodočuvarov tekst verzije v nije noviji od onoga
+// u kasnijoj verziji w. Uspoređuju se vremena vodočuvarova upisa, osim kad
+// brisanje nosi vrijeme iz godine 1 (nulto vrijeme) ili ranije. Od njega je
+// noviji svaki tekst, pa ne kaže što je vidjelo. Zato takvo brisanje miče samo
+// nacrt koji je upisan isto kao njegov (istiTekst). Drukčiji, možda napisan na
+// drugom računalu, ostaje dok ga netko ponovno ne obriše.
+//
+// Vrijeme iz godine 9999 ili kasnije nije iznimka. Od njega nije noviji
+// nijedan tekst, pa takvo brisanje miče svaki nacrt prije sebe, i drukčiji.
+func tekstNijeNoviji(v, w verzijaLista) bool {
+	if !napisano(v.list).After(napisano(w.list)) {
+		return true
+	}
+	return w.arhivirana && w.list.NapisanoAt != nil && w.list.NapisanoAt.Year() <= 1 && istiTekst(v.list, w.list)
+}
+
+// istiTekst javlja je li vodočuvar u oba lista upisao isto (tekst, radno
+// vrijeme i stanje zadataka) i ima li b sve fotografije lista a
+func istiTekst(a, b models.VodocuvarskiList) bool {
+	return tekstLista(&a) == tekstLista(&b) && slices.EqualFunc(a.Zadaci, b.Zadaci, istiOdgovor) &&
+		imaSve(b.Prilozi, a.Prilozi, oznakaPriloga)
 }
 
 // bezPoznatog je nacrt v bez vodočuvarova teksta (prilike, naredbe, opis,

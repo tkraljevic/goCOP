@@ -188,6 +188,7 @@
     <p class="dl-sitno sli-snijeg-podrucje">{{.Podrucje}}</p>
     <p class="kis-snijeg-vrh"><strong>{{.Mm}}</strong>{{with .Rijetko}} <span class="badge {{$sn.Klasa}}">{{.}}</span>{{end}}{{with .Trend}} <span>{{.}}</span>{{end}}</p>
     {{with .Kasni}}<p class="form-help">{{.}}</p>{{end}}
+    {{with .AlarmNeprovjeren}}<p class="form-help">{{.}}</p>{{end}}
     {{.Graf}}
     <ul class="kis-snijeg-kljuc">
       <li><span class="kis-snijeg-crta"></span>SNOWGRID, prosjek austrijskog dijela sliva</li>

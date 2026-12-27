@@ -491,6 +491,7 @@ func (ix *index) resolve(l Location, embankment bool) Match {
 // Ishodi uparivanja lokacije
 const (
 	StatusExisting  = "postoji"
+	StatusKept      = "zadržano"
 	StatusNew       = "novo"
 	StatusSuggested = "prijedlog"
 	StatusAmbiguous = "dvoznačno"
@@ -532,35 +533,44 @@ func (o Options) zaustavi(rep Report) (bool, error) {
 
 // Match je jedna lokacija i što je uvoz s njom odlučio
 type Match struct {
-	Location  Location
-	Code      string // šifra vode ili identitet objekta u registru
-	Display   string // naziv u registru
-	Structure bool   // objekt (nasip), ne voda
-	Status    string // Status*
-	Options   []string
+	Location     Location
+	Code         string // šifra vode ili identitet objekta u registru
+	Display      string // naziv u registru
+	Structure    bool   // objekt (nasip), ne voda
+	Status       string // Status*
+	Options      []string
+	ImportChoice string // što bi uvoz sam izabrao kad je zadržana postojeća veza
 }
 
 // Report je izvješće uvoza
 type Report struct {
-	Area          int
-	AreaName      string
-	Path          string
-	Locations     []Match
-	Existing      int // lokacija vezanih na postojeći zapis
-	Created       int // novih voda i nasipa koje uvoz stvara
-	Suggested     int // lokacija za koje ima kandidat, ali ne pouzdan
-	Ambiguous     int
-	ItemsTotal    int
-	ItemsNew      int
-	ItemsExisting int
-	Blocks        int
-	DryRun        bool
+	Area             int
+	AreaName         string
+	Path             string
+	Locations        []Match
+	Existing         int // lokacija vezanih na postojeći zapis
+	Kept             int // lokacija kojima je zadržana postojeća veza
+	DifferentLinks   int // od zadržanih, koliko bi ih uvoz sam vezao drukčije
+	Created          int // novih voda i nasipa koje uvoz stvara
+	Suggested        int // lokacija za koje ima kandidat, ali ne pouzdan
+	Ambiguous        int
+	LocationsWritten int // lokacija stvarno upisanih ili promijenjenih pri upisu
+	ItemsTotal       int
+	ItemsNew         int
+	ItemsExisting    int
+	Blocks           int
+	DryRun           bool
 }
 
 // Summary sažima izvješće u jedan redak
 func (r Report) Summary() string {
-	return fmt.Sprintf("BP %d, %d lokacija (%d postojećih, %d novih, %d prijedloga, %d dvoznačnih), %d stavki radova (%d novih, %d već upisanih), %d ugovornih stavki",
-		r.Area, len(r.Locations), r.Existing, r.Created, r.Suggested, r.Ambiguous, r.ItemsTotal, r.ItemsNew, r.ItemsExisting, r.Blocks)
+	s := fmt.Sprintf("BP %d, %d lokacija (%d postojećih, %d novih, %d prijedloga, %d dvoznačnih",
+		r.Area, len(r.Locations), r.Existing, r.Created, r.Suggested, r.Ambiguous)
+	if r.Kept > 0 {
+		s += fmt.Sprintf(", %d sa zadržanom vezom", r.Kept)
+	}
+	return s + fmt.Sprintf("), %d stavki radova (%d novih, %d već upisanih), %d ugovornih stavki",
+		r.ItemsTotal, r.ItemsNew, r.ItemsExisting, r.Blocks)
 }
 
 func (o *Options) logf(format string, args ...any) {
@@ -603,29 +613,17 @@ func Run(ctx context.Context, o Options) (Report, error) {
 	if err != nil {
 		return rep, err
 	}
+	postojeci, err := postojeceLokacije(ctx, o.Deps.Maintenance, c.AreaID)
+	if err != nil {
+		return rep, err
+	}
 
 	for _, l := range c.Locations {
-		var m Match
-		if alias, ok := o.Aliases[l.Name]; ok {
-			cnd, ok := ix.byCode[alias]
-			if !ok {
-				return rep, fmt.Errorf("veza %q=%q: nema takve vode ni nasipa u registru", l.Name, alias)
-			}
-			m = Match{Location: l, Code: cnd.code, Display: cnd.name, Structure: cnd.structure, Status: StatusExisting}
-		} else {
-			m = ix.resolve(l, c.IsEmbankment(l))
+		m, err := razvrstajLokaciju(c, ix, o.Aliases, postojeci, l)
+		if err != nil {
+			return rep, err
 		}
-		switch m.Status {
-		case StatusExisting:
-			rep.Existing++
-		case StatusNew:
-			rep.Created++
-		case StatusSuggested:
-			rep.Suggested++
-		case StatusAmbiguous:
-			rep.Ambiguous++
-		}
-		rep.Locations = append(rep.Locations, m)
+		dodajIshod(&rep, m)
 	}
 
 	// Stavke radova: što već postoji, ostaje kako jest
@@ -668,8 +666,12 @@ func Run(ctx context.Context, o Options) (Report, error) {
 		} else {
 			mw.WatercourseCode = m.Code
 		}
-		if err := upsertKeepingLink(ctx, o.Deps.Maintenance, &mw); err != nil {
+		upisano, err := upsertKeepingLink(ctx, o.Deps.Maintenance, &mw)
+		if err != nil {
 			return rep, err
+		}
+		if upisano {
+			rep.LocationsWritten++
 		}
 	}
 
@@ -691,20 +693,143 @@ func Run(ctx context.Context, o Options) (Report, error) {
 	return rep, nil
 }
 
-// upsertKeepingLink upisuje lokaciju; lokacija koju uvoz ne zna vezati
-// (prijedlog, dvoznačno) zadržava vezu koju joj je netko već dao, pa je
-// ponovni uvoz istog ugovora ne briše
-func upsertKeepingLink(ctx context.Context, maint *repository.MaintenanceRepository, mw *models.MaintainedWater) error {
-	if mw.WatercourseCode == "" && mw.StructureID == "" {
-		ex, err := maint.GetWater(ctx, repository.MaintainedWaterID(mw.AreaID, mw.Name))
-		if err != nil {
-			return err
+// poljaLokacije su polja lokacije po kojima uvoz zna ima li što promijeniti.
+// Izvor nije među njima: ime učitane datoteke svaki put je drukčije, pa bi i
+// ponovni uvoz istog ugovora upisao sve lokacije iznova.
+type poljaLokacije struct {
+	areaID          int
+	program         string
+	watercourseCode string
+	structureID     string
+	name            string
+	seq             string
+	order           string
+	group           string
+	kind            string
+}
+
+func stanjeLokacije(m models.MaintainedWater) poljaLokacije {
+	return poljaLokacije{
+		areaID: m.AreaID, program: m.ProgramOf(),
+		watercourseCode: m.WatercourseCode, structureID: m.StructureID,
+		name: m.Name, seq: m.Seq, order: m.Order, group: m.Group, kind: m.Kind,
+	}
+}
+
+// imaVazecuVezu: lokacija je vezana na vodu ili nasip koji u registru postoji
+func imaVazecuVezu(ex *models.MaintainedWater) bool {
+	return ex != nil && ex.WaterName != "" && (ex.WatercourseCode != "" || ex.StructureID != "")
+}
+
+// postojeceLokacije su već upisane lokacije područja, po identitetu
+func postojeceLokacije(ctx context.Context, maint *repository.MaintenanceRepository, areaID int) (map[string]models.MaintainedWater, error) {
+	ws, err := maint.ListWaters(ctx, areaID)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]models.MaintainedWater, len(ws))
+	for _, w := range ws {
+		out[w.ID] = w
+	}
+	return out, nil
+}
+
+// dodajIshod dodaje lokaciju u izvješće i u zbroj njezina ishoda
+func dodajIshod(rep *Report, m Match) {
+	switch m.Status {
+	case StatusExisting:
+		rep.Existing++
+	case StatusKept:
+		rep.Kept++
+	case StatusNew:
+		rep.Created++
+	case StatusSuggested:
+		rep.Suggested++
+	case StatusAmbiguous:
+		rep.Ambiguous++
+	}
+	if m.ImportChoice != "" {
+		rep.DifferentLinks++
+	}
+	rep.Locations = append(rep.Locations, m)
+}
+
+func razvrstajLokaciju(c *Contract, ix *index, aliases map[string]string, postojeci map[string]models.MaintainedWater, l Location) (Match, error) {
+	var m Match
+	if alias, ok := aliases[l.Name]; ok {
+		cnd, ok := ix.byCode[alias]
+		if !ok {
+			return Match{}, fmt.Errorf("veza %q=%q: nema takve vode ni nasipa u registru", l.Name, alias)
 		}
-		if ex != nil {
+		m = Match{Location: l, Code: cnd.code, Display: cnd.name, Structure: cnd.structure, Status: StatusExisting}
+	} else {
+		m = ix.resolve(l, c.IsEmbankment(l))
+	}
+	if ex, ima := postojeci[repository.MaintainedWaterID(c.AreaID, l.Name)]; ima {
+		m = primijeniPostojecuVezu(m, &ex)
+	}
+	return m, nil
+}
+
+func primijeniPostojecuVezu(m Match, ex *models.MaintainedWater) Match {
+	if !imaVazecuVezu(ex) {
+		return m
+	}
+	curStruct := ex.WatercourseCode == ""
+	curCode := ex.WatercourseCode
+	if curStruct {
+		curCode = ex.StructureID
+	}
+	if m.Status == StatusExisting && m.Code == curCode && m.Structure == curStruct {
+		return m
+	}
+	return Match{
+		Location:     m.Location,
+		Code:         curCode,
+		Display:      ex.WaterName,
+		Structure:    curStruct,
+		Status:       StatusKept,
+		ImportChoice: izborUvoza(m),
+	}
+}
+
+func izborUvoza(m Match) string {
+	switch m.Status {
+	case StatusExisting:
+		if m.Structure {
+			return m.Display + " (nasip)"
+		}
+		return m.Display + " (" + m.Code + ")"
+	case StatusNew:
+		if m.Structure {
+			return "novi objekt (nasip)"
+		}
+		return "nova voda"
+	default:
+		return ""
+	}
+}
+
+// upsertKeepingLink upisuje lokaciju; postojeća važeća veza na vodu ili
+// nasip iz registra nikad se ne mijenja, a zapis koji se nije promijenio
+// preskače se bez nove verzije u knjizi.
+func upsertKeepingLink(ctx context.Context, maint *repository.MaintenanceRepository, mw *models.MaintainedWater) (bool, error) {
+	ex, err := maint.GetWater(ctx, repository.MaintainedWaterID(mw.AreaID, mw.Name))
+	if err != nil {
+		return false, err
+	}
+	if ex != nil {
+		if imaVazecuVezu(ex) {
 			mw.WatercourseCode, mw.StructureID = ex.WatercourseCode, ex.StructureID
 		}
+		if stanjeLokacije(*ex) == stanjeLokacije(*mw) {
+			return false, nil
+		}
 	}
-	return maint.UpsertWater(ctx, mw)
+	if err := maint.UpsertWater(ctx, mw); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func buildIndex(ctx context.Context, d Deps, area models.Area) (*index, error) {

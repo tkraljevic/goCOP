@@ -233,7 +233,7 @@ func TestVrhIStadijPrognoze(t *testing.T) {
 	if krajLanca(IzdanjeLetve{Izdanje: Izdanje{Izdano: izdano}}) != nil {
 		t.Error("kraj lanca bez lanca")
 	}
-	if pragPrognoze(st, 300.9) != "prag pripremnog stanja" || pragPrognoze(st, 299.9) != "" {
+	if pragPrognoze(st, 300.9) != "prag pripremnog stanja" || pragPrognoze(st, 299.5) != "prag pripremnog stanja" || pragPrognoze(st, 299.4) != "" {
 		t.Error("prag letve")
 	}
 	st.KotaNM = true
@@ -297,7 +297,7 @@ func TestGetRain(t *testing.T) {
 	}
 	lp := &laznaPrognoza{kisa: KisaSlivova{Izdano: izdanoProbe, Racun: "s kišom", Izdanja: []KisaIzdanjaSliva{{Sliv: "P1",
 		Naziv: "Ravna", Dani: dani}}, PorastIzdano: izdanoProbe,
-		Kartica: []KisaKartice{{Sliv: "P1", Naziv: "Ravna", Ima: true, Palo24: 12.34, Palo72: 30, Dolazi48: 20, Poslije48: new(3.06),
+		Kartica: []KisaKartice{{Sliv: "P1", Naziv: "Ravna", Ima: true, ImaPalo72: true, ImaDolazi48: true, Palo24: 12.34, Palo72: 30, Dolazi48: 20, Poslije48: new(3.06),
 			Razina: 2, Oznaka: "jaka kiša", Zasto: "palo", Ucestalost: PocetakUcestalosti + "jednom godišnje", Prag24: [3]float64{10, 20, 30.04},
 			Prag72: [3]float64{25, 40, 60}, Godina: 30, Porast: []PorastSliva{{Letva: "p-ravnica", Naziv: "Ravnica", Ima: true,
 				Cm: 41.6, Dan: 2, Kad: izdanoProbe.Add(48 * time.Hour)}, {Letva: "p-brdo", Naziv: "Brdo", Ima: true, Cm: 3, Dan: 1},
@@ -314,9 +314,10 @@ func TestGetRain(t *testing.T) {
 	}
 	c := out.Card
 	p1, p2 := c.Basins[0], c.Basins[1]
-	if c.AboveUsual != 1 || c.RiseIssuedAt == nil || c.ThresholdNote == "" || p1.Fell24hMm != 12.3 || *p1.After48hMm != 3.1 ||
+	if c.AboveUsual != 1 || c.RiseIssuedAt == nil || c.ThresholdNote == "" || p1.Fell24hMm != 12.3 || p1.Fell72hMm == nil || *p1.Fell72hMm != 30 ||
+		p1.Next48hMm == nil || *p1.Next48hMm != 20 || *p1.After48hMm != 3.1 ||
 		p1.Thresholds24 != "10 / 20 / 30" || p1.Thresholds72 != "25 / 40 / 60" || c.Years != 30 || p1.Years != 0 || p1.Level != 2 ||
-		p2.Thresholds24 != "" || p2.After48hMm != nil || !p2.NoData || p1.NoData {
+		p2.Thresholds24 != "" || p2.Fell72hMm != nil || p2.Next48hMm != nil || p2.After48hMm != nil || !p2.NoData || p1.NoData {
 		t.Errorf("kartica: %+v", c)
 	}
 	if p1.LevelColor != "narančasto (jaka kiša)" || p1.HowRare != "jednom godišnje" || p2.LevelColor != "bez upozorenja" {
@@ -325,6 +326,49 @@ func TestGetRain(t *testing.T) {
 	if len(c.Rise) != 3 || *c.Rise[0].RiseCm != 42 || c.Rise[0].Day != "prekosutra 12. 3. u 07:00" || c.Rise[1].Day != "" ||
 		c.Rise[0].NoForecast || !c.Rise[2].NoForecast || c.Rise[2].RiseCm != nil || !slices.Equal(p1.Below, []string{"Ravnica", "Brdo", "Tiho"}) {
 		t.Errorf("porast: %+v, nizvodno %v", c.Rise, p1.Below)
+	}
+
+	// Nepotpuna kiša: polja bez potpunog zbroja izostaju u JSON-u uz napomenu,
+	// dok pravih 0 mm ostaje broj 0.
+	lpNepotpun := &laznaPrognoza{kisa: KisaSlivova{Kartica: []KisaKartice{
+		{Sliv: "P1", Naziv: "Nepotpuna", Ima: true, Palo24: 12, Razina: 1, Nepotpuna: true},
+		{Sliv: "P2", Naziv: "Suha", Ima: true, ImaPalo72: true, ImaDolazi48: true, Palo24: 0, Palo72: 0, Dolazi48: 0},
+	}}}
+	sNep := o.servisPrognoze(t, lpNepotpun)
+	odgNep, err := sNep.Pozovi(context.Background(), k, "get_rain", json.RawMessage(`{}`), "test")
+	if err != nil {
+		t.Fatalf("get_rain nepotpuna: %v", err)
+	}
+	rawNep, err := json.Marshal(odgNep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dek struct {
+		Card struct {
+			Basins []map[string]any `json:"basins"`
+		} `json:"card"`
+	}
+	if err := json.Unmarshal(rawNep, &dek); err != nil || len(dek.Card.Basins) != 2 {
+		t.Fatalf("get_rain nepotpuna: err=%v raw=%s", err, rawNep)
+	}
+	b0, b1 := dek.Card.Basins[0], dek.Card.Basins[1]
+	if _, ima := b0["fell_72h_mm"]; ima {
+		t.Errorf("nepotpun 72 h ne smije pisati fell_72h_mm: %s", rawNep)
+	}
+	if _, ima := b0["next_48h_mm"]; ima {
+		t.Errorf("nepotpun 48 h ne smije pisati next_48h_mm: %s", rawNep)
+	}
+	if _, ima := b0["incomplete_note"]; !ima {
+		t.Errorf("nepotpuna kiša mora imati incomplete_note: %s", rawNep)
+	}
+	if v, ima := b1["fell_72h_mm"]; !ima || v != float64(0) {
+		t.Errorf("pravih 0 mm (72 h): %v (%v) u %s", v, ima, rawNep)
+	}
+	if v, ima := b1["next_48h_mm"]; !ima || v != float64(0) {
+		t.Errorf("pravih 0 mm (48 h): %v (%v) u %s", v, ima, rawNep)
+	}
+	if _, ima := b1["incomplete_note"]; ima {
+		t.Errorf("potpuna kiša ne smije imati incomplete_note: %s", rawNep)
 	}
 
 	// jedan međusliv, oznakom ili imenom; nepoznati javlja koji postoje
@@ -446,6 +490,13 @@ func TestGetSnow(t *testing.T) {
 	if dunav.Alarm == nil || dunav.Alarm.Next5dMm != 81 || dunav.Alarm.MeltMm != 53 || dunav.Alarm.ReturnYears != 2 ||
 		dunav.Alarm.Text != "idućih 5 dana stiže" || !kk.Unusual || !kk.HoldsCard || kk.SeasonPct != nil || kk.OnceInWinters != 0 {
 		t.Errorf("Dunav: %+v, %+v", dunav, kk)
+	}
+
+	// Upozorenje koje se nije dalo provjeriti stoji uz sliv s razlogom.
+	razlog := "Upozorenje na topljenje nije provjereno. Podaci se trenutačno ne daju pročitati."
+	lp.snijeg = SnijegAlpa{Slivovi: []snijeg.StanjeSliva{{Sliv: snijeg.Alpski[0], Ima: true, Dan: dan, Mm: 300, PunoZaDoba: true, AlarmNeprovjeren: razlog}}}
+	if out := pozovi[OdgovorSnijega](t, s, k, "get_snow", `{}`); a.NotChecked != "" || out.Rivers[0].Basins[0].NotChecked != razlog {
+		t.Errorf("neprovjereno upozorenje: %q, %+v", a.NotChecked, out.Rivers)
 	}
 
 	lp.snijeg = SnijegAlpa{}

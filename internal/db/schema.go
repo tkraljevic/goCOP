@@ -1698,7 +1698,7 @@ func InitSchema(database *sql.DB) error {
 		return err
 	}
 
-	return migrateSchema(database)
+	return redom(database, migrateSchema, dodajSateAgregata)
 }
 
 // izvediShemu izvodi naredbe sheme u jednoj transakciji. Nova baza ima

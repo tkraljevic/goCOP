@@ -254,6 +254,41 @@ func TestPonovniUvozOcitanjaCuvaRadUGoCOPu(t *testing.T) {
 	}
 }
 
+// Stara evidencija zna sate samo za tri agregata. Četvrti upisan rukom u
+// goCOP-u ponovljeni uvoz ne briše i ne javlja kao razliku, a promijenjene
+// sate trećeg javi.
+func TestPonovniUvozCuvaSateCetvrtogAgregata(t *testing.T) {
+	_, deps := registarLetvi(t)
+	ctx := context.Background()
+	zapis := `{"id":1,"crpna_stanica":1,"datum":"2025-06-01","vrijeme":"07:00:00","stanje_cs":"mirovanje","ag_1":4,"ag_3":6}`
+	src := probniIzvor{zbirke: map[string][]json.RawMessage{
+		"crpne_stanice":                 raw(`{"id":1,"naziv":"CS Probni","status":"published"}`),
+		"vodostaji_na_crpnim_stanicama": raw(zapis),
+	}}
+	if rep := dvaputUvezi(t, src, deps); rep.Inserted != 1 {
+		t.Fatalf("prvi uvoz: %s", rep.Summary())
+	}
+	id := db.StableID("reading-bp16-cs", "1")
+	rd, err := deps.Readings.Get(ctx, id)
+	if err != nil || rd == nil || rd.OpisSatiAgregata() != "4/—/6" {
+		t.Fatalf("uvezeno: %+v, %v", rd, err)
+	}
+	rd.PostaviSateAgregata(append(rd.SatiAgregata(), cm(9)))
+	if err := deps.Readings.Update(ctx, rd); err != nil {
+		t.Fatal(err)
+	}
+	if rep := dvaputUvezi(t, src, deps); rep.Inserted != 0 || rep.Skipped != 1 || len(rep.Razlike) != 0 {
+		t.Errorf("ponovljeni uvoz: %s, %q", rep.Summary(), rep.Razlike)
+	}
+	src.zbirke["vodostaji_na_crpnim_stanicama"] = raw(strings.Replace(zapis, `"ag_3":6`, `"ag_3":5`, 1))
+	if rep := dvaputUvezi(t, src, deps); !slices.Equal(rep.Razlike, []string{"CS Probni, 1. 6. 2025. 07:00: sati 3. agregata BP16 5, goCOP 6"}) {
+		t.Errorf("razlike: %q", rep.Razlike)
+	}
+	if rd, err = deps.Readings.Get(ctx, id); err != nil || rd.OpisSatiAgregata() != "4/—/6/9" {
+		t.Errorf("poslije ponovljenog uvoza: %+v, %v", rd, err)
+	}
+}
+
 // Kad stara evidencija za isti trenutak ima dva zapisa, a uvezeni je u
 // goCOP-u obrisan, ponovljeni uvoz ne upiše ni drugi. Prije je njime obrisana
 // vrijednost opet došla na letvu.

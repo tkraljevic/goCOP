@@ -132,7 +132,8 @@ func TestPopravakVremenaTragCovjeka(t *testing.T) {
 		"korisnik":  {models.Reading{LevelCm: broj(150), UserID: osnovaKorisnik.String()}, "vodostaj 150 cm"},
 		"led":       {models.Reading{Source: models.ReadingSourceManual, Led: models.LedLedohod, LedPosto: broj(30)}, "ledohod 30 %"},
 		"samo led":  {models.Reading{Source: models.ReadingSourceManual, Led: models.LedObalni}, "obalni led"},
-		"stanica":   {models.Reading{Source: models.ReadingSourceManual, StructureState: models.StructureStateIdle, AgHours1: broj(12), AgHours3: broj(7)}, "stanje: mirovanje; agregat 1: 12 h; agregat 3: 7 h"},
+		"stanica": {models.Reading{Source: models.ReadingSourceManual, StructureState: models.StructureStateIdle, AgHours1: broj(12), AgHours3: broj(7), AgHoursDalje: []*int{nil, broj(4), broj(9)}},
+			"stanje: mirovanje; agregat 1: 12 h; agregat 3: 7 h; agregat 5: 4 h; agregat 6: 9 h"},
 		"zapornica": {models.Reading{Source: models.ReadingSourceManual, Gate: models.GateOpen, GatePct: broj(40)}, "zapornica otvorena 40 %"},
 		"zatvorena": {models.Reading{Source: models.ReadingSourceManual, Gate: models.GateClosed, AgHours2: broj(3)}, "zapornica zatvorena; agregat 2: 3 h"},
 	}
@@ -141,9 +142,9 @@ func TestPopravakVremenaTragCovjeka(t *testing.T) {
 			s.rd.Source = models.ReadingSourceImport
 		}
 		_, err := c.db.Exec(`INSERT INTO readings (id, station_id, measured_at, level_cm, source, quality, user_id, note, vrsta_biljeske, led, led_posto,
-				structure_state, gate, gate_pct, ag_hours_1, ag_hours_2, ag_hours_3, created_at, updated_at)
-			VALUES (?, 'proba-letva', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, godina10000, s.rd.LevelCm, s.rd.Source, s.rd.Quality, s.rd.UserID, s.rd.Note,
-			s.rd.VrstaBiljeske, s.rd.Led, s.rd.LedPosto, s.rd.StructureState, s.rd.Gate, s.rd.GatePct, s.rd.AgHours1, s.rd.AgHours2, s.rd.AgHours3, vrijemePunila, vrijemePunila)
+				structure_state, gate, gate_pct, ag_hours_1, ag_hours_2, ag_hours_3, ag_hours_dalje, created_at, updated_at)
+			VALUES (?, 'proba-letva', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, godina10000, s.rd.LevelCm, s.rd.Source, s.rd.Quality, s.rd.UserID, s.rd.Note,
+			s.rd.VrstaBiljeske, s.rd.Led, s.rd.LedPosto, s.rd.StructureState, s.rd.Gate, s.rd.GatePct, s.rd.AgHours1, s.rd.AgHours2, s.rd.AgHours3, satiDaljeUTekst(s.rd.AgHoursDalje), vrijemePunila, vrijemePunila)
 		nuzno(t, err)
 		var trag bool
 		nuzno(t, c.db.QueryRow(`SELECT `+tragCovjekaSQL+` FROM readings WHERE id = ?`, id).Scan(&trag))

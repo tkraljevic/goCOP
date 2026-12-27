@@ -138,7 +138,8 @@ func TestListMetodeUIzvozu(t *testing.T) {
 	k := &xlsxw.Knjiga{}
 	listMetode(k, ZaglavljeIzvoza{Organizacija: "Org", Centar: "COP Osijek"}, PrognozeMetodaData{
 		Odjeljci: OpisMetode(68, "COP Osijek"), RasponDo: DoseziRaspona,
-		Letve: []LetvaMetode{{Naziv: "Donja", Satni: []string{"a", "b"}, Dnevni: []string{"c"}}},
+		Letve:      []LetvaMetode{{Naziv: "Donja", Satni: []string{"a", "b"}, Dnevni: []string{"c"}}},
+		BezRaspona: "Raspon se trenutačno ne da pročitati.",
 	})
 	if len(k.Listovi) != 1 || k.Listovi[0].Naziv != "O prognozi" {
 		t.Fatalf("listovi: %+v", k.Listovi)
@@ -151,7 +152,8 @@ func TestListMetodeUIzvozu(t *testing.T) {
 	}
 	tekst := strings.Join(sve, "\n")
 	for _, want := range []string{"O PROGNOZI", "Kako čitati tablicu", "Ukratko o metodi", "Raspon i vjerojatnost",
-		"Ograničenja", "Izvori podataka", "CC BY-NC-SA 4.0", "List „Grafovi”", "Satni lanac — ulazi", "a\nb"} {
+		"Ograničenja", "Izvori podataka", "CC BY-NC-SA 4.0", "List „Grafovi”", "Satni lanac — ulazi", "a\nb",
+		"zajedno svih šest dana. Raspon se trenutačno ne da pročitati."} {
 		if !strings.Contains(tekst, want) {
 			t.Errorf("list nema %q", want)
 		}
@@ -164,6 +166,38 @@ func TestListMetodeUIzvozu(t *testing.T) {
 	var buf bytes.Buffer
 	if err := k.Zapisi(&buf); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Bez tablice letvi list „O prognozi” kaže zašto je nema, a u zaglavlju nosi
+// sat izdanja. Uz letvu stoji voda i računa li se protok ili vodostaj.
+func TestListMetodeBezLetviIUzVodu(t *testing.T) {
+	tekst := func(m PrognozeMetodaData) string {
+		k := &xlsxw.Knjiga{}
+		listMetode(k, ZaglavljeIzvoza{Organizacija: "Org", Centar: "COP Osijek"}, m)
+		var sve []string
+		for _, red := range k.Listovi[0].Redci {
+			for _, c := range red {
+				sve = append(sve, c.Tekst)
+			}
+		}
+		return strings.Join(sve, "\n")
+	}
+	bez := tekst(PrognozeMetodaData{Izdano: "4. 11. 2026. u 9 h", Suradnja: "Model proučava Ana Anić.", BezLetvi: "Tablica letvi trenutačno se ne da pročitati."})
+	for _, want := range []string{"izdanje 4. 11. 2026. u 9 h", "Model proučava Ana Anić.", "Tablica letvi trenutačno se ne da pročitati."} {
+		if !strings.Contains(bez, want) {
+			t.Errorf("list bez letvi nema %q", want)
+		}
+	}
+	if strings.Contains(bez, "Satni lanac — ulazi") {
+		t.Error("list bez letvi ima zaglavlje tablice")
+	}
+	uz := tekst(PrognozeMetodaData{Letve: []LetvaMetode{
+		{Naziv: "Donja", Voda: "Primjerica", Racuna: "protok"}, {Naziv: "Gornja", Voda: "Primjerica", Racuna: "vodostaj"}}})
+	for _, want := range []string{"Donja\nPrimjerica, u protoku", "Gornja\nPrimjerica, u vodostaju", "—"} {
+		if !strings.Contains(uz, want) {
+			t.Errorf("list s letvama nema %q", want)
+		}
 	}
 }
 

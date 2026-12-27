@@ -671,7 +671,7 @@ func kisaPoMedjuslivovima(k *kisaSlivovaPodaci, skupine map[string]*SkupinaKisom
 	}
 	slivovi := slices.Clone(k.Slivovi)
 	slices.SortStableFunc(slivovi, func(a, b SlivUKisi) int {
-		return cmp.Or(cmp.Compare(b.Razina, a.Razina), cmp.Compare(b.Palo24+b.Dolazi48, a.Palo24+a.Dolazi48))
+		return cmp.Or(cmp.Compare(b.Razina, a.Razina), cmp.Compare(b.Palo24+b.BaremDolazi48(), a.Palo24+a.BaremDolazi48()))
 	})
 	var out []RedakSliva
 	for _, s := range slivovi {

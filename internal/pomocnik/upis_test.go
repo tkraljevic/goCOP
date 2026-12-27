@@ -104,20 +104,25 @@ func TestPotvrdaUpisa(t *testing.T) {
 	}
 }
 
-// Alat mora ili samo čitati ili upisivati
+// Alat mora ili samo čitati ili upisivati; alat za upis mora navesti briše li
+// ili zamjenjuje postojeće podatke (Ucinak).
 func TestAlatCitaIliUpisuje(t *testing.T) {
 	izvedba := func(context.Context, Korisnik, json.RawMessage) (any, error) { return nil, nil }
 	for _, a := range []Alat{
 		{Ime: "oba", Opis: "x", Modul: Uvijek, SamoCita: true, Upis: true, Ulaz: json.RawMessage(`{}`), Izvedi: izvedba},
 		{Ime: "nijedno", Opis: "x", Modul: Uvijek, Ulaz: json.RawMessage(`{}`), Izvedi: izvedba},
+		{Ime: "upis_bez_ucinka", Opis: "x", Modul: models.ModuleRegisters, Upis: true, Ulaz: json.RawMessage(`{}`), Izvedi: izvedba},
+		{Ime: "cita_s_ucinkom", Opis: "x", Modul: models.ModuleRegisters, SamoCita: true, Ucinak: UpisMijenja, Ulaz: json.RawMessage(`{}`), Izvedi: izvedba},
 	} {
 		if err := provjeriAlat(&a); err == nil {
 			t.Errorf("%s prošao", a.Ime)
 		}
 	}
-	upis := Alat{Ime: "upis", Opis: "x", Modul: models.ModuleRegisters, Upis: true, Ulaz: json.RawMessage(`{}`), Izvedi: izvedba}
-	if err := provjeriAlat(&upis); err != nil {
-		t.Error(err)
+	for _, ucinak := range []UcinakUpisa{UpisSamoDodaje, UpisMijenja} {
+		upis := Alat{Ime: "upis", Opis: "x", Modul: models.ModuleRegisters, Upis: true, Ucinak: ucinak, Ulaz: json.RawMessage(`{}`), Izvedi: izvedba}
+		if err := provjeriAlat(&upis); err != nil {
+			t.Errorf("ucinak %d: %v", ucinak, err)
+		}
 	}
 }
 

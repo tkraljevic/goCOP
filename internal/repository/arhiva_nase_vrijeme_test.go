@@ -99,3 +99,41 @@ func TestPregledSatnogNizaDanUNasemVremenu(t *testing.T) {
 		t.Errorf("2021.: %+v", g21)
 	}
 }
+
+// TestGodisnjeVrijednostiPrviSatNoveGodine: prvi sat nove godine po našem
+// vremenu (23 h UTC na Staru godinu) ulazi u novu godinu, zadnji sat stare
+// godine ostaje u staroj, a dnevni zapisi u ponoć UTC-a ne mijenjaju godinu.
+func TestGodisnjeVrijednostiPrviSatNoveGodine(t *testing.T) {
+	spoj := func(korak string, g int, m time.Month, d, h int, v float64) string {
+		return "INSERT INTO spoj VALUES ('bistrica','vodostaj','" + korak + "'," +
+			itoa64(satArhive(g, m, d, h)) + "," + ftoa(v) + ",'his2000','srednjak',1)"
+	}
+	r := slozArhivu(t, arhiva.PripremiPraznu,
+		// dnevni zapisi stoje u ponoć UTC-a (PocetakDana)
+		spoj("dnevni", 2020, time.January, 1, 0, 190),
+		spoj("dnevni", 2020, time.December, 31, 0, 210),
+		spoj("dnevni", 2021, time.January, 1, 0, 150),
+		spoj("dnevni", 2021, time.December, 31, 0, 170),
+		spoj("dnevni", 2022, time.January, 1, 0, 180),
+		// 22 h UTC 31. prosinca je 23 h po našem: ostaje u staroj godini
+		spoj("satni", 2020, time.December, 31, 22, 230),
+		// 23 h UTC 31. prosinca je ponoć Nove godine po našem: pripada novoj godini
+		spoj("satni", 2020, time.December, 31, 23, 450),
+		spoj("satni", 2021, time.December, 31, 23, 50),
+	)
+	godine, err := r.GodisnjeVrijednosti(context.Background(), "bistrica", "vodostaj")
+	nuzno(t, err)
+	ocekivano := []GodinaVodostaja{
+		{Godina: 2020, Srednjak: 200, Min: 190, Max: 230, Dana: 2, ImaSatnih: true, ImaVrijednost: true},
+		{Godina: 2021, Srednjak: 160, Min: 150, Max: 450, Dana: 2, ImaSatnih: true, ImaVrijednost: true},
+		{Godina: 2022, Srednjak: 180, Min: 50, Max: 180, Dana: 1, ImaSatnih: true, ImaVrijednost: true},
+	}
+	if len(godine) != len(ocekivano) {
+		t.Fatalf("godišnje vrijednosti:\n%+v\nočekivano:\n%+v", godine, ocekivano)
+	}
+	for i := range ocekivano {
+		if godine[i] != ocekivano[i] {
+			t.Errorf("godina %d:\ndobio    %+v\nočekivano %+v", ocekivano[i].Godina, godine[i], ocekivano[i])
+		}
+	}
+}

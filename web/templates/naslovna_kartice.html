@@ -115,6 +115,7 @@
       <span class="kisa-redak-sporedno">{{$r.Podrucje}}</span>
       <span class="kisa-traka" role="img" aria-label="{{$r.Opis}}"><span class="kisa-traka-dio snijeg-traka-dio" style="width: {{$r.Popuna}}%"></span>{{range $r.Crtice}}<span class="kisa-traka-crtica {{.Klasa}}" style="left: {{.Lijevo}}%" title="{{.Naslov}}"></span>{{end}}</span>
       <span class="snijeg-redak-dno"><span class="kisa-redak-palo">{{$r.Mm}}</span>{{with $r.Trend}}<span class="kisa-redak-palo">{{.}}</span>{{end}}</span>
+      {{with $r.AlarmNeprovjeren}}<span class="kisa-redak-sporedno">{{.}}</span>{{end}}
     </a>
   </li>
   {{end}}

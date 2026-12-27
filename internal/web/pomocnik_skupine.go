@@ -6,6 +6,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
@@ -69,18 +70,31 @@ func (s *slaganjeSkupina) uzIzvor(l string, izvori []string) {
 	s.gdje[l] = g
 }
 
+// tudeZaSkupine skuplja letve koje imaju tuđu prognozu uz zadano izdanje.
+// Grešku čitanja vraća: bez toga bi izgledalo da tuđe prognoze nema.
+func tudeZaSkupine(pin *CitacPrognoza, izdano time.Time) (map[string]bool, error) {
+	imaTudu := map[string]bool{}
+	for _, t := range tudiIzvori {
+		m, err := pin.Tude(t.izvor, izdano)
+		if err != nil {
+			return nil, fmt.Errorf("tuđe prognoze (%s): %w", t.oznaka, err)
+		}
+		for l := range m {
+			imaTudu[l] = true
+		}
+	}
+	return imaTudu, nil
+}
+
 // Skupine su skupine letava s tuđim prognozama uz izdanje sata izdano
 func (p PrognozePomocnika) Skupine(ctx context.Context, izdano time.Time) ([]pomocnik.SkupinaTudih, error) {
 	c := p.s.Prognoze()
 	if c == nil || p.s.prognozeH == nil {
 		return nil, errBezBazePrognoza
 	}
-	pin := c.Na(izdano.Unix() / 3600)
-	imaTudu := map[string]bool{}
-	for _, t := range tudiIzvori {
-		for l := range pin.Tude(t.izvor, izdano) {
-			imaTudu[l] = true
-		}
+	imaTudu, err := tudeZaSkupine(c.Na(izdano.Unix()/3600), izdano)
+	if err != nil {
+		return nil, err
 	}
 	h := p.s.prognozeH
 	postaje := h.postaje(ctx)

@@ -351,7 +351,7 @@ func TestZalijepljenaOcitanjaPregledGreskaCitanja(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if m, err := o.h.postojecaOcitanjaZaPregled(context.Background(), o.st); err != nil || len(m) != 2 {
+	if m, err := o.h.postojecaOcitanjaZaPregled(context.Background(), o.st, zagreb(2026, 9, 1, 0), time.Now()); err != nil || len(m) != 2 {
 		t.Fatalf("postojeća očitanja s jednim bez vodostaja: len=%d err=%v", len(m), err)
 	}
 	if _, err := o.baza.Exec(`DROP TABLE readings`); err != nil {

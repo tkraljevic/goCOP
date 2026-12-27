@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"time"
@@ -62,7 +63,8 @@ var primijeniGlavniNacrt = prognoza.PrimijeniGlavniNacrt
 
 // primijeniGlavni upiše probani račun letve glavnog lanca u model i odmah izda
 // prognozu njime. Kad izdavanje ne uspije ili letva u izdanju nema prognozu,
-// vrati model kakav je bio; nacrt tada ostaje, s probom.
+// vrati model kakav je bio; nacrt tada ostaje, s probom. Kad prognoza samo
+// nije zapisana za razmjenu, model ostaje primijenjen i nacrt se briše.
 func (u *urednikModela) primijeniGlavni(letva string, promjena prognoza.PromjenaLetve) error {
 	radna, pocisti, err := privremenaBazaPrognoza()
 	if err != nil {
@@ -73,12 +75,31 @@ func (u *urednikModela) primijeniGlavni(letva string, promjena prognoza.Promjena
 	if err != nil {
 		return err
 	}
-	if u.izdaj != nil {
-		if err := u.izdaj(context.Background(), letva); err != nil {
-			return vratiModel(u.pb, prije, err)
-		}
+	objaviErr, err := u.izdajNakonPrimjene(letva, prije)
+	if err != nil {
+		return err
 	}
-	return prognoza.ObrisiNacrt(u.pb, letva)
+	if err := prognoza.ObrisiNacrt(u.pb, letva); err != nil {
+		return err
+	}
+	return objaviErr
+}
+
+// izdajNakonPrimjene izdaje prognozu primijenjenim modelom: greška razmjene
+// čuva primijenjeni model i vraća se kao upozorenje, a svaka druga greška
+// vraća prethodni model.
+func (u *urednikModela) izdajNakonPrimjene(letva string, prije prognoza.PaketModela) (objaviErr, err error) {
+	if u.izdaj == nil {
+		return nil, nil
+	}
+	err = u.izdaj(context.Background(), letva)
+	if errors.Is(err, web.ErrIzdanjeNijeZaRazmjenu) {
+		return err, nil
+	}
+	if err != nil {
+		return nil, vratiModel(u.pb, prije, err)
+	}
+	return nil, nil
 }
 
 // vratiModel vraća model kakav je bio prije primjene i složi poruku o tome zašto.
@@ -90,8 +111,9 @@ func vratiModel(pb *sql.DB, prije prognoza.PaketModela, razlog error) error {
 }
 
 // izdajPrimijenjenim je izdavanje prognoze nakon primjene na glavni lanac: račun
-// iznova za isti sat, zapis i objava. Letva bez prognoze u tom izdanju je greška.
-func izdajPrimijenjenim(osvjezivac *prognoza.Osvjezivac, objaviIzdanje func(context.Context, *prognoza.Ishod)) func(context.Context, string) error {
+// iznova za isti sat, zapis i objava. Letva bez prognoze u tom izdanju je greška,
+// a kad zapis za razmjenu ne uspije vraća web.ErrIzdanjeNijeZaRazmjenu.
+func izdajPrimijenjenim(osvjezivac *prognoza.Osvjezivac, objaviIzdanje func(context.Context, *prognoza.Ishod) error) func(context.Context, string) error {
 	return func(ctx context.Context, letva string) error {
 		iznova := *osvjezivac
 		iznova.Iznova = true
@@ -105,7 +127,10 @@ func izdajPrimijenjenim(osvjezivac *prognoza.Osvjezivac, objaviIzdanje func(cont
 		if err := iznova.Zapisi(ishod); err != nil {
 			return err
 		}
-		objaviIzdanje(ctx, ishod)
+		if err := objaviIzdanje(ctx, ishod); err != nil {
+			log.Printf("prognoza: primijenjeni model za %s izračunao je prognozu, ali nije zapisana za razmjenu; ostala je na ovom računalu", letva)
+			return web.ErrIzdanjeNijeZaRazmjenu
+		}
 		return nil
 	}
 }

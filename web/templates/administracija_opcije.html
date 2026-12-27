@@ -25,7 +25,7 @@
 
 {{with .Ukljucene}}<div class="dash-traka" id="traka-testnih" role="status">{{icon "triangle-alert"}}{{template "tekstTestnih" .}}</div>{{end}}
 
-{{if .Neprocitane}}<div class="alert alert-error" id="opcije-neprocitane">Opcije nisu pročitane, pa ovdje možda piše isključeno i ono što je uključeno. Učitaj stranicu ponovno prije nego što išta spremiš. Ako se poruka ponovi, postavi sve opcije iznova i spremi ih.</div>{{end}}
+{{if .Neprocitane}}<div class="alert alert-error" id="opcije-neprocitane">Opcije nisu pročitane, pa ovdje možda piše isključeno i ono što je uključeno. Opcije se ne mogu spremiti dok se ne daju pročitati. Učitaj stranicu ponovno; ako se poruka ponovi, prijavi grešku preko gumba „Prijavi grešku, prijedlog ili pitanje”.</div>{{end}}
 
 <form method="POST" action="/administracija/opcije" class="adm-obrazac" id="opcije-obrazac">
     <section class="adm-kartica opc-kartica">

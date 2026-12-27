@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -145,18 +144,43 @@ func istiRedci(stare, nove []Redak) bool {
 }
 
 // makniDatotekeNiza miče sve datoteke niza iz mape letve. Datoteka koja je
-// već nestala nije greška.
+// već nestala nije greška; nečitljiva mapa vraća grešku.
 func makniDatotekeNiza(mapa, letva, izvor, velicina, vrsta string) error {
-	uzorak := filepath.Join(mapa, strings.Join([]string{letva, izvor, velicina, vrsta}, "_")+"_*.csv")
-	puts, _ := filepath.Glob(uzorak) // dijelovi naziva su provjereni, pa uzorak nije kriv i Glob ne vraća grešku
+	puts, err := DatotekePoUzorku(mapa, strings.Join([]string{letva, izvor, velicina, vrsta}, "_")+"_*.csv")
+	if err != nil {
+		return err
+	}
+	greske := obrisiPutanje(puts)
+	trajno.SpustiMapu(mapa)
+	return greske
+}
+
+func obrisiPutanje(puts []string) error {
 	var greske error
 	for _, p := range puts {
 		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			greske = errors.Join(greske, err)
 		}
 	}
-	trajno.SpustiMapu(mapa)
 	return greske
+}
+
+// jeIspravljeniNiz javlja je li sirotan ispravljeni niz (-ispravljeno), a ne
+// snimka ili krivulja.
+func jeIspravljeniNiz(o Sirotan) bool {
+	return JeIspravljeno(o.Izvor) && !o.Snimka && !o.Krivulje
+}
+
+// bezIspravljenihSirotana preskače ispravljene nizove bez datoteke bez
+// diranja baze; briše ih tek slaganje arhive (makniIspravljeneBezDatoteke).
+func bezIspravljenihSirotana(sirotani []Sirotan) []Sirotan {
+	out := sirotani[:0]
+	for _, o := range sirotani {
+		if !jeIspravljeniNiz(o) {
+			out = append(out, o)
+		}
+	}
+	return out
 }
 
 // makniIspravljeneBezDatoteke briše iz arhive ispravljene nizove kojima je
@@ -166,7 +190,7 @@ func makniDatotekeNiza(mapa, letva, izvor, velicina, vrsta string) error {
 func makniIspravljeneBezDatoteke(db Izvrsitelj, sirotani []Sirotan) ([]Sirotan, error) {
 	out := sirotani[:0]
 	for _, o := range sirotani {
-		if !JeIspravljeno(o.Izvor) || o.Snimka || o.Krivulje {
+		if !jeIspravljeniNiz(o) {
 			out = append(out, o)
 			continue
 		}

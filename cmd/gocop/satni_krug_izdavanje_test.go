@@ -50,7 +50,10 @@ func izdavackiKrug(t *testing.T) (*satniKrug, *[]*prognoza.Ishod) {
 	}
 	k.osvjezivac = &prognoza.Osvjezivac{Baza: k.prognoze, Ocitanja: ocitanja, Najdalje: 12, Model: prognoza.ModelLanac, Cvor: "Probni"}
 	var objavljeno []*prognoza.Ishod
-	k.objavi = func(_ context.Context, ishod *prognoza.Ishod) { objavljeno = append(objavljeno, ishod) }
+	k.objavi = func(_ context.Context, ishod *prognoza.Ishod) error {
+		objavljeno = append(objavljeno, ishod)
+		return nil
+	}
 	return k, &objavljeno
 }
 
@@ -181,8 +184,8 @@ func TestKrugJavljaIzdanje(t *testing.T) {
 	dnevnik := dnevnikTesta(t)
 	izdane := []prognoza.Izdana{{Letva: "gornja"}, {Letva: "gornja"}, {Letva: "donja"}}
 	javiIzdanje(uvoznik, &prognoza.Ishod{Sada: sat6UTC, Izdane: izdane,
-		BezPrognoze: map[string]error{"srednja": errors.New("nema svježeg ulaza")}})
-	javiIzdanje(uvoznik, &prognoza.Ishod{Sada: sat6UTC, Izdane: izdane[:1]})
+		BezPrognoze: map[string]error{"srednja": errors.New("nema svježeg ulaza")}}, nil)
+	javiIzdanje(uvoznik, &prognoza.Ishod{Sada: sat6UTC, Izdane: izdane[:1]}, nil)
 	zelim := []string{"prognoza izdana za 14.10. u 08:00, 2 letve, 3 vrijednosti", "bez prognoze srednja: nema svježeg ulaza",
 		"prognoza izdana za 14.10. u 08:00, 1 letva, 1 vrijednost"}
 	var r []string
@@ -196,6 +199,36 @@ func TestKrugJavljaIzdanje(t *testing.T) {
 	}
 	if !strings.Contains(dnevnik.String(), "prognoza: izdana za 2026-10-14 06:00 UTC (") ||
 		!strings.Contains(dnevnik.String(), "h unatrag), 2 letve, 3 vrijednosti") {
+		t.Errorf("dnevnik: %s", dnevnik)
+	}
+}
+
+// Kad zapis izdanja za razmjenu ne uspije, krug ne piše da je prognoza izdana
+// nego da je ostala na ovom računalu; izračunata prognoza ostaje spremljena.
+func TestKrugJavljaKadSlanjeRazmjenomNeUspije(t *testing.T) {
+	k, _ := izdavackiKrug(t)
+	dnevnik := dnevnikTesta(t)
+	k.objavi = func(context.Context, *prognoza.Ishod) error {
+		return errors.New("baza knjige je zaključana")
+	}
+
+	k.izracunajIIzdaj(context.Background())
+
+	redci := strings.Join(k.uvoznik.Napredak().Redci, "\n")
+	if strings.Contains(redci, "prognoza izdana za") {
+		t.Errorf("ne smije pisati da je prognoza izdana:\n%s", redci)
+	}
+	if !strings.Contains(redci, "nije zapisana za razmjenu; ostala je na ovom računalu") {
+		t.Errorf("nedostaje poruka da je ostala na ovom računalu:\n%s", redci)
+	}
+	if strings.Contains(redci, "baza knjige je zaključana") {
+		t.Errorf("tekst greške baze ne smije u ispis kruga:\n%s", redci)
+	}
+	var broj int
+	if err := k.prognoze.QueryRow(`SELECT count(*) FROM izdane`).Scan(&broj); err != nil || broj == 0 {
+		t.Errorf("izračunata prognoza mora ostati spremljena: broj=%d err=%v", broj, err)
+	}
+	if !strings.Contains(dnevnik.String(), "nije zapisana za razmjenu") {
 		t.Errorf("dnevnik: %s", dnevnik)
 	}
 }

@@ -144,6 +144,7 @@ type Server struct {
 	kisomjeri          *service.KisomjerService // registar kvazi-kišomjera; nil dok se ne postavi
 	kisMjerenja        *kisomjeri.Spremiste     // mjerenja stvarnih kišomjera i oborine s Open-Meteo; nil dok se ne postavi
 	kisaSlivova        KisaSlivovaFunc          // kiša po slivovima za naslovnu; nil dok se ne postavi
+	greskeKise         dnevnikGresaka           // ponovljene greške čitanja na kartici kiše po slivovima
 	snijeg             *snijeg.Izvor            // snijeg na tlu u alpskim slivovima; nil dok se ne postavi
 	led                *led.Izvor               // procjena leda na Dravi i Dunavu; nil dok se ne postavi
 	prognozeH          *PrognozeHandler         // stranica Prognoze, i za alate pomoćnika; nil prije ruta
@@ -730,6 +731,7 @@ func (s *Server) setupRoutes() {
 		s.sectionService, s.watercourseService)
 	stationsH.SetEpisodeService(s.episodeService)
 	stationsH.SetReadingService(s.readingService)
+	stationsH.SetProvjeraKvara(func() *service.ProvjeraKvara { return s.stadijKvara })
 	stationsH.SetJavniUvoz(func() *javnivodostaji.Uvoznik { return s.javni })
 	stationsH.SetHidroView(func() *repository.HidroViewRepository {
 		if s.db == nil {
@@ -1044,7 +1046,7 @@ func (s *Server) setupRoutes() {
 	prognozeH.SetUrednikModela(urednikIliNista(s), s.templates["prognoze_racun.html"])
 	prognozeH.SetSlivovi(s.slivoviZaModel)
 	prognozeH.SetKisomjeriModela(s.kisomjeriZaModel)
-	prognozeH.SetOpcije(s.opcije, func(ctx context.Context, p *models.UserPermissions, izmjena func(*models.Opcije)) error {
+	prognozeH.SetOpcije(s.procitajOpcije, func(ctx context.Context, p *models.UserPermissions, izmjena func(*models.Opcije)) error {
 		if s.akti == nil {
 			return fmt.Errorf("opcije se ne mogu spremiti na ovom računalu")
 		}
@@ -2460,11 +2462,26 @@ func (s *Server) UgradiPaket(sadrzaj *arhiva.Sadrzaj) error {
 	if err := db.Close(); err != nil {
 		return err
 	}
+	return s.ponovoOtvoriArhivu()
+}
+
+// ponovoOtvoriArhivu otvara arhivu iznova i zamjenjuje čitača. Zove se kad je
+// izmjena već upisana, pa neuspjelo otvaranje ne smije izgledati kao neuspio
+// upis: dotadašnja otvorena arhiva ostaje u radu, a razlog ide u dnevnik
+// programa. Greška se vraća samo kad nijedna arhiva nije otvorena.
+func (s *Server) ponovoOtvoriArhivu() error {
 	novo, err := repository.OpenArhiva(s.arhivaPut)
-	if err != nil {
+	if err == nil && novo == nil {
+		err = fmt.Errorf("arhiva %s nije pronađena nakon upisa", s.arhivaPut)
+	}
+	if err == nil {
+		s.zamijeniArhivu(novo)
+		return nil
+	}
+	if s.Arhiva() == nil {
 		return err
 	}
-	s.zamijeniArhivu(novo)
+	log.Printf("Arhiva vodostaja nije ponovno otvorena (%s), ostaje dosadašnja: %v", s.arhivaPut, err)
 	return nil
 }
 
@@ -2493,12 +2510,7 @@ func (s *Server) PostaviIzvor(i arhiva.Izvor) ([]string, error) {
 	if len(letve) == 0 {
 		return nil, nil
 	}
-	novo, err := repository.OpenArhiva(s.arhivaPut)
-	if err != nil {
-		return letve, err
-	}
-	s.zamijeniArhivu(novo)
-	return letve, nil
+	return letve, s.ponovoOtvoriArhivu()
 }
 
 // IzgradiLetvu gradi jednu letvu iz stabla s datotekama. Tijek se piše u
@@ -2521,12 +2533,7 @@ func (s *Server) IzgradiLetvu(letva string, zapisi io.Writer) (arhiva.Izvjestaj,
 		return iz, err
 	}
 	fmt.Fprintf(zapisi, "\nnizova %d, očitanja %d, spojenih vrijednosti %d\n", iz.Nizova, iz.Ocitanja, iz.Spojenih)
-	novo, err := repository.OpenArhiva(s.arhivaPut)
-	if err != nil {
-		return iz, err
-	}
-	s.zamijeniArhivu(novo)
-	return iz, nil
+	return iz, s.ponovoOtvoriArhivu()
 }
 
 // potpisnikPaketa javlja tko je potpisao paket letve; bez razmjene računalo
@@ -2546,26 +2553,20 @@ func (s *Server) MakniNiz(letva, izvor, velicina, vrsta string) (int, error) {
 	})
 }
 
-// urediArhivu otvara arhivu za izmjenu koju zatraži čovjek, npr. micanje niza
+// urediArhivu otvara arhivu za izmjenu koju zatraži operater, npr. micanje niza
 // ili snimke bez datoteke, a poslije je otvara iznova da program odmah vidi
 // novo stanje.
 func (s *Server) urediArhivu(izmjena func(db *sql.DB) (int, error)) (int, error) {
 	if s.arhivaPut == "" {
 		return 0, fmt.Errorf("nije poznato gdje arhiva stoji")
 	}
-	db, err := sql.Open("sqlite", gocopdb.ZaPisanje(s.arhivaPut))
-	if err != nil {
-		return 0, err
-	}
+	db, _ := sql.Open("sqlite", gocopdb.ZaPisanje(s.arhivaPut)) // upravljač je upisan, a adresu provjerava tek prva naredba
 	defer db.Close()
 	n, err := izmjena(db)
 	if err != nil {
 		return 0, err
 	}
-	if novo, err := repository.OpenArhiva(s.arhivaPut); err == nil {
-		s.zamijeniArhivu(novo)
-	}
-	return n, nil
+	return n, s.ponovoOtvoriArhivu()
 }
 
 // MakniSnimku briše snimku korita koja je ostala u arhivi iako joj datoteke u

@@ -18,6 +18,7 @@ import (
 	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/plato"
 	"gocop/internal/pomocnik"
 	"gocop/internal/repository"
 	"gocop/internal/service"
@@ -238,6 +239,75 @@ func TestZadnjeLetve(t *testing.T) {
 	s2, st2 := posluziteljPovijesti(t, arh)
 	if v := zadnjeLetve(ctx, s2.stationsH, arh, models.Station{ID: st2.ID, Code: "nema-u-arhivi"}); v == nil || v.Cm != 340 {
 		t.Errorf("letva bez arhive s očitanjem: %+v", v)
+	}
+}
+
+// zadnjeOcitanje i zadnjeLetve preskaču vrijednosti mjernog uređaja u kvaru
+// (ručna oznaka, prepoznati kvar, čekanje ručnog) i ne uzimaju neprovjerenu
+// vrijednost uređaja; ručno očitanje uvijek prolazi.
+func TestZadnjeOcitanjePreskaceKvarUredjaja(t *testing.T) {
+	arh := arhivaPovijesti(t)
+	ctx := context.Background()
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "povijest-kvar.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	rec := ledger.New(baza, "test")
+	postaje := repository.NewStationRepository(baza, rec)
+	rr := repository.NewReadingRepository(baza, rec)
+	st := models.Station{ID: uuid.New(), Code: "p-ravnica", Name: "Ravnica"}
+	if err := postaje.CreateStation(ctx, &st); err != nil {
+		t.Fatal(err)
+	}
+	h := NewStationsHandler(service.NewStationService(postaje, nil, nil), nil)
+	h.SetReadingService(service.NewReadingService(rr, postaje, nil, nil, nil))
+	sad := time.Now().UTC().Truncate(time.Hour)
+	upisi := func(prije time.Duration, cm int, izvor string) {
+		v := cm
+		rd := models.Reading{ID: uuid.New(), StationID: st.ID.String(), MeasuredAt: sad.Add(-prije), LevelCm: &v, Source: izvor}
+		if izvor == models.ReadingSourceManual {
+			if err := rr.Create(ctx, &rd); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		if _, err := rr.ImportBatch(ctx, []models.Reading{rd}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	upisi(3*time.Hour, 330, models.ReadingSourceManual)
+	upisi(time.Hour, 950, models.ReadingSourceImport)
+
+	// 1. Prepoznati kvar (B): preskače 950 cm i vraća ručno 330 cm
+	kv := mjerilaPoLetviRazdoblje{
+		razdoblje: map[string][]plato.Kvar{
+			st.Code: {{Vrsta: plato.Zaglavljen, Od: sad.Add(-2 * time.Hour), Do: sad, Cm: 950, Traje: true}},
+		},
+	}
+	h.SetProvjeraKvara(func() *service.ProvjeraKvara {
+		return service.NovaProvjeraKvara(kv, nil, nil)
+	})
+	if v := zadnjeOcitanje(ctx, h, st); v == nil || v.Cm != 330 {
+		t.Fatalf("uz prepoznati kvar: %+v, očekivano 330", v)
+	}
+
+	// 2. Greška provjere (C) uz uređaj: ne uzima neprovjerenu vrijednost, pada na arhivu
+	kvErr := mjerilaPoLetviRazdoblje{err: map[string]error{st.Code: errors.New("arhiva")}}
+	h.SetProvjeraKvara(func() *service.ProvjeraKvara {
+		return service.NovaProvjeraKvara(kvErr, nil, nil)
+	})
+	if v := zadnjeOcitanje(ctx, h, st); v != nil {
+		t.Fatalf("uz grešku provjere: %+v, očekivano nil", v)
+	}
+	if v := zadnjeLetve(ctx, h, arh, st); v == nil || !strings.HasPrefix(v.Izvor, "arhiva") {
+		t.Fatalf("zadnjeLetve uz grešku provjere: %+v", v)
+	}
+
+	// 3. Najnovije je ručno (335 cm): prolazi i kad provjera kvara ne radi
+	upisi(10*time.Minute, 335, models.ReadingSourceManual)
+	if v := zadnjeOcitanje(ctx, h, st); v == nil || v.Cm != 335 {
+		t.Fatalf("najnovije ručno uz grešku provjere: %+v, očekivano 335", v)
 	}
 }
 

@@ -59,6 +59,9 @@ type PrognozaNiza struct {
 	// Upitno kaže, bez imena, zašto je prognoza letve u tom izdanju upitna,
 	// iz upozorenja izdavača; prazno kad je sve u redu.
 	Upitno string
+	// NeProcitano: izdanje prognoze nije se dalo pročitati, pa se crta samo
+	// izmjereno uz ovu kratku poruku ispod grafa.
+	NeProcitano string
 }
 
 // crtajNiz gradi graf iz spojenih vrijednosti. Pragovi se crtaju samo za
@@ -105,7 +108,8 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 		return nil
 	}
 	pts := poredanNiz(vals)
-	prog = prognozaOd(prog, pts[0].Kad)
+	var neprocitano string
+	prog, neprocitano = razdvojiPrognozu(prog, pts[0].Kad)
 
 	dec := decimalaVelicine(velicina)
 	jed := models.JedinicaVelicine(velicina)
@@ -134,9 +138,7 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 	nacrtajDionice(c, prorijediDionice(dioniceNiza(pts), g.Najvise), xOf, yOf,
 		func(v float64) string { return oznakaVelicine(velicina, dec, v, jed) })
 
-	if prog != nil {
-		nacrtajPrognozu(c, prog, xOf, yOf, left+plotW, velicina, dec, jed)
-	}
+	nacrtajIliNapisiPrognozu(c, prog, neprocitano, xOf, yOf, left+plotW, velicina, dec, jed)
 
 	for _, v := range podjeleOsi(minY, maxY, korak) {
 		c.YTicks = append(c.YTicks, ChartTick{Pos: yOf(v), Label: brojHRf(v, decimalaOsi(korak))})
@@ -144,7 +146,7 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 	postaviVodoravneOznake(c, g, velicina, prog, xOf)
 	pragY := visinePragova(pragovi, yOf)
 	oznaciZadnjeMjerenje(c, velicina, dec, prog, pragY, xOf, yOf)
-	oznaciPrognozu7h(c, velicina, dec, prog, pragY, xOf, yOf)
+	oznaciPrognozu7h(c, velicina, prog, pragY, xOf, yOf)
 	smjestiPragove(c, pragovi, velicina, prog, xOf, yOf)
 
 	// Točke za pokazivač uz miša. Sam SVG ih ne crta — sedamsto kružića je
@@ -170,6 +172,28 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 		c.Opis += ", s prognozom do kraja razdoblja"
 	}
 	return c
+}
+
+// razdvojiPrognozu izdvaja poruku nepročitanog izdanja iz prognoze prije
+// crtanja grafa, kako bi mjerenja ostala bez crte prognoze.
+func razdvojiPrognozu(prog *PrognozaNiza, od time.Time) (*PrognozaNiza, string) {
+	if prog != nil && prog.NeProcitano != "" {
+		return nil, prog.NeProcitano
+	}
+	return prognozaOd(prog, od), ""
+}
+
+// nacrtajIliNapisiPrognozu crta prognozu kad postoji ili ispod grafa mjerenja
+// upisuje poruku da se prognoza trenutačno ne da pročitati.
+func nacrtajIliNapisiPrognozu(c *Chart, prog *PrognozaNiza, neprocitano string,
+	xOf func(time.Time) float64, yOf func(float64) float64, desniRub float64, velicina string, dec int, jed string) {
+	if prog != nil {
+		nacrtajPrognozu(c, prog, xOf, yOf, desniRub, velicina, dec, jed)
+		return
+	}
+	if neprocitano != "" {
+		c.PrognozaNatpis = neprocitano
+	}
 }
 
 // prognozaOd je prognoza bez točaka prije od, kad graf počinje: crta starog

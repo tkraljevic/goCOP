@@ -264,7 +264,7 @@ func SeedInitialData(database *sql.DB) ([]PocetnaLozinka, error) {
 
 	// 9. Poddionice na registre: vode, postaje, teritorij, nasipi i brane;
 	// iz toga se obnavljaju kazala veza
-	if err := LinkAllSections(context.Background(), database); err != nil {
+	if err := uskladiDionice(context.Background(), database, sectionCount == 0); err != nil {
 		return nil, err
 	}
 
@@ -281,11 +281,21 @@ func SeedInitialData(database *sql.DB) ([]PocetnaLozinka, error) {
 	}
 
 	// 12. Objekti s poddionica na registar objekata, sad kad ga ima
-	if err := LinkAllSections(context.Background(), database); err != nil {
+	if err := uskladiDionice(context.Background(), database, sectionCount == 0); err != nil {
 		return nil, err
 	}
 
 	return lozinke, nil
+}
+
+// uskladiDionice veže dionice na registre samo pri prvom punjenju. Poslije
+// toga pokretanje programa obnavlja kazala, a ne dodaje veze: letva uklonjena
+// s dionice inače bi se vratila po nazivu iz Plana.
+func uskladiDionice(ctx context.Context, database *sql.DB, pocetne bool) error {
+	if pocetne {
+		return LinkAllSections(ctx, database)
+	}
+	return obnoviKazalaDionica(ctx, database)
 }
 
 // LoadSections čita prijepis dionica uz bazu (data/sections.json). Služi

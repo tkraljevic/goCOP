@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -357,5 +358,259 @@ func TestLinkAllSectionsUpisujeVezano(t *testing.T) {
 	}
 	if voda != "potok-novica" || napomena != "napomena" {
 		t.Errorf("dionica nakon vezanja: %q %q", voda, napomena)
+	}
+}
+
+// LinkRegistries ne dira letve; LinkNewGauges veže sve retke kod nove dionice,
+// a kod postojeće samo nove ili promijenjene unutar pripadne poddionice.
+func TestLinkNewGaugesILinkRegistries(t *testing.T) {
+	database, _ := bazaKazala(t)
+	for _, q := range []string{
+		`INSERT INTO watercourses (code, official_name, name, kind) VALUES
+			('voda-prva', 'rijeka Prva', 'Prva', 'rijeka'),
+			('voda-druga', 'potok Drugi', 'Drugi', 'potok')`,
+		`INSERT INTO stations (id, code, name, stationing, watercourse_code, created_at, updated_at) VALUES
+			('st-1', 's1', 'Mjerna Jedan', 'km 1,0', 'voda-prva', '2026-01-01', '2026-01-01'),
+			('st-2', 's2', 'Mjerna Dva', 'km 2,0', 'voda-prva', '2026-01-01', '2026-01-01'),
+			('st-d1', 'sd1', 'Mjerna Ista', 'km 3,0', 'voda-prva', '2026-01-01', '2026-01-01'),
+			('st-d2', 'sd2', 'Mjerna Ista', 'km 3,0', 'voda-druga', '2026-01-01', '2026-01-01')`,
+	} {
+		if _, err := database.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l, tx := linkerKazala(t, database)
+
+	// LinkRegistries ne veže letve iz Plana
+	sec := dionicaPodrucja61(models.SectionPart{
+		WatercourseCode: "voda-prva",
+		Gauges:          []models.GaugeItem{{StationName: "Mjerna Jedan"}},
+	})
+	if err := l.LinkRegistries(context.Background(), sec); err != nil {
+		t.Fatal(err)
+	}
+	if len(sec.Parts[0].StationIDs) != 0 {
+		t.Errorf("LinkRegistries je vezao letvu: %v", sec.Parts[0].StationIDs)
+	}
+
+	// Nova dionica (prev == nil): veže sve retke
+	l.LinkNewGauges(sec, nil)
+	if !slices.Equal(sec.Parts[0].StationIDs, []string{"st-1"}) {
+		t.Errorf("nova dionica: %v", sec.Parts[0].StationIDs)
+	}
+
+	// Postojeća dionica s dvije vode: maknuta letva ostaje maknuta, novi redak
+	// na drugoj poddionici istog naziva veže svoju letvu
+	prev := dionicaPodrucja61(
+		models.SectionPart{WatercourseCode: "voda-prva", Gauges: []models.GaugeItem{{StationName: "Mjerna Jedan"}, {StationName: "Mjerna Ista"}}},
+		models.SectionPart{WatercourseCode: "voda-druga"},
+	)
+	nova := dionicaPodrucja61(
+		models.SectionPart{WatercourseCode: "voda-prva", Gauges: []models.GaugeItem{{StationName: "Mjerna Jedan"}, {StationName: "Mjerna Ista"}, {StationName: "Mjerna Dva"}}},
+		models.SectionPart{WatercourseCode: "voda-druga", Gauges: []models.GaugeItem{{StationName: "Mjerna Ista"}}},
+	)
+	l.LinkNewGauges(nova, prev)
+	if !slices.Equal(nova.Parts[0].StationIDs, []string{"st-2"}) {
+		t.Errorf("prva poddionica: %v, očekivano [st-2]", nova.Parts[0].StationIDs)
+	}
+	if !slices.Equal(nova.Parts[1].StationIDs, []string{"st-d2"}) {
+		t.Errorf("druga poddionica: %v, očekivano [st-d2]", nova.Parts[1].StationIDs)
+	}
+
+	// Kvar upisa nove vode u LinkRegistries vraća grešku
+	if _, err := tx.Exec(`DROP TABLE watercourses`); err != nil {
+		t.Fatal(err)
+	}
+	secKvar := dionicaPodrucja61(models.SectionPart{Description: "potok Kvarni, lijeva obala"})
+	if err := l.LinkRegistries(context.Background(), secKvar); err == nil {
+		t.Error("očekivana greška kad tablica watercourses ne postoji")
+	}
+}
+
+// Premještaj vodomjera na drugu poddionicu iste vode preuzima vezu sa stare
+// poddionice (ili ostaje bez veze ako stara veze nije imala); brisanje,
+// spremanje bez izmjena i ponovljeni naziv na vodi ne vraćaju maknutu letvu.
+func TestLinkNewGaugesPremjestajNaIstojVodi(t *testing.T) {
+	database, _ := bazaKazala(t)
+	for _, q := range []string{
+		`INSERT INTO watercourses (code, official_name, name, kind) VALUES
+			('voda-bistra', 'rijeka Bistra', 'Bistra', 'rijeka'),
+			('voda-crna', 'potok Crni', 'Crni', 'potok')`,
+		`INSERT INTO stations (id, code, name, stationing, watercourse_code, created_at, updated_at) VALUES
+			('st-a', 'sa', 'Gornja Magla', 'km 1,0', 'voda-bistra', '2026-01-01', '2026-01-01'),
+			('st-b', 'sb', 'Donji Ključ', 'km 2,0', 'voda-bistra', '2026-01-01', '2026-01-01'),
+			('st-c', 'sc', 'Srednji Brod', 'km 3,0', 'voda-crna', '2026-01-01', '2026-01-01')`,
+	} {
+		if _, err := database.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l, _ := linkerKazala(t, database)
+	// Poddionice nose opis kao u Planu, po kojem se vidi da im se red nije promijenio.
+	vezi := func(sec, prev *models.Section) {
+		for _, d := range []*models.Section{sec, prev} {
+			for i := range d.Parts {
+				d.Parts[i].Extent = fmt.Sprintf("dio %d", i+1)
+			}
+		}
+		l.LinkNewGauges(sec, prev)
+	}
+
+	// 1. Samo premještaj: stara poddionica imala je vezu → nova je preuzima.
+	prev := dionicaPodrucja61(
+		models.SectionPart{WatercourseCode: "voda-bistra", Gauges: []models.GaugeItem{{StationName: "Gornja Magla"}}, StationIDs: []string{"st-a"}},
+		models.SectionPart{WatercourseCode: "voda-bistra"},
+	)
+	nova := dionicaPodrucja61(
+		models.SectionPart{WatercourseCode: "voda-bistra"},
+		models.SectionPart{WatercourseCode: "voda-bistra", Gauges: []models.GaugeItem{{StationName: "Gornja Magla"}}},
+	)
+	vezi(nova, prev)
+	if !slices.Equal(nova.Parts[1].StationIDs, []string{"st-a"}) {
+		t.Errorf("samo premještaj (sa vezom): %v, želim [st-a]", nova.Parts[1].StationIDs)
+	}
+
+	// 1b. Premještaj kad stara poddionica nije imala vezu (namjerno maknuta) → ni nova je ne dobiva.
+	prevBezVeze := dionicaPodrucja61(
+		models.SectionPart{WatercourseCode: "voda-bistra", Gauges: []models.GaugeItem{{StationName: "Gornja Magla"}}},
+		models.SectionPart{WatercourseCode: "voda-bistra"},
+	)
+	novaBezVeze := dionicaPodrucja61(
+		models.SectionPart{WatercourseCode: "voda-bistra"},
+		models.SectionPart{WatercourseCode: "voda-bistra", Gauges: []models.GaugeItem{{StationName: "Gornja Magla"}}},
+	)
+	vezi(novaBezVeze, prevBezVeze)
+	if len(novaBezVeze.Parts[1].StationIDs) != 0 {
+		t.Errorf("premještaj bez veze na staroj: %v, želim prazno", novaBezVeze.Parts[1].StationIDs)
+	}
+
+	// 2. Premještaj uz nov vodomjer u istom spremanju.
+	novaSNovim := dionicaPodrucja61(
+		models.SectionPart{WatercourseCode: "voda-bistra", Gauges: []models.GaugeItem{{StationName: "Donji Ključ"}}},
+		models.SectionPart{WatercourseCode: "voda-bistra", Gauges: []models.GaugeItem{{StationName: "Gornja Magla"}}},
+	)
+	vezi(novaSNovim, prev)
+	if !slices.Equal(novaSNovim.Parts[0].StationIDs, []string{"st-b"}) {
+		t.Errorf("nov vodomjer uz premještaj: %v, želim [st-b]", novaSNovim.Parts[0].StationIDs)
+	}
+	if !slices.Equal(novaSNovim.Parts[1].StationIDs, []string{"st-a"}) {
+		t.Errorf("premješteni vodomjer uz novi: %v, želim [st-a]", novaSNovim.Parts[1].StationIDs)
+	}
+
+	// 3. Brisanje bez premještaja: ne veže ništa, a maknuta letva na drugoj poddionici ostaje maknuta.
+	prevBris := dionicaPodrucja61(
+		models.SectionPart{WatercourseCode: "voda-bistra", Gauges: []models.GaugeItem{{StationName: "Gornja Magla"}}, StationIDs: []string{"st-a"}},
+		models.SectionPart{WatercourseCode: "voda-bistra", Gauges: []models.GaugeItem{{StationName: "Donji Ključ"}}},
+	)
+	novaBris := dionicaPodrucja61(
+		models.SectionPart{WatercourseCode: "voda-bistra"},
+		models.SectionPart{WatercourseCode: "voda-bistra", Gauges: []models.GaugeItem{{StationName: "Donji Ključ"}}},
+	)
+	vezi(novaBris, prevBris)
+	if len(novaBris.Parts[0].StationIDs) != 0 || len(novaBris.Parts[1].StationIDs) != 0 {
+		t.Errorf("brisanje bez premještaja: %v / %v", novaBris.Parts[0].StationIDs, novaBris.Parts[1].StationIDs)
+	}
+
+	// 4. Naziv koji na vodi postoji dvaput: premještaj vezanog prenosi vezu,
+	// nevezani ostaje bez veze; a premještaj nevezanog ne krade vezu.
+	prevDvaput := dionicaPodrucja61(
+		models.SectionPart{WatercourseCode: "voda-bistra", Gauges: []models.GaugeItem{{StationName: "Gornja Magla"}}, StationIDs: []string{"st-a"}},
+		models.SectionPart{WatercourseCode: "voda-bistra", Gauges: []models.GaugeItem{{StationName: "Gornja Magla"}}},
+		models.SectionPart{WatercourseCode: "voda-bistra"},
+	)
+	novaPremjVezani := dionicaPodrucja61(
+		models.SectionPart{WatercourseCode: "voda-bistra"},
+		models.SectionPart{WatercourseCode: "voda-bistra", Gauges: []models.GaugeItem{{StationName: "Gornja Magla"}}},
+		models.SectionPart{WatercourseCode: "voda-bistra", Gauges: []models.GaugeItem{{StationName: "Gornja Magla"}}},
+	)
+	vezi(novaPremjVezani, prevDvaput)
+	if len(novaPremjVezani.Parts[1].StationIDs) != 0 || !slices.Equal(novaPremjVezani.Parts[2].StationIDs, []string{"st-a"}) {
+		t.Errorf("dvaput, premješten vezani: dio1=%v dio2=%v", novaPremjVezani.Parts[1].StationIDs, novaPremjVezani.Parts[2].StationIDs)
+	}
+
+	novaPremjNevezani := dionicaPodrucja61(
+		models.SectionPart{WatercourseCode: "voda-bistra", Gauges: []models.GaugeItem{{StationName: "Gornja Magla"}}, StationIDs: []string{"st-a"}},
+		models.SectionPart{WatercourseCode: "voda-bistra"},
+		models.SectionPart{WatercourseCode: "voda-bistra", Gauges: []models.GaugeItem{{StationName: "Gornja Magla"}}},
+	)
+	vezi(novaPremjNevezani, prevDvaput)
+	if !slices.Equal(novaPremjNevezani.Parts[0].StationIDs, []string{"st-a"}) || len(novaPremjNevezani.Parts[2].StationIDs) != 0 {
+		t.Errorf("dvaput, premješten nevezani: dio0=%v dio2=%v", novaPremjNevezani.Parts[0].StationIDs, novaPremjNevezani.Parts[2].StationIDs)
+	}
+
+	// 5. Spremanje bez izmjena: namjerno maknuta letva se ne vraća, a upute
+	// koje nisu vodomjeri preskaču se.
+	prevIsta := dionicaPodrucja61(
+		models.SectionPart{WatercourseCode: "voda-bistra", Gauges: []models.GaugeItem{{StationName: "Gornja Magla"}, {StationName: "Prema prognozi"}}},
+		models.SectionPart{WatercourseCode: "voda-bistra"},
+	)
+	novaIsta := dionicaPodrucja61(
+		models.SectionPart{WatercourseCode: "voda-bistra", Gauges: []models.GaugeItem{{StationName: "Gornja Magla"}, {StationName: "Prema prognozi"}}},
+		models.SectionPart{WatercourseCode: "voda-bistra"},
+	)
+	vezi(novaIsta, prevIsta)
+	if len(novaIsta.Parts[0].StationIDs) != 0 || len(novaIsta.Parts[1].StationIDs) != 0 {
+		t.Errorf("spremanje bez izmjena: %v / %v", novaIsta.Parts[0].StationIDs, novaIsta.Parts[1].StationIDs)
+	}
+}
+
+// Kad se poddionice pomaknu, isti naziv na dvije od njih nije premješten:
+// letva maknuta s jedne ne smije dobiti vezu druge, a postojeće veze ostaju.
+func TestLinkNewGaugesPomaknutePoddionice(t *testing.T) {
+	database, _ := bazaKazala(t)
+	for _, q := range []string{
+		`INSERT INTO watercourses (code, official_name, name, kind) VALUES
+			('voda-bistra', 'rijeka Bistra', 'Bistra', 'rijeka'), ('voda-crna', 'potok Crni', 'Crni', 'potok')`,
+		`INSERT INTO stations (id, code, name, stationing, watercourse_code, created_at, updated_at) VALUES
+			('st-a', 'sa', 'Gornja Magla', 'km 1,0', 'voda-bistra', '2026-01-01', '2026-01-01'),
+			('st-b', 'sb', 'Donji Ključ', 'km 2,0', 'voda-bistra', '2026-01-01', '2026-01-01')`,
+	} {
+		if _, err := database.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l, _ := linkerKazala(t, database)
+	km := func(v float64) *float64 { return &v }
+	dio := func(opis string, od float64, ime string, letve ...string) models.SectionPart {
+		return models.SectionPart{WatercourseCode: "voda-bistra", Extent: opis, KmFrom: km(od), Gauges: []models.GaugeItem{{StationName: ime}}, StationIDs: letve}
+	}
+	b := func() models.SectionPart { return dio("prvi", 1, "Donji Ključ", "st-b") }
+	maknuta := func() models.SectionPart { return dio("drugi", 2, "Gornja Magla") }
+	vezana := func() models.SectionPart { return dio("treći", 3, "Gornja Magla", "st-a") }
+	drugaVoda := b()
+	drugaVoda.WatercourseCode = "voda-crna"
+	maknutaNaDrugoj := dio("nulti", 0, "Gornja Magla")
+	maknutaNaDrugoj.WatercourseCode = "voda-crna"
+	bezOpisa := func(dijelovi ...models.SectionPart) []models.SectionPart {
+		for i := range dijelovi {
+			dijelovi[i].Extent, dijelovi[i].KmFrom = "", nil
+		}
+		return dijelovi
+	}
+	prazna := models.SectionPart{WatercourseCode: "voda-bistra", Extent: "novi"}
+	for _, p := range []struct {
+		ime        string
+		prije, sad []models.SectionPart
+		zelim      string
+	}{
+		{"obrisana prva", []models.SectionPart{b(), maknuta(), vezana()}, []models.SectionPart{maknuta(), vezana()}, "[[] [st-a]]"},
+		{"obrisana prva, dodana zadnja", []models.SectionPart{b(), maknuta(), vezana()}, []models.SectionPart{maknuta(), vezana(), prazna}, "[[] [st-a] []]"},
+		{"isto bez opisa", bezOpisa(b(), maknuta(), vezana()), bezOpisa(maknuta(), vezana(), prazna), "[[] [st-a] []]"},
+		{"prvoj promijenjena voda", []models.SectionPart{b(), maknuta(), vezana()}, []models.SectionPart{drugaVoda, maknuta(), vezana()}, "[[st-b] [] [st-a]]"},
+		{"umetnuta na početak", []models.SectionPart{vezana(), maknuta()}, []models.SectionPart{dio("nov", 0, "Donji Ključ"), vezana(), maknuta()}, "[[st-b] [st-a] []]"},
+		{"obrisana prva, isti naziv na novoj", []models.SectionPart{b(), maknuta()}, []models.SectionPart{maknuta(), dio("novi", 9, "Gornja Magla")}, "[[] []]"},
+		{"na tu vodu došla poddionica s druge", []models.SectionPart{maknutaNaDrugoj, maknuta()}, []models.SectionPart{dio("nulti", 0, "Gornja Magla"), maknuta()}, "[[] []]"},
+		{"dodana zadnja, isti naziv dotad vezan", []models.SectionPart{b(), vezana()}, []models.SectionPart{b(), vezana(), dio("novi", 9, "Gornja Magla")}, "[[st-b] [st-a] [st-a]]"},
+		{"zamijenjen red", []models.SectionPart{maknuta(), vezana()}, []models.SectionPart{vezana(), maknuta()}, "[[st-a] []]"},
+	} {
+		sec := dionicaPodrucja61(p.sad...)
+		l.LinkNewGauges(sec, dionicaPodrucja61(p.prije...))
+		var veze [][]string
+		for _, d := range sec.Parts {
+			veze = append(veze, d.StationIDs)
+		}
+		if got := fmt.Sprint(veze); got != p.zelim {
+			t.Errorf("%s: %s, želim %s", p.ime, got, p.zelim)
+		}
 	}
 }

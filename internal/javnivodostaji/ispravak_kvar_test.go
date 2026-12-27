@@ -66,7 +66,7 @@ func (p *preuzimanjeUBazu) ispravakNovih(t *testing.T, krug, cm int) int {
 func stalno(v int) func(int) int { return func(int) int { return v } }
 
 // Uređaj je dva dana u kvaru i pokazuje 100 cm previše, a vodu od 300 cm
-// motritelj za to vrijeme očita dvaput. Poslije kvara uređaj je točan. Bez
+// mjeritelj za to vrijeme očita dvaput. Poslije kvara uređaj je točan. Bez
 // oznake i bez prepoznatog kvara dva ručna potvrde ispravak −100, koji se
 // zatim dodaje točnim vrijednostima; ovdje ga ne smije biti, ni kad je kvar
 // označio operater ni kad ga je prepoznao program.

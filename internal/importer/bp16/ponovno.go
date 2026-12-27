@@ -46,7 +46,9 @@ func akoIma(tekst string, n int) string {
 	return fmt.Sprintf(tekst, n)
 }
 
-// poljaOcitanja su podaci očitanja koje evidencija nosi, iz BP16 i iz goCOP-a
+// poljaOcitanja su podaci očitanja koje evidencija nosi, iz BP16 i iz
+// goCOP-a. Evidencija zna sate samo za tri agregata, pa se četvrti i dalje ne
+// uspoređuju: upisani su u goCOP-u i nisu razlika.
 func poljaOcitanja(b, g *models.Reading) []polje {
 	return []polje{
 		{"vrijeme", tekstTrenutka(b.MeasuredAt), tekstTrenutka(g.MeasuredAt)},
@@ -240,7 +242,7 @@ func (u *uvozOcitanja) naLetvi(letva string, rd *models.Reading) (mjesto, error)
 		return mjesto{}, nil
 	}
 	ranija, err := u.deps.Readings.List(u.ctx, repository.ReadingFilter{StationID: letva, From: rd.MeasuredAt, To: rd.MeasuredAt})
-	if err != nil {
+	if greskaCitanjaLetve(err) {
 		return mjesto{}, err
 	}
 	ranija = append(ranija, u.zauzeto[trenutakLetve{letva, rd.MeasuredAt.Unix()}]...)
@@ -257,6 +259,12 @@ func (u *uvozOcitanja) naLetvi(letva string, rd *models.Reading) (mjesto, error)
 	}
 	krivo, err := u.krivoNaLetvi(letva, rd)
 	return mjesto{krivo: krivo}, err
+}
+
+// greskaCitanjaLetve: zatvorena arhiva ovdje nije prepreka jer uArhivi
+// prepoznaje zaboravljenu telemetriju, a ručna očitanja ostaju u bazi.
+func greskaCitanjaLetve(err error) bool {
+	return err != nil && !errors.Is(err, repository.ErrArhivaZaboravljenih)
 }
 
 // zauzima javlja zauzima li ranije očitanje letve trenutak za očitanje rd.

@@ -182,7 +182,7 @@ func dopuniLetvu(x *LetvaPrognoze, st models.Station, ciljevi []int64, w float64
 // upisiIzSusjeda stavlja vrijednost iz susjeda u dan. Raspona i protoka nema:
 // nisu izmjereni za ovaj račun, pa se ne izmišljaju.
 func upisiIzSusjeda(c *CelijaDana, v float64, st models.Station) {
-	c.Cm, c.CmV, c.Raspon = brojHRf(v, 0), ptr(v, true), ""
+	c.Cm, c.CmV, c.Raspon = cmPrognoze(v), ptr(v, true), ""
 	c.Q, c.QV, c.QRaspon = "", nil, ""
 	c.Dnevna, c.IzSatne, c.BezDnevne, c.Slabija, c.IzSusjeda = false, false, false, false, true
 	c.Razina, c.Moguce = razinaObrane(st, v), ""

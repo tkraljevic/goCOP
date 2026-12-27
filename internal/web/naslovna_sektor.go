@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,13 +18,33 @@ import (
 // na terenu, Čeka tebe (akti na potpis, sektorsko izvješće, listovi,
 // prijave), dnevnik COP-a, vodostaji sektora, vrijeme i jače oborine.
 
-// duznostSektora je valjana dužnost uprave sektora osobe (rukovoditelj
-// sektora, voditelj COP-a i zamjenici); nil kad je nema
-func duznostSektora(u *models.User, sad time.Time) *models.Duty {
+// duznostiSektora su sve valjane dužnosti uprave sektora osobe
+func duznostiSektora(u *models.User, sad time.Time) []models.Duty {
+	var out []models.Duty
 	for _, d := range models.VazecaZaduzenja(u.Duties, sad) {
 		if d.Role.RazinaUprave() == 2 && d.SectorID != nil && *d.SectorID != "" {
-			return &d
+			out = append(out, d)
 		}
+	}
+	return out
+}
+
+// sektoriUprave su jedinstveni sektori valjanih dužnosti uprave sektora osobe
+func sektoriUprave(u *models.User, sad time.Time) []string {
+	var out []string
+	for _, d := range duznostiSektora(u, sad) {
+		if !slices.Contains(out, *d.SectorID) {
+			out = append(out, *d.SectorID)
+		}
+	}
+	return out
+}
+
+// duznostSektora je prva valjana dužnost uprave sektora osobe (rukovoditelj
+// sektora, voditelj COP-a i zamjenici); nil kad je nema
+func duznostSektora(u *models.User, sad time.Time) *models.Duty {
+	if svi := duznostiSektora(u, sad); len(svi) > 0 {
+		return &svi[0]
 	}
 	return nil
 }
@@ -78,6 +99,49 @@ func (h *DashboardHandler) naTerenuPoPodrucju(ctx context.Context, perms *models
 			vidjen[x.UserID] = true
 			out[x.AreaID]++
 		}
+	}
+	return out
+}
+
+// zaRijesitiSektore skuplja posao svih sektora u kojima osoba ima dužnost
+// uprave sektora; stanje obrane čita jednom
+func (h *DashboardHandler) zaRijesitiSektore(r *http.Request, perms *models.UserPermissions, sektori []string, sad time.Time) KarticaNaslovne {
+	if len(sektori) == 1 {
+		return h.zaRijesitiSektora(r, perms, sektori[0], sad)
+	}
+	data := DashboardViewData{ViewAsBanner: viewBanner(r)}
+	h.samoStanjeObrane(r, perms, &data)
+	k := glavaKartice(kZaRijesiti)
+	var nepr neprocitanoNaslovne
+	vidjeni := map[string]bool{}
+	for _, sektor := range sektori {
+		s := stavkeZaRijesiti{Perms: perms, Nepredani: map[string][]models.VodocuvarskiList{}, Sektor: sektor}
+		if st := stanjeSektora(data.Stanja, sektor); st != nil {
+			s.Stanja = []service.StanjeObrane{*st}
+		}
+		h.ucitajStavkeSektora(r.Context(), perms, sektor, sad, &s)
+		nepr.spoji(s.Neprocitano)
+		kS := karticaZaRijesiti(s, sad)
+		k.Redovi = append(k.Redovi, redoviSektoraSOznakom(kS.Redovi, "Sektor "+sektor, vidjeni)...)
+	}
+	dovrsiZaRijesiti(&k, nepr)
+	return k
+}
+
+func redoviSektoraSOznakom(redovi []RedakKartice, oznaka string, vidjeni map[string]bool) []RedakKartice {
+	var out []RedakKartice
+	for _, r := range redovi {
+		kljuc := r.URL + "|" + r.Glavno
+		if r.URL != "" && vidjeni[kljuc] {
+			continue
+		}
+		if r.URL != "" {
+			vidjeni[kljuc] = true
+		}
+		if !strings.Contains(r.Sporedno, oznaka) {
+			prefiksSporednoJedan(&r, oznaka)
+		}
+		out = append(out, r)
 	}
 	return out
 }

@@ -151,8 +151,8 @@ func TestOpenArhivaBezDatotekeIBezNizova(t *testing.T) {
 	_, err = db.Exec(`CREATE TABLE nesto (x INTEGER)`)
 	nuzno(t, err)
 	db.Close()
-	if r, err := OpenArhiva(put); err != nil || r != nil {
-		t.Errorf("arhiva bez nizova: %v, %v", r, err)
+	if r, err := OpenArhiva(put); err == nil || r != nil {
+		t.Errorf("arhiva bez nizova mora vratiti grešku: %v, %v", r, err)
 	}
 	if _, err := os.Stat(put); err != nil {
 		t.Errorf("datoteka je nestala: %v", err)
@@ -183,15 +183,15 @@ func TestArhivaNizoviRedomPovjerenja(t *testing.T) {
 		t.Error("satni niz označen kao dnevni")
 	}
 
-	s := r.StanjeLetve(ctx, "batina")
-	if s == nil || s.Nizova != 5 || s.Zapisa != 9 || s.Od != "1950-03-01" || s.Do != "2020-06-03" {
-		t.Errorf("stanje letve: %+v", s)
+	s, err := r.StanjeLetve(ctx, "batina")
+	if err != nil || s == nil || s.Nizova != 5 || s.Zapisa != 9 || s.Od != "1950-03-01" || s.Do != "2020-06-03" {
+		t.Errorf("stanje letve: %+v, %v", s, err)
 	}
-	if s := r.StanjeLetve(ctx, "ilok"); s != nil {
-		t.Errorf("letva bez nizova: %+v", s)
+	if s, err := r.StanjeLetve(ctx, "ilok"); err != nil || s != nil {
+		t.Errorf("letva bez nizova: %+v, %v", s, err)
 	}
-	if s := r.StanjeLetve(ctx, ""); s != nil {
-		t.Errorf("prazna letva: %+v", s)
+	if s, err := r.StanjeLetve(ctx, ""); err != nil || s != nil {
+		t.Errorf("prazna letva: %+v, %v", s, err)
 	}
 }
 
@@ -631,7 +631,7 @@ func TestBezArhiveSvePrazno(t *testing.T) {
 	if n, kad := r.SpojOtisak(ctx, "x", "v"); n != 0 || !kad.IsZero() {
 		t.Error("SpojOtisak")
 	}
-	if r.StanjeLetve(ctx, "x") != nil {
+	if s, err := r.StanjeLetve(ctx, "x"); s != nil || err != nil {
 		t.Error("StanjeLetve")
 	}
 	if b, err := r.Brojke(ctx); b != nil || err != nil {
@@ -645,5 +645,15 @@ func TestBezArhiveSvePrazno(t *testing.T) {
 	}
 	if g, err := r.GodisnjiVodostaji(ctx, "x"); g != nil || err != nil {
 		t.Error("GodisnjiVodostaji")
+	}
+	if o := r.OtisakArhive(); o != (OtisakDatoteke{}) {
+		t.Errorf("OtisakArhive bez arhive: %+v", o)
+	}
+	if o := (&ArhivaRepository{}).OtisakArhive(); o != (OtisakDatoteke{}) {
+		t.Errorf("OtisakArhive bez datoteke: %+v", o)
+	}
+	rDat := punaArhiva(t)
+	if o := rDat.OtisakArhive(); o == (OtisakDatoteke{}) {
+		t.Error("OtisakArhive nad datotekom mora biti neprazan")
 	}
 }

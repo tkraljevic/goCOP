@@ -365,7 +365,7 @@ func TestUpisLokacijeSGreskomBaze(t *testing.T) {
 	zatvorena := repository.NewMaintenanceRepository(baza, ledger.New(baza, "test"))
 	// nevezana lokacija čita zatečenu, a greška čitanja prekida upis
 	nevezana := models.MaintainedWater{AreaID: 1, Program: models.ProgramA02, Name: "Potok Dvojnik"}
-	if err := upsertKeepingLink(context.Background(), zatvorena, &nevezana); err == nil {
+	if _, err := upsertKeepingLink(context.Background(), zatvorena, &nevezana); err == nil {
 		t.Error("greška pri čitanju zatečene lokacije mora prekinuti upis")
 	}
 }

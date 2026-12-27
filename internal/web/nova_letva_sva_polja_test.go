@@ -115,7 +115,7 @@ func TestNovaLetvaSpremaSvaPoljaITelemetriju(t *testing.T) {
 		"telemetrija_uvoz": {"1"},
 	})
 	loc := mustUnescape(wBezRacuna.Header().Get("Location"))
-	if wBezRacuna.Code != http.StatusSeeOther || !strings.Contains(loc, "error=") || !strings.Contains(loc, "Letva je upisana u registar.") || !strings.Contains(loc, "telemetrije nije uključeno") {
+	if wBezRacuna.Code != http.StatusSeeOther || !strings.Contains(loc, "error=") || !strings.Contains(loc, "Letva je upisana u registar i dodana na dionicu P.1.1.") || !strings.Contains(loc, "telemetrije nije uključeno") {
 		t.Errorf("upozorenje telemetrije bez računa: %d %s", wBezRacuna.Code, loc)
 	}
 

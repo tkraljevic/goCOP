@@ -1,6 +1,7 @@
 package pomocnik
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -22,6 +23,9 @@ type KisaSlivova struct {
 	Racun   string    // s kakvom je kišom računao dnevni model
 	BezKise bool      // dnevni model je računao bez kiše
 	Izdanja []KisaIzdanjaSliva
+	// IzdanjeNeprocitano: kiša izdanja ili podatak je li s njom računato
+	// trenutačno se ne da pročitati
+	IzdanjeNeprocitano bool
 	// Kartica je stanje međuslivova sada; Greska kad se kiša ne čita, a
 	// PorastIzdano izdanje prognoze iz koje je porast letava
 	Kartica      []KisaKartice
@@ -41,6 +45,8 @@ type KisaIzdanjaSliva struct {
 type KisaKartice struct {
 	Sliv, Naziv               string
 	Ima                       bool
+	ImaPalo72, ImaDolazi48    bool
+	Nepotpuna                 bool // nedostaje dan kiše, pa se viša razina ne može isključiti
 	Palo24, Palo72, Dolazi48  float64
 	Poslije48                 *float64
 	Razina                    int
@@ -115,6 +121,7 @@ type KisaIzdanjaJa struct {
 	DaysFell       int             `json:"days_fell"`
 	DaysAhead      int             `json:"days_ahead"`
 	Basins         []SlivIzdanjaJa `json:"basins"`
+	UnreadNote     string          `json:"unread_note,omitempty"` // kad se kiša izdanja ne da pročitati
 }
 
 // SlivIzdanjaJa je međusliv u izdanju. MmByDay je kiša po danu, ključ je
@@ -142,21 +149,22 @@ type KarticaKiseJa struct {
 
 // SlivKarticeJa je međusliv na kartici
 type SlivKarticeJa struct {
-	Basin        string   `json:"basin"`
-	Name         string   `json:"name,omitempty"`
-	NoData       bool     `json:"no_data,omitempty"`
-	Fell24hMm    float64  `json:"fell_24h_mm"`
-	Fell72hMm    float64  `json:"fell_72h_mm"`
-	Next48hMm    float64  `json:"next_48h_mm"`
-	After48hMm   *float64 `json:"from_48_to_72h_mm,omitempty"`
-	Level        int      `json:"level"`
-	LevelColor   string   `json:"level_color"` // razina riječima: „bez upozorenja” ili „narančasto (jaka kiša)”
-	Why          string   `json:"why,omitempty"`
-	HowRare      string   `json:"how_rare,omitempty"`
-	Thresholds24 string   `json:"thresholds_24h_mm,omitempty"` // „10 / 20 / 30”: žuto / narančasto / crveno
-	Thresholds72 string   `json:"thresholds_72h_mm,omitempty"`
-	Years        int      `json:"threshold_years,omitempty"` // samo kad se razlikuje od card.threshold_years
-	Below        []string `json:"stations_below,omitempty"`  // imena letvi nizvodno; porast je u card.stations_rise
+	Basin          string   `json:"basin"`
+	Name           string   `json:"name,omitempty"`
+	NoData         bool     `json:"no_data,omitempty"`
+	Fell24hMm      float64  `json:"fell_24h_mm"`
+	Fell72hMm      *float64 `json:"fell_72h_mm,omitempty"`
+	Next48hMm      *float64 `json:"next_48h_mm,omitempty"`
+	After48hMm     *float64 `json:"from_48_to_72h_mm,omitempty"`
+	IncompleteNote string   `json:"incomplete_note,omitempty"`
+	Level          int      `json:"level"`
+	LevelColor     string   `json:"level_color"` // razina riječima: „bez upozorenja” ili „narančasto (jaka kiša)”
+	Why            string   `json:"why,omitempty"`
+	HowRare        string   `json:"how_rare,omitempty"`
+	Thresholds24   string   `json:"thresholds_24h_mm,omitempty"` // „10 / 20 / 30”: žuto / narančasto / crveno
+	Thresholds72   string   `json:"thresholds_72h_mm,omitempty"`
+	Years          int      `json:"threshold_years,omitempty"` // samo kad se razlikuje od card.threshold_years
+	Below          []string `json:"stations_below,omitempty"`  // imena letvi nizvodno; porast je u card.stations_rise
 }
 
 // PorastJa je porast letve uz kišu međusliva: najveći porast u prognozi i kad
@@ -263,8 +271,8 @@ func nemaSliva(k KisaSlivova, sliv string) error {
 	case len(imena) > 0:
 		return upita("Međusliva „%s” nema. Međuslivovi su: %s. Za cijelu rijeku zadaj Drava, Mura ili Dunav. "+
 			"Pozovi ponovno s oznakom ili imenom jednoga od njih.", sliv, strings.Join(imena, ", "))
-	case k.Greska != "":
-		return fmt.Errorf("kiša po međuslivovima: %s", k.Greska)
+	case k.Greska != "" || k.IzdanjeNeprocitano:
+		return fmt.Errorf("kiša po međuslivovima: %s", cmp.Or(k.Greska, kisaIzdanjaNeprocitana))
 	}
 	return NemaPodataka("Kiše po međuslivovima sad nema: na ovom računalu još nema prognoze kiše.")
 }
@@ -298,6 +306,9 @@ func bezKisePoDanima(iz *KisaIzdanjaJa) {
 		"jednog međusliva pozovi get_rain s basin."
 }
 
+// kisaIzdanjaNeprocitana je rečenica uz izdanje čija se kiša ne da pročitati
+const kisaIzdanjaNeprocitana = "Kiša ovog izdanja trenutačno se ne da pročitati do kraja; to ne znači da kiše nema ni da izdanje s njom nije računato."
+
 func kisaIzdanjaJa(k KisaSlivova, sad time.Time) *KisaIzdanjaJa {
 	if k.Izdano.IsZero() {
 		return nil
@@ -306,6 +317,9 @@ func kisaIzdanjaJa(k KisaSlivova, sad time.Time) *KisaIzdanjaJa {
 		ByDayMeans: "kiša u mm u 24 sata koja završavaju u " + k.Izdano.In(models.Zagreb).Format("15:04") +
 			" navedenoga dana; dani do danas su pali, poslije danas prognoza",
 		Basins: []SlivIzdanjaJa{}}
+	if k.IzdanjeNeprocitano {
+		out.UnreadNote = kisaIzdanjaNeprocitana
+	}
 	for _, s := range k.Izdanja {
 		out.Basins = append(out.Basins, slivIzdanjaJa(s, out.IssuedAt, sad))
 	}
@@ -385,15 +399,28 @@ func karticaKiseJa(k KisaSlivova, sad time.Time) KarticaKiseJa {
 	return out
 }
 
+// desetinkaPtr vraća pokazivač na zaokruženu desetinku kad je zbroj potpun,
+// inače nil da se polje izostavi iz JSON odgovora.
+func desetinkaPtr(v float64, ima bool) *float64 {
+	if !ima {
+		return nil
+	}
+	x := desetinka(v)
+	return &x
+}
+
 func slivKarticeJa(s KisaKartice) SlivKarticeJa {
 	out := SlivKarticeJa{Basin: s.Sliv, Name: s.Naziv, NoData: !s.Ima, Fell24hMm: desetinka(s.Palo24),
-		Fell72hMm: desetinka(s.Palo72), Next48hMm: desetinka(s.Dolazi48), Level: s.Razina,
+		Fell72hMm: desetinkaPtr(s.Palo72, s.ImaPalo72), Next48hMm: desetinkaPtr(s.Dolazi48, s.ImaDolazi48), Level: s.Razina,
 		LevelColor: bojaRazine(s.Razina, s.Oznaka),
 		Why:        s.Zasto, HowRare: strings.TrimPrefix(s.Ucestalost, PocetakUcestalosti), Thresholds24: pragoviJa(s.Prag24, s.Godina),
 		Thresholds72: pragoviJa(s.Prag72, s.Godina), Years: s.Godina}
 	if s.Poslije48 != nil {
 		v := desetinka(*s.Poslije48)
 		out.After48hMm = &v
+	}
+	if s.Nepotpuna {
+		out.IncompleteNote = "kiša nije potpuna (nedostaje dan podataka), pa se viša razina ne može isključiti"
 	}
 	for _, l := range s.Porast {
 		out.Below = append(out.Below, l.Naziv)
@@ -478,6 +505,7 @@ type SlivSnijegaJa struct {
 	SeasonNote    string            `json:"same_season_note,omitempty"`
 	Unusual       bool              `json:"unusual_for_time_of_year"`
 	HoldsCard     bool              `json:"holds_card"`
+	NotChecked    string            `json:"melt_alarm_not_checked,omitempty"` // zašto upozorenje na topljenje nije provjereno
 }
 
 // PragoviSnijegaJa su pragovi za 3, 5 i 10 zima
@@ -522,7 +550,7 @@ func dodajSliv(rijeke []RijekaSnijegaJa, s snijeg.StanjeSliva, redakUzbune strin
 
 func slivSnijegaJa(s snijeg.StanjeSliva) SlivSnijegaJa {
 	out := SlivSnijegaJa{Basin: s.Oznaka, Name: s.Naziv, Area: s.Podrucje, HasData: s.Ima, Level: s.Razina,
-		Unusual: s.PunoZaDoba, HoldsCard: s.Ukljucen || s.PunoZaDoba}
+		Unusual: s.PunoZaDoba, HoldsCard: s.Ukljucen || s.PunoZaDoba, NotChecked: s.AlarmNeprovjeren}
 	if s.ImaPragove {
 		out.Thresholds = &PragoviSnijegaJa{Winters3: math.Round(s.Pragovi[0]), Winters5: math.Round(s.Pragovi[1]),
 			Winters10: math.Round(s.Pragovi[2])}

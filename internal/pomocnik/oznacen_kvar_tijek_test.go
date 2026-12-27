@@ -9,6 +9,7 @@ import (
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/repository"
+	"gocop/internal/service"
 )
 
 // Vrijednosti uređaja pod ručnom oznakom kvara ne ulaze u sažetak, promjenu
@@ -80,10 +81,10 @@ func TestSazetakBezOznacenogKvara(t *testing.T) {
 		t.Errorf("sve označeno: %+v", out.Summary)
 	}
 
-	// kvar koji je program samo prepoznao (B) ostaje u sažetku
+	// kvar koji je program prepoznao (B) također se izostavlja iz sažetka
 	iz.Stadij = lazniStadij{k: kvarB}
-	if out := ocitanjaIz(t, iz); out.Summary == nil || out.Summary.LastInPeriod.LevelCm != 20 {
-		t.Errorf("nepotvrđen kvar: %+v", out.Summary)
+	if out := ocitanjaIz(t, iz); out.Summary != nil || out.FaultExcluded != 2 || len(out.Readings) != 2 {
+		t.Errorf("nepotvrđen kvar: %+v", out)
 	}
 }
 
@@ -95,11 +96,121 @@ func TestTijekLetveBezOznacenogKvara(t *testing.T) {
 	iz := o.izvori(nil)
 	iz.Stadij = lazniStadij{k: kvarA}
 	l := ravnicaIz(t, iz).Latest
-	if l == nil || l.LevelCm != 470 || l.Change24hCm == nil || *l.Change24hCm != 5 || l.Trend != trendRaste {
+	if l == nil || l.LevelCm == nil || *l.LevelCm != 470 || l.Change24hCm == nil || *l.Change24hCm != 5 || l.Trend != trendRaste {
 		t.Fatalf("zadnje i tijek %+v", l)
 	}
 	iz.Stadij = nil
 	if l := ravnicaIz(t, iz).Latest; l == nil || l.Trend != trendPada {
 		t.Errorf("bez oznake %+v", l)
 	}
+}
+
+// Najviši, najniži, zadnji i dnevni vodostaji u sažetku razdoblja izostavljaju
+// i sate prepoznatog kvara i čekanja ručnog očitanja (B), dok ručna očitanja
+// ulaze uvijek. U odgovoru piše koliko ih je izostavljeno; kad su sve
+// vrijednosti iz kvara, ne piše da očitanja nema, a bez kvara odgovor ostaje
+// isti do slova.
+func TestSazetakBezSatiKvara(t *testing.T) {
+	o := novaOkolinaOcitanja(t)
+	o.ocitanjaRavnice(t,
+		sUredjaja(32, 300),
+		sUredjaja(26, 305),
+		sUredjaja(8, 310),
+		sUredjaja(4, 900), // sat prepoznatog kvara (B) — najviši lažni skok
+		sUredjaja(3, 10),  // sat prepoznatog kvara (B) — najniži lažni pad
+		rukom(2, 325),     // ručno usred kvara ulazi uvijek
+	)
+	iz := o.izvori(nil)
+	iz.Stadij = lazniStadij{k: kvarB}
+	out := ocitanjaIz(t, iz)
+	if out.Summary == nil || out.Summary.PeriodHighest.LevelCm != 325 || out.Summary.PeriodLowest.LevelCm != 300 || out.Summary.LastInPeriod.LevelCm != 325 {
+		t.Fatalf("sažetak uz prepoznat kvar: %+v", out.Summary)
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := m["fault_excluded"].(float64); int(n) != 2 {
+		t.Errorf("fault_excluded = %v, očekivano 2 (JSON: %s)", m["fault_excluded"], b)
+	}
+	if !containsAll(out.Note, "2 očitanja", "kvaru") {
+		t.Errorf("napomena uz izostavljena očitanja: %q", out.Note)
+	}
+
+	// Sve vrijednosti iz kvara (B): nema sažetka, ali ne piše da očitanja nema
+	o.ocitanjaRavnice(t, sUredjaja(4, 900), sUredjaja(1, 10))
+	out = ocitanjaIz(t, iz)
+	if out.Summary != nil || len(out.Readings) != 2 {
+		t.Fatalf("sve u kvaru: summary=%+v readings=%d", out.Summary, len(out.Readings))
+	}
+	if !containsAll(out.Note, "2", "kvaru") || containsAny(out.Note, "Nema očitanja", "nema očitanja") {
+		t.Errorf("napomena kad su sve vrijednosti iz kvara: %q", out.Note)
+	}
+
+	// Čekanje ručnog očitanja (B) također se izostavlja iz sažetka
+	kvarCeka := service.NovaProvjeraKvara(nil, nil, cekanjeZaTest{od: sadOcitanja.Add(-5 * time.Hour)}).Trenutno(context.Background(), &models.Station{Code: "p-ravnica"}, sadOcitanja.Add(-5*time.Hour))
+	iz.Stadij = lazniStadij{k: kvarCeka}
+	o.ocitanjaRavnice(t, sUredjaja(8, 310), sUredjaja(2, 950), rukom(1, 320))
+	out = ocitanjaIz(t, iz)
+	if out.Summary == nil || out.Summary.PeriodHighest.LevelCm != 320 || !containsAll(out.Note, "1 očitanje", "kvaru") {
+		t.Errorf("čekanje ručnog: summary=%+v note=%q", out.Summary, out.Note)
+	}
+
+	// Kvar neprovjeren (C): napomena kaže da kvar nije provjeren
+	iz.Stadij = lazniStadij{k: kvarC}
+	out = ocitanjaIz(t, iz)
+	if !containsAll(out.Note, "nije provjeren") {
+		t.Errorf("neprovjeren kvar mora javiti u napomeni: %q", out.Note)
+	}
+
+	// Razdoblje bez kvara: odgovor ostaje isti do slova (bez fault_excluded i bez dodatne napomene)
+	o.ocitanjaRavnice(t, sUredjaja(8, 310), sUredjaja(2, 320))
+	iz.Stadij = lazniStadij{k: service.KvarIz(nil, false, service.UredjajLetve{})}
+	bCisto, err := json.Marshal(ocitanjaIz(t, iz))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCisto := `{"station":{"id":"` + o.ravnica.ID.String() + `","code":"p-ravnica","name":"Ravnica","water":"Ravna"},` +
+		`"from":"2026-03-08T09:00:00+01:00","to":"2026-03-10T09:00:00+01:00","total":2,"truncated":false,` +
+		`"summary":{"last_in_period":{"level_cm":320,"at":"2026-03-10T07:00:00+01:00"},` +
+		`"period_highest":{"level_cm":320,"at":"2026-03-10T07:00:00+01:00"},` +
+		`"period_lowest":{"level_cm":310,"at":"2026-03-10T01:00:00+01:00"},` +
+		`"change_24h_unknown":"nema očitanja istog izvora od 20 do 28 sati prije zadnjeg",` +
+		`"trend":"raste","trend_basis":"+10 cm u 6 h (od 10. 3. u 01:00, preuzeta očitanja)",` +
+		`"by_day":[{"date":"2026-03-10","first_cm":310,"last_cm":320,"lowest_cm":310,"highest_cm":320}]},` +
+		`"readings":[{"at":"2026-03-10T07:00:00+01:00","level_cm":320,"source":"telemetrija","origin":"hdv.voda.hr","quality":"izmjereno","threshold_reached":"prag pripremnog stanja"},` +
+		`{"at":"2026-03-10T01:00:00+01:00","level_cm":310,"source":"telemetrija","origin":"hdv.voda.hr","quality":"izmjereno","threshold_reached":"prag pripremnog stanja"}]}`
+	if string(bCisto) != wantCisto {
+		t.Errorf("razdoblje bez kvara se promijenilo:\ndobiveno: %s\nočekivano: %s", bCisto, wantCisto)
+	}
+}
+
+type cekanjeZaTest struct{ od time.Time }
+
+func (c cekanjeZaTest) CekanjeRucnog(context.Context, string, time.Time) (models.CekanjeRucnog, error) {
+	return models.CekanjeRucnog{Od: c.od, Stanje: models.CekaDrugoRucno}, nil
+}
+
+func containsAll(s string, dijelovi ...string) bool {
+	for _, d := range dijelovi {
+		if !containsAny(s, d) {
+			return false
+		}
+	}
+	return true
+}
+
+func containsAny(s string, dijelovi ...string) bool {
+	for _, d := range dijelovi {
+		for i := 0; i+len(d) <= len(s); i++ {
+			if s[i:i+len(d)] == d {
+				return true
+			}
+		}
+	}
+	return false
 }

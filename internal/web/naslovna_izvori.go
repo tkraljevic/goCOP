@@ -30,6 +30,9 @@ func (s *Server) izvoriNaslovne() IzvoriNaslovne {
 		UzKvar: func(ctx context.Context, l []models.GaugeSummary, u map[string]service.UredjajLetve) []models.GaugeSummary {
 			return s.readingService.UzKvar(ctx, s.stadijKvara, l, u)
 		},
+		KvaroviOcitanja: func(ctx context.Context, l []service.ProvjeraOcitanja) []service.StanjeOcitanja {
+			return s.stadijKvara.StanjaOcitanja(ctx, l)
+		},
 		Prije:        s.vodostajPrijeDan,
 		Prava:        s.pravaNaslovne,
 		Tjedna:       s.stanjeTjedne,
@@ -162,9 +165,9 @@ const najstarijePrijeDan = 30 * time.Hour
 
 // vodostajPrijeDan je vodostaj letve ili objekta oko 24 h prije zadnjeg
 // očitanja; nil kad ga nema, kad je prestaro ili kad ne smije dići stadij
-// (procjena, nepouzdano). Vrijednost uređaja pod ručnom oznakom kvara se
-// preskače: zadnje može biti ručno, a uređaj je dan prije bio u kvaru. Kad
-// se oznake ne daju pročitati, promjena se ne zna.
+// (procjena, nepouzdano). Vrijednosti mjernog uređaja u kvaru (ručna
+// oznaka, prepoznati kvar, čekanje ručnog očitanja) se preskaču, a kad se
+// kvar ne da provjeriti, promjena se ne zna.
 func (s *Server) vodostajPrijeDan(ctx context.Context, g models.GaugeSummary) *int {
 	if g.Latest == nil {
 		return nil
@@ -175,7 +178,7 @@ func (s *Server) vodostajPrijeDan(ctx context.Context, g models.GaugeSummary) *i
 	if err != nil {
 		return nil
 	}
-	r, ok := s.stadijKvara.BezOznacenih(ctx, g.Sifra, r)
+	r, ok := s.stadijKvara.BezKvara(ctx, g.Sifra, g.Umjerenje, r)
 	if !ok || len(r) == 0 || !r[0].VodostajZaStadij() {
 		return nil
 	}

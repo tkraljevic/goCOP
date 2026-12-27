@@ -292,7 +292,7 @@ func TestUscaNaProfilu(t *testing.T) {
 		{Letva: "nepoznata", Sada: sada(1)},                        // nije u registru
 	}
 	h := &PrognozeHandler{watercourses: p.vode}
-	out := h.usca(ctx, postaje, letve)
+	out := h.usca(ctx, postaje, letve, time.Time{})
 
 	glavni := map[string]UsceUlaz{}
 	for _, u := range out["Primjerica"] {
@@ -317,7 +317,7 @@ func TestUscaNaProfilu(t *testing.T) {
 	// broj koji nije mjerenje ne stoji na ušću kao vodostaj
 	letve[1].BezMjerenja, letve[3].BezMjerenja = BezMjerenjaNeProvjereno, BezMjerenjaKvar
 	letve[0].BezMjerenja = BezMjerenja24h
-	bez := h.usca(ctx, postaje, letve)
+	bez := h.usca(ctx, postaje, letve, time.Time{})
 	for _, u := range bez["Primjerica"] {
 		if u.Naziv == "ušće Malice" && u.Tekst != "Malo Donje 73 cm, nije izmjereno" {
 			t.Errorf("ušće Malice bez mjerenja: %q", u.Tekst)
@@ -327,17 +327,77 @@ func TestUscaNaProfilu(t *testing.T) {
 		t.Errorf("kraj Malice bez mjerenja: %+v", m)
 	}
 	letve[0].BezMjerenja = BezMjerenjaNeProvjereno
-	if m := h.usca(ctx, postaje, letve)["Malica"]; len(m) != 1 || m[0].Tekst != "Gornje 120 cm, nije provjereno" {
+	if m := h.usca(ctx, postaje, letve, time.Time{})["Malica"]; len(m) != 1 || m[0].Tekst != "Gornje 120 cm, nije provjereno" {
 		t.Errorf("kraj Malice neprovjeren: %+v", m)
 	}
-	if (&PrognozeHandler{}).usca(ctx, postaje, letve) != nil {
+	if (&PrognozeHandler{}).usca(ctx, postaje, letve, time.Time{}) != nil {
 		t.Error("bez registra vodotoka ima ušća")
 	}
 	// prekinut zahtjev: registar se ne da pročitati, ušća nema
 	otkazan, otkazi := context.WithCancel(ctx)
 	otkazi()
-	if got := h.usca(otkazan, postaje, letve); got != nil {
+	if got := h.usca(otkazan, postaje, letve, time.Time{}); got != nil {
 		t.Errorf("registar se ne čita, a ušća su %+v", got)
+	}
+}
+
+// Kad mjerenje letve na ušću nije iz sata izdanja, uz vodostaj stoji sat
+// mjerenja istog oblika kao uz letve na profilu; za mjerenje iz sata izdanja
+// natpis ostaje bez sata.
+func TestUscaNaProfiluSatMjerenja(t *testing.T) {
+	p := noviPosluziteljOcitanja(t)
+	ctx := context.Background()
+	admin := &models.UserPermissions{IsGlobalAdmin: true}
+	for _, w := range []models.Watercourse{
+		{Code: "bistra-t", OfficialName: "rijeka Bistra", Name: "Bistra", Kind: "rijeka"},
+		{Code: "potocic-t", OfficialName: "rijeka Potočić", Name: "Potočić", Kind: "rijeka", FlowsInto: "Bistra", Mouth: "rkm 20,0"},
+	} {
+		w := w
+		if err := p.vode.CreateWatercourse(ctx, admin, &w); err != nil {
+			t.Fatalf("%s: %v", w.Name, err)
+		}
+	}
+	postaje := map[string]models.Station{}
+	for _, st := range []models.Station{
+		{Code: "bistra-daleko", Name: "Daleko Selo", Watercourse: "Bistra", Stationing: "rkm 45+000"},
+		{Code: "bistra-gore", Name: "Bistro Selo", Watercourse: "Bistra", Stationing: "rkm 22+000"},
+		{Code: "potocic-dolje", Name: "Donji Potočić", Watercourse: "Potočić", Stationing: "rkm 2+000"},
+		{Code: "nepoznata-voda", Name: "Tiha", Watercourse: "NemaURegistru", Stationing: "rkm 5+000"},
+	} {
+		st.ID = uuid.New()
+		postaje[st.Code] = st
+	}
+	izdano := time.Date(2026, 6, 10, 14, 0, 0, 0, models.Zagreb)
+	sada := func(cm float64) map[string]float64 { return map[string]float64{"vodostaj": cm} }
+	h := &PrognozeHandler{watercourses: p.vode}
+
+	// mjerenje iz sata izdanja: bez sata
+	istiSat := []PregledLetve{
+		{Letva: "bistra-daleko", Sada: sada(95), SadaKad: izdano},
+		{Letva: "bistra-gore", Sada: sada(110), SadaKad: izdano.Add(-10 * time.Minute)},
+		{Letva: "potocic-dolje", Sada: sada(65), SadaKad: izdano},
+		{Letva: "nepoznata-voda", Sada: sada(40), SadaKad: izdano},
+	}
+	out := h.usca(ctx, postaje, istiSat, izdano)
+	if len(out["Bistra"]) != 1 || out["Bistra"][0].Tekst != "Donji Potočić 65 cm" {
+		t.Errorf("isti sat na glavnom toku: %+v", out["Bistra"])
+	}
+	if len(out["Potočić"]) != 1 || out["Potočić"][0].Tekst != "Bistro Selo 110 cm" {
+		t.Errorf("isti sat na pritoci: %+v", out["Potočić"])
+	}
+
+	// mjerenje iz ranijeg sata istog dana i s prethodnog dana: sat stoji uz vodostaj
+	starije := []PregledLetve{
+		{Letva: "bistra-daleko", Sada: sada(95), SadaKad: izdano},
+		{Letva: "bistra-gore", Sada: sada(110), SadaKad: izdano.Add(-15 * time.Hour)},
+		{Letva: "potocic-dolje", Sada: sada(65), SadaKad: izdano.Add(-3 * time.Hour)},
+	}
+	out = h.usca(ctx, postaje, starije, izdano)
+	if len(out["Bistra"]) != 1 || out["Bistra"][0].Tekst != "Donji Potočić 65 cm, izmjereno u 11:00" {
+		t.Errorf("starije mjerenje istog dana: %+v", out["Bistra"])
+	}
+	if len(out["Potočić"]) != 1 || out["Potočić"][0].Tekst != "Bistro Selo 110 cm, izmjereno 9. 6. u 23:00" {
+		t.Errorf("starije mjerenje prethodnog dana: %+v", out["Potočić"])
 	}
 }
 
@@ -395,7 +455,9 @@ func TestStranicaPostavkiPrognoze(t *testing.T) {
 	h.citac = func() *CitacPrognoza { return c }
 	u := javnivodostaji.NoviUvoznik(&spremisteKruga{}, nil)
 	h.SetJavniUvoz(func() *javnivodostaji.Uvoznik { return u })
-	h.SetOpcije(func(context.Context) models.Opcije { return models.Opcije{PrognozaPrikaz: models.PrognozaDnevni} },
+	h.SetOpcije(func(context.Context) (models.Opcije, error) {
+		return models.Opcije{PrognozaPrikaz: models.PrognozaDnevni}, nil
+	},
 		func(context.Context, *models.UserPermissions, func(*models.Opcije)) error { return nil })
 	for _, slucaj := range []struct {
 		perms  *models.UserPermissions
@@ -431,10 +493,15 @@ func TestSpremanjeNacinaPrikazaPrognoze(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.SpremiPostavke(w, zahtjevOsobe(http.MethodPost, "/prognoze/postavke", tijelo, perms))
 		u, err := url.Parse(w.Header().Get("Location"))
-		if w.Code != http.StatusSeeOther || err != nil || u.Path != "/prognoze/postavke" || u.Fragment != "prikaz" {
+		if w.Code != http.StatusSeeOther || err != nil || u.Path != "/prognoze/postavke" {
 			t.Fatalf("spremanje: %d %q", w.Code, w.Header().Get("Location"))
 		}
-		if p := u.Query().Get("error"); p != "" {
+		p := u.Query().Get("error")
+		// poruka o grešci je na vrhu stranice, pa sidro ne smije pomaknuti stranicu ispod nje
+		if zelim := map[bool]string{true: "prikaz", false: ""}[p == ""]; u.Fragment != zelim {
+			t.Errorf("sidro %q uz grešku %q", u.Fragment, p)
+		}
+		if p != "" {
 			return "error", p
 		}
 		return "success", u.Query().Get("success")
@@ -445,7 +512,7 @@ func TestSpremanjeNacinaPrikazaPrognoze(t *testing.T) {
 
 	opcije := models.Opcije{PrognozaPrikaz: models.PrognozaSatni, BrisanjeSOglasnePloce: true}
 	var greska error
-	h.SetOpcije(func(context.Context) models.Opcije { return opcije },
+	h.SetOpcije(func(context.Context) (models.Opcije, error) { return opcije, nil },
 		func(_ context.Context, _ *models.UserPermissions, izmjena func(*models.Opcije)) error {
 			if greska != nil {
 				return greska
@@ -465,7 +532,7 @@ func TestSpremanjeNacinaPrikazaPrognoze(t *testing.T) {
 		t.Errorf("nepoznat način bez susjeda: %+v", opcije)
 	}
 	greska = fmt.Errorf("baza je zaključana")
-	if k, p := posalji(admin, "prognoza_prikaz=satni"); k != "error" || p != "Način prikaza prognoze nije spremljen: baza je zaključana." || opcije.PrognozaPrikaz != models.PrognozaKombinacija {
+	if k, p := posalji(admin, "prognoza_prikaz=satni"); k != "error" || p != "Način prikaza nije spremljen. Pokušaj ponovno." || opcije.PrognozaPrikaz != models.PrognozaKombinacija {
 		t.Errorf("greška pri spremanju: %s %q %+v", k, p, opcije)
 	}
 }

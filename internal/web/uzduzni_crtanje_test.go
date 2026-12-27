@@ -133,7 +133,7 @@ func zaokruziZapis(s string) string {
 
 var reDecimalni = regexp.MustCompile(`-?\d+\.\d+(e[-+]\d+)?`)
 
-const sazetakDrave = "6459dcd16495f609ef3c962fee1c62fb3851591da59b8f7eba8fad36e3ca481f"
+const sazetakDrave = "5d62fbbe27bf25a304347cc6594920380278ffe4b2565a17b64be0e286f0e226"
 
 // letveDunava slaže Dunav od Bratislave do Bačke Palanke pri visokoj vodi, s
 // pragovima blizu vala: bez ušća i akumulacije, pa pragovi ulaze u crtež.
@@ -431,6 +431,31 @@ func TestUzduzniUscaUDrugomRedu(t *testing.T) {
 	}
 }
 
+// Dulji natpis ušća (sa satom mjerenja) uz rub crteža sidri se prema unutra
+// da ne izađe izvan slike, a dva dulja susjedna natpisa idu u različite redove.
+func TestUzduzniDuljiNatpisUsca(t *testing.T) {
+	letve := []LetvaProfila{letvaProfila("Gornje", 200, 120, 50), letvaProfila("Donje", 100, 80, 50)}
+	dugi := "Donji Potočić 120 cm, izmjereno 9. 6. u 23:00"
+	p := crtajUzduzni("Bistra", letve, []UsceUlaz{
+		{Naziv: "ušće Brzaje", Rkm: 195, Tekst: dugi},
+		{Naziv: "ušće Mlaka", Rkm: 155, Tekst: dugi},
+		{Naziv: "ušće Jarka", Rkm: 142, Tekst: dugi},
+		{Naziv: "ušće Bistrice", Rkm: 105, Tekst: dugi},
+	})
+	if len(p.Usca) != 4 {
+		t.Fatalf("ušća %+v", p.Usca)
+	}
+	if p.Usca[0].Sidro != "start" {
+		t.Errorf("lijevi dulji natpis na x=%.1f ima sidro %q, očekivano start", p.Usca[0].X, p.Usca[0].Sidro)
+	}
+	if p.Usca[3].Sidro != "end" {
+		t.Errorf("desni dulji natpis na x=%.1f ima sidro %q, očekivano end", p.Usca[3].X, p.Usca[3].Sidro)
+	}
+	if p.Usca[1].Dolje == p.Usca[2].Dolje {
+		t.Errorf("dva dulja susjedna natpisa na x=%.1f i x=%.1f u istom su redu (dolje=%v)", p.Usca[1].X, p.Usca[2].X, p.Usca[1].Dolje)
+	}
+}
+
 // Brane uz rub crteža sidre se prema unutra; brana preblizu prethodnoj ide u
 // drugi red samo kad je ondje mjesta.
 func TestUzduzniBraneNaRubovimaIUDrugomRedu(t *testing.T) {
@@ -522,6 +547,45 @@ func TestUzduzniPravaLetva(t *testing.T) {
 	}
 }
 
+// Kad su na kraju ili na početku dva ušća odnosno akumulacije, ili u popisu
+// nema nijedne prave letve, traženje krajnje prave letve ide u jednom smjeru
+// i završi.
+func TestUzduzniPravaLetvaDvaUscaNaKraju(t *testing.T) {
+	usce1 := LetvaProfila{Naziv: "ušće sjever", Usce: true}
+	usce2 := LetvaProfila{Naziv: "ušće jug", Usce: true}
+	akum := LetvaProfila{Naziv: "jezero", Akumulacija: true}
+	gornja := LetvaProfila{Naziv: "Gornji Most"}
+	donja := LetvaProfila{Naziv: "Donja Luka"}
+
+	provjeri := func(opis string, letve []LetvaProfila, pocetak int, ocekivano string) {
+		t.Helper()
+		gotovo := make(chan LetvaProfila, 1)
+		go func() {
+			gotovo <- pravaLetva(letve, pocetak)
+		}()
+		select {
+		case l := <-gotovo:
+			if l.Naziv != ocekivano {
+				t.Errorf("%s: dobiveno %q, očekivano %q", opis, l.Naziv, ocekivano)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("%s: pravaLetva nije završila u roku", opis)
+		}
+	}
+
+	dvaDesno := []LetvaProfila{gornja, donja, usce1, usce2}
+	provjeri("dva ušća desno (lijevi kraj)", dvaDesno, 0, "Gornji Most")
+	provjeri("dva ušća desno (desni kraj)", dvaDesno, len(dvaDesno)-1, "Donja Luka")
+
+	dvaLijevo := []LetvaProfila{akum, usce1, gornja, donja}
+	provjeri("akumulacija i ušće lijevo (lijevi kraj)", dvaLijevo, 0, "Gornji Most")
+	provjeri("akumulacija i ušće lijevo (desni kraj)", dvaLijevo, len(dvaLijevo)-1, "Donja Luka")
+
+	bezPravih := []LetvaProfila{akum, usce1, usce2}
+	provjeri("bez prave letve (lijevi kraj)", bezPravih, 0, "jezero")
+	provjeri("bez prave letve (desni kraj)", bezPravih, len(bezPravih)-1, "jezero")
+}
+
 // Mirna voda trideset centimetara iznad uobičajene: nula nije u valu, ali je
 // bliže od NulaUvijekDo, pa ulazi u visinu crteža i stoji u plohi.
 func TestUzduzniNulaBlizuMirneVode(t *testing.T) {
@@ -588,4 +652,21 @@ func zapisCrteza(p *UzduzniProfil) string {
 	c := *p
 	c.Letve = nil
 	return strings.Replace(fmt.Sprintf("%+v", c), " Letve:[]}", "}", 1)
+}
+
+// Kad se natpis ne može izbjeći preklopiti, rub reda ostaje na dužem natpisu,
+// pa sljedeći ne padne preko njega.
+func TestSmjestiRasponPamtiDuziNatpis(t *testing.T) {
+	r := noviRedovi()
+	for _, n := range []struct {
+		lijevo, desno float64
+		dolje         bool
+	}{{0, 300, false}, {0, 280, true}, {10, 100, true}, {120, 200, true}, {293, 350, true}} {
+		if dolje := r.smjestiRaspon(n.lijevo, n.desno); dolje != n.dolje {
+			t.Errorf("natpis %v–%v: drugi red %v, očekivano %v", n.lijevo, n.desno, dolje, n.dolje)
+		}
+	}
+	if r.gore != 300 || r.dolje != 350 {
+		t.Errorf("rubovi redova: %v i %v", r.gore, r.dolje)
+	}
 }

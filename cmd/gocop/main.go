@@ -50,7 +50,7 @@ import (
 
 // verzijaPrograma je izdanje goCOP-a. Alfa traje dok se ne zaokruže
 // funkcionalnosti koje program treba imati; mijenja se pri izdavanju.
-const verzijaPrograma = "0.0.96-alfa"
+const verzijaPrograma = "0.0.98-alfa"
 
 // version se može zadati pri prevođenju (-ldflags "-X main.version=…");
 // prazno znači verzijaPrograma, s oznakom commita iz kojega je prevedeno.
@@ -355,24 +355,36 @@ func uveziUgovor(z zastavice, users *service.UserService, deps ugovor.Deps) {
 	}
 	log.Printf("Ugovor: %s", rep.Summary())
 	for _, m := range rep.Locations {
-		what := "voda"
-		if m.Structure {
-			what = "nasip"
-		}
-		switch m.Status {
-		case "postoji":
-			log.Printf("  %-10s %-6s %-45q → %s (%s)", m.Status, m.Location.Seq, m.Location.Name, m.Display, m.Code)
-		case "novo":
-			log.Printf("  %-10s %-6s %-45q → %s se dodaje u registar", "NOVO", m.Location.Seq, m.Location.Name, what)
-		default:
-			log.Printf("  %-10s %-6s %-45q → %s", strings.ToUpper(m.Status), m.Location.Seq, m.Location.Name, strings.Join(m.Options, "; "))
-		}
+		log.Print(redakLokacije(m))
 	}
 	if rep.Suggested+rep.Ambiguous > 0 {
 		log.Printf("Prijedloge i dvoznačne lokacije veži zastavicom -ugovor-veze \"naziv=sifra\"; bez toga ostaju u popisu bez veze na registar.")
 	}
 	if rep.DryRun {
 		log.Printf("Ništa nije upisano. Kad je popis u redu, dodaj -upisi.")
+	}
+}
+
+// redakLokacije je redak ispisa uvoza ugovora: što je s lokacijom odlučeno, a
+// uz zadržanu vezu i što bi uvoz sam izabrao.
+func redakLokacije(m ugovor.Match) string {
+	pocetak := func(status string) string {
+		return fmt.Sprintf("  %-10s %-6s %-45q → ", status, m.Location.Seq, m.Location.Name)
+	}
+	switch m.Status {
+	case ugovor.StatusExisting, ugovor.StatusKept:
+		redak := pocetak(m.Status) + fmt.Sprintf("%s (%s)", m.Display, m.Code)
+		if m.ImportChoice != "" {
+			redak += fmt.Sprintf(" [zadržana postojeća veza; uvoz bi izabrao: %s]", m.ImportChoice)
+		}
+		return redak
+	case ugovor.StatusNew:
+		if m.Structure {
+			return pocetak("NOVO") + "nasip se dodaje u registar"
+		}
+		return pocetak("NOVO") + "voda se dodaje u registar"
+	default:
+		return pocetak(strings.ToUpper(m.Status)) + strings.Join(m.Options, "; ")
 	}
 }
 
@@ -986,16 +998,10 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		"db": *dbPath, "arhiva": arhivaPut, "skenovi": skenovi, "podaci": z.podaci, "pakete": z.paketi})
 	server.SetPostavkeCvora(postavkeCvora)
 	javiMapeArhive(postavkeCvora, z.podaci, z.paketi, log.Printf)
-	if arhiva, err := repository.OpenArhiva(arhivaPut); err != nil {
-		log.Printf("Arhiva vodostaja %s: %v", arhivaPut, err)
-	} else if arhiva == nil {
-		server.SetArhivaPut(arhivaPut)
-		log.Printf("Arhiva vodostaja nije pronađena (%s) — letve rade bez povijesti; paket se može učitati", arhivaPut)
-	} else {
+	server.SetArhivaPut(arhivaPut)
+	if arhiva := otvoriArhivuNaPokretanju(arhivaPut, log.Printf); arhiva != nil {
 		defer arhiva.Close()
 		server.SetArhiva(arhiva)
-		server.SetArhivaPut(arhivaPut)
-		log.Printf("Arhiva vodostaja: %s", arhivaPut)
 	}
 	mjerilo.korak("postavke poslužitelja i arhiva vodostaja")
 	// javna očitanja obrisana iz baze jer ih drži arhiva čitaju se iz arhive
@@ -1348,4 +1354,21 @@ func zabiljeziPotpisStanja(n int, err error) {
 	if n > 0 {
 		log.Printf("razmjena: potpisano %d potvrda stanja prava ključem mreže", n)
 	}
+}
+
+// otvoriArhivuNaPokretanju otvara arhivu pri pokretanju programa. „Nije
+// pronađena” bilježi se samo kad datoteke nema; oštećena ili zauzeta arhiva
+// ide u dnevnik s razlogom, a program se svejedno pokreće.
+func otvoriArhivuNaPokretanju(arhivaPut string, logf func(string, ...any)) *repository.ArhivaRepository {
+	arhiva, err := repository.OpenArhiva(arhivaPut)
+	if err != nil {
+		logf("Arhiva vodostaja ne da se otvoriti (%s): %v", arhivaPut, err)
+		return nil
+	}
+	if arhiva == nil {
+		logf("Arhiva vodostaja nije pronađena (%s) — letve rade bez povijesti; paket se može učitati", arhivaPut)
+		return nil
+	}
+	logf("Arhiva vodostaja: %s", arhivaPut)
+	return arhiva
 }

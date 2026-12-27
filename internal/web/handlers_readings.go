@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"html/template"
 	"log"
@@ -326,6 +327,8 @@ type ReadingHistoryData struct {
 
 	// KrajnostiNeCitaju je rečenica umjesto MAX i MIN kad se ne daju pročitati
 	KrajnostiNeCitaju string
+	// NapomenaArhive javlja da starija očitanja iz arhive trenutačno nisu dostupna
+	NapomenaArhive string
 
 	// Stadij uz kvar mjernog uređaja (kvarNaStranici); prazno bez kvara.
 	// KvarOcitanja je slučaj svakog očitanja s kvarom, UKvaru očitanja
@@ -470,10 +473,8 @@ type ReadingFormData struct {
 	// DrugaLetva: crpna stanica ima i letvu vanjske strane, pa očitanje
 	// nosi oba vodostaja (unutarnja i vanjska strana)
 	DrugaLetva bool
-	// Agregati su polja za sate rada, onoliko koliko stanica ima crpki;
-	// BrojCrpki je broj crpki iz kapaciteta, 0 kad se ne zna
+	// Agregati su polja za sate rada, onoliko koliko stanica ima crpki
 	Agregati   []PoljeAgregata
-	BrojCrpki  int
 	IsField    bool   // terencu je način uvijek ručno, pa ga obrazac ne pita
 	LocalValue string // vrijednost za datetime-local
 	// Izvorni trenutak očitanja pri izmjeni (RFC 3339, UTC): obrazac ga
@@ -632,7 +633,7 @@ func (h *ReadingsHandler) ShowOverview(w http.ResponseWriter, r *http.Request) {
 			data.Protok[g.Key] = p
 		}
 	}
-	data.Mjerila = h.znakoviMjerila(ctx, data.Gauges, time.Now())
+	data.Mjerila = h.znakoviMjerila(ctxKvara, data.Gauges, time.Now())
 	data.Gauges = h.readingService.UzKvar(ctxKvara, h.provjeraKvara(), data.Gauges, nil)
 	data.BezProvjere = h.bezProvjereKvara(ctx, data.Gauges)
 	if data.Pager.Page == 1 && !data.Okno && data.SearchQuery == "" {
@@ -813,7 +814,7 @@ func (h *ReadingsHandler) ShowGraf(w http.ResponseWriter, r *http.Request) {
 		dana = 30
 	}
 	granica := time.Now().AddDate(0, 0, -dana)
-	all, err := h.readingService.List(r.Context(), repository.ReadingFilter{StationID: station.ID.String(), From: granica.Add(-OkoSita)})
+	all, napomenaArhive, err := h.ocitanjaZaPrikaz(r.Context(), repository.ReadingFilter{StationID: station.ID.String(), From: granica.Add(-OkoSita)})
 	if err != nil {
 		http.Error(w, porukaStraniceNeIde, http.StatusInternalServerError)
 		return
@@ -822,15 +823,28 @@ func (h *ReadingsHandler) ShowGraf(w http.ResponseWriter, r *http.Request) {
 	priblizi := r.URL.Query().Get("priblizi") == "1"
 	w.Header().Set("Cache-Control", "private, no-store")
 	data := ReadingHistoryData{
-		Pogled:     strconv.Itoa(dana),
-		PogledOpis: fmt.Sprintf("zadnjih %d dana", dana),
-		Dana:       dana,
-		GaugeURL:   vezaLetve(station, nil),
-		SamoGraf:   true,
+		Pogled:         strconv.Itoa(dana),
+		PogledOpis:     fmt.Sprintf("zadnjih %d dana", dana),
+		Dana:           dana,
+		GaugeURL:       vezaLetve(station, nil),
+		SamoGraf:       true,
+		NapomenaArhive: napomenaArhive,
 	}
 	h.postaviGraf(r.Context(), &data, all, shown, station, station, priblizi)
 	postaviAdreseGrafa(&data, nil, data.Pogled, priblizi)
 	posaljiStranicu(w, h.tmplHistory, "letvaGraf", data, "graf letve")
+}
+
+const porukaArhivaNedostupna = "Starija očitanja čuva arhiva vodostaja koja trenutačno nije otvorena, pa su prikazana samo očitanja iz baze."
+
+// ocitanjaZaPrikaz čita očitanja za stranicu ili graf: kad starija očitanja
+// drži zatvorena arhiva, vraća ono iz baze i napomenu, bez rušenja.
+func (h *ReadingsHandler) ocitanjaZaPrikaz(ctx context.Context, f repository.ReadingFilter) ([]models.Reading, string, error) {
+	all, err := h.readingService.List(ctx, f)
+	if errors.Is(err, repository.ErrArhivaZaboravljenih) {
+		return all, porukaArhivaNedostupna, nil
+	}
+	return all, "", err
 }
 
 // ocitanjaPoslije vraća očitanja novija od zadane granice vremena.
@@ -911,9 +925,11 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 		data.CanRecord, data.UpisUzIzvor = p.Upisuje, p.UzIzvor
 	}
 	data.CanEdit = data.CanRecord
-	all, err := h.readingService.List(ctx, f)
+	all, napomenaArhive, err := h.ocitanjaZaPrikaz(ctx, f)
+	data.NapomenaArhive = napomenaArhive
 	if err != nil {
-		data.ErrorMessage = err.Error()
+		log.Printf("očitanja %s: %v", data.GaugeKey, err)
+		data.ErrorMessage = "Očitanja se trenutačno ne daju pročitati. Pokušaj ponovno."
 	}
 	data.Count = len(all)
 
@@ -1211,9 +1227,9 @@ func izvorniTrenutak(r *http.Request, polje string, procitano time.Time) time.Ti
 // očitanju daje program, pa se poslani iz obrasca izbaci prije čitanja.
 // poljaUpisa su polja obrasca očitanja koja se nakon neuspjelog upisa vraćaju
 // u obrazac (adresom preusmjeravanja), da se upisano ne izgubi
-var poljaUpisa = []string{"level_cm", "level2_cm", "oborina_mm", "temp_c", "temp_note", "flow_m3s",
-	"flow_method", "flow_note", "gate", "gate_pct", "structure_state", "ag_hours_1", "ag_hours_2",
-	"ag_hours_3", "vrsta_biljeske", "note", "measured_at", "source", "observer", "led", "led_posto"}
+var poljaUpisa = append(poljaSati(), "level_cm", "level2_cm", "oborina_mm", "temp_c", "temp_note", "flow_m3s",
+	"flow_method", "flow_note", "gate", "gate_pct", "structure_state",
+	"vrsta_biljeske", "note", "measured_at", "source", "observer", "led", "led_posto")
 
 // upisanoUObrascu je dio adrese s onim što je u obrazac bilo upisano
 // noviIzUpita postavi letvu ili objekt iz upita. Upis koji nije prošao
@@ -1297,14 +1313,8 @@ func readingFromForm(r *http.Request) (*models.Reading, error) {
 	if rd.GatePct, err = otvorenostIzObrasca(r, rd.Gate); err != nil {
 		return nil, err
 	}
-	if rd.AgHours1, err = parseOptionalInt(r.FormValue("ag_hours_1")); err != nil {
-		return nil, fmt.Errorf("agregat 1: %w", err)
-	}
-	if rd.AgHours2, err = parseOptionalInt(r.FormValue("ag_hours_2")); err != nil {
-		return nil, fmt.Errorf("agregat 2: %w", err)
-	}
-	if rd.AgHours3, err = parseOptionalInt(r.FormValue("ag_hours_3")); err != nil {
-		return nil, fmt.Errorf("agregat 3: %w", err)
+	if err := satiIzObrasca(r, rd); err != nil {
+		return nil, err
 	}
 	if err := decimaleIzObrasca(r, rd); err != nil {
 		return nil, err
@@ -1723,24 +1733,13 @@ func (h *ReadingsHandler) HandleZalijepiPregled(w http.ResponseWriter, r *http.R
 
 	oznaciIzvanRasponaUnosa(redci, station.KotaNM, time.Now())
 	data := PregledUvoza{Station: station, GaugeName: station.Name, Satni: satni, Redci: redci}
-	postojece, err := h.postojecaOcitanjaZaPregled(r.Context(), station)
+	data.Od, data.Do, data.Greske = rasponRedaka(redci)
+	postojece, err := h.postojecaOcitanjaZaPregled(r.Context(), station, data.Od, data.Do)
 	if err != nil {
-		redirectWith(w, r, back, "error", porukaPostojecaOcitanja)
+		redirectWith(w, r, back, "error", porukaPostojecih(err))
 		return
 	}
 	data.Novih, data.Istih, data.Razlicitih = usporedi(data.Redci, postojece)
-	for _, x := range data.Redci {
-		if x.Greska != "" {
-			data.Greske++
-			continue
-		}
-		if data.Od.IsZero() || x.Kad.Before(data.Od) {
-			data.Od = x.Kad
-		}
-		if x.Kad.After(data.Do) {
-			data.Do = x.Kad
-		}
-	}
 	h.pokaziPregledUnosa(w, r, &data)
 }
 
@@ -1748,10 +1747,44 @@ func (h *ReadingsHandler) HandleZalijepiPregled(w http.ResponseWriter, r *http.R
 // usporediti zalijepljene retke s postojećima
 const porukaPostojecaOcitanja = "Postojeća očitanja trenutačno se ne daju pročitati. Pokušaj ponovno."
 
-// postojecaOcitanjaZaPregled čita spremljena očitanja letve po vremenu, za
-// usporedbu u pregledu skupnog unosa; grešku bilježi u dnevnik programa.
-func (h *ReadingsHandler) postojecaOcitanjaZaPregled(ctx context.Context, station *models.Station) (map[int64]models.SpojenaVrijednost, error) {
-	sve, err := h.readingService.List(ctx, repository.ReadingFilter{StationID: station.ID.String()})
+// porukaUnosBezArhive: dio upisanih dana drži arhiva, pa program ne zna što je
+// za njih već upisano; noviji dani se i dalje daju upisati.
+const porukaUnosBezArhive = "Očitanja za dio ovih dana čuva arhiva vodostaja, a ona sad nije otvorena, pa se ne vidi što je već upisano. Ostavi samo novije dane ili pokušaj ponovno kasnije."
+
+func porukaPostojecih(err error) string {
+	if errors.Is(err, repository.ErrArhivaZaboravljenih) {
+		return porukaUnosBezArhive
+	}
+	return porukaPostojecaOcitanja
+}
+
+// rasponRedaka je prvi i zadnji trenutak ispravnih redaka i broj neispravnih;
+// bez ijednog ispravnog oba su trenutka nula.
+func rasponRedaka(redci []ZalijepljenoOcitanje) (od, do time.Time, greske int) {
+	for _, x := range redci {
+		if x.Greska != "" {
+			greske++
+			continue
+		}
+		if od.IsZero() || x.Kad.Before(od) {
+			od = x.Kad
+		}
+		if x.Kad.After(do) {
+			do = x.Kad
+		}
+	}
+	return od, do, greske
+}
+
+// postojecaOcitanjaZaPregled čita spremljena očitanja letve od prvog do
+// zadnjeg upisanog trenutka, za usporedbu u pregledu skupnog unosa. Stariji
+// dani se ne čitaju, pa ni zatvorena arhiva ne smeta unosu novih očitanja.
+// Grešku bilježi u dnevnik programa.
+func (h *ReadingsHandler) postojecaOcitanjaZaPregled(ctx context.Context, station *models.Station, od, do time.Time) (map[int64]models.SpojenaVrijednost, error) {
+	if od.IsZero() {
+		return nil, nil
+	}
+	sve, err := h.readingService.List(ctx, repository.ReadingFilter{StationID: station.ID.String(), From: od, To: do})
 	if err != nil {
 		log.Printf("skupni unos, postojeća očitanja letve %s: %v", station.Code, err)
 		return nil, err
@@ -1867,7 +1900,6 @@ func (d *ReadingFormData) postaviVrstuObjekta() {
 	d.IsSluice = d.Structure.Kind == models.StructureKindSluice
 	d.DrugaLetva = d.IsPump && d.Structure.StationDownID != ""
 	d.States = d.Structure.StanjaObjekta(d.Reading.StructureState)
-	d.BrojCrpki = d.Structure.BrojCrpki()
 	d.Agregati = agregatiObrasca(d.Structure, *d.Reading)
 }
 

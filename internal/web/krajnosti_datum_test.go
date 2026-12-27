@@ -132,24 +132,24 @@ func TestGodisnjeVelicinePamtiSamoProcitano(t *testing.T) {
 	h := &PrognozeHandler{arhiva: func() *repository.ArhivaRepository { return arh }}
 	ctx := context.Background()
 
-	if got := h.godisnjeVelicine(ctx, "protok", []string{"osijek"}); len(got) != 1 {
-		t.Fatalf("pročitano: %+v", got)
+	if got, neProc := h.godisnjeVelicine(ctx, "protok", []string{"osijek"}); len(got) != 1 || len(neProc) != 0 {
+		t.Fatalf("pročitano: %+v %+v", got, neProc)
 	}
 	if _, ima := h.godisnji.izPredmemorije("protok:osijek"); !ima {
 		t.Error("protok se pamti pod protok:letva")
 	}
 	arh.Close()
-	if got := h.godisnjeVelicine(ctx, "protok", []string{"osijek", "botovo"}); len(got) != 1 {
-		t.Errorf("zapamćena letva ostaje, a nepročitana ne: %+v", got)
+	if got, neProc := h.godisnjeVelicine(ctx, "protok", []string{"osijek", "botovo"}); len(got) != 1 || !neProc["botovo"] {
+		t.Errorf("zapamćena letva ostaje, a nepročitana se bilježi: %+v %+v", got, neProc)
 	}
 	if _, ima := h.godisnji.izPredmemorije("botovo"); ima {
 		t.Error("nepročitana letva ne smije se zapamtiti")
 	}
-	if got := (&PrognozeHandler{}).godisnjeVelicine(ctx, "vodostaj", []string{"osijek"}); got != nil {
+	if got, _ := (&PrognozeHandler{}).godisnjeVelicine(ctx, "vodostaj", []string{"osijek"}); got != nil {
 		t.Errorf("bez arhive: %+v", got)
 	}
 	h.arhiva = func() *repository.ArhivaRepository { return nil }
-	if got := h.godisnjeVelicine(ctx, "vodostaj", []string{"osijek"}); got != nil {
+	if got, _ := h.godisnjeVelicine(ctx, "vodostaj", []string{"osijek"}); got != nil {
 		t.Errorf("arhiva nije otvorena: %+v", got)
 	}
 }
