@@ -74,7 +74,7 @@ func TestNaslovnaIPopisImajuJednakoListova(t *testing.T) {
 		{"ovjera", podrucje[0], o.rukovodi, "6 dnevnih listova čeka ovjeru", 6, 1, "samo listovi koji čekaju ovjeru"},
 		{"nepredani područja", podrucje[1], o.rukovodi, "3 dnevna lista nisu predana", 3, 1, "samo listovi koji nisu predani"},
 		{"nepredani sektora", redoviNepredanih(map[string][]models.VodocuvarskiList{"P": nepredani})[0], o.rukovodi, "3 dnevna lista nisu predana", 3, 1, "samo listovi koji nisu predani"},
-		{"parafa", parafa[0], dionicar, "5 dnevnih listova čeka parafu", 5, 1, "samo listovi koji čekaju tvoju parafu"},
+		{"parafa", parafa[0], dionicar, "5 dnevnih listova čeka paraf", 5, 1, "samo listovi koji čekaju tvoj paraf"},
 	} {
 		t.Run(c.sto, func(t *testing.T) {
 			if c.redak.Glavno != c.glavno || strings.Contains(c.redak.URL, "godina") {

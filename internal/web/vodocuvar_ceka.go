@@ -28,7 +28,7 @@ const (
 // natpisiCeka su natpisi uz kvačicu iznad knjiga
 var natpisiCeka = map[string]string{
 	cekaOvjeru:  "samo listovi koji čekaju ovjeru",
-	cekaParafu:  "samo listovi koji čekaju tvoju parafu",
+	cekaParafu:  "samo listovi koji čekaju tvoj paraf",
 	cekaPredaju: "samo listovi koji nisu predani",
 }
 
@@ -137,7 +137,7 @@ func (d *VodocuvarPageData) procitajTudje(ctx context.Context, s *service.Vodocu
 }
 
 // tudjiListovi su tuđi listovi po izboru iznad knjiga, najnoviji prvi. Listove
-// koji čekaju parafu ili predaju nalazi isti račun kao za Naslovnu.
+// koji čekaju paraf ili predaju nalazi isti račun kao za Naslovnu.
 func tudjiListovi(ctx context.Context, s *service.VodocuvarService, perms *models.UserPermissions, f repository.FiltarListova, ceka string) ([]models.VodocuvarskiList, error) {
 	switch ceka {
 	case cekaOvjeru:

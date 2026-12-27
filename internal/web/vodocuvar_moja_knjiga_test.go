@@ -49,7 +49,7 @@ func TestMojaKnjigaPoCrtezu(t *testing.T) {
 		"21. 10. · 07:00–14:30 · 7,5 h",
 		`<span class="moj-list-sitno">14. 8.</span>`, "Preneseno · ",
 		"iz ranije evidencije, bez potpisa vodočuvara",
-		"ovjerio Ana Anić · parafa: Iva Ivić",
+		"ovjerio Ana Anić · paraf: Iva Ivić",
 		"dvostruki list: vidi i list br. 37", "dvostruki list: vidi i list br. 38",
 		`<span class="oznaka-stanja pozor">ovjereno prijenosom</span>`,
 		`<a class="moj-list ceka"`, `<a class="moj-list ovjeren"`,

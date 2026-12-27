@@ -116,7 +116,7 @@
           <span class="moj-list-tekst">
             <span class="moj-list-glava"><span class="moj-list-naslov">{{if .Broj}}List {{.Broj}}{{else if .Rekonstrukcija}}Preneseno{{else}}Nacrt bez broja{{end}} · {{.DanUTjednu}}</span> <span class="moj-list-sitno">{{.DatumKratko}}{{if not .Rekonstrukcija}} · {{.SatiKratko}} h{{end}}</span></span>
             <span class="moj-list-sitno moj-list-opis">{{if .Opis}}{{.Opis}}{{else if .Zadaci}}{{range $i, $z := .Zadaci}}{{if $i}}; {{end}}{{$z.Tekst}}{{end}}{{else}}(bez opisa){{end}}</span>
-            <span class="moj-list-stanje">{{template "oznaka-stanja-lista" .}}<span>{{if .Rekonstrukcija}}iz ranije evidencije, bez potpisa vodočuvara{{else}}{{with .Potvrdio}}ovjerio {{.}}{{end}}{{if .Parafe}}{{if .Potvrdio}} · {{end}}parafa: {{range $i, $p := .Parafe}}{{if $i}}, {{end}}{{$p.Ime}}{{end}}{{end}}{{end}}{{with index $.Dvojnici .ID}}{{if or $l.Rekonstrukcija $l.Potvrdio $l.Parafe}} · {{end}}dvostruki list: vidi i list br. {{range $i, $b := .}}{{if $i}}, {{end}}{{$b}}{{end}}{{end}}</span></span>
+            <span class="moj-list-stanje">{{template "oznaka-stanja-lista" .}}<span>{{if .Rekonstrukcija}}iz ranije evidencije, bez potpisa vodočuvara{{else}}{{with .Potvrdio}}ovjerio {{.}}{{end}}{{if .Parafe}}{{if .Potvrdio}} · {{end}}paraf: {{range $i, $p := .Parafe}}{{if $i}}, {{end}}{{$p.Ime}}{{end}}{{end}}{{end}}{{with index $.Dvojnici .ID}}{{if or $l.Rekonstrukcija $l.Potvrdio $l.Parafe}} · {{end}}dvostruki list: vidi i list br. {{range $i, $b := .}}{{if $i}}, {{end}}{{$b}}{{end}}{{end}}</span></span>
           </span>{{icon "chevron-right"}}
         </a></li>
       {{end}}
@@ -175,7 +175,7 @@
         <span class="moj-list-tekst">
           <span class="moj-list-glava"><span class="moj-list-naslov">{{if .Broj}}List {{.Broj}}{{else if .Rekonstrukcija}}Preneseno{{else}}Nacrt bez broja{{end}} · {{.DanUTjednu}}</span> <span class="moj-list-sitno">{{.DatumKratko}}{{if not .Rekonstrukcija}} · {{.Od}}–{{.Do}} · {{.SatiKratko}} h{{end}}</span></span>
           <span class="moj-list-sitno moj-list-opis">{{if .Opis}}{{.Opis}}{{else if .Zadaci}}{{range $i, $z := .Zadaci}}{{if $i}}; {{end}}{{$z.Tekst}}{{end}}{{else}}(bez opisa){{end}}</span>
-          <span class="moj-list-stanje">{{template "oznaka-stanja-lista" .}}<span>{{if .Rekonstrukcija}}iz ranije evidencije, bez potpisa vodočuvara{{else}}{{with .Potvrdio}}ovjerio {{.}}{{end}}{{if .Parafe}}{{if .Potvrdio}} · {{end}}parafa: {{range $i, $p := .Parafe}}{{if $i}}, {{end}}{{$p.Ime}}{{end}}{{end}}{{end}}{{with index $.Dvojnici .ID}}{{if or $l.Rekonstrukcija $l.Potvrdio $l.Parafe}} · {{end}}dvostruki list: vidi i list br. {{range $i, $b := .}}{{if $i}}, {{end}}{{$b}}{{end}}{{end}}</span></span>
+          <span class="moj-list-stanje">{{template "oznaka-stanja-lista" .}}<span>{{if .Rekonstrukcija}}iz ranije evidencije, bez potpisa vodočuvara{{else}}{{with .Potvrdio}}ovjerio {{.}}{{end}}{{if .Parafe}}{{if .Potvrdio}} · {{end}}paraf: {{range $i, $p := .Parafe}}{{if $i}}, {{end}}{{$p.Ime}}{{end}}{{end}}{{end}}{{with index $.Dvojnici .ID}}{{if or $l.Rekonstrukcija $l.Potvrdio $l.Parafe}} · {{end}}dvostruki list: vidi i list br. {{range $i, $b := .}}{{if $i}}, {{end}}{{$b}}{{end}}{{end}}</span></span>
         </span>{{icon "chevron-right"}}
       </a></li>
     {{end}}

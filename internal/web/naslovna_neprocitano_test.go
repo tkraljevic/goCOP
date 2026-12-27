@@ -112,7 +112,7 @@ func TestCekaTebeKazeKadNestoNijeProcitano(t *testing.T) {
 			Posiljke: func(context.Context, repository.FiltarPosiljki) ([]models.Posiljka, error) { return nil, kvar },
 		})
 		ocekuj(t, "dionica sve palo", o.zovi("/naslovna/kartica/za-rijesiti", ruk).Body.String(),
-			[]string{"dnevni listovi za parafu", "prijave s terena", "pošiljke na putu", "Pokušaj ponovno."},
+			[]string{"dnevni listovi za paraf", "prijave s terena", "pošiljke na putu", "Pokušaj ponovno."},
 			[]string{nista, "sqlite busy"})
 	})
 

@@ -75,7 +75,7 @@ func TestKarticaKnjigeVodocuvaraKazeTkoParafira(t *testing.T) {
 	if strings.Contains(h, "ostali rukovoditelji i ovlaštenici parafiraju") {
 		t.Error("redak kaže da parafiraju svi ostali rukovoditelji")
 	}
-	if !strings.Contains(h, "Dnevni listovi vodočuvara, ovjera i parafe") {
+	if !strings.Contains(h, "Dnevni listovi vodočuvara, ovjera i parafi") {
 		t.Error("redak ne kaže da se listovi ovjeravaju i parafiraju")
 	}
 	pomoc := strings.Join(strings.Fields(pomocHTML(t)), " ")
