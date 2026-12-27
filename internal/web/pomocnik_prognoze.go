@@ -173,7 +173,10 @@ func bezRacunaKartice(k LetvaPrognoze) string {
 	switch {
 	case k.Racuna != "":
 		return ""
-	case k.NasVrh || k.TudiVrh || k.OperaterVrh:
+	case k.TudiVrh:
+		// stara vrsta vrha: u tom izdanju išao je po tuđoj prognozi, ne po modelu
+		return pomocnik.BezRacunaTudiVrh
+	case k.NasVrh || k.OperaterVrh:
 		return pomocnik.BezRacunaVrhModela
 	case k.DnevniOpis != "":
 		return pomocnik.BezRacunaDnevni

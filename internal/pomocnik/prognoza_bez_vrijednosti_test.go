@@ -50,6 +50,7 @@ func TestRazlogBezPrognoze(t *testing.T) {
 	pocetak := map[string]string{
 		BezRacunaVrh:       "Letva je vrh lanca, a uzvodno od nje nemamo ništa",
 		BezRacunaVrhModela: "Letva je vrh lanca i dalje od mjerenja ide po modelu",
+		BezRacunaTudiVrh:   "Letva je vrh lanca i u ovom je izdanju išla po prognozi susjedne zemlje, a za ostale sate naše prognoze nema.",
 		BezRacunaUlaz:      "Letva je ulaz dnevne prognoze",
 		BezRacunaPregledna: "Letva je samo za pregled",
 		BezRacunaDnevni:    "Letvu računa dnevni model, ali u ovom izdanju za nju nije dao",
@@ -199,7 +200,7 @@ func TestIzdanjeBezProcitanogDijela(t *testing.T) {
 		t.Errorf("međusliv uz nepročitanu kišu: %v", err)
 	}
 	for vrsta, neZnaSe := range map[string]bool{BezRacunaDnevni: true, BezRacunaVrhModela: true, "": true,
-		BezRacunaVrh: false, BezRacunaUlaz: false, BezRacunaPregledna: false} {
+		BezRacunaVrh: false, BezRacunaUlaz: false, BezRacunaPregledna: false, BezRacunaTudiVrh: false} {
 		r := IzdanjeLetve{BezRacuna: vrsta, Izdanje: Izdanje{DnevneNeprocitane: true}}.razlogBezPrognoze(false)
 		if strings.HasPrefix(r, bezPrognozeNeprocitano) != neZnaSe || !strings.HasSuffix(r, bezPrognozeMjerenje) {
 			t.Errorf("%q: %q", vrsta, r)
