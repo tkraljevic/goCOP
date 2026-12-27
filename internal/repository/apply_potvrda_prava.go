@@ -333,15 +333,21 @@ func odlukeZaStanje(ctx context.Context, tx *sql.Tx, entitet, id string) (odluke
 	return odluke, mjerodavno, err
 }
 
+// stanjeZaStranicu je stanjeIzKnjige koje izračun usput upiše za stranicu
+func stanjeZaStranicu(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id string) (stanjePrava, bool, error) {
+	s, mjerodavno, err := stanjeIzKnjige(ctx, tx, o, entitet, id)
+	if err == nil && mjerodavno {
+		err = zapisiIshode(ctx, tx, entitet, id, s)
+	}
+	return s, mjerodavno, err
+}
+
 // poOdlukama je verzija zapisa koja ide na površinu po stanju iz knjige, i
 // ide li (spomenik kad zapis treba maknuti); treći ishod javlja odlučuju li
 // o zapisu potpisane odluke. Izračun se upisuje i za stranicu.
 func poOdlukama(ctx context.Context, tx *sql.Tx, entitet, id string) (ledger.Version, bool, bool, error) {
 	o := ogradePrava[entitet]
-	s, mjerodavno, err := stanjeIzKnjige(ctx, tx, o, entitet, id)
-	if err == nil && mjerodavno {
-		err = zapisiIshode(ctx, tx, entitet, id, s)
-	}
+	s, mjerodavno, err := stanjeZaStranicu(ctx, tx, o, entitet, id)
 	if err != nil || !mjerodavno {
 		return ledger.Version{}, false, mjerodavno, err
 	}
@@ -548,7 +554,8 @@ func zapisiPotpis(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis 
 // (oznaka) dobiva potvrdu potpisanu ključem mreže, kad bi drugdje čekala.
 // Verzija koja ne mijenja prava (npr. prijava) potvrdu ne treba. Zove se
 // nakon lokalne izmjene, u njezinoj transakciji. Izmjena prava koja zbog
-// krivog sata ne bi vrijedila ne prolazi (provjeriMjestoIzmjene). tko je osoba
+// krivog sata ne bi vrijedila ne prolazi (provjeriMjestoIzmjene). Potpisana
+// izmjena odmah je i na popisu zadnjih odluka, kao na ostalim računalima. tko je osoba
 // koja je izmjenu provela s popisa promjena; inače prazno.
 func potvrdiIzmjenu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, oznaka, tko string) error {
 	if !drziKljuc(potpis) {
@@ -565,6 +572,9 @@ func potvrdiIzmjenu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpi
 	}
 	if err == nil && treba {
 		err = potpisiOdluku(ctx, tx, rec, potpis, v, razmjena.OdlukaPotvrdeno, razmjena.NacinIzmjena, tko)
+		if err == nil {
+			_, _, err = stanjeZaStranicu(ctx, tx, ogradePrava[v.Entity], v.Entity, v.EntityID)
+		}
 	}
 	return err
 }

@@ -7,6 +7,7 @@ package repository
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -163,6 +164,42 @@ func TestPotvrdaKljucemIzmjenaNaRacunaluSKljucem(t *testing.T) {
 	if p := potvrdeUKnjizi(t, b, u.ID.String()); len(p) != 2 {
 		t.Errorf("računalo bez ključa je potpisalo: %d", len(p))
 	}
+}
+
+// Izmjene prava napravljene na računalu s ključem mreže odmah su na njegovu
+// popisu zadnjih odluka, isto kao na računalu do kojeg stignu razmjenom.
+func TestZadnjeOdlukeIsteNaRacunaluSKljucem(t *testing.T) {
+	m := novaMreza(t, laptopMreze)
+	k, b := m.kljucem, m.ostala[0]
+	isto := func(kad string) {
+		t.Helper()
+		popis := func(c *cvor) []string {
+			var out []string
+			for _, o := range zadnjeOdluke(t, c) {
+				out = append(out, o.VersionID+" "+o.Entitet+" "+o.Racun+": "+o.Promjene+", "+o.Stanje)
+			}
+			slices.Sort(out)
+			return out
+		}
+		ovdje := popis(k)
+		posalji(t, k, b)
+		if ondje := popis(b); !slices.Equal(ovdje, ondje) {
+			t.Errorf("%s\ns ključem: %q\ndrugo: %q", kad, ovdje, ondje)
+		}
+	}
+	u := noviRacun("mmarkic")
+	nuzno(t, m.racuni(k).CreateUser(&u, nil))
+	isto("račun bez uprave")
+	d := models.Duty{UserID: u.ID, Title: "Glavni rukovoditelj", Role: models.RoleNationalLeader, ScopeType: models.ScopeAll, IsActive: true}
+	nuzno(t, m.racuni(k).AddDuty(&d))
+	isto("dodijeljena dužnost")
+	if !slices.ContainsFunc(zadnjeOdluke(t, k), func(p PromjenaPrava) bool { return p.Entitet == EntityDuties && p.Zapis == d.ID.String() }) {
+		t.Error("dodijeljene dužnosti nema na popisu računala s ključem")
+	}
+	nuzno(t, m.racuni(k).ChangePassword(u.ID, "nova"))
+	isto("promijenjena lozinka")
+	nuzno(t, m.racuni(k).RevokeDuty(d.ID))
+	isto("ukinuta dužnost")
 }
 
 // (b) Promjena s drugog računala čeka na svim računalima dok je globalni
