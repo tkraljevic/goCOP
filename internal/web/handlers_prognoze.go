@@ -521,11 +521,14 @@ type PrognozePageData struct {
 	// BezDnevnih kaže da se dnevne prognoze izdanja ne daju pročitati, pa su
 	// pokazane samo satne; prazno kad su pročitane.
 	BezDnevnih string
-	Udio       int
-	Dosezi     []int
-	Letve      []LetvaPrognoze
-	Profili    []*UzduzniProfil
-	BezProfila string // zašto profila nema, kad ga nema
+	// BezDijelova kaže koji se prateći dijelovi izdanja (tuđe prognoze,
+	// podaci o rezervama i kiši) trenutačno ne daju pročitati.
+	BezDijelova string
+	Udio        int
+	Dosezi      []int
+	Letve       []LetvaPrognoze
+	Profili     []*UzduzniProfil
+	BezProfila  string // zašto profila nema, kad ga nema
 	// Termini su čipovi iznad profila (sada, +12 h, dani); Termin je
 	// odabrani, iz adrese (?dan=), istaknut na profilu i u karticama letvi.
 	Termini []TerminProfila
@@ -560,6 +563,7 @@ type PrognozePageData struct {
 	prikaz   map[string]nizPrikaza // niz po satu koji pokazuju i tablica i grafovi
 
 	NacinPrikaza      string // koji model daje dane u tablici i na grafovima, opisno
+	NacinNeprocitan   string // prikaz je zadani jer se spremljene opcije trenutačno ne daju pročitati
 	Opcije            models.Opcije
 	OpcijeNeprocitane bool                 // opće opcije se nisu dale pročitati, pa spremanje ostaje zaključano
 	SmijeMijenjati    bool                 // može mijenjati način prikaza (uprava)
@@ -587,11 +591,22 @@ type TablicaPrognoza struct {
 }
 
 func (h *PrognozeHandler) ShowPrognoze(w http.ResponseWriter, r *http.Request) {
-	o := h.nacini(r.Context())
-	data := h.podaci(r, o.PrognozaPrikaz)
+	data := h.podaciZahtjeva(r)
 	suziStranicu(&data)
 	h.trakaPodataka(r.Context(), &data)
 	h.iscrtaj(w, data)
+}
+
+// podaciZahtjeva čita spremljeni način prikaza i slaže podatke pregleda;
+// kad se opcije prikaza ne daju pročitati, koristi zadani i dodaje kratku
+// poruku.
+func (h *PrognozeHandler) podaciZahtjeva(r *http.Request) PrognozePageData {
+	o, neprocitano := h.naciniSGreskom(r.Context())
+	data := h.podaci(r, o.PrognozaPrikaz)
+	if neprocitano {
+		data.NacinNeprocitan = "Prikaz je zadani jer se spremljene opcije trenutačno ne daju pročitati."
+	}
+	return data
 }
 
 // ShowPostavke je stranica „Postavke prognoze”: generiranje i priprema modela,
@@ -657,14 +672,22 @@ func (h *PrognozeHandler) ucitajOpcijePostavki(ctx context.Context, data *Progno
 	data.SmijeMijenjati = h.izmijeniOpcije != nil && data.Permissions != nil && data.Permissions.IsGlobalAdmin
 }
 
-// nacini vraća način prikaza za graf, tablicu i Excel; pri grešci čitanja
-// bilježi uzrok u dnevnik i vraća zadani način prikaza.
-func (h *PrognozeHandler) nacini(ctx context.Context) models.Opcije {
+// naciniSGreskom vraća način prikaza i javlja kad se spremljene opcije
+// trenutačno ne daju pročitati; pri grešci bilježi uzrok u dnevnik i vraća
+// zadani način prikaza.
+func (h *PrognozeHandler) naciniSGreskom(ctx context.Context) (models.Opcije, bool) {
 	o, err := h.citajOpcije(ctx)
 	if err != nil {
 		h.greske.zapisi(time.Now(), "opcije", "prognoze: opcije prikaza nisu pročitane: %v", err)
-		return models.Opcije{}
+		return models.Opcije{}, true
 	}
+	return o, false
+}
+
+// nacini vraća način prikaza za graf, tablicu i Excel; pri grešci čitanja
+// bilježi uzrok u dnevnik i vraća zadani način prikaza.
+func (h *PrognozeHandler) nacini(ctx context.Context) models.Opcije {
+	o, _ := h.naciniSGreskom(ctx)
 	return o
 }
 
@@ -950,6 +973,49 @@ func oznaciNeprocitaneDnevne(data *PrognozePageData) {
 	}
 }
 
+// ucitajIzborZaPrikaz čita izbor rezervi i kiše izdanja; pri grešci čitanja
+// bilježi uzrok u dnevnik i dodaje kratku poruku na stranicu.
+func (h *PrognozeHandler) ucitajIzborZaPrikaz(c *CitacPrognoza, izdano time.Time, r *http.Request, data *PrognozePageData) map[string]prognoza.Izbor {
+	izbor, err := c.Izbor(izdano)
+	if err != nil {
+		h.greske.zapisi(time.Now(), "izbor", "prognoze: čitanje rezervi i kiše: %v", err)
+		dodajNeprocitaniDio(data, r, "podaci o rezervama i kiši")
+		return nil
+	}
+	return izbor
+}
+
+// ucitajTudeZaPrikaz čita tuđe prognoze za sve izvore; pri grešci čitanja
+// bilježi uzrok u dnevnik i dodaje kratku poruku na stranicu bez skrivanja
+// ostalih prognoza.
+func (h *PrognozeHandler) ucitajTudeZaPrikaz(c *CitacPrognoza, izdano time.Time, r *http.Request, data *PrognozePageData) map[string]map[string]map[int64]TudaVrijednost {
+	tude := map[string]map[string]map[int64]TudaVrijednost{}
+	greska := false
+	for _, t := range tudiIzvori {
+		m, err := c.Tude(t.izvor, izdano)
+		if err != nil {
+			h.greske.zapisi(time.Now(), "tuđe prognoze", "prognoze: čitanje tuđih prognoza (%s): %v", t.oznaka, err)
+			greska = true
+		}
+		tude[t.izvor] = m
+	}
+	if greska {
+		dodajNeprocitaniDio(data, r, "tuđe prognoze")
+	}
+	return tude
+}
+
+// dodajNeprocitaniDio upisuje dio izdanja koji se trenutačno ne da pročitati
+// u poruku na vrhu stranice i postavlja poveznicu za novi pokušaj.
+func dodajNeprocitaniDio(data *PrognozePageData, r *http.Request, dio string) {
+	if data.BezDijelova == "" {
+		data.BezDijelova = "Trenutačno se ne daju pročitati: " + dio + "."
+	} else {
+		data.BezDijelova = strings.TrimSuffix(data.BezDijelova, ".") + ", " + dio + "."
+	}
+	data.PonovnoURL = r.URL.RequestURI()
+}
+
 // podaci slaže sve što pregled prognoza pokazuje; isto služi i izvozu.
 // nacin bira model po danu (models.Prognoza…), isti za tablicu i grafove.
 func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData {
@@ -969,7 +1035,7 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 	opisiSada(data.Letve, letve, izdano)
 	upozorenja, upozZapisano, upozErr := c.Upozorenja(izdano)
 	h.zadnjaMjerenjaOdvojenih(r.Context(), data.Letve, letve, postaje, izdano, upozorenja)
-	izbor := c.Izbor(izdano)
+	izbor := h.ucitajIzborZaPrikaz(c, izdano, r, &data)
 	if iz, ima := izbor["oborina"]; ima {
 		data.Oborina, data.BezKise = iz.Opis, iz.Inacica == 2
 	}
@@ -977,10 +1043,7 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 		oznaciIzborom(&data.Letve[i], izbor, postaje)
 	}
 	data.Bliski = BliziDosezi
-	tude := map[string]map[string]map[int64]TudaVrijednost{}
-	for _, t := range tudiIzvori {
-		tude[t.izvor] = c.Tude(t.izvor, izdano)
-	}
+	tude := h.ucitajTudeZaPrikaz(c, izdano, r, &data)
 	var ciljevi []int64
 	data.Dani, ciljevi = daniPregleda(izdano)
 	data.Termini = terminiProfila(data.Dani, ciljevi, data.IzdanoSat)
@@ -1476,7 +1539,7 @@ func (h *PrognozeHandler) profiliIzdanja(ctx context.Context, postaje map[string
 	naProfilu := letveProfila(postaje, letve)
 	jutro := h.jutarnje(ctx, postaje, naProfilu, sada)
 	return uzduzniProfili(postaje, letve, prikaz, izdano,
-		h.mjerenoUnatrag(ctx, postaje, letve, izdano), h.usca(ctx, postaje, samoGlavne(letve)),
+		h.mjerenoUnatrag(ctx, postaje, letve, izdano), h.usca(ctx, postaje, samoGlavne(letve), izdano),
 		h.uobicajeno(ctx, postaje, naProfilu), h.mjesecno(ctx, postaje, naProfilu, jutro.Dan), jutro, samo)
 }
 
@@ -1640,14 +1703,54 @@ func samoIzbora(letve []LetvaProfila, samo map[string]bool) []LetvaProfila {
 	return out
 }
 
+// letvaToka je letva na uzdužnom profilu s podatcima za oznaku ušća.
+type letvaToka struct {
+	sifra, naziv, vodaSifra string
+	rkm, sada               float64
+	napomena                string // razlog bez mjerenja ili sat starijeg mjerenja
+}
+
+// ciljUtoka provjerava ulijeva li se pritoka w u tok ime i vraća točnu vodu u
+// koju se ulijeva: šifra uvijek vodi na točno tu vodu, dok upisano ime zadržava
+// dosadašnji glavni tok.
+func ciljUtoka(w models.Watercourse, ime string, glavni models.Watercourse,
+	poSifri map[string]models.Watercourse, letve []letvaToka) (models.Watercourse, bool) {
+	if w.Name == ime || nazivUtoka(w.FlowsInto, poSifri) != ime {
+		return models.Watercourse{}, false
+	}
+	if u, ima := poSifri[w.FlowsInto]; ima {
+		if !tokImaSifru(letve, u.Code) {
+			return models.Watercourse{}, false
+		}
+		return u, true
+	}
+	return glavni, true
+}
+
+// tokImaSifru javlja pripadaju li letve toka vodi zadane šifre; kad nijedna
+// letva nema upisanu šifru vode, ne odbija nijednu.
+func tokImaSifru(letve []letvaToka, sifra string) bool {
+	imaSifru := false
+	for _, l := range letve {
+		if l.vodaSifra == sifra {
+			return true
+		}
+		if l.vodaSifra != "" {
+			imaSifru = true
+		}
+	}
+	return !imaSifru
+}
+
 // usca nalazi ušća za svaki tok koji ima letve na pregledu: pritoke koje se
 // u njega ulijevaju, s kilometrom ušća iz geometrije ili iz opisa ušća u
 // registru. Na tok ide oznaka s vodostajem zadnje letve pritoke, a na pritoku
 // oznaka na njezinu kraju s vodostajem najbliže letve toka — tako Osijek i
 // Aljmaš stoje jedan uz drugoga ondje gdje se Drava i Dunav sastaju. Uz
-// broj letve koja nema mjerenja stoji „nije izmjereno” (bezMjerenjaNatpis).
+// broj letve koja nema mjerenja stoji „nije izmjereno” (bezMjerenjaNatpis),
+// a uz mjerenje iz ranijeg sata sat mjerenja (izmjerenoKad).
 func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.Station,
-	letve []PregledLetve) map[string][]UsceUlaz {
+	letve []PregledLetve, izdano time.Time) map[string][]UsceUlaz {
 	if h.watercourses == nil {
 		return nil
 	}
@@ -1659,11 +1762,7 @@ func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.St
 	for _, w := range sve {
 		poImenu[w.Name] = w
 	}
-	type letvaToka struct {
-		sifra, naziv string
-		rkm, sada    float64
-		bez          string // „nije izmjereno”, kad u sada nije mjerenje
-	}
+	poSifri := vodePoSifri(sve)
 	poToku := map[string][]letvaToka{}
 	for _, l := range letve {
 		st, ima := postaje[l.Letva]
@@ -1678,8 +1777,7 @@ func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.St
 		if !ima {
 			continue
 		}
-		bez, _ := bezMjerenjaNatpis(l)
-		poToku[st.Watercourse] = append(poToku[st.Watercourse], letvaToka{l.Letva, st.Name, rkm, sada, bez})
+		poToku[st.Watercourse] = append(poToku[st.Watercourse], letvaToka{l.Letva, st.Name, st.WatercourseCode, rkm, sada, napomenaUsca(l, izdano)})
 	}
 	geometrije := map[string]*geoTok{}
 	geometrija := func(code string) (geoTok, bool) {
@@ -1703,7 +1801,7 @@ func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.St
 		}
 		return kilometarIzOpisa(pritoka.Mouth)
 	}
-	vodostaj := func(l letvaToka) string { return natpisNaUscu(l.naziv, l.sada, l.bez) }
+	vodostaj := func(l letvaToka) string { return natpisNaUscu(l.naziv, l.sada, l.napomena) }
 	out := map[string][]UsceUlaz{}
 	for ime := range poToku {
 		glavni, ima := poImenu[ime]
@@ -1711,10 +1809,11 @@ func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.St
 			continue
 		}
 		for _, w := range sve {
-			if w.FlowsInto != ime || w.Name == ime {
+			cilj, ok := ciljUtoka(w, ime, glavni, poSifri, poToku[ime])
+			if !ok {
 				continue
 			}
-			rkm, ok := kilometar(w, glavni)
+			rkm, ok := kilometar(w, cilj)
 			if !ok {
 				continue
 			}
@@ -1746,13 +1845,22 @@ func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.St
 	return out
 }
 
+// napomenaUsca vraća dodatak uz vodostaj na ušću: razlog kad broj nije
+// mjerenje, inače sat mjerenja kad nije iz sata izdanja.
+func napomenaUsca(l PregledLetve, izdano time.Time) string {
+	if bez, _ := bezMjerenjaNatpis(l); bez != "" {
+		return bez
+	}
+	return izmjerenoKad(l, izdano)
+}
+
 // natpisNaUscu je vodostaj letve na oznaci ušća: „Ime 120 cm”, a kad broj
-// nije mjerenje, uz njega bez („nije izmjereno”). Država ide u oblačić
-// letve, pa „Letenye (Mađarska)” ostaje „Letenye”.
-func natpisNaUscu(naziv string, sada float64, bez string) string {
+// nije mjerenje ili je mjerenje iz ranijeg sata, uz njega stoji napomena.
+// Država ide u oblačić letve, pa „Letenye (Mađarska)” ostaje „Letenye”.
+func natpisNaUscu(naziv string, sada float64, napomena string) string {
 	ime, _ := imeIDrzava(naziv)
-	if bez != "" {
-		return ime + " " + cmPrognoze(sada) + " cm, " + bez
+	if napomena != "" {
+		return ime + " " + cmPrognoze(sada) + " cm, " + napomena
 	}
 	return ime + " " + cmPrognoze(sada) + " cm"
 }

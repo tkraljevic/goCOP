@@ -633,7 +633,7 @@ func (h *ReadingsHandler) ShowOverview(w http.ResponseWriter, r *http.Request) {
 			data.Protok[g.Key] = p
 		}
 	}
-	data.Mjerila = h.znakoviMjerila(ctx, data.Gauges, time.Now())
+	data.Mjerila = h.znakoviMjerila(ctxKvara, data.Gauges, time.Now())
 	data.Gauges = h.readingService.UzKvar(ctxKvara, h.provjeraKvara(), data.Gauges, nil)
 	data.BezProvjere = h.bezProvjereKvara(ctx, data.Gauges)
 	if data.Pager.Page == 1 && !data.Okno && data.SearchQuery == "" {

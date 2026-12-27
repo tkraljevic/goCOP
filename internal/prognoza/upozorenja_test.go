@@ -1,12 +1,16 @@
 package prognoza
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"log"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -284,18 +288,18 @@ func TestUpozorenjeSpajaKarikuIDnevni(t *testing.T) {
 		BezDnevne: map[string]error{
 			"donja": &NepotpuniDani{Letva: "donja", Fali: []string{"srednja", "oborina Gornji"},
 				Rupe: []RupaUlaza{{Letva: "srednja", Zadnje: sada - 30, Sljedece: sada - 9}}},
-			"peta":  fmt.Errorf("peta: nema arhive"),
+			"peta":  fmt.Errorf("peta: nema dnevnog niza"),
 			"sedma": fmt.Errorf("sedma: glavni model nije naučen"), // rezerva je računala
 			"osma":  &NepotpuniDani{Letva: "osma", Fali: []string{"oborina Donji"}},
 		}}
 	nizovi := nizoviDo(map[string]int64{"gornja": sada, "srednja": sada - 11, "donja": sada, "cetvrta": sada})
 	got := Upozori(ishod, lanacUpozorenja(), nizovi, nil)
 	want := []Upozorenje{
-		{Vrsta: VrstaDnevni, Tezina: TezinaUpozorenje, Opis: "nema arhive",
+		{Vrsta: VrstaDnevni, Tezina: TezinaUpozorenje, Opis: "nema dnevnog niza u arhivi",
 			Upitno: []Upitno{{Letva: "daleko", OdSata: -1, Dnevno: true}, {Letva: "peta", OdSata: -1, Dnevno: true}}},
 		{Vrsta: VrstaDnevni, Tezina: TezinaUpozorenje, Opis: "nema naučenog dnevnog modela",
 			Upitno: []Upitno{{Letva: "sesta", OdSata: -1, Dnevno: true}}},
-		{Vrsta: VrstaDnevni, Tezina: TezinaUpozorenje, Opis: "nepotpuna zadnja četiri dana na [oborina Donji]",
+		{Vrsta: VrstaDnevni, Tezina: TezinaUpozorenje, Opis: "nema podataka o kiši za sliv Donji",
 			Upitno: []Upitno{{Letva: "osma", OdSata: -1, Dnevno: true}}},
 		{Vrsta: VrstaUlaz, Tezina: TezinaUpozorenje, Letva: "srednja", Zadnje: sada - 11,
 			Upitno: []Upitno{{Letva: "srednja", OdSata: 0}, {Letva: "donja", OdSata: 1, Dnevno: true},
@@ -487,5 +491,59 @@ func TestLetvaBezPrognozeNijeUpitnaOdDosega(t *testing.T) {
 		if slices.ContainsFunc(u.Upitno, func(q Upitno) bool { return q.Letva == "cetvrta" }) {
 			t.Errorf("%s: cetvrta nema prognoze, a upitna je: %+v", u.Vrsta, u.Upitno)
 		}
+	}
+}
+
+// Razlog bez dnevne prognoze daje običnu kratku rečenicu za svaku poznatu
+// grešku, a nepoznatu ili tehničku grešku zapisuje u dnevnik programa i
+// vraća opći tekst; ciljevi s istim razlogom skupljaju se u jednu napomenu.
+func TestRazlogBezDnevneObicanTekstISkupljanje(t *testing.T) {
+	var dnevnik bytes.Buffer
+	stari := log.Writer()
+	log.SetOutput(&dnevnik)
+	t.Cleanup(func() { log.SetOutput(stari) })
+
+	for ime, tc := range map[string]struct {
+		err      error
+		zelim    string
+		uDnevnik string
+	}{
+		"nema modela":            {nil, "nema naučenog dnevnog modela", ""},
+		"nema dnevnog niza":      {fmt.Errorf("bistra: nema dnevnog niza"), "nema dnevnog niza u arhivi", ""},
+		"premalo dana sa svim":   {fmt.Errorf("bistra: samo 140 dana sa svim ulazima"), "nema dovoljno dana u arhivi za učenje dnevnog modela", ""},
+		"premalo dana u režimu":  {fmt.Errorf("bistra: premalo dana za 2. dan (režim 1)"), "nema dovoljno dana u arhivi za učenje dnevnog modela", ""},
+		"oborine nisu uključene": {errors.New("oborine nisu uključene, a dnevni model letve računa s kišom"), "oborine nisu uključene, a dnevni model letve računa s kišom", ""},
+		"fali kiša sliva":        {&NepotpuniDani{Letva: "bistra", Fali: []string{"oborina Gornji"}}, "nema podataka o kiši za sliv Gornji", ""},
+		"fali letva i kiša":      {&NepotpuniDani{Letva: "bistra", Fali: []string{"gornji-most", "oborina Gornji"}}, "nedostaju mjerenja za letvu gornji-most; nema podataka o kiši za sliv Gornji", ""},
+		"nepotpuni bez popisa":   {&NepotpuniDani{Letva: "bistra"}, "nema dovoljno mjerenja u zadnja četiri dana", ""},
+		"tehnička SQL greška":    {errors.New("sql: database is closed"), "dnevna prognoza se nije dala izračunati", "sql: database is closed"},
+	} {
+		dnevnik.Reset()
+		if got := razlogBezDnevne("bistra", tc.err); got != tc.zelim {
+			t.Errorf("%s: dobiveno %q, očekivano %q", ime, got, tc.zelim)
+		}
+		if tc.uDnevnik != "" && !strings.Contains(dnevnik.String(), tc.uDnevnik) {
+			t.Errorf("%s: tehnička greška %q nije u dnevniku: %q", ime, tc.uDnevnik, dnevnik.String())
+		}
+	}
+
+	// Ciljevi koji padnu iz istog razloga skupljaju se u jednu napomenu.
+	postavi(t, &DnevniCiljevi, []DnevniCilj{{Letva: "bistra-a"}, {Letva: "bistra-b"}, {Letva: "bistra-c"}, {Letva: "bistra-d"}})
+	postavi(t, &PreneseneLetve, nil)
+	ishod := &Ishod{Sada: 500000, BezDnevne: map[string]error{
+		"bistra-a": fmt.Errorf("bistra-a: samo 12 dana sa svim ulazima"),
+		"bistra-b": fmt.Errorf("bistra-b: premalo dana za 1. dan (režim 2)"),
+		"bistra-c": errors.New("sqlite: database is locked"),
+		"bistra-d": errors.New("no such table: spoj"),
+	}}
+	got := Upozori(ishod, nil, nil, nil)
+	want := []Upozorenje{
+		{Vrsta: VrstaDnevni, Tezina: TezinaUpozorenje, Opis: "dnevna prognoza se nije dala izračunati",
+			Upitno: []Upitno{{Letva: "bistra-c", OdSata: -1, Dnevno: true}, {Letva: "bistra-d", OdSata: -1, Dnevno: true}}},
+		{Vrsta: VrstaDnevni, Tezina: TezinaUpozorenje, Opis: "nema dovoljno dana u arhivi za učenje dnevnog modela",
+			Upitno: []Upitno{{Letva: "bistra-a", OdSata: -1, Dnevno: true}, {Letva: "bistra-b", OdSata: -1, Dnevno: true}}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("skupljena upozorenja\n %+v\nželim\n %+v", got, want)
 	}
 }

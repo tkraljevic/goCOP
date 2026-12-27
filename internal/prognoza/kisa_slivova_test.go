@@ -158,6 +158,81 @@ func TestKisaSlivaPoslije48(t *testing.T) {
 	}
 }
 
+// Nepotpun zbroj za 72 h ili 48 h nije 0 mm niti djelomični zbroj: zastavice
+// ImaPalo72 i ImaDolazi48 su false, razina se računa samo iz potpunih zbrojeva,
+// a NepotpunaOcjena javlja kad rupa ne dopušta isključiti višu razinu.
+func TestKisaSlivaNepotpuniZbrojevi(t *testing.T) {
+	p := PragoviKise{Dan1: [3]float64{30, 50, 80}, Dan3: [3]float64{40, 60, 100}, Godina: 30}
+	sliv := func(n DnevniNiz, prag PragoviKise) StanjeSliva {
+		for _, st := range StanjeSlivova(map[string]DnevniNiz{OborinaKljuc("A"): n}, map[string]PragoviKise{"A": prag}) {
+			if st.Sliv == "A" {
+				return st
+			}
+		}
+		t.Fatal("nema međusliva A")
+		return StanjeSliva{}
+	}
+
+	// Pravih 0 mm: oba zbroja su poznata, razina 0, ocjena potpuna
+	nula := sliv(DnevniNiz{-2: 0, -1: 0, 0: 0, 1: 0, 2: 0}, p)
+	if !nula.Ima || !nula.ImaPalo72 || !nula.ImaDolazi48 || nula.Palo72 != 0 || nula.Dolazi48 != 0 || nula.Razina != 0 || nula.NepotpunaOcjena() {
+		t.Errorf("pravih 0 mm: %+v", nula)
+	}
+
+	// Sutra 60 mm, a prekosutra (2) nedostaje: poznati dani (danas 5 + sutra 60 = 65 >= 60)
+	// dižu narančasto (razina 2, isto kao kad prekosutra vrijedi 0), dok je 48 h nepotpun
+	sutraJako := sliv(DnevniNiz{-2: 0, -1: 0, 0: 5, 1: 60}, p)
+	if sutraJako.ImaDolazi48 || sutraJako.Dolazi48 != 0 || !sutraJako.ImaPalo72 {
+		t.Errorf("sutra 60 mm bez prekosutra (zbrojevi): %+v", sutraJako)
+	}
+	if sutraJako.Razina != 2 || sutraJako.Zasto != "palo i očekuje se u 72 sata" || sutraJako.Ucestalost == "" || !sutraJako.NepotpunaOcjena() {
+		t.Errorf("sutra 60 mm bez prekosutra (razina): %+v", sutraJako)
+	}
+
+	// Jučer (-1) nedostaje, a danas (25) i prekjučer (35) zajedno prelaze prag 60 mm:
+	// diže narančasto (razina 2), dok je 72 h nepotpun
+	bezJucerJako := sliv(DnevniNiz{-2: 35, 0: 25, 1: 0, 2: 0}, p)
+	if bezJucerJako.ImaPalo72 || bezJucerJako.Palo72 != 0 || !bezJucerJako.ImaDolazi48 {
+		t.Errorf("bez jučer s jakom kišom (zbrojevi): %+v", bezJucerJako)
+	}
+	if bezJucerJako.Razina != 2 || bezJucerJako.Zasto != "palo u zadnja 72 sata" || bezJucerJako.Ucestalost == "" || !bezJucerJako.NepotpunaOcjena() {
+		t.Errorf("bez jučer s jakom kišom (razina): %+v", bezJucerJako)
+	}
+
+	// Nedostaju dani (-2 i 2), a poznati dani ne prelaze nijedan prag: razina 0 i napomena
+	rupa := sliv(DnevniNiz{-1: 10, 0: 10, 1: 10}, p)
+	if rupa.ImaPalo72 || rupa.ImaDolazi48 || rupa.Palo72 != 0 || rupa.Dolazi48 != 0 {
+		t.Errorf("nepotpuni zbrojevi: %+v", rupa)
+	}
+	if rupa.Razina != 0 || rupa.Zasto != "" || !rupa.NepotpunaOcjena() {
+		t.Errorf("razina ispod praga s rupom: razina=%d zasto=%q nepotpuna=%v", rupa.Razina, rupa.Zasto, rupa.NepotpunaOcjena())
+	}
+
+	// Svi dani poznati: zbrojevi i razina jednaki kao na osnovici
+	potpuno := sliv(DnevniNiz{-2: 15, -1: 20, 0: 10, 1: 15, 2: 10}, p)
+	if !potpuno.ImaPalo72 || !potpuno.ImaDolazi48 || potpuno.Palo72 != 45 || potpuno.Dolazi48 != 25 ||
+		potpuno.Razina != 1 || potpuno.Zasto != "palo u zadnja 72 sata" || potpuno.NepotpunaOcjena() {
+		t.Errorf("svi dani poznati: %+v", potpuno)
+	}
+
+	// 24 h diže na crveno (najviša razina): unatoč rupi u -2 viša razina ne postoji
+	crveno := sliv(DnevniNiz{-1: 5, 0: 90, 1: 5, 2: 5}, p)
+	if crveno.Razina != 3 || crveno.ImaPalo72 || !crveno.ImaDolazi48 || crveno.NepotpunaOcjena() {
+		t.Errorf("crveno s rupom u -2: %+v", crveno)
+	}
+
+	// Samo pragovi za 1 dan (Dan3 su 0): rupa u 72 h ne utječe na razinu
+	samoDan1 := sliv(DnevniNiz{0: 10}, PragoviKise{Dan1: [3]float64{30, 50, 80}, Godina: 30})
+	if samoDan1.NepotpunaOcjena() {
+		t.Errorf("bez Dan3 pragova ne treba označiti nepotpunu ocjenu: %+v", samoDan1)
+	}
+
+	// Bez podataka uživo (!Ima): nije nepotpuna ocjena nego nema podataka
+	if sliv(DnevniNiz{}, p).NepotpunaOcjena() {
+		t.Error("bez podataka uživo NepotpunaOcjena mora biti false")
+	}
+}
+
 // Kiša sljedeća 72 sata daje razinu pragovima triju dana. Boja međusliva je
 // i dalje od 48 h, a rečenica za karticu piše se samo kad bi 72 h dalo
 // višu razinu od boje. Brojke su izmišljene.

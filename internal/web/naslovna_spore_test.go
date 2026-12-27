@@ -76,7 +76,7 @@ func TestKarticaVodostaja(t *testing.T) {
 func TestKarticaJacihOborina(t *testing.T) {
 	p := kisaSlivovaPodaci{Upozorenja: []SlivUKisi{
 		{StanjeSliva: prognoza.StanjeSliva{Sliv: "vuka", Palo24: 12, Razina: 1}},
-		{StanjeSliva: prognoza.StanjeSliva{Sliv: "drava-dm", Palo24: 0, Palo72: 52, Dolazi48: 15, Razina: 2,
+		{StanjeSliva: prognoza.StanjeSliva{Sliv: "drava-dm", Palo24: 0, Palo72: 52, Dolazi48: 15, ImaPalo72: true, ImaDolazi48: true, Razina: 2,
 			Zasto: "palo u zadnja 72 sata", Ucestalost: "ovoliko kiše padne prosječno jednom godišnje"},
 			Naziv: "Drava: Donji Miholjac – Osijek", Letve: []PorastLetve{{Naziv: "Bez", Ima: false}, {Naziv: "Osijek", Cm: 45, Dan: 2, Ima: true, Od: -170,
 				Kad: time.Date(2026, 11, 16, 12, 0, 0, 0, models.Zagreb)}}},
@@ -105,7 +105,7 @@ func TestKarticaJacihOborina(t *testing.T) {
 	if m := karticaJacihOborina(kisaSlivovaPodaci{}, sadNaslovne); m.Prazno == nil || m.Prazno.Vrsta != PraznoNedostupno {
 		t.Errorf("bez podataka: %+v", m)
 	}
-	mirno := kisaSlivovaPodaci{Slivovi: []SlivUKisi{{StanjeSliva: prognoza.StanjeSliva{Sliv: "A", Ima: true,
+	mirno := kisaSlivovaPodaci{Slivovi: []SlivUKisi{{StanjeSliva: prognoza.StanjeSliva{Sliv: "A", Ima: true, ImaPalo72: true, ImaDolazi48: true,
 		Pragovi: prognoza.PragoviKise{Dan1: [3]float64{30, 50, 80}, Dan3: [3]float64{50, 80, 120}, Godina: 30}}}}}
 	if m := karticaJacihOborina(mirno, sadNaslovne); m.Prazno == nil || m.Prazno.Vrsta != PraznoGotovo {
 		t.Errorf("mirno: %+v", m)
@@ -261,7 +261,7 @@ func TestKarticaJacihOborinaLanacITraka(t *testing.T) {
 	izdano := time.Date(2026, 11, 14, 14, 0, 0, 0, models.Zagreb) // subota
 	prag := prognoza.PragoviKise{Dan3: [3]float64{42, 51, 66}}
 	sliv := func(o string, razina int, dani [5]float64) SlivUKisi {
-		st := prognoza.StanjeSliva{Sliv: o, Ima: true, Razina: razina, Pragovi: prag, Dani: dani,
+		st := prognoza.StanjeSliva{Sliv: o, Ima: true, ImaPalo72: true, ImaDolazi48: true, Razina: razina, Pragovi: prag, Dani: dani,
 			ImaDan: [5]bool{true, true, true, true, true}, Palo24: dani[2], Palo72: dani[0] + dani[1] + dani[2], Dolazi48: dani[3] + dani[4]}
 		if razina > 0 {
 			st.Ucestalost = ucestalostIme[razina]
@@ -380,7 +380,7 @@ func TestPorastOdVodostajaUSatuIzdanja(t *testing.T) {
 // iza „0 mm u 48 h”.
 func TestKarticaKisaU24hIIza48h(t *testing.T) {
 	izdano := time.Date(2026, 11, 20, 13, 0, 0, 0, models.Zagreb) // petak
-	s := SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "I", Ima: true, Razina: 2, Zasto: zasto24,
+	s := SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "I", Ima: true, ImaPalo72: true, ImaDolazi48: true, Razina: 2, Zasto: zasto24,
 		Ucestalost: ucestalostIme[2], Palo24: 24, Palo72: 26, Dani: [5]float64{2, 0, 24, 0, 0},
 		ImaDan: [5]bool{true, true, true, true, true}, Poslije48: 15, ImaPoslije48: true,
 		Pragovi: prognoza.PragoviKise{Dan1: [3]float64{14, 20, 30}, Dan3: [3]float64{42, 51, 66}}},
@@ -416,7 +416,7 @@ func TestKarticaKisaU24hIIza48h(t *testing.T) {
 	}
 	// bez kiše prijašnjih dana i redak govori o 24 h, pa natpis ne treba
 	samo24 := s
-	samo24.ImaDan[0] = false
+	samo24.ImaDan[0], samo24.ImaPalo72 = false, false
 	if r := redakKise(samo24, izdano); r.Traka != "" || !strings.HasSuffix(r.Palo, "mm u 24 h") {
 		t.Errorf("traka i redak govore isto: %q / %q", r.Traka, r.Palo)
 	}

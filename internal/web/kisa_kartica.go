@@ -147,40 +147,58 @@ func lanacKise(slivovi []SlivUKisi) []RijekaKise {
 }
 
 // poljeKise: najveća kiša u 72 h i najviša razina međuslivova polja; bez
-// podataka crtica
+// potpunih podataka za 72 h crtica.
 func poljeKise(p poljeLanca, po map[string]SlivUKisi) PoljeKise {
 	f := PoljeKise{Ime: p.ime, Mm: "—", URL: "/slivovi#kisa"}
 	if len(p.slivovi) == 1 {
 		f.URL = "/slivovi#sliv-" + p.slivovi[0]
 	}
-	najvise, razina, ima := 0.0, 0, false
+	najvise, razina, ima72 := 0.0, 0, false
 	var nazivi []string
 	var podigla *SlivUKisi // međusliv koji je dao razinu polja
 	for _, o := range p.slivovi {
 		s, ok := po[o]
-		if !ok || !s.Ima || !s.ImaDan[0] || !s.ImaDan[1] {
+		if !ok || !s.Ima {
 			continue
 		}
-		ima = true
-		najvise = math.Max(najvise, s.Palo72)
+		if s.ImaPalo72 {
+			ima72 = true
+			najvise = math.Max(najvise, s.Palo72)
+		}
 		if s.Razina > razina {
 			razina, podigla = s.Razina, &s
 		}
 		nazivi = append(nazivi, imeSliva(s))
 	}
-	if ima {
-		f.Mm = brojHRf(najvise, 0)
-		f.Klasa = razineKise[razina][0]
-		f.Naslov = strings.Join(nazivi, ", ") + ": " + f.Mm + " mm u 72 h"
-		dodajOcekivano(&f, podigla)
-	}
+	upisiPoljeKise(&f, nazivi, najvise, razina, ima72, podigla)
 	return f
 }
 
+// upisiPoljeKise upisuje brojku, boju i opis u polje lanca kiše.
+func upisiPoljeKise(f *PoljeKise, nazivi []string, najvise float64, razina int, ima72 bool, podigla *SlivUKisi) {
+	if ima72 {
+		f.Mm = brojHRf(najvise, 0)
+		f.Klasa = razineKise[razina][0]
+		f.Naslov = strings.Join(nazivi, ", ") + ": " + f.Mm + " mm u 72 h"
+		dodajOcekivano(f, podigla)
+		return
+	}
+	if razina > 0 {
+		f.Klasa = razineKise[razina][0]
+		f.Naslov = strings.Join(nazivi, ", ") + ": kiša u 72 h nije potpuna"
+		dodajOcekivano(f, podigla)
+	}
+}
+
 // dodajOcekivano: kad je razinu polja podigla tek očekivana kiša, polje uz
-// palu pokazuje i nju
+// palu pokazuje i nju; kad 48 h nije potpuno, ne piše nepoznati broj nego
+// napomenu u opisu.
 func dodajOcekivano(f *PoljeKise, podigla *SlivUKisi) {
 	if podigla == nil || podigla.Zasto != zastoOcekivano {
+		return
+	}
+	if !podigla.ImaDolazi48 {
+		f.Naslov += ", očekivana kiša u 48 h nije potpuna"
 		return
 	}
 	f.Ocekivano = "+" + brojHRf(podigla.Dolazi48, 0)
@@ -246,7 +264,7 @@ func redakKise(s SlivUKisi, izdano time.Time) RedakJaceKise {
 // natpisTrake: „na traci 25 mm u zadnja 24 h”, kad traka pokazuje samo njih, a
 // redak ispod nje kišu u 72 h (kisaRetka); inače ništa
 func natpisTrake(s SlivUKisi, r RedakJaceKise) string {
-	if s.Zasto != zasto24 || len(r.Dijelovi) == 0 || !s.ImaDan[0] || !s.ImaDan[1] {
+	if s.Zasto != zasto24 || len(r.Dijelovi) == 0 || !s.ImaPalo72 {
 		return ""
 	}
 	return "na traci " + brojHRf(s.Palo24, 0) + " mm u zadnja 24 h"
@@ -274,20 +292,39 @@ func samoDolazi(slivovi []SlivUKisi) []SlivUKisi {
 
 // kisaRetka: „palo 52 mm u 72 h: čet 18 mm · pet 33 mm · zadnja 24 h 1 mm” i
 // „očekivano 15 mm u 48 h: do ned 14 h 0 mm · do pon 14 h 15 mm”, a uz kišu
-// iza 48 h još „, zatim do uto 14 h 25 mm”; bez jučer ili prekjučer samo
-// 24 h, bez sutra ništa očekivano
+// iza 48 h još „, zatim do uto 14 h 25 mm”; za nepotpunih 72 h ili 48 h
+// piše crticu uz poznate dane bez zbrajanja nepotpunih dana.
 func kisaRetka(s SlivUKisi, izdano time.Time) (palo, ocekivano string) {
-	palo = "palo " + brojHRf(s.Palo24, 0) + " mm u 24 h"
-	if s.ImaDan[0] && s.ImaDan[1] {
-		palo = "palo " + brojHRf(s.Palo72, 0) + " mm u 72 h: " + daniKise(s, -2, 0, izdano)
+	return paloRetka(s, izdano), ocekivanoRetka(s, izdano)
+}
+
+// paloRetka slaže dio retka o paloj kiši: potpunih 72 h, crtica uz poznate
+// dane kad nedostaje jučer ili prekjučer a razinu nije dala samo kiša u
+// 24 h, inače samo zadnja 24 h.
+func paloRetka(s SlivUKisi, izdano time.Time) string {
+	if s.ImaPalo72 {
+		return "palo " + brojHRf(s.Palo72, 0) + " mm u 72 h: " + daniKise(s, -2, 0, izdano)
 	}
-	if s.ImaDan[3] {
-		ocekivano = "očekivano " + brojHRf(s.Dolazi48, 0) + " mm u 48 h: " + daniKise(s, 1, 2, izdano)
+	if s.Zasto != zasto24 && (s.ImaDan[0] || s.ImaDan[1]) {
+		return "palo u 72 h: — (" + daniKise(s, -2, 0, izdano) + ")"
+	}
+	return "palo " + brojHRf(s.Palo24, 0) + " mm u 24 h"
+}
+
+// ocekivanoRetka slaže dio retka o očekivanoj kiši za 48 h (i 3. dan kad je
+// poznat); kad nedostaje dan, piše crticu uz poznati dan.
+func ocekivanoRetka(s SlivUKisi, izdano time.Time) string {
+	if s.ImaDolazi48 {
+		out := "očekivano " + brojHRf(s.Dolazi48, 0) + " mm u 48 h: " + daniKise(s, 1, 2, izdano)
 		if s.ImaPoslije48 && s.Poslije48 >= 1 {
-			ocekivano += ", zatim " + oznakaProzora(3, izdano) + " " + brojHRf(s.Poslije48, 0) + " mm"
+			out += ", zatim " + oznakaProzora(3, izdano) + " " + brojHRf(s.Poslije48, 0) + " mm"
 		}
+		return out
 	}
-	return palo, ocekivano
+	if d := daniKise(s, 1, 2, izdano); d != "" {
+		return "očekivano u 48 h: — (" + d + ")"
+	}
+	return ""
 }
 
 // daniKise: „čet 18 mm · pet 33 mm · zadnja 24 h 1 mm” za dane od–do koje niz ima

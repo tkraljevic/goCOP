@@ -229,7 +229,7 @@ func kisaRegije() kisaSlivovaPodaci {
 }
 
 func kisaStanje(sliv string, palo, dolazi float64, razina int, ucestalost string) prognoza.StanjeSliva {
-	return prognoza.StanjeSliva{Sliv: sliv, Palo24: palo, Dolazi48: dolazi, Ima: true, Razina: razina, Ucestalost: ucestalost,
+	return prognoza.StanjeSliva{Sliv: sliv, Palo24: palo, Dolazi48: dolazi, Ima: true, ImaDolazi48: true, Razina: razina, Ucestalost: ucestalost,
 		Pragovi: prognoza.PragoviKise{Dan1: [3]float64{30, 50, 80}, Dan3: [3]float64{50, 80, 120}, Godina: 30}}
 }
 
@@ -494,13 +494,13 @@ func TestRedakSliva(t *testing.T) {
 	}
 	// razinu daje kiša palih 72 sata: uz rijetkost piše razdoblje, jer ga
 	// stupci (palo 24 h, očekivano 48 h) ne pokazuju
-	r = redakSliva(SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "G", Ima: true, Palo24: 10, Dolazi48: 0, Palo72: 70, Razina: 2,
+	r = redakSliva(SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "G", Ima: true, ImaPalo72: true, ImaDolazi48: true, Palo24: 10, Dolazi48: 0, Palo72: 70, Razina: 2,
 		Zasto: "palo u zadnja 72 sata", Ucestalost: "ovoliko kiše padne prosječno jednom godišnje"}})
 	if r.Rijetko != "jednom godišnje · palo u 72 h" || r.Ukratko != "10 · 0 mm" || r.Dolazi6 != "—" {
 		t.Errorf("tri dana: %+v", r)
 	}
 	// kiša za 6 dana stoji u stupcu i u kratkom retku za mobitel
-	r = redakSliva(SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "G", Ima: true, Palo24: 10, Dolazi48: 5, Dolazi6: 30, ImaDolazi6: true}})
+	r = redakSliva(SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "G", Ima: true, ImaDolazi48: true, Palo24: 10, Dolazi48: 5, Dolazi6: 30, ImaDolazi6: true}})
 	if r.Dolazi6 != "30 mm" || r.Ukratko != "10 · 5 mm · 6 dana 30 mm" {
 		t.Errorf("6 dana: %+v", r)
 	}
@@ -788,14 +788,18 @@ func TestPoveznicaKojuVidi(t *testing.T) {
 	}
 }
 
-// Palo u 72 h piše se samo kad niz ima i jučer i prekjučer
+// Palo u 72 h i očekivano u 48 h pišu se samo kad su svi dani poznati.
 func TestRedakSlivaPalo72(t *testing.T) {
-	st := prognoza.StanjeSliva{Sliv: "D", Ima: true, Palo24: 1, Palo72: 52, Dolazi48: 15, ImaDan: [5]bool{true, true, true, true, true}}
-	if r := redakSliva(SlivUKisi{StanjeSliva: st}); r.Palo72 != "52 mm" || r.Palo24 != "1 mm" {
+	st := prognoza.StanjeSliva{Sliv: "D", Ima: true, ImaPalo72: true, ImaDolazi48: true, Palo24: 1, Palo72: 52, Dolazi48: 15, ImaDan: [5]bool{true, true, true, true, true}}
+	if r := redakSliva(SlivUKisi{StanjeSliva: st}); r.Palo72 != "52 mm" || r.Palo24 != "1 mm" || r.Dolazi48 != "15 mm" {
 		t.Errorf("s tri dana: %+v", r)
 	}
-	st.ImaDan[0] = false
+	st.ImaDan[0], st.ImaPalo72 = false, false
 	if r := redakSliva(SlivUKisi{StanjeSliva: st}); r.Palo72 != "—" {
 		t.Errorf("bez prekjučer: %+v", r)
+	}
+	st.ImaDolazi48 = false
+	if r := redakSliva(SlivUKisi{StanjeSliva: st}); r.Dolazi48 != "—" {
+		t.Errorf("bez potpunih 48 h: %+v", r)
 	}
 }

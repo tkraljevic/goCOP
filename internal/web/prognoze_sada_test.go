@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/prognoza"
 )
 
 // Letva koja u satu izdanja još nije javila mjerenje: u „sada” ide zadnje
@@ -133,5 +134,98 @@ func TestKarticaSadaBezMjerenja(t *testing.T) {
 		if a, b := bezMjerenjaNatpis(PregledLetve{BezMjerenja: razlog}); a != natpis[0] || b != natpis[1] {
 			t.Errorf("%s: %q, %q", razlog, a, b)
 		}
+	}
+}
+
+// Kad se stanje čekanja ručnog očitanja ne da pročitati iz baze, kartica ne
+// smije tvrditi da je mjerni uređaj u kvaru, nego da se mjerenja sad ne daju
+// provjeriti; greška ide u dnevnik programa, a razlog polaska ostaje isti.
+func TestRazlogBezMjerenjaGreskaStanjaIspravka(t *testing.T) {
+	izdano := time.Date(2026, 9, 23, 5, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	st := r.postaje["srednja"]
+	cm := 140
+	rd := models.Reading{StationID: st.ID.String(), MeasuredAt: izdano, LevelCm: &cm, Source: models.ReadingSourceImport}
+	if err := r.baza.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dnevnik := hvatajDnevnik(t)
+	if got := r.h.razlogBezMjerenja(context.Background(), st, []models.Reading{rd}, false, izdano); got != BezMjerenjaNeProvjereno {
+		t.Errorf("razlogBezMjerenja pri greški baze: %q, očekivano %q", got, BezMjerenjaNeProvjereno)
+	}
+	if !strings.Contains(dnevnik.String(), "stanje ispravka") {
+		t.Errorf("greška stanja ispravka nije u dnevniku: %q", dnevnik.String())
+	}
+	if got := r.h.razlogPolaska(context.Background(), st, rd, prognoza.Prosijano{}, izdano); got != BezMjerenjaNeProvjereno {
+		t.Errorf("razlogPolaska pri greški baze: %q, očekivano %q", got, BezMjerenjaNeProvjereno)
+	}
+}
+
+// Ručna procjena ne ulazi ni u račun ni u „zadnje mjerenje”, ali kad u
+// zadnja 24 h postoji samo procjena, kartica kaže da je upisana samo
+// procjena umjesto da 24 h nema mjerenja. Uz starije mjerenje uzima se
+// starije mjerenje, uz kvar uređaja piše kvar, a bez ičega nema mjerenja 24 h.
+func TestSadaMjerenjemProcjena(t *testing.T) {
+	izmisljeniSusjedi(t)
+	dan := time.Date(2026, 10, 12, 0, 0, 0, 0, models.Zagreb)
+	izdano := dan.Add(12 * time.Hour)
+	upisiProcjenu := func(r *rijekaSKvarom, kad time.Time, cm int) {
+		t.Helper()
+		if err := r.ocitanja.Create(context.Background(), &models.Reading{
+			StationID: r.postaje["srednja"].ID.String(), MeasuredAt: kad,
+			LevelCm: &cm, Source: models.ReadingSourceManual,
+			VrstaBiljeske: models.BiljeskaProcjena,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	provjeri := func(r *rijekaSKvarom) PregledLetve {
+		letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 95}}}
+		r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano, time.Time{})
+		return letve[0]
+	}
+
+	// 1. Samo procjena
+	rSamo := novaRijekaSKvarom(t)
+	upisiProcjenu(rSamo, izdano.Add(-time.Hour), 250)
+	l := provjeri(rSamo)
+	const ocekivanRazlog = "upisana je samo procjena, prognoza je ne uzima"
+	if l.Sada["vodostaj"] != 95 || !l.SadaKad.IsZero() || l.BezMjerenja != ocekivanRazlog {
+		t.Errorf("samo procjena: sada=%v kad=%v bez=%q", l.Sada, l.SadaKad, l.BezMjerenja)
+	}
+	if naslov, kratki := bezMjerenjaNatpis(l); naslov != "nije izmjereno" || kratki != "samo procjena" {
+		t.Errorf("natpis za procjenu: %q, %q", naslov, kratki)
+	}
+	if z := rSamo.h.zadnjeMjerenje(context.Background(), rSamo.postaje["srednja"], izdano); z != "" {
+		t.Errorf("procjena je ušla u zadnje mjerenje: %q", z)
+	}
+
+	// 2. Procjena i starije mjerenje u istom razdoblju
+	rStarije := novaRijekaSKvarom(t)
+	starijeKad := izdano.Add(-5 * time.Hour)
+	rStarije.upisi("srednja", starijeKad, 110, models.ReadingSourceImport)
+	upisiProcjenu(rStarije, izdano.Add(-time.Hour), 250)
+	l = provjeri(rStarije)
+	if l.Sada["vodostaj"] != 110 || !l.SadaKad.Equal(starijeKad) || l.BezMjerenja != "" {
+		t.Errorf("procjena uz starije mjerenje: sada=%v kad=%v bez=%q", l.Sada, l.SadaKad, l.BezMjerenja)
+	}
+
+	// 3. Procjena i uređaj u kvaru
+	rKvar := novaRijekaSKvarom(t)
+	rKvar.sito.SGranicom(func(context.Context, string) (models.GranicaLetve, bool) {
+		return models.GranicaLetve{Cm: 500}, true
+	})
+	rKvar.satno("srednja", izdano.Add(-6*time.Hour), izdano, mirno(900))
+	upisiProcjenu(rKvar, izdano.Add(-time.Hour), 250)
+	l = provjeri(rKvar)
+	if l.Sada["vodostaj"] != 95 || l.BezMjerenja != BezMjerenjaKvar {
+		t.Errorf("procjena uz uređaj u kvaru: sada=%v bez=%q", l.Sada, l.BezMjerenja)
+	}
+
+	// 4. Ništa
+	rNista := novaRijekaSKvarom(t)
+	l = provjeri(rNista)
+	if l.Sada["vodostaj"] != 95 || l.BezMjerenja != BezMjerenja24h {
+		t.Errorf("ništa: sada=%v bez=%q", l.Sada, l.BezMjerenja)
 	}
 }

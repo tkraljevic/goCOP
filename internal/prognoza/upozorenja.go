@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"strings"
 	"time"
@@ -378,14 +379,60 @@ func upozorenjaDnevnog(ishod *Ishod, pokriveno, ima map[string]bool) []Upozorenj
 	return out
 }
 
-// razlogBezDnevne je greška dnevnog modela bez šifre cilja na početku, da se
-// ciljevi s istim razlogom skupe; bez greške model nije ni pokušao, jer
-// naučenog modela nema (osvježavanje bez arhive).
+// razlogBezDnevne pretvara grešku dnevnog modela u kratku rečenicu bez šifre
+// cilja na početku, da se ciljevi s istim razlogom skupe u jednu napomenu;
+// bez greške model nije ni pokušao, jer naučenog modela nema.
 func razlogBezDnevne(letva string, err error) string {
 	if err == nil {
 		return "nema naučenog dnevnog modela"
 	}
-	return strings.TrimPrefix(err.Error(), letva+": ")
+	return opisGreskeBezDnevne(letva, err)
+}
+
+// opisGreskeBezDnevne daje običan kratak tekst za poznatu grešku dnevnog
+// modela, a nepoznatu ili tehničku grešku zapisuje u dnevnik programa.
+func opisGreskeBezDnevne(letva string, err error) string {
+	var nd *NepotpuniDani
+	if errors.As(err, &nd) {
+		return razlogNepotpunihDana(nd)
+	}
+	if poznato := poznatiRazlogBezDnevne(strings.TrimPrefix(err.Error(), letva+": ")); poznato != "" {
+		return poznato
+	}
+	log.Printf("prognoza: dnevna prognoza za %s nije izračunata: %v", letva, err)
+	return "dnevna prognoza se nije dala izračunati"
+}
+
+// poznatiRazlogBezDnevne prevodi poznate greške učenja dnevnog modela u
+// kratku rečenicu za napomenu; za nepoznatu vraća prazan niz.
+func poznatiRazlogBezDnevne(tekst string) string {
+	switch {
+	case tekst == "nema dnevnog niza":
+		return "nema dnevnog niza u arhivi"
+	case strings.HasPrefix(tekst, "samo ") && strings.HasSuffix(tekst, " dana sa svim ulazima"),
+		strings.HasPrefix(tekst, "premalo dana za "):
+		return "nema dovoljno dana u arhivi za učenje dnevnog modela"
+	case tekst == "oborine nisu uključene, a dnevni model letve računa s kišom":
+		return tekst
+	}
+	return ""
+}
+
+// razlogNepotpunihDana piše što nedostaje u zadnja četiri dana kad dnevni
+// model nema sve ulaze (podatke o kiši ili mjerenja letve).
+func razlogNepotpunihDana(nd *NepotpuniDani) string {
+	if len(nd.Fali) == 0 {
+		return "nema dovoljno mjerenja u zadnja četiri dana"
+	}
+	dijelovi := make([]string, 0, len(nd.Fali))
+	for _, f := range nd.Fali {
+		if sliv, kisa := strings.CutPrefix(f, "oborina "); kisa {
+			dijelovi = append(dijelovi, "nema podataka o kiši za sliv "+sliv)
+		} else {
+			dijelovi = append(dijelovi, "nedostaju mjerenja za letvu "+f)
+		}
+	}
+	return strings.Join(dijelovi, "; ")
 }
 
 // preneseneBezDnevne su srpske letve koje bi imale prenesenu dnevnu

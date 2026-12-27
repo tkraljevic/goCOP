@@ -230,7 +230,13 @@
       function brisiVrhove(da) {
         slojeviGrupe(function (l) { return l instanceof L.Polyline && l.pm; }).forEach(function (l) {
           if (da) l.pm.enable({ removeVertexOn: 'click' });
-          else { l.pm.disable(); l.pm.setOptions({ removeVertexOn: 'contextmenu' }); }
+          else {
+            l.pm.disable();
+            l.pm.setOptions({ removeVertexOn: 'contextmenu' });
+            // „Pomiči točke i vrhove” je već uključen kad ovaj način ugasi, pa
+            // mu vrhove treba vratiti
+            if (karta.pm.globalEditModeEnabled()) l.pm.enable(karta.pm.getGlobalOptions());
+          }
         });
         okvir.classList.toggle('karta-brise-vrhove', !!da);
       }
@@ -514,7 +520,10 @@
       function oznaciKrajeve(dij) {
         if (oznakeKrajeva) { karta.removeLayer(oznakeKrajeva); oznakeKrajeva = null; }
         var st = el('.karta-ucrtavanje-stacionaza');
-        if (!dij.length || st.hidden || !st.open) return;
+        var vide = !!dij.length && !st.hidden && st.open;
+        // oznake km tada su iznad crte, da na krajevima ne prekriju A i B
+        okvir.classList.toggle('karta-vide-krajevi', vide);
+        if (!vide) return;
         var niz = sloziNiz(dij).niz, prvi = niz[0], zadnji = niz[niz.length - 1];
         var t = [prvi[0], zadnji[zadnji.length - 1]];
         function kraj(ll, boja, natpis) {
@@ -661,7 +670,7 @@
       function zavrsi() {
         prekidaj(false);
         karta.off('click', klikLetve);
-        okvir.classList.remove('karta-u-uredjivanju', 'karta-postavlja-letvu');
+        okvir.classList.remove('karta-u-uredjivanju', 'karta-vide-krajevi', 'karta-postavlja-letvu');
         if (letva) { karta.removeLayer(letva); letva = null; }
         if (oznakeKrajeva) { karta.removeLayer(oznakeKrajeva); oznakeKrajeva = null; }
         karta._uredjuje = false;

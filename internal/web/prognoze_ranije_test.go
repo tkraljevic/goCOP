@@ -114,7 +114,7 @@ func rukovateljBaze(t *testing.T, put string) *PrognozeHandler {
 			case ranije && sat < satStarog:
 				return nil, nil, errors.New("uz izdanje kiša po međuslivovima nije zapisana")
 			}
-			return []prognoza.StanjeSliva{{Sliv: "Z", Razina: 1, Palo72: palo, Dolazi48: 1}}, nil, nil
+			return []prognoza.StanjeSliva{{Sliv: "Z", Razina: 1, Palo72: palo, Dolazi48: 1, ImaPalo72: true, ImaDolazi48: true}}, nil, nil
 		}
 	}
 	return h

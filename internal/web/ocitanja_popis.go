@@ -98,6 +98,13 @@ func kvarUPopisu(znak ZnakLetve) string {
 	return models.NatpisKvara(znak.Oznacen, znak.NaDnu)
 }
 
+// neprovjerenoURetku javlja treba li uz redak stajati znak da kvar mjernog
+// uređaja nije provjeren: kad provjera u popisu nije stigla u roku ili je
+// pala, ili kad stadij iz kvara nosi oznaku neprovjerenog.
+func neprovjerenoURetku(g models.GaugeSummary, znak ZnakLetve, stadij *ZnackaStadija, bezDobrog string) bool {
+	return znak.Neprovjereno || g.Kvar != nil && g.Kvar.Neprovjereno && (stadij != nil || bezDobrog != "")
+}
+
 // redakOcitanja slaže redak za letvu iz zadnjeg očitanja, protoka i znakova
 // mjernog uređaja
 func redakOcitanja(g models.GaugeSummary, protok ProtokLetve, znak ZnakLetve, sad time.Time) RedakLetve {
@@ -105,7 +112,7 @@ func redakOcitanja(g models.GaugeSummary, protok ProtokLetve, znak ZnakLetve, sa
 		Kvar: kvarUPopisu(znak)}
 	r.IzvanStadija, r.IzvanStadijaZa = izvanStadijaURetku(izvanStadijaLetve(g), sad)
 	r.Stadij, r.BezDobrog = znackaPopisa(g, sad), bezDobrogURetku(g.Kvar)
-	r.Neprovjereno = g.Kvar != nil && g.Kvar.Neprovjereno && (r.Stadij != nil || r.BezDobrog != "")
+	r.Neprovjereno = neprovjerenoURetku(g, znak, r.Stadij, r.BezDobrog)
 	l, protok := ocitanjeRetka(g, protok)
 	if l == nil {
 		return r

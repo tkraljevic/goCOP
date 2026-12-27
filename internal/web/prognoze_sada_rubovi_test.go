@@ -127,7 +127,7 @@ func TestRazlogCekanjaUSatuRucnog(t *testing.T) {
 	}
 	cm := 140
 	x := models.Reading{MeasuredAt: sat, LevelCm: &cm, Source: models.ReadingSourceImport}
-	if g := r.h.razlogBezMjerenja(ctx, r.postaje["srednja"], []models.Reading{x}, do); g != BezMjerenjaCekaRucno {
+	if g := r.h.razlogBezMjerenja(ctx, r.postaje["srednja"], []models.Reading{x}, false, do); g != BezMjerenjaCekaRucno {
 		t.Errorf("razlog %q, želim %q (čekanje od %s)", g, BezMjerenjaCekaRucno, c.Od)
 	}
 }

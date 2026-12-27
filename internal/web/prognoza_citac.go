@@ -216,15 +216,11 @@ func (c *CitacPrognoza) DnevnoZa(izdano time.Time) (map[string][]prognoza.Dnevna
 
 // PolazistaZa čita vodostaj letava u satu izdanja; bez baze ili izdanja
 // prazno, pa se porast broji od dana 0 dnevne prognoze.
-func (c *CitacPrognoza) PolazistaZa(izdano time.Time) map[string]float64 {
+func (c *CitacPrognoza) PolazistaZa(izdano time.Time) (map[string]float64, error) {
 	if c == nil || c.db == nil || izdano.IsZero() {
-		return nil
+		return nil, nil
 	}
-	p, err := prognoza.PolazistaIzdanja(c.db, izdano.Unix()/3600)
-	if err != nil {
-		return nil
-	}
-	return p
+	return prognoza.PolazistaIzdanja(c.db, izdano.Unix()/3600)
 }
 
 // Upozorenja čita upozorenja koja je izdavač zapisao uz izdanje. zapisano
@@ -246,10 +242,10 @@ type TudaVrijednost struct {
 // od dva dana: letva → ciljni sat → vrijednost. Jutarnje mjerenje koje stoji
 // uz izdanje kao sidro ne vraća se — to nije prognoza. Uz ranije izdanje
 // novije od onoga što je izdavač tada imao ne uzima se.
-func (c *CitacPrognoza) Tude(izvor string, sada time.Time) map[string]map[int64]TudaVrijednost {
+func (c *CitacPrognoza) Tude(izvor string, sada time.Time) (map[string]map[int64]TudaVrijednost, error) {
 	out := map[string]map[int64]TudaVrijednost{}
 	if c == nil || c.db == nil {
-		return out
+		return out, nil
 	}
 	od := sada.Add(-48*time.Hour).Unix() / 3600
 	r, err := c.db.Query(`SELECT t.letva, t.ciljni, t.vrijednost, t.raspon FROM tude t
@@ -257,7 +253,7 @@ func (c *CitacPrognoza) Tude(izvor string, sada time.Time) map[string]map[int64]
 			GROUP BY letva) z ON z.letva = t.letva AND z.izdano = t.izdano
 		WHERE t.izvor = ? AND t.ciljni > t.izdano`, izvor, od, c.doTudih(izvor), izvor)
 	if err != nil {
-		return out
+		return out, err
 	}
 	defer r.Close()
 	for r.Next() {
@@ -272,21 +268,21 @@ func (c *CitacPrognoza) Tude(izvor string, sada time.Time) map[string]map[int64]
 		}
 		out[l][t] = v
 	}
-	return out
+	return out, r.Err()
 }
 
 // TudaLetve je zadnje izdanje tuđe prognoze letve izdano od sata od do sata
 // do (sati od epohe), istim pravilom kao Tude: sat izdanja i vrijednosti iza
-// njega. ok je false kad takvog izdanja nema.
-func (c *CitacPrognoza) TudaLetve(izvor, letva string, od, do int64) (int64, map[int64]TudaVrijednost, bool) {
+// njega. Bez takvog izdanja vrijednosti su prazne.
+func (c *CitacPrognoza) TudaLetve(izvor, letva string, od, do int64) (int64, map[int64]TudaVrijednost, error) {
 	if c == nil || c.db == nil {
-		return 0, nil, false
+		return 0, nil, nil
 	}
 	r, err := c.db.Query(`SELECT t.izdano, t.ciljni, t.vrijednost, t.raspon FROM tude t
 		WHERE t.izvor = ?1 AND t.letva = ?2 AND t.ciljni > t.izdano AND t.izdano = (SELECT max(izdano) FROM tude
 			WHERE izvor = ?1 AND letva = ?2 AND izdano BETWEEN ?3 AND ?4)`, izvor, letva, od, do)
 	if err != nil {
-		return 0, nil, false
+		return 0, nil, err
 	}
 	defer r.Close()
 	var izdano int64
@@ -298,22 +294,23 @@ func (c *CitacPrognoza) TudaLetve(izvor, letva string, od, do int64) (int64, map
 			out[t] = v
 		}
 	}
-	return izdano, out, len(out) > 0
+	return izdano, out, r.Err()
 }
 
 // Namjesteno vraća namještene pojase satnog lanca i izmjerene promašaje po
 // dosegu, po letvi i veličini — ono iz čega stranica „O prognozi” opisuje
-// svaku postaju.
-func (c *CitacPrognoza) Namjesteno() (map[string][]prognoza.Pojas, map[prognoza.Izvor]map[int]prognoza.Promasaj) {
+// svaku postaju. Kad se pojasi pročitaju, a promašaji ne daju pročitati,
+// vraća pojase uz grešku promašaja da se lanac ne izgubi.
+func (c *CitacPrognoza) Namjesteno() (map[string][]prognoza.Pojas, map[prognoza.Izvor]map[int]prognoza.Promasaj, error) {
 	if c == nil || c.db == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	pojasi, err := prognoza.SviPojasi(c.db)
 	if err != nil {
-		return nil, nil
+		return nil, nil, err
 	}
-	promasaji, _ := prognoza.Promasaji(c.db)
-	return pojasi, promasaji
+	promasaji, err := prognoza.Promasaji(c.db)
+	return pojasi, promasaji, err
 }
 
 // ZapisiModela su zapisi modela po letvi (model_letve); nil kad baze nema ili
@@ -365,15 +362,11 @@ func (c *CitacPrognoza) NacrtiModela() map[string]prognoza.NacrtLetve {
 }
 
 // Izbor vraća letve koje su u zadanom izdanju računate iz rezerve.
-func (c *CitacPrognoza) Izbor(izdano time.Time) map[string]prognoza.Izbor {
+func (c *CitacPrognoza) Izbor(izdano time.Time) (map[string]prognoza.Izbor, error) {
 	if c == nil || c.db == nil {
-		return nil
+		return nil, nil
 	}
-	out, err := prognoza.IzborIzdanja(c.db, izdano.Unix()/3600)
-	if err != nil {
-		return nil
-	}
-	return out
+	return prognoza.IzborIzdanja(c.db, izdano.Unix()/3600)
 }
 
 // Izdanja vraća sve izdane vrijednosti u razdoblju, za izvoz podataka.

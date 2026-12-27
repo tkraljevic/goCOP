@@ -4,6 +4,57 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.98-alfa — 27. 12. 2026.
+
+Na Karti se opet vide gumbi uz alate za crtanje, pa se crtež može izvesti. U aktu uz
+vodostaj piše i datum kad nije od dana s kojeg akt vrijedi. Popis Očitanja otvara se
+brže, a Pomoć za crtanje na karti ima slike i animacije.
+
+- **Akti: datum uz vodostaj.** Kad vodostaj u aktu nije od dana s kojeg akt vrijedi, uz
+  sat piše i datum, npr. „dana 09.03.2026. u 19:00 sati”. Prije je pisao samo sat.
+- **Akti: sken potpisanog nacrta.** Uz polje za sken stoji popis primatelja iz nacrta, da
+  se usporedi s papirom. Kad ga netko u međuvremenu ponovno složi, sken se ne prima dok
+  popis opet ne pogledaš.
+- **Prognoze: kad se nešto ne da pročitati.** Kad se tuđe prognoze, podaci o
+  rezervama i kiši, spremljeni način prikaza ili prognoza na grafu letve ne daju
+  pročitati, stranica to kaže. Isto piše i u Excelu. Prije je izgledalo da ih nema.
+- **Kartica letve u Prognozama.** Kad je u zadnja 24 sata upisana samo procjena,
+  piše „samo procjena”. Kad se mjerenja ne daju provjeriti, više ne piše da je
+  mjerni uređaj u kvaru. Na mobitelu dulji natpis više ne stišće ime letve.
+- **Zašto nema dnevne prognoze.** Napomena običnim riječima kaže što nedostaje, npr.
+  mjerenja neke letve ili kiša sliva.
+- **Uzdužni profil.** Uz vodostaj na ušću piše i sat kad mjerenje nije iz sata
+  izdanja. Ucrtano je i ušće vode kojoj je umjesto imena rijeke upisana šifra.
+  Stranica se više ne zaustavi kad su na kraju toka dva ušća.
+- **Sažetak u Excelu.** Najviši i najniži vodostaj i stadij gledaju i +6 h i +12 h.
+  Uz dosegnuti prag sad piše i vodostaj.
+- **Primjena modela letve.** Kad se nova prognoza ne uspije zapisati za ostala
+  računala, poruka to kaže. Model ostaje primijenjen.
+- **Kiša po slivovima.** Kad nedostaje dan kiše, umjesto 0 mm piše crtica ili „barem”
+  i ono što se zna, uz napomenu da kiša nije potpuna. Poznata kiša i dalje diže
+  upozorenje.
+- **Popis Očitanja.** Stanje mjernih uređaja čita se odjednom za sve letve, pa se popis
+  brže otvara. Kad se kvar neke letve ne stigne provjeriti, uz nju to piše, a pri
+  sljedećem otvaranju stanje je gotovo.
+- **Vode.** Na popisu voda i na stranici vode uz „Ulijeva se u” stoji ime i kad je
+  upisana šifra.
+- **Izvori arhive.** Na računalu na kojem arhive još nema više ne piše greška.
+- **List vodočuvara.** Obrisan nacrt nestaje s popisa i kad brisanje nosi neispravno
+  vrijeme. Drukčiji tekst napisan na drugom računalu ostaje.
+- **Opće opcije.** Kad se ne daju pročitati, stranica kaže da se tada ne mogu ni
+  spremiti i gdje prijaviti grešku.
+- **Pomoćnik.** Kaže kad se tuđe prognoze ili kiša izdanja ne daju pročitati.
+- **Crtanje na Karti.** U tamnoj temi ikone alata sad se dobro vide, a uključen alat,
+  npr. prianjanje, označen je bojom.
+- **Crtanje na Karti: gumbi uz alate.** Opet se vide *Završi*, *Makni zadnju točku* i
+  *Odustani* uz novu crtu, *Gotovo* uz brisanje vrhova te *GeoJSON* i *KML* uz izvoz.
+  Prije su bili odrezani, pa se crtež s Karte nije mogao izvesti. Kad s brisanja
+  vrhova prijeđeš na pomicanje, vrhovi se vide odmah. Poruke više nisu ispod ploče.
+  Pri generiranju stacionaže oznake km više ne prekrivaju krajeve A i B.
+- **Pomoć.** Crtanje na karti ima slike i dvije animacije: kako se crta i ispravlja
+  crta i kako se prekine. Uz svaki alat stoji njegova ikona. U Pojmovniku su novi
+  pojmovi WGS84, HTRS96/TM, KML, GeoJSON i ENC.
+
 ## 0.0.97-alfa — 27. 12. 2026.
 
 Kad dvije osobe istodobno uređuju isto izvješće ili nacrt akta, program to javi i

@@ -454,6 +454,12 @@ func otisakPrimatelja(popis []models.AktPrimatelj, upozorenja []string) string {
 	return hex.EncodeToString(h.Sum(nil)[:12])
 }
 
+// OtisakPopisaNacrta je otisak popisa primatelja koji nacrt sada ima: takav
+// popis stoji uz polje za sken i na ispisu
+func OtisakPopisaNacrta(a *models.Akt) string {
+	return otisakPrimatelja(a.Primatelji, a.UpozorenjaPrimatelja)
+}
+
 // PonovnoSloziPrimatelje slaže popis primatelja nacrta iznova, s
 // upozorenjima; mijenja nacrt, pa smije samo tko smije mijenjati nacrt
 // (SmijeUreditiNacrt; Odluke (8. 10. 2026.), pitanje 18)
@@ -485,6 +491,10 @@ type PotvrdaOvjere struct {
 	// akta (models.Akt.OtisakNacrta); kad se nacrt u međuvremenu promijenio,
 	// ovjera ne prolazi.
 	OtisakNacrta string
+	// OtisakPopisa je otisak popisa primatelja iz nacrta koji je osoba vidjela
+	// uz polje za sken (OtisakPopisaNacrta); kad je popis u međuvremenu
+	// ponovno složen, sken se ne prima. Prazno: popis nije prikazan.
+	OtisakPopisa string
 	// Primatelji: osoba potvrđuje ovjeru dok stoji upozorenje o popisu
 	// primatelja
 	Primatelji bool
@@ -514,6 +524,9 @@ func primateljiZaOvjeru(u *models.User, a *models.Akt, p PotvrdaOvjere, pr Pregl
 // ne mijenja; potvrda treba dok stoji upozorenje nacrta ili upozorenje uz
 // popis složen sada, ili kad bi popis složen sada bio drukčiji
 func primateljiSkena(u *models.User, a *models.Akt, p PotvrdaOvjere, pr PregledPrimatelja) error {
+	if p.OtisakPopisa != "" && p.OtisakPopisa != OtisakPopisaNacrta(a) {
+		return fmt.Errorf("popis primatelja u nacrtu ili upozorenje uz njega promijenili su se otkad je stranica otvorena; usporedi popis s potpisanim papirom i ponovno učitaj sken")
+	}
 	razlozi := spojiUpozorenja(a.UpozorenjaPrimatelja, pr.Upozorenja)
 	pitanje := "Popis primatelja s ispisa nije potpun: "
 	if len(razlozi) == 0 {

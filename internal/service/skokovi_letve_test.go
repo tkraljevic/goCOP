@@ -52,6 +52,12 @@ func TestIspravakTelemetrijeKrozServis(t *testing.T) {
 	if s := o.rs.StanjeIspravka(ctx, "jezero-id", sada); s.PomakCm != -43 || !s.TrebaTeren() {
 		t.Errorf("stanje: %+v", s)
 	}
+	if s, err := o.rs.StanjeIspravkaSGreskom(ctx, "jezero-id", sada); err != nil || s.PomakCm != -43 || !s.TrebaTeren() {
+		t.Errorf("stanje s greškom: %+v, %v", s, err)
+	}
+	if s, err := (&ReadingService{}).StanjeIspravkaSGreskom(ctx, "jezero-id", sada); err != nil || s != (models.StanjeIspravka{}) {
+		t.Errorf("prazan servis: %+v, %v", s, err)
+	}
 	if err := o.baza.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -60,5 +66,8 @@ func TestIspravakTelemetrijeKrozServis(t *testing.T) {
 	}
 	if s := o.rs.StanjeIspravka(ctx, "jezero-id", sada); s != (models.StanjeIspravka{}) {
 		t.Errorf("zatvorena baza: stanje %+v", s)
+	}
+	if _, err := o.rs.StanjeIspravkaSGreskom(ctx, "jezero-id", sada); err == nil {
+		t.Error("zatvorena baza: StanjeIspravkaSGreskom nije vratilo grešku")
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -87,4 +88,214 @@ func TestOstatakNakonBrisanja(t *testing.T) {
 	if v, ostaje := ostatakNakonBrisanja([]verzijaLista{nacrt(nil), nacrt(&kasno)}, 0); !ostaje || v.list.Opis != "tekst" {
 		t.Errorf("verzija bez brisanja: %+v", v.list)
 	}
+}
+
+// Brisanje nacrta koje nosi nemoguće vrijeme vodočuvarova upisa (godina 0
+// ili nulto vrijeme) miče nacrt čiji tekst i samo ima, bez obzira kojim
+// redom verzije stignu. Drukčiji tekst ostaje, a od nacrta s kasnijom
+// bilješkom ostaje samo bilješka. Ispravna vremena, brisanje bez
+// vodočuvarova upisa te predani i potvrđeni listovi rade kao dosad.
+func TestBrisanjeNacrtaSNeispravnimVremenom(t *testing.T) {
+	t1 := time.Date(2026, time.October, 14, 9, 0, 0, 0, time.UTC)
+	t2 := time.Date(2026, time.October, 14, 10, 0, 0, 0, time.UTC)
+	t3 := time.Date(2026, time.October, 14, 11, 0, 0, 0, time.UTC)
+	godinaNula := time.Date(0, time.January, 1, 0, 0, 0, 0, time.UTC)
+	nulto := time.Time{}
+	id := models.IDListaVodocuvara(ivoIvic, danIve)
+
+	verzija := func(l *models.VodocuvarskiList, kad time.Time, n int, arhivirana bool) ledger.Version {
+		t.Helper()
+		l.ID = id
+		v := verzijaZa(t, EntityVodocuvarski, id, oznakaU(kad, n), l)
+		v.Archived = arhivirana
+		v.Channel = listChannel(l)
+		v.CreatedAt = kad
+		return v
+	}
+	nacrt := func(opis string, napisano *time.Time) *models.VodocuvarskiList {
+		l := listIve(opis)
+		l.NapisanoAt = napisano
+		return l
+	}
+	primijeniRedom := func(t *testing.T, skup []ledger.Version, red []int) []models.VodocuvarskiList {
+		t.Helper()
+		c := noviCvor(t, "ured")
+		for _, i := range red {
+			nuzno(t, primiPaket(t, c, skup[i]))
+		}
+		return listoviIve(t, c)
+	}
+
+	t.Run("godina 0 miče nacrt u svim redoslijedima", func(t *testing.T) {
+		skup := []ledger.Version{
+			verzija(nacrt("obrisan nacrt", &t1), t1, 1, false),
+			verzija(nacrt("obrisan nacrt", &godinaNula), t2, 2, true),
+		}
+		for _, red := range sviRedoslijedi(len(skup)) {
+			if listovi := primijeniRedom(t, skup, red); len(listovi) != 0 {
+				t.Errorf("red %v: obrisan nacrt ostao na popisu: %+v", red, listovi)
+			}
+		}
+	})
+
+	t.Run("nulto vrijeme miče nacrt u svim redoslijedima", func(t *testing.T) {
+		skup := []ledger.Version{
+			verzija(nacrt("obrisan nacrt", &t1), t1, 1, false),
+			verzija(nacrt("obrisan nacrt", &nulto), t2, 2, true),
+		}
+		for _, red := range sviRedoslijedi(len(skup)) {
+			if listovi := primijeniRedom(t, skup, red); len(listovi) != 0 {
+				t.Errorf("red %v: obrisan nacrt s nultim vremenom ostao: %+v", red, listovi)
+			}
+		}
+	})
+
+	t.Run("tri verzije u svih šest redoslijeda daju isti list", func(t *testing.T) {
+		skup := []ledger.Version{
+			verzija(nacrt("stari nacrt", &t1), t1, 1, false),
+			verzija(nacrt("stari nacrt", &godinaNula), t2, 2, true),
+			verzija(nacrt("novi nacrt", &t3), t3, 3, false),
+		}
+		for _, red := range sviRedoslijedi(len(skup)) {
+			listovi := primijeniRedom(t, skup, red)
+			if len(listovi) != 1 || listovi[0].Opis != "novi nacrt" {
+				t.Errorf("red %v: očekivan novi nacrt, dobiveno %+v", red, listovi)
+			}
+		}
+		obrisanaDva := []ledger.Version{
+			verzija(nacrt("prvi nacrt", &t1), t1, 1, false),
+			verzija(nacrt("drugi nacrt", &t2), t2, 2, false),
+			verzija(nacrt("drugi nacrt", &godinaNula), t3, 3, true),
+		}
+		for _, red := range sviRedoslijedi(len(obrisanaDva)) {
+			if listovi := primijeniRedom(t, obrisanaDva, red); len(listovi) != 0 {
+				t.Errorf("dva nacrta i brisanje s godinom 0, red %v: %+v", red, listovi)
+			}
+		}
+	})
+
+	t.Run("ispravna vremena i brisanje bez upisa ostaju kao dosad", func(t *testing.T) {
+		// Starije ispravno brisanje (t1) ne briše noviji nacrt (t3)
+		skup := []ledger.Version{
+			verzija(nacrt("noviji tekst", &t3), t1, 1, false),
+			verzija(nacrt("stari tekst", &t1), t2, 2, true),
+		}
+		for _, red := range sviRedoslijedi(len(skup)) {
+			listovi := primijeniRedom(t, skup, red)
+			if len(listovi) != 1 || listovi[0].Opis != "noviji tekst" {
+				t.Errorf("ispravna vremena, red %v: %+v", red, listovi)
+			}
+		}
+		// Brisanje nacrta bez vodočuvarova upisa (NapisanoAt == nil) ne smije
+		// pokriti nacrt koji ima vodočuvarov upis
+		bezUpisa := []ledger.Version{
+			verzija(nacrt("ivin nacrt", &t1), t1, 1, false),
+			verzija(nacrt("", nil), t2, 2, true),
+		}
+		for _, red := range sviRedoslijedi(len(bezUpisa)) {
+			listovi := primijeniRedom(t, bezUpisa, red)
+			if len(listovi) != 1 || listovi[0].Opis != "ivin nacrt" {
+				t.Errorf("brisanje bez upisa, red %v: %+v", red, listovi)
+			}
+		}
+	})
+
+	t.Run("predan i potvrđen list nikad ne nestaju", func(t *testing.T) {
+		predan := nacrt("predan list", &t1)
+		predan.PredanoAt = &t1
+		skupPredan := []ledger.Version{
+			verzija(predan, t1, 1, false),
+			verzija(nacrt("brisanje nacrta", &godinaNula), t2, 2, true),
+		}
+		for _, red := range sviRedoslijedi(len(skupPredan)) {
+			listovi := primijeniRedom(t, skupPredan, red)
+			if len(listovi) != 1 || !listovi[0].Predan() {
+				t.Errorf("predan list nestao u redu %v: %+v", red, listovi)
+			}
+		}
+
+		potvrden := nacrt("potvrđen list", &t1)
+		potvrden.PredanoAt = &t1
+		potvrden.PotvrdioID, potvrden.Potvrdio, potvrden.PotvrdenoAt = anaAnic, "Ana Anić", &t2
+		skupPotvrden := []ledger.Version{
+			verzija(nacrt("stari nacrt", &t1), t1, 1, false),
+			verzija(potvrden, t2, 2, false),
+			verzija(nacrt("brisanje nacrta", &godinaNula), t3, 3, true),
+		}
+		for _, red := range sviRedoslijedi(len(skupPotvrden)) {
+			listovi := primijeniRedom(t, skupPotvrden, red)
+			if len(listovi) != 1 || !listovi[0].Potvrden() || listovi[0].Opis != "potvrđen list" {
+				t.Errorf("potvrđen list nestao u redu %v: %+v", red, listovi)
+			}
+		}
+	})
+
+	t.Run("noviji tekst koji brisanje nije vidjelo ostaje", func(t *testing.T) {
+		skup := []ledger.Version{
+			verzija(nacrt("stari tekst", &t1), t1, 1, false),
+			verzija(nacrt("noviji tekst s drugog računala", &t2), t2, 2, false),
+			verzija(nacrt("stari tekst", &godinaNula), t3, 3, true),
+		}
+		for _, red := range sviRedoslijedi(len(skup)) {
+			listovi := primijeniRedom(t, skup, red)
+			if len(listovi) != 1 || listovi[0].Opis != "noviji tekst s drugog računala" {
+				t.Errorf("red %v: %+v", red, listovi)
+			}
+		}
+	})
+
+	t.Run("od nacrta s bilješkom ostaje samo bilješka", func(t *testing.T) {
+		sBiljeskom := nacrt("obrisan tekst", &t1)
+		sBiljeskom.Upisi = []models.UpisRukovoditelja{{UserID: anaAnic, Ime: "Ana Anić", Tekst: "pregledati ustavu", Kad: t2}}
+		skup := []ledger.Version{
+			verzija(nacrt("obrisan tekst", &t1), t1, 1, false),
+			verzija(sBiljeskom, t2, 2, false),
+			verzija(nacrt("obrisan tekst", &godinaNula), t3, 3, true),
+		}
+		for _, red := range sviRedoslijedi(len(skup)) {
+			listovi := primijeniRedom(t, skup, red)
+			if len(listovi) != 1 || listovi[0].Opis != "" || len(listovi[0].Upisi) != 1 {
+				t.Errorf("red %v: %+v", red, listovi)
+			}
+		}
+	})
+
+	t.Run("zadatak ili radno vrijeme koje brisanje nije vidjelo čuva nacrt", func(t *testing.T) {
+		sa := func(napisano *time.Time, od, status string) *models.VodocuvarskiList {
+			l := nacrt("tekst", napisano)
+			l.Od, l.Zadaci = od, []models.ZadatakNaListu{{ID: "z1", Tekst: "zatvoriti ustavu", Status: status}}
+			return l
+		}
+		for ime, noviji := range map[string]*models.VodocuvarskiList{
+			"zadatak":       sa(&t2, "08:00", models.ZadatakObavljen),
+			"radno vrijeme": sa(&t2, "05:00", models.ZadatakOtvoren),
+		} {
+			skup := []ledger.Version{
+				verzija(sa(&t1, "08:00", models.ZadatakOtvoren), t1, 1, false),
+				verzija(noviji, t2, 2, false),
+				verzija(sa(&godinaNula, "08:00", models.ZadatakOtvoren), t3, 3, true),
+			}
+			for _, red := range sviRedoslijedi(len(skup)) {
+				listovi := primijeniRedom(t, skup, red)
+				if len(listovi) != 1 || listovi[0].Od != noviji.Od || listovi[0].Zadaci[0].Status != noviji.Zadaci[0].Status {
+					t.Errorf("%s, red %v: %+v", ime, red, listovi)
+				}
+			}
+		}
+	})
+
+	t.Run("fotografija koju brisanje nema čuva nacrt", func(t *testing.T) {
+		w := verzijaLista{arhivirana: true, list: *nacrt("tekst", &godinaNula)}
+		v := verzijaLista{list: *nacrt("tekst", &t1)}
+		if !tekstNijeNoviji(v, w) {
+			t.Error("isti tekst mora biti obrisan")
+		}
+		v.list.Prilozi = []models.PrilogLista{{ID: "f1"}}
+		if tekstNijeNoviji(v, w) {
+			t.Error("nacrt s fotografijom koju brisanje nema ne smije nestati")
+		}
+		if w.arhivirana = false; tekstNijeNoviji(verzijaLista{list: *nacrt("tekst", &t1)}, w) {
+			t.Error("po tekstu se ravna samo brisanje")
+		}
+	})
 }

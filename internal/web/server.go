@@ -144,6 +144,7 @@ type Server struct {
 	kisomjeri          *service.KisomjerService // registar kvazi-kišomjera; nil dok se ne postavi
 	kisMjerenja        *kisomjeri.Spremiste     // mjerenja stvarnih kišomjera i oborine s Open-Meteo; nil dok se ne postavi
 	kisaSlivova        KisaSlivovaFunc          // kiša po slivovima za naslovnu; nil dok se ne postavi
+	greskeKise         dnevnikGresaka           // ponovljene greške čitanja na kartici kiše po slivovima
 	snijeg             *snijeg.Izvor            // snijeg na tlu u alpskim slivovima; nil dok se ne postavi
 	led                *led.Izvor               // procjena leda na Dravi i Dunavu; nil dok se ne postavi
 	prognozeH          *PrognozeHandler         // stranica Prognoze, i za alate pomoćnika; nil prije ruta

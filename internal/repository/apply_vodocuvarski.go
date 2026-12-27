@@ -206,7 +206,7 @@ func pokriva(w, v verzijaLista) bool {
 	if !smijePokriti(w.list, v.list) {
 		return false
 	}
-	return !napisano(v.list).After(napisano(w.list)) && imaDodatke(w.list, v.list)
+	return tekstNijeNoviji(v, w) && imaDodatke(w.list, v.list)
 }
 
 // imaDodatke javlja ima li list w sve što je na list v upisano mimo

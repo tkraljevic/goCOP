@@ -103,3 +103,53 @@ func TestStanjaOcitanja(t *testing.T) {
 		t.Fatalf("čekanje bez oznaka: %+v", got)
 	}
 }
+
+// URokuUredjaja vraća true kad posao završi u roku. Posao koji ne stigne
+// nastavlja se u pozadini, a otkazan kontekst posao ne pokreće.
+func TestURokuUredjaja(t *testing.T) {
+	stari := RokUredjaja
+	RokUredjaja = 80 * time.Millisecond
+	t.Cleanup(func() { RokUredjaja = stari })
+
+	zahtjev, zatvori := context.WithCancel(context.Background())
+	defer zatvori()
+	ctx := SJednimRokom(zahtjev)
+	pozvan := false
+	if !URokuUredjaja(ctx, func(context.Context) { pozvan = true }) || !pozvan {
+		t.Fatal("brz posao mora završiti u roku")
+	}
+
+	pusti, gotov := make(chan struct{}), make(chan error, 2)
+	spor := func(c context.Context) {
+		<-pusti
+		gotov <- c.Err()
+	}
+	if URokuUredjaja(ctx, spor) {
+		t.Fatal("spor posao ne smije proći kao dovršen u roku")
+	}
+	if r := jedanRokIz(ctx); r.cekao < 80*time.Millisecond {
+		t.Errorf("čekanje nije zabilježeno: %v", r.cekao)
+	}
+	// korisnik zatvori stranicu dok posao traje: ne čeka se do roka, a posao
+	// se svejedno dovrši
+	time.AfterFunc(10*time.Millisecond, zatvori)
+	if URokuUredjaja(ctx, spor) {
+		t.Fatal("prekinuto čekanje ne smije proći kao dovršeno")
+	}
+	close(pusti)
+	for range 2 {
+		select {
+		case err := <-gotov:
+			if err != nil {
+				t.Errorf("posao je prekinut: %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("posao se nije nastavio u pozadini")
+		}
+	}
+
+	usao := false
+	if URokuUredjaja(ctx, func(context.Context) { usao = true }) || usao {
+		t.Fatal("otkazan kontekst ne smije pokrenuti posao")
+	}
+}

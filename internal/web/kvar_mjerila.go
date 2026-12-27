@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
+	"sync"
 	"time"
 
 	"gocop/internal/models"
 	"gocop/internal/plato"
+	"gocop/internal/service"
 )
 
 // Upozorenja o kvaru mjerila (Odluke (25. 10. 2026.)): na vrhu stranice
@@ -22,6 +25,9 @@ import (
 // KvaroviMjerila daje stanje kvara mjerila letve (plato.Procjenitelj).
 type KvaroviMjerila interface {
 	Stanje(ctx context.Context, sifra string) (*plato.Kvar, error)
+	// Stanja javlja stanje više letava, svako čim je gotovo; javi se zove i
+	// iz više gorutina odjednom.
+	Stanja(ctx context.Context, sifre []string, javi func(sifra string, k *plato.Kvar)) error
 	Ime(ctx context.Context, sifra string) string
 	Sifra(ctx context.Context, id string) string
 	Izuzeta(ctx context.Context, sifra string) bool
@@ -81,6 +87,9 @@ type ZnakLetve struct {
 	// CekaRucno je rečenica zašto vrijednosti uređaja čekaju ručno
 	// očitanje (models.CekanjeRucnog); prazno kad ne čekaju
 	CekaRucno string
+	// Neprovjereno javlja da stanje kvara mjerila nije stiglo u roku ili se
+	// nije dalo pročitati, pa letva ne smije izgledati kao ispravna
+	Neprovjereno bool
 }
 
 // IspravakLetve je ono što stranica letve kaže o ispravku telemetrije po
@@ -237,15 +246,6 @@ func (h *ReadingsHandler) kvarNeprovjeren(st *models.Station) bool {
 	return u != nil && u.KvarNeprovjeren(st.ID.String())
 }
 
-// kvarLetve je kvar mjerila koji traje na letvi; nil kad ga nema ili se ne
-// da provjeriti.
-func (h *ReadingsHandler) kvarLetve(ctx context.Context, m KvaroviMjerila, sifra string) *KvarLetve {
-	if k := stanjeMjerila(ctx, m, sifra); k != nil {
-		return okvirKvara(ctx, m, k)
-	}
-	return nil
-}
-
 // stanjeMjerila je kvar mjerila (prepoznat ili ručno označen) koji traje na
 // letvi; nil kad ga nema ili se ne da provjeriti.
 func stanjeMjerila(ctx context.Context, m KvaroviMjerila, sifra string) *plato.Kvar {
@@ -285,7 +285,8 @@ func (h *ReadingsHandler) cestiSkokovi(ctx context.Context, kljuc string, sada t
 }
 
 // znakoviMjerila su znakovi uz letve u popisu, po ključu letve; letva bez
-// kvara i bez čestih skokova nije u mapi.
+// kvara, čestih skokova i neprovjerenog stanja nije u mapi. Stanja svih
+// letava popisa čitaju se odjednom, unutar jednog roka za stranicu.
 func (h *ReadingsHandler) znakoviMjerila(ctx context.Context, letve []models.GaugeSummary, sada time.Time) map[string]ZnakLetve {
 	broj, err := h.readingService.BrojNedavnihSkokova(ctx, sada.AddDate(0, 0, -models.CestiSkokoviDana))
 	if err != nil && !errors.Is(err, context.Canceled) {
@@ -294,9 +295,11 @@ func (h *ReadingsHandler) znakoviMjerila(ctx context.Context, letve []models.Gau
 	ispravci := h.readingService.IspravciTelemetrije(ctx)
 	cekanja := h.readingService.CekanjaRucnog(ctx, sada)
 	m := h.mjerila()
+	sifre, poKljucu := sifreLetavaPopisa(ctx, m, letve)
+	stanja, gotovo := citajStanjaMjerila(ctx, m, sifre)
 	out := map[string]ZnakLetve{}
 	for _, g := range letve {
-		z := h.znakLetve(ctx, m, g, broj[g.Key])
+		z := znakLetve(ctx, m, g, poKljucu[g.Key], stanja, gotovo, broj[g.Key])
 		if g.StationID != "" {
 			z.Teren, z.CekaRucno = znakIspravka(ispravci[g.StationID], cekanja[g.StationID])
 		}
@@ -305,6 +308,64 @@ func (h *ReadingsHandler) znakoviMjerila(ctx context.Context, letve []models.Gau
 		}
 	}
 	return out
+}
+
+// sifreLetavaPopisa skuplja jedinstvene šifre letava popisa kojima se
+// provjerava kvar uređaja (bez ustava i crpnih stanica) i mapu ključ -> šifra.
+func sifreLetavaPopisa(ctx context.Context, m KvaroviMjerila, letve []models.GaugeSummary) ([]string, map[string]string) {
+	if m == nil {
+		return nil, nil
+	}
+	poKljucu := map[string]string{}
+	vidjeno := map[string]bool{}
+	var sifre []string
+	for _, g := range letve {
+		if jeObjektBezZnaka(g) {
+			continue
+		}
+		if s := sifraZnaka(ctx, m, g); s != "" {
+			poKljucu[g.Key] = s
+			if !vidjeno[s] {
+				vidjeno[s] = true
+				sifre = append(sifre, s)
+			}
+		}
+	}
+	return sifre, poKljucu
+}
+
+// jeObjektBezZnaka javlja je li stavka popisa vodomjer ustave ili crpne
+// stanice, koji nema znaka kvara mjernog uređaja.
+func jeObjektBezZnaka(g models.GaugeSummary) bool {
+	return g.Kind == models.StructureKindSluice || g.Kind == models.StructureKindPumpingStation
+}
+
+// citajStanjaMjerila čita stanje kvara svih zadanih letava unutar jednog
+// roka za stranicu (service.URokuUredjaja). Mapa gotovo javlja za koje je
+// šifre stanje stiglo; ostale se dovrše u pozadini, pa ih sljedeći prikaz
+// nađe zapamćene.
+func citajStanjaMjerila(ctx context.Context, m KvaroviMjerila, sifre []string) (map[string]*plato.Kvar, map[string]bool) {
+	if m == nil || len(sifre) == 0 {
+		return nil, nil
+	}
+	var mu sync.Mutex
+	stanja := map[string]*plato.Kvar{}
+	gotovo := map[string]bool{}
+	stiglo := service.URokuUredjaja(ctx, func(ctx context.Context) {
+		if err := m.Stanja(ctx, sifre, func(s string, k *plato.Kvar) {
+			mu.Lock()
+			defer mu.Unlock()
+			stanja[s], gotovo[s] = k, true
+		}); err != nil {
+			log.Printf("stanje kvara mjerila u popisu se ne da provjeriti: %v", err)
+		}
+	})
+	if !stiglo && ctx.Err() == nil {
+		log.Printf("stanje kvara mjerila u popisu nije stiglo u roku; dovršava se u pozadini")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	return maps.Clone(stanja), maps.Clone(gotovo)
 }
 
 // znakIspravka su rečenice znaka uz letvu o ispravku po ručnom očitanju:
@@ -317,19 +378,34 @@ func znakIspravka(pomak int, ceka models.CekanjeRucnog) (teren, cekaRucno string
 	return teren, ceka.Recenica()
 }
 
-// znakLetve je znak uz jednu letvu: kvar koji traje (samo postaja, ne
-// objekt) i broj nedavnih skokova kad ih je dosta. Vodomjer ustave ili
-// crpne stanice nema znaka, a izuzeta letva samo uz ručnu oznaku kvara.
-func (h *ReadingsHandler) znakLetve(ctx context.Context, m KvaroviMjerila, g models.GaugeSummary, skokova int) ZnakLetve {
-	if g.Kind == models.StructureKindSluice || g.Kind == models.StructureKindPumpingStation {
+// kvarIzStanja pretvara pročitano stanje šifre u okvir kvara i javlja je li
+// provjera izostala (istek roka ili greška).
+func kvarIzStanja(ctx context.Context, m KvaroviMjerila, sifra string, stanja map[string]*plato.Kvar, gotovo map[string]bool) (*KvarLetve, bool) {
+	if sifra == "" {
+		return nil, false
+	}
+	if !gotovo[sifra] {
+		return nil, true
+	}
+	if kv := stanja[sifra]; kv != nil {
+		return okvirKvara(ctx, m, kv), false
+	}
+	return nil, false
+}
+
+// znakLetve je znak uz jednu letvu iz već pročitanih stanja mjerila: kvar
+// koji traje, neprovjereno stanje kad provjera nije stigla i broj nedavnih
+// skokova kad ih je dosta. Vodomjer ustave ili crpne stanice nema znaka, a
+// izuzeta letva samo uz ručnu oznaku kvara ili neprovjereno stanje.
+func znakLetve(ctx context.Context, m KvaroviMjerila, g models.GaugeSummary, sifra string, stanja map[string]*plato.Kvar, gotovo map[string]bool, skokova int) ZnakLetve {
+	if jeObjektBezZnaka(g) {
 		return ZnakLetve{}
 	}
-	sifra := sifraZnaka(ctx, m, g)
-	k := h.kvarLetve(ctx, m, sifra)
+	k, neprovjereno := kvarIzStanja(ctx, m, sifra, stanja, gotovo)
 	if sifra != "" && m.Izuzeta(ctx, sifra) {
-		return znakIzuzete(k)
+		return znakIzuzete(k, neprovjereno)
 	}
-	var z ZnakLetve
+	z := ZnakLetve{Neprovjereno: neprovjereno}
 	if skokova >= models.CestiSkokovi {
 		z.Skokova = skokova
 	}
@@ -349,8 +425,11 @@ func sifraZnaka(ctx context.Context, m KvaroviMjerila, g models.GaugeSummary) st
 }
 
 // znakIzuzete je znak izuzete letve (elektrana, akumulacija): samo kvar koji
-// je označio operater.
-func znakIzuzete(k *KvarLetve) ZnakLetve {
+// je označio operater, ili znak da provjera nije stigla.
+func znakIzuzete(k *KvarLetve, neprovjereno bool) ZnakLetve {
+	if neprovjereno {
+		return ZnakLetve{Neprovjereno: true}
+	}
 	if k == nil || !k.Oznacen {
 		return ZnakLetve{}
 	}

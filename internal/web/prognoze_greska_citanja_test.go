@@ -3,12 +3,14 @@ package web
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -69,14 +71,33 @@ func citacBezTablice(t *testing.T, put, tablica string) *CitacPrognoza {
 	return c
 }
 
+// uhvacenDnevnik čuva zapise dnevnika programa za provjeru u testu. Zaključava
+// se jer u njega mogu pisati i poslovi koje je stranica ostavila u pozadini.
+type uhvacenDnevnik struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (d *uhvacenDnevnik) Write(p []byte) (int, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.b.Write(p)
+}
+
+func (d *uhvacenDnevnik) String() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.b.String()
+}
+
 // hvatajDnevnik preusmjerava log.Printf u spremnik dok test traje.
-func hvatajDnevnik(t *testing.T) *bytes.Buffer {
+func hvatajDnevnik(t *testing.T) *uhvacenDnevnik {
 	t.Helper()
-	var buf bytes.Buffer
+	d := &uhvacenDnevnik{}
 	stari := log.Writer()
-	log.SetOutput(&buf)
+	log.SetOutput(d)
 	t.Cleanup(func() { log.SetOutput(stari) })
-	return &buf
+	return d
 }
 
 // Kad se baza prognoza ne da pročitati, stranica i izvoz ne smiju tvrditi da
@@ -465,5 +486,314 @@ func TestPomocnikPrognozeGreskeCitanja(t *testing.T) {
 		if !strings.Contains(dnevnik.String(), "no such table: "+tablica) {
 			t.Errorf("uzrok za %s nije u dnevniku: %q", tablica, dnevnik.String())
 		}
+	}
+}
+
+// Kad se izdanje prognoze ne da pročitati, graf na stranici letve i dalje
+// prikazuje mjerenja, a ispod grafa stoji jedna kratka rečenica da se
+// prognoza trenutačno ne da pročitati; za praznu bazu te rečenice nema.
+func TestPrikazZaLetvuGreskaCitanjaIzdanja(t *testing.T) {
+	izdano := time.Date(2026, 11, 4, 8, 0, 0, 0, time.UTC)
+	put := bazaPrognozaIzmisljena(t, izdano.Unix()/3600)
+	c := citacBezTablice(t, put, "izdane")
+
+	dnevnik := hvatajDnevnik(t)
+	h := NewPrognozeHandler(nil, func() *CitacPrognoza { return c }, nil)
+	p := h.PrikazZaLetvu(context.Background(), "osijek", "vodostaj")
+	if p == nil || len(p.Tocke) != 0 {
+		t.Fatalf("očekivan odgovor s porukom bez točaka prognoze, dobiveno: %+v", p)
+	}
+	if !strings.Contains(dnevnik.String(), "no such table: izdane") {
+		t.Errorf("greška čitanja izdanja nije u dnevniku: %q", dnevnik.String())
+	}
+	if bez := h.PrikazZaLetvu(context.Background(), "s-bez-prognoze", "vodostaj"); bez != nil {
+		t.Errorf("letva koju prognoza ne čita ne smije dobiti poruku: %+v", bez)
+	}
+
+	g := crtajNizSPrognozom(nizOcitanja(izdano, 24), "vodostaj", nil, nil, p)
+	if g == nil || g.ImaPrognozu || len(g.Points) == 0 {
+		t.Fatalf("graf mjerenja mora ostati bez crte prognoze: %+v", g)
+	}
+	if g.PrognozaNatpis != "Prognoza se trenutačno ne da pročitati." {
+		t.Errorf("natpis ispod grafa: %q", g.PrognozaNatpis)
+	}
+
+	html := iscrtaj(t, "reading_history.html", ReadingHistoryData{
+		CurrentUser: &models.User{FullName: "Iva Ivić"}, ActiveNav: "readings",
+		GaugeName: "Donja", Chart: g,
+	})
+	if !strings.Contains(html, "<svg") || !strings.Contains(html, "Prognoza se trenutačno ne da pročitati.") {
+		t.Errorf("stranica letve nema graf ili poruku nepročitane prognoze")
+	}
+	if strings.Contains(html, "s prognozom") || strings.Contains(html, "graf-legenda") {
+		t.Errorf("stranica letve pokazuje legendu prognoze iako prognoza nije pročitana")
+	}
+
+	// Prazna baza prognoza (bez izdanja): i dalje vraća nil, bez poruke greške.
+	praznaPut := filepath.Join(t.TempDir(), "prazna.db")
+	db, err := prognoza.Otvori(praznaPut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	cPrazna, err := OtvoriPrognoze(praznaPut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cPrazna.Close() })
+	hPrazna := NewPrognozeHandler(nil, func() *CitacPrognoza { return cPrazna }, nil)
+	if got := hPrazna.PrikazZaLetvu(context.Background(), "s-donja", "vodostaj"); got != nil {
+		t.Errorf("prazna baza mora vratiti nil, dobiveno: %+v", got)
+	}
+}
+
+// Kad se tuđe prognoze ili izbor rezervi ne daju pročitati, stranica Prognoze
+// i dalje prikazuje satne prognoze, a uz kartice i u izvozu piše što nije
+// pročitano.
+func TestPrognozeGreskaCitanjaTudihIRezervi(t *testing.T) {
+	izdano := time.Date(2026, 11, 4, 8, 0, 0, 0, time.UTC).Unix() / 3600
+	var nilC *CitacPrognoza
+	if m, err := nilC.Izbor(satOdEpohe(izdano)); err != nil || len(m) != 0 {
+		t.Errorf("nil Izbor: %v %v", m, err)
+	}
+	if m, err := nilC.Tude("hv", satOdEpohe(izdano)); err != nil || len(m) != 0 {
+		t.Errorf("nil Tude: %v %v", m, err)
+	}
+
+	for tablica, trazeniTekst := range map[string]string{
+		"tude":  "tuđe prognoze",
+		"izbor": "podaci o rezervama",
+	} {
+		put := bazaPrognozaIzmisljena(t, izdano)
+		c := citacBezTablice(t, put, tablica)
+		dnevnik := hvatajDnevnik(t)
+		h := NewPrognozeHandler(nil, func() *CitacPrognoza { return c }, nil)
+		data := h.podaci(httptest.NewRequest(http.MethodGet, "/prognoze?sektor=Z", nil), "")
+		if data.Nema || len(data.Letve) != 2 {
+			t.Fatalf("%s: satne prognoze ne smiju nestati: Nema=%v letvi=%d", tablica, data.Nema, len(data.Letve))
+		}
+		if !strings.Contains(dnevnik.String(), "no such table: "+tablica) {
+			t.Errorf("%s: greška nije u dnevniku: %q", tablica, dnevnik.String())
+		}
+		data.CurrentUser = &models.User{FullName: "Iva Ivić"}
+		html := iscrtaj(t, "prognoze.html", data)
+		if !strings.Contains(html, trazeniTekst) || !strings.Contains(html, "Pokušaj ponovno") {
+			t.Errorf("%s: na stranici nedostaje %q ili Pokušaj ponovno", tablica, trazeniTekst)
+		}
+	}
+
+	// Kad istodobno zakažu i izbor rezervi i tuđe prognoze, oba dijela ulaze
+	// u istu rečenicu na stranici i u Excel izvozu, a pomoćnik i dalje radi.
+	putOba := bazaPrognozaIzmisljena(t, izdano)
+	db, err := prognoza.Otvori(putOba)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`DROP TABLE izbor; DROP TABLE tude`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	cOba, err := OtvoriPrognoze(putOba)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cOba.Close() })
+
+	dnevnik := hvatajDnevnik(t)
+	h := NewPrognozeHandler(nil, func() *CitacPrognoza { return cOba }, nil)
+	data := h.podaci(httptest.NewRequest(http.MethodGet, "/prognoze?sektor=Z", nil), "")
+	const oba = "Trenutačno se ne daju pročitati: podaci o rezervama i kiši, tuđe prognoze."
+	if data.BezDijelova != oba {
+		t.Errorf("BezDijelova = %q, želim %q", data.BezDijelova, oba)
+	}
+	w := izvezi(h, "")
+	if w.Code != http.StatusOK || !strings.Contains(tekstZipa(t, w.Body.Bytes()), oba) {
+		t.Errorf("izvoz bez rezervi i tuđih: status %d", w.Code)
+	}
+	s := &Server{prognoze: cOba, prognozeH: h}
+	if _, err := s.PrognozePomocnika().osnovaIzdanja(context.Background(), time.Time{}); err != nil {
+		t.Errorf("pomoćnik osnovaIzdanja: %v", err)
+	}
+	if _, err := s.PrognozePomocnika().Kisa(context.Background(), time.Time{}); err != nil {
+		t.Errorf("pomoćnik Kisa: %v", err)
+	}
+	if _, err := s.PrognozePomocnika().Skupine(context.Background(), satOdEpohe(izdano)); err == nil || !strings.Contains(err.Error(), "no such table: tude") {
+		t.Errorf("pomoćnik Skupine mora javiti da se tuđe prognoze ne daju pročitati: %v", err)
+	}
+	if !strings.Contains(dnevnik.String(), "no such table: izbor") || !strings.Contains(dnevnik.String(), "no such table: tude") {
+		t.Errorf("greške pomoćnika nisu u dnevniku: %q", dnevnik.String())
+	}
+}
+
+// Kad se polazišta prognoze ne daju pročitati za karticu kiše po slivovima,
+// kartica i dalje prikazuje kišu, a uz nju piše da polazišta nisu pročitana.
+func TestKisaSlivovaGreskaCitanjaPolazista(t *testing.T) {
+	izdano := time.Date(2026, 11, 4, 8, 0, 0, 0, time.UTC)
+	put := bazaPrognozaIzmisljena(t, izdano.Unix()/3600)
+
+	// Ispravna baza: polazišta se pročitaju bez napomene o grešci.
+	cOK, err := OtvoriPrognoze(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cOK.Close() })
+	sOK := &Server{
+		prognoze: cOK,
+		kisaSlivova: func(context.Context) ([]prognoza.StanjeSliva, map[string][]prognoza.DnevnaIzdana, error) {
+			return []prognoza.StanjeSliva{{Sliv: "A", Ima: true, ImaPalo72: true, ImaDolazi48: true, Pragovi: probniPragovi()}},
+				map[string][]prognoza.DnevnaIzdana{"s-donja": {{Letva: "s-donja", Izdano: izdano.Unix() / 3600, Dan: 1, Vrijednost: 150}}},
+				nil
+		},
+	}
+	if pOK := sOK.podaciKiseSlivova(context.Background()); strings.Contains(pOK.Djelomicno, "Polazišta prognoze") {
+		t.Errorf("ispravna baza ne smije imati napomenu o polazištima: %q", pOK.Djelomicno)
+	}
+
+	c := citacBezTablice(t, put, "izdane")
+	dnevnik := hvatajDnevnik(t)
+	s := &Server{
+		prognoze: c,
+		kisaSlivova: func(context.Context) ([]prognoza.StanjeSliva, map[string][]prognoza.DnevnaIzdana, error) {
+			return []prognoza.StanjeSliva{{Sliv: "A", Ima: true, ImaPalo72: true, ImaDolazi48: true, Pragovi: probniPragovi()}},
+				map[string][]prognoza.DnevnaIzdana{"s-donja": {{Letva: "s-donja", Izdano: izdano.Unix() / 3600, Dan: 1, Vrijednost: 150}}},
+				nil
+		},
+	}
+	p := s.podaciKiseSlivova(context.Background())
+	if !strings.Contains(p.Djelomicno, "Polazišta prognoze trenutačno se ne daju pročitati") {
+		t.Errorf("kartica kiše bez napomene o polazištima: Djelomicno=%q", p.Djelomicno)
+	}
+	// Drugo otvaranje kartice ne zatrpava dnevnik programa istom greškom.
+	_ = s.podaciKiseSlivova(context.Background())
+	if n := strings.Count(dnevnik.String(), "no such table: izdane"); n != 1 {
+		t.Errorf("greška čitanja polazišta zapisana %d puta, želim 1: %q", n, dnevnik.String())
+	}
+	// Kad kartica već ima poruku o djelomičnim podacima, napomena o polazištima
+	// nadovezuje se iza nje.
+	pDjel := kisaSlivovaPodaci{Djelomicno: "Za 1 međusliv podaci trenutačno nisu dostupni."}
+	dodajNapomenuPolazista(&pDjel, true)
+	if !strings.HasPrefix(pDjel.Djelomicno, "Za 1 međusliv") || !strings.Contains(pDjel.Djelomicno, "Polazišta prognoze trenutačno se ne daju pročitati") {
+		t.Errorf("spojena napomena: %q", pDjel.Djelomicno)
+	}
+}
+
+// Kad u bazi još nema izdanja (pa podaci nisu javili grešku čitanja), a
+// tablica namještenih pojasa ili promašaja se ne da pročitati, „O prognozi”
+// ne smije tvrditi da lanac još nije namješten, nego javlja grešku čitanja i
+// bilježi uzrok u dnevnik programa. Za ispravnu praznu bazu poruka ostaje ista.
+func TestMetodaGreskaCitanjaLanca(t *testing.T) {
+	praznaBaza := func(t *testing.T) string {
+		t.Helper()
+		put := filepath.Join(t.TempDir(), "bez_izdanja.db")
+		db, err := prognoza.Otvori(put)
+		if err != nil {
+			t.Fatal(err)
+		}
+		db.Close()
+		return put
+	}
+
+	// Ispravna baza bez izdanja i bez lanca: i dalje piše da nema namještenog lanca.
+	var nilC *CitacPrognoza
+	if p, pr, err := nilC.Namjesteno(); err != nil || p != nil || pr != nil {
+		t.Errorf("nil Namjesteno: %v %v %v", p, pr, err)
+	}
+	cPrazna, err := OtvoriPrognoze(praznaBaza(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cPrazna.Close() })
+	hPrazna := NewPrognozeHandler(nil, func() *CitacPrognoza { return cPrazna }, nil)
+	if m := hPrazna.metoda(httptest.NewRequest(http.MethodGet, "/prognoze/o-prognozi", nil)); !strings.Contains(m.BezLetvi, "još nema namještenog lanca") {
+		t.Errorf("ispravna prazna baza: %q", m.BezLetvi)
+	}
+
+	// Bez tablice pojasi ili promasaji (dok je izdane prazna, pa Pregled ne pada):
+	// „O prognozi” mora javiti grešku čitanja i zapisati uzrok u dnevnik.
+	for _, tablica := range []string{"pojasi", "promasaji"} {
+		c := citacBezTablice(t, praznaBaza(t), tablica)
+		dnevnik := hvatajDnevnik(t)
+		h := NewPrognozeHandler(nil, func() *CitacPrognoza { return c }, nil)
+		m := h.metoda(httptest.NewRequest(http.MethodGet, "/prognoze/o-prognozi", nil))
+		if strings.Contains(m.BezLetvi, "još nema namještenog lanca") {
+			t.Errorf("%s: O prognozi tvrdi da lanac nije namješten pri grešci čitanja: %q", tablica, m.BezLetvi)
+		}
+		if !strings.Contains(m.BezLetvi, "ne da pročitati") {
+			t.Errorf("%s: O prognozi bez poruke o grešci čitanja: %q", tablica, m.BezLetvi)
+		}
+		if !strings.Contains(dnevnik.String(), "no such table: "+tablica) {
+			t.Errorf("%s: greška čitanja nije u dnevniku: %q", tablica, dnevnik.String())
+		}
+		// Ostali pozivatelji (stanjaModela i racuniModela) ne padaju pri grešci.
+		_ = h.stanjaModela()
+		_ = h.racuniModela()
+	}
+
+	// Lanac je namješten, a samo se rasponi ne daju pročitati: tablica letvi i
+	// slika lanca ostaju, uz napomenu na stranici.
+	izdano := time.Date(2026, 11, 4, 8, 0, 0, 0, time.UTC).Unix() / 3600
+	put := bazaPrognozaIzmisljena(t, izdano)
+	c, err := OtvoriPrognoze(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	hvatajDnevnik(t)
+	h := NewPrognozeHandler(nil, func() *CitacPrognoza { return c }, nil)
+	r := httptest.NewRequest(http.MethodGet, "/prognoze/o-prognozi", nil)
+	data, m := h.podaci(r, ""), h.metoda(r)
+	if m.BezRaspona != "" {
+		t.Errorf("napomena uz ispravnu bazu: %q", m.BezRaspona)
+	}
+	m.Letve, m.Lanac = nil, nil
+	h.popuniPostajeMetode(r, citacBezTablice(t, put, "promasaji"), data, &m)
+	if len(m.Letve) == 0 || m.Lanac == nil || m.BezLetvi != "" {
+		t.Errorf("tablica i lanac su nestali kad se ne daju pročitati samo rasponi: letvi %d, lanac %v, %q", len(m.Letve), m.Lanac != nil, m.BezLetvi)
+	}
+	m.CurrentUser = &models.User{FullName: "Iva Ivić"}
+	if html := iscrtaj(t, "prognoze_metoda.html", m); !strings.Contains(html, "Raspon se trenutačno ne da pročitati. Pokušaj ponovno.") {
+		t.Error("stranica ne kaže da se rasponi ne daju pročitati")
+	}
+}
+
+// Kad se opcije načina prikaza ne daju pročitati, stranica Prognoze i izvoz
+// koriste zadani način prikaza i kratko javljaju da je prikaz zadani jer se
+// spremljene opcije ne daju pročitati.
+func TestPrognozeGreskaCitanjaOpcijaPrikaza(t *testing.T) {
+	izdano := time.Date(2026, 11, 4, 8, 0, 0, 0, time.UTC).Unix() / 3600
+	put := bazaPrognozaIzmisljena(t, izdano)
+	c, err := OtvoriPrognoze(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+
+	dnevnik := hvatajDnevnik(t)
+	h := NewPrognozeHandler(predlozakStranice(t, "prognoze.html"), func() *CitacPrognoza { return c }, nil)
+	h.SetOpcije(func(context.Context) (models.Opcije, error) {
+		return models.Opcije{}, errors.New("oštećene opcije")
+	}, nil)
+
+	w := httptest.NewRecorder()
+	r := zahtjevOsobe(http.MethodGet, "/prognoze", "", &models.UserPermissions{})
+	h.ShowPrognoze(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("ShowPrognoze: status %d (%s)", w.Code, w.Body.String())
+	}
+	html := w.Body.String()
+	if !strings.Contains(html, "Prikaz je zadani") || !strings.Contains(html, "ne daju pročitati") {
+		t.Errorf("stranica ne javlja da je prikaz zadani zbog greške čitanja opcija")
+	}
+	if strings.Contains(html, "oštećene opcije") {
+		t.Errorf("tehnička greška opcija procurila na stranicu")
+	}
+	if !strings.Contains(dnevnik.String(), "oštećene opcije") {
+		t.Errorf("uzrok nije zapisan u dnevnik programa: %q", dnevnik.String())
+	}
+
+	// Excel izvoz također nosi kratku poruku o zadanom prikazu.
+	wx := izvezi(h, "")
+	if wx.Code != http.StatusOK || !strings.Contains(tekstZipa(t, wx.Body.Bytes()), "Prikaz je zadani") {
+		t.Errorf("izvoz bez poruke o zadanom prikazu: status %d", wx.Code)
 	}
 }

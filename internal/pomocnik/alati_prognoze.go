@@ -77,7 +77,7 @@ type Izdanje struct {
 	Zastarjelo      string // upozorenje stranice kad je izdanje staro
 	// Dio izdanja koji se trenutačno ne da pročitati: bez ovoga bi izgledalo
 	// kao da ga u izdanju nema
-	DnevneNeprocitane, UpozorenjaNeprocitana bool
+	DnevneNeprocitane, UpozorenjaNeprocitana, IzborNeprocitan bool
 }
 
 // SatNiza je vrijednost niza u jednom satu od izdanja; Model kaže iz čega
@@ -463,6 +463,9 @@ func (i Izdanje) neprocitano() string {
 	}
 	if i.UpozorenjaNeprocitana {
 		s = append(s, "Upozorenja uz ovo izdanje trenutačno se ne daju pročitati, pa se ne vidi je li pri izdavanju sve radilo.")
+	}
+	if i.IzborNeprocitan {
+		s = append(s, "Podaci o rezervama i kiši ovog izdanja trenutačno se ne daju pročitati, pa se ne vidi iz čega je što računato.")
 	}
 	return strings.Join(s, " ")
 }

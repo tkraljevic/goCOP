@@ -341,15 +341,54 @@ func TestTudeZaPomocnika(t *testing.T) {
 		hu.UIzdanju.Tocke[1].Cm != 310 || hu.UIzdanju.Tocke[0].PlusMin != 10 || hu.Poslije.Tocke[0].Cm != 305 {
 		t.Errorf("mađarska: %+v, u izdanju %+v, poslije %+v", hu, hu.UIzdanju, hu.Poslije)
 	}
-	if izd, tocke, ok := (*CitacPrognoza)(nil).TudaLetve(prognoza.Podrijetlo, "p-donja", 0, math.MaxInt64); ok || izd != 0 || tocke != nil {
+	if izd, tocke, err := (*CitacPrognoza)(nil).TudaLetve(prognoza.Podrijetlo, "p-donja", 0, math.MaxInt64); err != nil || izd != 0 || tocke != nil {
 		t.Error("tuđa bez čitača")
 	}
-	if tudeIzdanje(0, nil, false) != nil {
-		t.Error("tuđe izdanje bez točaka")
+	if izd, err := tudeIzdanje(0, nil, nil); izd != nil || err != nil {
+		t.Errorf("tuđe izdanje bez točaka: %+v, %v", izd, err)
 	}
 	s.Prognoze().Close()
-	if _, _, ok := s.Prognoze().TudaLetve(prognoza.Podrijetlo, "p-donja", 0, math.MaxInt64); ok {
-		t.Error("tuđa iz zatvorene baze")
+	if _, _, err := s.Prognoze().TudaLetve(prognoza.Podrijetlo, "p-donja", 0, math.MaxInt64); err == nil {
+		t.Error("tuđa iz zatvorene baze nije javila grešku")
+	}
+}
+
+// Kad se tuđe prognoze ne daju pročitati, usporedba javlja grešku, a ne da
+// tuđe prognoze za letvu nema.
+func TestTudeZaPomocnikaNeprocitane(t *testing.T) {
+	put := bazaPomocnika(t)
+	s := posluziteljPomocnika(t, put)
+	c := citacBezTablice(t, put, "tude")
+	s.prognoze = c
+	if tude, err := s.PrognozePomocnika().Tude(context.Background(), "p-donja", izdanoPomocnika); err == nil {
+		t.Errorf("nepročitane tuđe prognoze: %+v bez greške", tude)
+	}
+	if skupine, err := s.PrognozePomocnika().Skupine(context.Background(), izdanoPomocnika); err == nil {
+		t.Errorf("nepročitane tuđe prognoze: skupine %+v bez greške", skupine)
+	}
+}
+
+// Kad se kiša izdanja ili izbor rezervi ne daju pročitati, pomoćnik to javlja
+// uz izdanje; kad se daju, oznake nema.
+func TestKisaIzdanjaNeprocitanaZaPomocnika(t *testing.T) {
+	ctx := context.Background()
+	for _, x := range []struct {
+		tablica       string
+		kisa, rezerve bool
+	}{{"", false, false}, {"kisa_izdanja", true, false}, {"izbor", true, true}} {
+		put := bazaPomocnika(t)
+		s := posluziteljPomocnika(t, put)
+		if x.tablica != "" {
+			s.prognoze = citacBezTablice(t, put, x.tablica)
+		}
+		k, err := s.PrognozePomocnika().Kisa(ctx, izdanoPomocnika)
+		if err != nil || k.Izdano.IsZero() || k.IzdanjeNeprocitano != x.kisa {
+			t.Errorf("bez tablice %q: kiša izdana %v, nepročitano %v, greška %v", x.tablica, k.Izdano, k.IzdanjeNeprocitano, err)
+		}
+		izd, err := s.PrognozePomocnika().Izdanje(ctx, "p-donja", izdanoPomocnika)
+		if err != nil || izd.Izdanje.IzborNeprocitan != x.rezerve {
+			t.Errorf("bez tablice %q: rezerve nepročitane %v, greška %v", x.tablica, izd.Izdanje.IzborNeprocitan, err)
+		}
 	}
 }
 
@@ -360,7 +399,7 @@ func TestKisaZaPomocnika(t *testing.T) {
 	s := posluziteljPomocnika(t, bazaPomocnika(t))
 	kraj, vrh := izdanoPomocnika.Add(48*time.Hour), izdanoPomocnika.Add(96*time.Hour)
 	s.kisaSlivova = func(context.Context) ([]prognoza.StanjeSliva, map[string][]prognoza.DnevnaIzdana, error) {
-		return []prognoza.StanjeSliva{{Sliv: "P1", Ima: true, Palo24: 12, Palo72: 30, Dolazi48: 20, Razina: 1, Zasto: "palo",
+		return []prognoza.StanjeSliva{{Sliv: "P1", Ima: true, ImaPalo72: true, ImaDolazi48: true, Palo24: 12, Palo72: 30, Dolazi48: 20, Razina: 1, Zasto: "palo",
 				Ucestalost: "tri puta godišnje", Letve: []string{"p-donja"}, Poslije48: 3, ImaPoslije48: true,
 				Pragovi: prognoza.PragoviKise{Dan1: [3]float64{10, 20, 30}, Dan3: [3]float64{25, 40, 60}, Godina: 30}},
 				{Sliv: "P2"}},

@@ -1,10 +1,12 @@
 package prognoza
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -253,8 +255,9 @@ func TestRazlogDnevnogZapisa(t *testing.T) {
 			", jer letva borovik nema mjerenja od 25. 11. u 12 h do 26. 11. u 4 h, a model traži potpune dane"},
 		"ulaz bez ijednog mjerenja i kiša": {"vuka", &NepotpuniDani{Letva: "vuka", Fali: []string{"bracevci", "oborina P"}},
 			", jer letva bracevci nema dovoljno mjerenja u zadnja četiri dana; nema kiše sliva P"},
-		"druga greška": {"vuka", fmt.Errorf("vuka: nema dnevnog niza u arhivi"), ": nema dnevnog niza u arhivi"},
-		"bez greške":   {"vuka", nil, ": nema naučenog dnevnog modela"},
+		"nema dnevnog niza": {"vuka", fmt.Errorf("vuka: nema dnevnog niza"), ": nema dnevnog niza u arhivi"},
+		"nepoznata greška":  {"vuka", fmt.Errorf("vuka: sqlite busy"), ": dnevna prognoza se nije dala izračunati"},
+		"bez greške":        {"vuka", nil, ": nema naučenog dnevnog modela"},
 	} {
 		if d := razlogDnevnogZapisa(x.letva, x.err); d != x.zelim {
 			t.Errorf("%s: %q, želim %q", ime, d, x.zelim)
@@ -568,6 +571,77 @@ func TestDnevniKrugZapisaOdmahZaRedom(t *testing.T) {
 		if dnevniZapisaURadu.Load() || dnevnihZa(i, "donja") != DnevniDosezi+1 {
 			t.Fatalf("%d. izdanje za redom: oznaka %v, dnevnih %d, upozorenja %v",
 				n+1, dnevniZapisaURadu.Load(), dnevnihZa(i, "donja"), i.Upozorenja)
+		}
+	}
+}
+
+// Tehničke greške iz učenja ili kruga dnevnih zapisa ne idu u tekst napomene
+// nego u dnevnik programa, dok poruke provjere neispravnog zapisa ostaju.
+func TestPrimiDnevneZapisaBezTehnickihGresaka(t *testing.T) {
+	var dnevnik bytes.Buffer
+	stari := log.Writer()
+	log.SetOutput(&dnevnik)
+	t.Cleanup(func() { log.SetOutput(stari) })
+
+	// Neispravan zapis zadrži poruku provjere, a SQL greška pri učenju daje opći tekst.
+	i := &Ishod{}
+	i.primiDnevneZapisa(
+		izvodDnevnihZapisa{bez: map[string]error{"donja": errors.New("sql: database is closed")}},
+		map[string]error{"prazna": errors.New("dnevni model nema ni ulaz ni sliv; izaberi barem jedno")},
+	)
+	if len(i.Upozorenja) != 2 {
+		t.Fatalf("upozorenja: %+v", i.Upozorenja)
+	}
+	nadjenDonja, nadjenPrazna := false, false
+	for _, u := range i.Upozorenja {
+		if u.Letva == "donja" {
+			nadjenDonja = true
+			if u.Opis != "nema dnevne prognoze: dnevna prognoza se nije dala izračunati" {
+				t.Errorf("donja: %q", u.Opis)
+			}
+		}
+		if u.Letva == "prazna" {
+			nadjenPrazna = true
+			if u.Opis != "nema dnevne prognoze: dnevni model nema ni ulaz ni sliv; izaberi barem jedno" {
+				t.Errorf("prazna: %q", u.Opis)
+			}
+		}
+	}
+	if !nadjenDonja || !nadjenPrazna {
+		t.Errorf("nedostaje upozorenje: %+v", i.Upozorenja)
+	}
+	if !strings.Contains(dnevnik.String(), "sql: database is closed") {
+		t.Errorf("tehnička greška nije u dnevniku: %q", dnevnik.String())
+	}
+
+	// Greška cijelog kruga: panika, otkazivanje i nepoznata greška bez tehničkog teksta.
+	for ime, tc := range map[string]struct {
+		err      error
+		zelim    string
+		zabranj  string
+		uDnevnik string
+	}{
+		"panika":    {errors.New("greška u računu: runtime panic detalj"), "greška u računu", "runtime panic", ""},
+		"otkazano":  {context.Canceled, "računanje je prekinuto", "context canceled", "context canceled"},
+		"rok":       {errors.New("računanje traje dulje od 10 s"), "računanje traje dulje od 10 s", "", ""},
+		"zauzeto":   {errors.New("prethodno računanje još nije gotovo"), "prethodno računanje još nije gotovo", "", ""},
+		"nepoznata": {errors.New("sql: malformed"), "dnevna prognoza se nije dala izračunati", "sql:", "sql: malformed"},
+	} {
+		dnevnik.Reset()
+		j := &Ishod{}
+		j.primiDnevneZapisa(izvodDnevnihZapisa{greska: tc.err}, nil)
+		if len(j.Upozorenja) != 1 {
+			t.Fatalf("%s: upozorenja %+v", ime, j.Upozorenja)
+		}
+		opis := j.Upozorenja[0].Opis
+		if !strings.HasSuffix(opis, ": "+tc.zelim) {
+			t.Errorf("%s: opis %q, očekivan kraj %q", ime, opis, ": "+tc.zelim)
+		}
+		if tc.zabranj != "" && strings.Contains(opis, tc.zabranj) {
+			t.Errorf("%s: opis sadrži tehnički tekst %q: %q", ime, tc.zabranj, opis)
+		}
+		if tc.uDnevnik != "" && !strings.Contains(dnevnik.String(), tc.uDnevnik) {
+			t.Errorf("%s: greška %q nije u dnevniku: %q", ime, tc.uDnevnik, dnevnik.String())
 		}
 	}
 }

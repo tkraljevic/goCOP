@@ -79,7 +79,7 @@ func TestKarticaJacihOborinaNepoznato(t *testing.T) {
 
 	// Svi slivovi ocijenjeni i nema jače kiše -> zelena kvačica.
 	k = karticaJacihOborina(kisaSlivovaPodaci{Slivovi: []SlivUKisi{
-		{StanjeSliva: prognoza.StanjeSliva{Sliv: "A", Ima: true, Pragovi: probniPragovi()}, Naziv: "Gornja Drava"},
+		{StanjeSliva: prognoza.StanjeSliva{Sliv: "A", Ima: true, ImaPalo72: true, ImaDolazi48: true, Pragovi: probniPragovi()}, Naziv: "Gornja Drava"},
 	}}, sadNaslovne)
 	if k.Prazno == nil || k.Prazno.Vrsta != PraznoGotovo || k.Prazno.Tekst != "Nema jače kiše." || k.Napomena != "" {
 		t.Errorf("sve ocijenjeno mirno: prazno=%+v napomena=%q", k.Prazno, k.Napomena)
@@ -106,7 +106,7 @@ func TestRecenicaKiseNepoznato(t *testing.T) {
 	}
 	// Djelomično bez jače kiše.
 	s := recenicaKise([]prognoza.StanjeSliva{
-		{Sliv: "A", Ima: true, Pragovi: probniPragovi()},
+		{Sliv: "A", Ima: true, ImaPalo72: true, ImaDolazi48: true, Pragovi: probniPragovi()},
 		{Sliv: "B", Ima: false},
 		{Sliv: "C", Ima: true},
 	}, nil)
@@ -115,14 +115,14 @@ func TestRecenicaKiseNepoznato(t *testing.T) {
 	}
 	// Djelomično uz jaču kišu.
 	s = recenicaKise([]prognoza.StanjeSliva{
-		{Sliv: "A", Ima: true, Palo72: 80, Dolazi48: 10, Razina: 2, Pragovi: probniPragovi()},
+		{Sliv: "A", Ima: true, ImaPalo72: true, ImaDolazi48: true, Palo72: 80, Dolazi48: 10, Razina: 2, Pragovi: probniPragovi()},
 		{Sliv: "B", Ima: false},
 	}, nil)
 	if !strings.Contains(s, "Jača kiša na slivovima") || !strings.Contains(s, "B") {
 		t.Errorf("djelomično s jakom kišom: %q", s)
 	}
 	// Sve ocijenjeno i mirno.
-	if s := recenicaKise([]prognoza.StanjeSliva{{Sliv: "A", Ima: true, Pragovi: probniPragovi()}}, nil); s != "Na slivovima nema jače kiše, ni u zadnja tri dana ni u prognozi za sljedeća dva." {
+	if s := recenicaKise([]prognoza.StanjeSliva{{Sliv: "A", Ima: true, ImaPalo72: true, ImaDolazi48: true, Pragovi: probniPragovi()}}, nil); s != "Na slivovima nema jače kiše, ni u zadnja tri dana ni u prognozi za sljedeća dva." {
 		t.Errorf("sve mirno: %q", s)
 	}
 }
@@ -147,7 +147,7 @@ func TestRijetkostKiseBezPovijesti(t *testing.T) {
 	if bezPraga.Rijetko == "uobičajeno" || !strings.Contains(bezPraga.Rijetko, "povijesti") {
 		t.Errorf("bez pragova: %q", bezPraga.Rijetko)
 	}
-	sPragom := redakSliva(SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "G", Ima: true, Palo24: 5, Pragovi: probniPragovi()}})
+	sPragom := redakSliva(SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "G", Ima: true, ImaPalo72: true, ImaDolazi48: true, Palo24: 5, Pragovi: probniPragovi()}})
 	if sPragom.Rijetko != "uobičajeno" {
 		t.Errorf("s pragovima ispod praga: %q", sPragom.Rijetko)
 	}

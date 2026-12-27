@@ -186,6 +186,10 @@ type AktiPageData struct {
 	// ovjerom (Odluke (8. 10. 2026.), pitanje 19); nil za ovjeren akt i za
 	// onoga tko s nacrtom ne radi
 	Pregled *service.PregledPrimatelja
+	// PopisSaPapira su primatelji iz nacrta kako stoje na ispisu, uz polje za
+	// sken; OtisakPopisa je otisak tog popisa (service.OtisakPopisaNacrta)
+	PopisSaPapira []PrimateljSaPapira
+	OtisakPopisa  string
 	// PitanjeVrijedi je pitanje uz „Vrijedi od” izvan uobičajenog raspona
 	// koje ovjera nacrta postavlja (pitanje 17); prazno kad potvrda ne treba
 	PitanjeVrijedi string
@@ -1066,7 +1070,31 @@ func pregledPrimatelja(ctx context.Context, s *service.AktService, a *models.Akt
 	}
 	p := s.PregledPrimatelja(ctx, a)
 	data.Pregled = &p
+	if data.SmijeOvjeriti {
+		data.PopisSaPapira, data.OtisakPopisa = popisSaPapira(a.Primatelji), service.OtisakPopisaNacrta(a)
+	}
 	data.PitanjeVrijedi = service.PitanjeVrijediZaOvjeru(*a, time.Now())
+}
+
+// PrimateljSaPapira je redak popisa „O tome obavijest” kako stoji na ispisu
+type PrimateljSaPapira struct {
+	Broj         string // „3.”, a kod podstavke „–”
+	Naziv, Email string
+}
+
+// popisSaPapira je popis primatelja s brojevima kao na ispisu nacrta, da se
+// može usporediti s potpisanim papirom
+func popisSaPapira(primatelji []models.AktPrimatelj) []PrimateljSaPapira {
+	brojevi := models.RedniBrojevi(primatelji)
+	out := make([]PrimateljSaPapira, 0, len(primatelji))
+	for i, p := range primatelji {
+		r := PrimateljSaPapira{Broj: fmt.Sprintf("%d.", brojevi[i]), Naziv: p.Naziv, Email: p.Email}
+		if p.Podstavka() {
+			r.Broj, r.Naziv = "–", p.NazivBezCrtice()
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 // potvrdaOvjere su potvrde iz obrasca ovjere: otisak popisa primatelja koji
@@ -1076,6 +1104,7 @@ func potvrdaOvjere(r *http.Request) service.PotvrdaOvjere {
 	return service.PotvrdaOvjere{
 		Otisak:       r.FormValue("otisak"),
 		OtisakNacrta: r.FormValue("otisak_nacrta"),
+		OtisakPopisa: r.FormValue("otisak_popisa"),
 		Primatelji:   r.FormValue("potvrda_primatelja") == "1",
 		Vrijedi:      r.FormValue("potvrda_vrijedi") == "1",
 		Kvar:         r.FormValue("potvrda_kvar") == "1",

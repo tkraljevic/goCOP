@@ -196,6 +196,33 @@ func cekao(ctx context.Context, d time.Duration) {
 	}
 }
 
+// URokuUredjaja pokreće rad i čeka ga najviše koliko smije uRoku
+// (cekanjeUredjaja), pa javlja je li stigao. Rad koji ne stigne nastavlja se
+// u pozadini, najviše rokPozadine, i kad korisnik zatvori stranicu.
+func URokuUredjaja(ctx context.Context, rad func(context.Context)) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	pozadina, odustani := context.WithTimeout(context.WithoutCancel(ctx), rokPozadine)
+	kraj := make(chan struct{})
+	go func() {
+		defer odustani()
+		defer close(kraj)
+		rad(pozadina)
+	}()
+	pocetak := time.Now()
+	defer func() { cekao(ctx, time.Since(pocetak)) }()
+	rok := time.NewTimer(cekanjeUredjaja(ctx))
+	defer rok.Stop()
+	select {
+	case <-kraj:
+		return true
+	case <-rok.C:
+	case <-ctx.Done():
+	}
+	return false
+}
+
 // vecProcitano je stanje letava sifre koje je raniji poziv istog prikaza već
 // pročitao, i šifre onih koje tek treba pročitati. zbirka bira koje se
 // stanje gleda (razdoblja ili uredjaji).

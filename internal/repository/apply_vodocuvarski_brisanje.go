@@ -1,6 +1,10 @@
 package repository
 
-import "gocop/internal/models"
+import (
+	"slices"
+
+	"gocop/internal/models"
+)
 
 // Brisanje nacrta i bilješka s drugog čvora (Odluke (8. 10. 2026.),
 // pitanje 7). Brisanje nacrta odnosi ono što je čvor koji briše znao, a
@@ -29,7 +33,25 @@ func ostatakNakonBrisanja(verzije []verzijaLista, i int) (verzijaLista, bool) {
 // Zaključen list (predan, prenesen) brisanje nacrta ne dira.
 func brisanjeZnaTekst(w, v verzijaLista) bool {
 	return w.arhivirana && prednostVerzije(w.list) == prednostNacrta && prednostVerzije(v.list) == prednostNacrta &&
-		v.list.NapisanoAt != nil && !v.list.NapisanoAt.After(napisano(w.list))
+		v.list.NapisanoAt != nil && tekstNijeNoviji(v, w)
+}
+
+// tekstNijeNoviji javlja da vodočuvarov tekst verzije v nije noviji od onoga
+// u kasnijoj verziji w. Brisanje koje nosi nemoguće vrijeme upisa (godina 1
+// ili ranije) ne kaže što je vidjelo, pa se gleda sam tekst: obrisan je onaj
+// koji brisanje ima, a drukčiji, možda napisan na drugom računalu, ostaje.
+func tekstNijeNoviji(v, w verzijaLista) bool {
+	if !napisano(v.list).After(napisano(w.list)) {
+		return true
+	}
+	return w.arhivirana && w.list.NapisanoAt != nil && w.list.NapisanoAt.Year() <= 1 && istiTekst(v.list, w.list)
+}
+
+// istiTekst javlja je li vodočuvar u oba lista upisao isto (tekst, radno
+// vrijeme i stanje zadataka) i ima li b sve fotografije lista a
+func istiTekst(a, b models.VodocuvarskiList) bool {
+	return tekstLista(&a) == tekstLista(&b) && slices.EqualFunc(a.Zadaci, b.Zadaci, istiOdgovor) &&
+		imaSve(b.Prilozi, a.Prilozi, oznakaPriloga)
 }
 
 // bezPoznatog je nacrt v bez vodočuvarova teksta (prilike, naredbe, opis,

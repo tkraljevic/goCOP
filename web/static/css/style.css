@@ -2495,6 +2495,9 @@ textarea {
 .pomoc-tekst li { margin-bottom: 0.4rem; }
 /* gumb i naziv polja iz obrasca, prikazani u tekstu kako izgledaju u programu */
 .btn.pomoc-gumb { min-height: 0; padding: 4px var(--space-12); pointer-events: none; vertical-align: middle; }
+/* ikona alata za crtanje na pločici, kao gumb na karti; u tamnoj temi svijetla na tamnom */
+.pomoc-alat { width: 20px; height: 20px; box-sizing: content-box; padding: 3px; border: 1px solid var(--border); border-radius: 6px; background: #fff; vertical-align: middle; }
+:root[data-theme="dark"] .pomoc-alat { background: transparent; border-color: #a8a5a0; filter: invert(1) brightness(1.25); }
 .pomoc-polje { text-transform: uppercase; font-size: 0.9em; letter-spacing: 0.03em; }
 .pomoc-pojmovi dt { font-weight: 700; color: var(--text-strong); margin-top: 0.6rem; }
 .pomoc-pojmovi dd { margin: 0.1rem 0 0; color: var(--text-secondary); }
@@ -2595,7 +2598,7 @@ textarea {
   .pomoc-podnaslovi nav { padding: 0 0.5rem 0.5rem; }
   .pomoc-podnaslovi nav::before { content: none; }
 }
-.detail-section[id], .pomoc-tekst li[id], .pomoc-tekst h3[id], .pomoc-tekst h4[id] { scroll-margin-top: calc(var(--vrh-visina, 4rem) + 1rem); }
+.detail-section[id], .pomoc-tekst li[id], .pomoc-tekst h3[id], .pomoc-tekst h4[id], .pomoc-tekst dt[id] { scroll-margin-top: calc(var(--vrh-visina, 4rem) + 1rem); }
 
 @media (max-width: 560px) {
   .pomoc-brzi > a { padding: 0.6rem; gap: 0.6rem; }
@@ -5201,9 +5204,10 @@ table.akt-poveznice { margin-top: 0.75rem; }
 .prog-sad-cm { font-size: 1.75rem; font-weight: 400; line-height: 34px; }
 .prog-sad-cm .prog-jed { font-size: inherit; }
 .prog-sad > .prog-druga { font-size: 1rem; color: var(--text-muted); }
-/* „prognoza polazi od …, mjerni uređaj je u kvaru” je dulji natpis: lomi se
-   u retke, da broj iznad ostane na zaslonu */
-.prog-sad > .prog-polazi { max-width: 14rem; font-size: 0.8125rem; line-height: 1.3; white-space: normal; }
+/* „prognoza polazi od …, mjerni uređaj je u kvaru” i dulji natpis uz zadnje
+   mjerenje lome se u retke, da broj iznad i ime letve ostanu na zaslonu */
+.prog-sad > .prog-polazi,
+.prog-sad > .prog-zadnje { max-width: 14rem; font-size: 0.8125rem; line-height: 1.3; white-space: normal; }
 /* Oznaka prelaska je ispunjena bojom faze, s obrubom u crti faze, kao dan u
    toj fazi; tekst je obične boje (u izvanrednom stanju svijetao na crvenom). */
 .prog-prelazak {
@@ -5267,7 +5271,8 @@ table.akt-poveznice { margin-top: 0.75rem; }
   .prog-sad { grid-column: 2; grid-row: 1 / 3; }
   .prog-sad-cm { font-size: 1.375rem; line-height: 27px; }
   .prog-sad > .prog-bez-mjerenja { font-size: 0.75rem; line-height: 1.3; }
-  .prog-sad > .prog-polazi { max-width: 9.5rem; font-size: 0.75rem; }
+  .prog-sad > .prog-polazi,
+  .prog-sad > .prog-zadnje { max-width: 9.5rem; font-size: 0.75rem; }
   .prog-termini {
     grid-auto-columns: calc((100% - 3 * 6px) / 4); gap: 6px; margin-top: 10px; overflow-x: auto;
     scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none;
@@ -7798,6 +7803,15 @@ button.karta-nedostaje-ucrtaj { padding: 0; border: 0; background: none; font-fa
   align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; padding: 2px 0; border: 0; background: none;
   color: #173e74; font: inherit; font-weight: 600; cursor: pointer;
 }
+/* radnje uz alat (Završi, Gotovo, GeoJSON) izlaze desno iz trake, pa ih ona ne
+   smije odrezati; kutove zato zaoble prvi i zadnji gumb */
+.leaflet-container .leaflet-pm-toolbar.leaflet-bar { overflow: visible; }
+.leaflet-container .leaflet-pm-toolbar a.leaflet-pm-action:hover,
+.leaflet-container .leaflet-pm-toolbar a.leaflet-pm-action:focus-visible { background: #4a4a4a; color: #fff; }
+/* na mobitelu dosegnu gumbe karte desno, pa moraju biti iznad njih */
+.karta-u-uredjivanju .leaflet-top.leaflet-left { z-index: 1001; }
+.leaflet-container .leaflet-pm-toolbar .button-container:first-child > a.leaflet-buttons-control-button { border-top-left-radius: calc(var(--r-kontrola) - 1px); border-top-right-radius: calc(var(--r-kontrola) - 1px); }
+.leaflet-container .leaflet-pm-toolbar .button-container:last-child > a.leaflet-buttons-control-button { border-bottom-left-radius: calc(var(--r-kontrola) - 1px); border-bottom-right-radius: calc(var(--r-kontrola) - 1px); }
 /* vlastiti alati među Geomanovima (karta-uredjivanje.js, alati) */
 .leaflet-pm-toolbar .gocop-pm-ucitaj { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2344474e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V3M7 8l5-5 5 5M4 15v5h16v-5'/%3E%3C/svg%3E"); }
 .leaflet-pm-toolbar .gocop-pm-izvezi { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2344474e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12M7 10l5 5 5-5M4 15v5h16v-5'/%3E%3C/svg%3E"); }
@@ -7805,6 +7819,10 @@ button.karta-nedostaje-ucrtaj { padding: 0; border: 0; background: none; font-fa
 .leaflet-pm-toolbar .gocop-pm-prianjanje { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2344474e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15M5 8l4 4M12 15l4 4'/%3E%3C/svg%3E"); }
 .leaflet-pm-toolbar .gocop-pm-ponisti { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2344474e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-4'/%3E%3C/svg%3E"); }
 .leaflet-pm-toolbar .gocop-pm-ponovi { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2344474e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15 14 5-5-5-5M20 9H9a5 5 0 0 0 0 10h4'/%3E%3C/svg%3E"); }
+/* ikone alata su tamnosive slike, pa ih u tamnoj temi treba posvijetliti */
+:root[data-theme="dark"] .leaflet-pm-toolbar .control-icon { filter: invert(1) brightness(1.25); }
+/* uključen alat: sjena se na tamnom ne vidi, pa ga označi boja, kao gumb Prekini crtu */
+:root[data-theme="dark"] .leaflet-pm-toolbar .button-container.active > .leaflet-buttons-control-button { background: var(--md-sys-color-secondary-container); box-shadow: none; }
 .leaflet-pm-toolbar .leaflet-buttons-control-button.pm-disabled { cursor: default; }
 .leaflet-pm-toolbar .leaflet-buttons-control-button.pm-disabled .control-icon { opacity: 0.35; }
 .leaflet-pm-actions-container .leaflet-pm-action.action-brisi-uputa { pointer-events: none; font-weight: 400; opacity: 0.85; }
@@ -7824,6 +7842,7 @@ button.karta-nedostaje-ucrtaj { padding: 0; border: 0; background: none; font-fa
   background: #fff; color: #9a3412; font-size: 11px; font-weight: 600; white-space: nowrap; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.3);
 }
 .karta-kraj-oznaka { font-weight: 700; }
+.karta-vide-krajevi .karta-km-oznaka span { transform: translate(-50%, calc(-100% - 22px)); }
 .karta-bez-oznaka-km .karta-km-oznaka { display: none; }
 .karta-ucrtavanje-prekidac { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 0.875rem; color: var(--text); cursor: pointer; }
 .karta-ucrtavanje-prekidac small { display: block; font-size: 0.75rem; color: var(--text-secondary); }
@@ -7860,6 +7879,13 @@ button.karta-nedostaje-ucrtaj { padding: 0; border: 0; background: none; font-fa
   .karta-slojevi-rucka, .karta-slojevi-glava { touch-action: none; }
   /* dok se crta, ploča je niža, da se vide karta i alati */
   .karta-u-uredjivanju .karta-slojevi { max-height: 42%; }
+}
+/* Poruka na Karti stoji lijevo od otvorene ploče, a ne ispod nje. Na mobitelu je
+   ploča dolje, pa je poruka na vrhu. Klik kroz poruku ide na kartu. */
+body:has(.karta-stranica) .toast-container { z-index: 10001; pointer-events: none; }
+body:has(.karta-stranica:not(.karta-slojevi-zatvoreno)) .toast-container { right: 396px; }
+@media (max-width: 839px) {
+  body:has(.karta-stranica:not(.karta-slojevi-zatvoreno)) .toast-container { top: calc(var(--vrh-visina, 64px) + 12px); left: 12px; right: 12px; bottom: auto; }
 }
 @media (max-width: 599px) {
   .karta-stranica { height: calc(100dvh - var(--vrh-visina, 64px) - var(--donja-visina, 80px)); }
@@ -9297,6 +9323,11 @@ summary.ocitanja-cip { padding-right: 8px; }
 .akt-ploca .akt-sken { gap: 12px; margin-bottom: 8px; }
 .akt-ploca .akt-sken .list-polje { margin: 0; }
 .akt-ploca .akt-sken .btn { width: 100%; }
+/* Popis primatelja uz polje za sken, za usporedbu s potpisanim papirom. */
+.akt-popis-ispisa .form-help { margin: 0 0 8px; }
+.akt-popis-ispisa ul { list-style: none; margin: 0; padding: 8px 12px; max-height: 14rem; overflow: auto; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 8px; font-size: 0.8125rem; line-height: 1.4; }
+.akt-popis-ispisa li { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr); padding: 2px 0; overflow-wrap: anywhere; }
+.akt-popis-ispisa-adresa { grid-column: 2; color: var(--md-sys-color-on-surface-variant); }
 .akt-jos { display: flex; flex-direction: column; padding-block: 8px; }
 .akt-jos h2 { margin: 4px 0 4px; font-size: 0.8125rem; font-weight: 400; color: var(--md-sys-color-on-surface-variant); }
 .akt-jos a { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; color: var(--md-sys-color-on-surface); text-decoration: none; font-size: 0.9375rem; }
