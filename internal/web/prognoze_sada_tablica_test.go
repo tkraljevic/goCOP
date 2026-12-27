@@ -333,7 +333,8 @@ func provjeriRedTablice(t *testing.T, s slucajTablice, sada, natpis string) {
 	opisane[0].SadaCmV, opisane[0].Dani = &v, []CelijaDana{{CmV: &kraj}}
 	zelimKretanje := "—"
 	if razlogKvaraTablice(natpis) == "" && natpis != "nije izmjereno" {
-		zelimKretanje = postajaSazetka{Sada: &cm, Dani: []*float64{&kraj}}.kretanje()
+		pol, _ := l.polazisteLanca("vodostaj")
+		zelimKretanje = postajaSazetka{Sada: &pol, Dani: []*float64{&kraj}}.kretanje()
 	}
 	if g := postajaIzLetve(opisane[0]).kretanje(); g != zelimKretanje {
 		t.Errorf("kretanje %q, želim %q", g, zelimKretanje)

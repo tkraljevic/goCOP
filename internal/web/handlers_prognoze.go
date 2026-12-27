@@ -190,8 +190,10 @@ type LetvaPrognoze struct {
 	ZadnjeMjerenje string
 	// SadaIzmjereno i SadaIzracunato stoje uz „sada” letve koja u satu
 	// izdanja nije izmjerena: kad je izmjereno ono što piše i koliko je za
-	// sat izdanja izračunato (opisiSada).
+	// sat izdanja izračunato (opisiSada). SadaPolazisteV je brojčani vodostaj
+	// od kojeg je prognoza krenula kad je u izdanju zapisan drukčiji od SadaCmV.
 	SadaIzmjereno, SadaIzracunato string
+	SadaPolazisteV                *float64
 	// SadaBezMjerenja i SadaRazlog su dva retka uz „sada” kad je ondje broj
 	// lanca jer letva nema mjerenja (bezMjerenjaNatpis); SadaRazlogDugi je
 	// isti razlog cijelom rečenicom, za izvoz.

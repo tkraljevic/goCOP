@@ -482,6 +482,7 @@ func opisiSada(opisane []LetvaPrognoze, letve []PregledLetve, izdano time.Time) 
 	for i := range opisane {
 		opisane[i].SadaIzmjereno = izmjerenoKad(letve[i], izdano)
 		opisane[i].SadaIzracunato = izracunatoZa(letve[i], izdano)
+		opisane[i].SadaPolazisteV = polazisteVodostaja(letve[i])
 		opisane[i].SadaIzracunatoOblacic = izracunatoOblacic(letve[i])
 		opisane[i].SadaOblacic = bezMjerenjaOblacic(letve[i].BezMjerenja)
 		opisane[i].SadaBezMjerenja, opisane[i].SadaRazlog = bezMjerenjaNatpis(letve[i])
@@ -490,6 +491,15 @@ func opisiSada(opisane []LetvaPrognoze, letve []PregledLetve, izdano time.Time) 
 		// broj i cm u istom retku, i na mobitelu
 		opisane[i].SadaUredjaj = strings.Replace(letve[i].UredjajNeSlaze, " cm", "\u00a0cm", 1)
 	}
+}
+
+// polazisteVodostaja vraća polazni vodostaj prognoze kad je u izdanju zapisan
+// drukčiji broj od „sada” (Izracunato), ili nil inače.
+func polazisteVodostaja(l PregledLetve) *float64 {
+	if v, ima := l.Izracunato["vodostaj"]; ima {
+		return &v
+	}
+	return nil
 }
 
 // napomenaSada su rečenice za izvoz: kojim letvama je u retku „Sada” zadnje

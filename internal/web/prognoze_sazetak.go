@@ -56,16 +56,19 @@ type satnaSazetka struct {
 type postajaSazetka struct {
 	Kod, Ime    string
 	Sada, SadaQ *float64
-	Satni       []satnaSazetka // bliži termini (+6 h, +12 h) s kartice
-	Dani        []*float64     // 1.–6. dan u 07 h
-	DaniQ       []*float64     // protok za iste termine, gdje letva ima krivulju
-	Naslovi     []string       // „pet 2.10."
-	HU          []*float64     // mađarska prognoza za iste termine
-	Min, Max    *Krajnost
-	QPrema      string // ime postaje čiji se protok uzima, kad nije vlastiti
-	Postaja     models.Station
-	ImaPostaju  bool
-	Upozorenje  string // zašto je prognoza postaje u ovom izdanju upitna
+	// Polaziste je vodostaj od kojeg je prognoza krenula u satu izdanja kad
+	// je u izdanju zapisan drukčiji broj od Sada; nil kad nije.
+	Polaziste  *float64
+	Satni      []satnaSazetka // bliži termini (+6 h, +12 h) s kartice
+	Dani       []*float64     // 1.–6. dan u 07 h
+	DaniQ      []*float64     // protok za iste termine, gdje letva ima krivulju
+	Naslovi    []string       // „pet 2.10."
+	HU         []*float64     // mađarska prognoza za iste termine
+	Min, Max   *Krajnost
+	QPrema     string // ime postaje čiji se protok uzima, kad nije vlastiti
+	Postaja    models.Station
+	ImaPostaju bool
+	Upozorenje string // zašto je prognoza postaje u ovom izdanju upitna
 	// BezMjerenja je razlog kad u Sada nije mjerenje, nego broj od kojeg
 	// prognoza polazi (LetvaPrognoze.SadaRazlogDugi): od njega se ne računa
 	// kretanje, a Napomena kaže zašto.
@@ -122,15 +125,26 @@ func (p postajaSazetka) kretanje() string {
 	return "→ stagnacija"
 }
 
+// polaziste je vodostaj od kojeg je prognoza krenula: zapisano polazište
+// izdanja kad postoji, inače sadašnje mjerenje (Sada).
+func (p postajaSazetka) polaziste() *float64 {
+	if p.Polaziste != nil {
+		return p.Polaziste
+	}
+	return p.Sada
+}
+
 // promjena je koliko se voda do zadnjeg dana prognoze promijeni od
-// sadašnjeg mjerenja; ne kad prognoze ili mjerenja nema (BezMjerenja) ni
-// kad prognoza polazi od kvara (PolaziOdKvara).
+// polazišta prognoze (ili sadašnjeg mjerenja kad polazište nije zapisano);
+// ne kad prognoze ili mjerenja nema (BezMjerenja) ni kad prognoza polazi od
+// kvara (PolaziOdKvara).
 func (p postajaSazetka) promjena() (float64, bool) {
 	k, _, ok := p.kraj()
-	if !ok || p.Sada == nil || p.BezMjerenja != "" || p.PolaziOdKvara != "" {
+	pol := p.polaziste()
+	if !ok || pol == nil || p.BezMjerenja != "" || p.PolaziOdKvara != "" {
 		return 0, false
 	}
-	return k - *p.Sada, true
+	return k - *pol, true
 }
 
 // terminiKrajnosti slaže sve prognozirane vodostaje postaje (+6 h, +12 h i
@@ -235,9 +249,9 @@ func protokSaSusjednih(out map[string][]postajaSazetka, po map[string]LetvaProgn
 // termine (+6 h, +12 h), dane s protokom i mađarsku prognozu za iste termine.
 func postajaIzLetve(x LetvaPrognoze) postajaSazetka {
 	ime, _ := imeIDrzava(x.Naziv)
-	p := postajaSazetka{Kod: x.Kod, Ime: ime, Sada: x.SadaCmV, SadaQ: x.SadaQV, Min: x.KrajMin, Max: x.KrajMax,
-		Upozorenje: x.Upozorenje, BezMjerenja: x.SadaRazlogDugi, PolaziOdKvara: x.SadaPolaziOdKvara,
-		UredjajNeSlaze: x.SadaUredjaj}
+	p := postajaSazetka{Kod: x.Kod, Ime: ime, Sada: x.SadaCmV, SadaQ: x.SadaQV, Polaziste: x.SadaPolazisteV,
+		Min: x.KrajMin, Max: x.KrajMax, Upozorenje: x.Upozorenje, BezMjerenja: x.SadaRazlogDugi,
+		PolaziOdKvara: x.SadaPolaziOdKvara, UredjajNeSlaze: x.SadaUredjaj}
 	for _, v := range x.Vrijednosti {
 		if v.CmV != nil {
 			p.Satni = append(p.Satni, satnaSazetka{Naslov: fmt.Sprintf("+%d h", v.DosegH), Cm: v.CmV})
@@ -342,7 +356,7 @@ func recenicaRijeke(voda string, postaje []postajaSazetka) string {
 	}
 	if najveca != nil && math.Abs(najvecaPromjena) >= 5 {
 		k, ik, _ := najveca.kraj()
-		fmt.Fprintf(&b, ": %s s %s na %s cm do %s", najveca.Ime, cmS(*najveca.Sada), cmS(k), danS(najveca.Naslovi[ik]))
+		fmt.Fprintf(&b, ": %s s %s na %s cm do %s", najveca.Ime, cmS(*najveca.polaziste()), cmS(k), danS(najveca.Naslovi[ik]))
 		if q := najveca.danQ(ik); q != nil && najveca.SadaQ != nil {
 			if najveca.QPrema != "" {
 				fmt.Fprintf(&b, " (protok prema %s s %s na %s m³/s)", genitivPostaje(najveca.QPrema), qS(*najveca.SadaQ), qS(*q))

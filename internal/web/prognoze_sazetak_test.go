@@ -238,3 +238,73 @@ func TestSazetakBliziTerminiIStadij(t *testing.T) {
 		t.Errorf("pogrešna jedinica u Sažetku: %s", txt)
 	}
 }
+
+// Kad se ispravak uređaja promijeni poslije izdanja, „Sada” pokazuje novo,
+// prepisano očitanje (120 cm), a kretanje u Sažetku i rečenica rijeke
+// računaju se od vodostaja od kojeg je prognoza krenula (150 cm → 140 cm:
+// pada 10 cm, a ne raste 20 cm). Bez zapisanog polazišta ostaje od Sada, a
+// uz polazak od kvara ili bez mjerenja kretanje je „—”.
+func TestSazetakKretanjeOdPolazistaIzdanja(t *testing.T) {
+	ctx := context.Background()
+	izdano := time.Date(2026, 10, 14, 5, 0, 0, 0, time.UTC) // 07:00 po našem
+	r := novaRijekaSKvarom(t)
+	// Prepisano očitanje u satu izdanja (120 cm), dok je prognoza krenula od 150 cm
+	r.upisi("srednja", izdano, 120, models.ReadingSourceImport)
+	letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 150}}}
+	r.h.sadaMjerenjem(ctx, r.postaje, letve, izdano, time.Time{})
+	if letve[0].Sada["vodostaj"] != 120 || letve[0].Izracunato["vodostaj"] != 150 || letve[0].PolaziOdKvara != "" {
+		t.Fatalf("priprema: sada=%v izracunato=%v polazi=%q", letve[0].Sada, letve[0].Izracunato, letve[0].PolaziOdKvara)
+	}
+
+	sada := letve[0].Sada["vodostaj"]
+	opisane := []LetvaPrognoze{{
+		Kod: "srednja", Naziv: "Izmišljena Srednja", Voda: "Drava",
+		SadaCm: cmPrognoze(sada), SadaCmV: &sada,
+		Dani: []CelijaDana{{CmV: pf(140), Naslov: "pet 16. 10."}},
+	}}
+	opisiSada(opisane, letve, izdano)
+	if opisane[0].SadaCm != "120" || opisane[0].SadaIzracunato != "izračunato za 07:00: 150 cm" {
+		t.Fatalf("kartica: sada=%q izracunato=%q", opisane[0].SadaCm, opisane[0].SadaIzracunato)
+	}
+
+	p := postajaIzLetve(opisane[0])
+	if p.Sada == nil || *p.Sada != 120 {
+		t.Errorf("prikazani Sada se promijenio: %v", p.Sada)
+	}
+	if g := p.kretanje(); g != "↓ pada 10 cm" {
+		t.Errorf("kretanje = %q, želim %q", g, "↓ pada 10 cm")
+	}
+	if rec := recenicaRijeke("Drava", []postajaSazetka{p}); !strings.HasPrefix(rec, "Drava pada: Izmišljena Srednja s 150 na 140 cm do 16. 10.") {
+		t.Errorf("rečenica rijeke = %q", rec)
+	}
+
+	// Kroz cijeli Excel list Sažetak: prikazuje Sada=120, a kretanje=↓ pada 10 cm
+	stare := sazetakSkupine
+	t.Cleanup(func() { sazetakSkupine = stare })
+	sazetakSkupine = []struct {
+		Voda  string
+		Letve []string
+	}{{"Drava", []string{"srednja"}}}
+	data := PrognozePageData{
+		Izdano:  "14.10.2026. u 07:00",
+		Tablice: []TablicaPrognoza{{Naslov: "Drava", Letve: opisane}},
+	}
+	k := &xlsxw.Knjiga{}
+	(&PrognozeHandler{}).listSazetka(ctx, k, ZaglavljeIzvoza{Datum: izdano}, data)
+	txt := tekstKnjige(t, k)
+	if !strings.Contains(txt, ">120<") || !strings.Contains(txt, "↓ pada 10 cm") || strings.Contains(txt, "raste 20") {
+		t.Errorf("Excel Sažetak nije usklađen:\n%s", txt)
+	}
+
+	// Bez zapisanog polazišta ostaje od Sada; uz kvar ostaje „—”
+	bezPol := postajaIzLetve(LetvaPrognoze{Kod: "gornja", Naziv: "Izmišljena Gornja", SadaCmV: pf(120),
+		Dani: []CelijaDana{{CmV: pf(140), Naslov: "pet 16. 10."}}})
+	if g := bezPol.kretanje(); g != "↑ raste 20 cm" {
+		t.Errorf("bez polazišta: %q, želim ↑ raste 20 cm", g)
+	}
+	pKvar := p
+	pKvar.PolaziOdKvara = BezMjerenjaKvar
+	if g := pKvar.kretanje(); g != "—" {
+		t.Errorf("uz polazak od kvara: %q, želim —", g)
+	}
+}
