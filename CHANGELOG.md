@@ -4,7 +4,11 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
-## 0.0.97-alfa — u pripremi
+## 0.0.97-alfa — 27. 12. 2026.
+
+Kad dvije osobe istodobno uređuju isto izvješće ili nacrt akta, program to javi i
+ne prepiše tuđi rad. Letva maknuta s dionice ostaje maknuta. Na još više mjesta
+piše što se nije dalo pročitati, umjesto da izgleda kao da podatka nema.
 
 - **Karta: ostali objekti.** Sifoni, čepovi, propusti, pragovi i pregrade
   isključeni su kad se Karta otvori. Uključiš ih prekidačem „Ostali objekti” u
