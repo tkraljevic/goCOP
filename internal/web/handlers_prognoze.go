@@ -648,8 +648,8 @@ func (h *PrognozeHandler) zadnjaMjerenjaOdvojenih(ctx context.Context, opisane [
 		if !ima || !letve[i].Odvojena || len(letve[i].Sada) > 0 {
 			continue
 		}
-		opis, kasnije := h.zadnjeMjerenjeIKvar(ctx, st, izdano)
-		opisane[i].ZadnjeMjerenje = opisUzKvar(opis, kasnije, imaIzbacenih(u, st.Code))
+		opis, razlog := h.zadnjeMjerenjeIKvar(ctx, st, izdano)
+		opisane[i].ZadnjeMjerenje = opisUzKvar(opis, razlog, imaIzbacenih(u, st.Code))
 	}
 }
 
@@ -658,18 +658,28 @@ func (h *PrognozeHandler) zadnjaMjerenjaOdvojenih(ctx context.Context, opisane [
 const ZadnjeNeProvjereno = "Zadnje mjerenje sad se ne da provjeriti."
 
 // opisUzKvar dopuni opis zadnjeg mjerenja kad poslije njega ima vrijednosti
-// mjernog uređaja koje nisu uzete; uz napomenu izdanja o izbačenom očitanju
-// upućuje na napomene. Bez zadnjeg mjerenja kaže da je uređaj u kvaru.
-func opisUzKvar(opis string, kasnije, napomena bool) string {
-	switch {
-	case opis != "" && kasnije && napomena:
-		return opis + ". Kasnije vrijednosti mjernog uređaja nisu uzete, vidi napomene."
-	case opis != "" && kasnije:
-		return opis + ". Kasnije vrijednosti mjernog uređaja nisu uzete."
-	case kasnije:
-		return "Mjerni uređaj je u kvaru, mjerenja nema."
+// mjernog uređaja koje nisu uzete, razlikujući čekanje ručnog očitanja, kvar
+// i neprovjeren kvar istim riječima kao kartica letve s prognozom.
+func opisUzKvar(opis, razlog string, napomena bool) string {
+	if razlog == "" {
+		return opis
 	}
-	return opis
+	if opis == "" {
+		if razlog == BezMjerenjaNeProvjereno {
+			return velikoSlovo(razlog) + "."
+		}
+		return velikoSlovo(razlog) + ", mjerenja nema."
+	}
+	switch razlog {
+	case BezMjerenjaCekaRucno:
+		return opis + ". Kasnije " + BezMjerenjaCekaRucno + "."
+	case BezMjerenjaNeProvjereno:
+		return opis + ". Kasnije vrijednosti mjernog uređaja sad se ne daju provjeriti."
+	}
+	if napomena {
+		return opis + ". Kasnije vrijednosti mjernog uređaja nisu uzete, vidi napomene."
+	}
+	return opis + ". Kasnije vrijednosti mjernog uređaja nisu uzete."
 }
 
 // imaIzbacenih javlja ima li izdanje napomenu da je račun letvi izbacio
@@ -687,25 +697,68 @@ func (h *PrognozeHandler) zadnjeMjerenje(ctx context.Context, st models.Station,
 	return opis
 }
 
-// zadnjeMjerenjeIKvar je opis zadnjeg mjerenja (zadnjeMjerenje) i ima li
-// poslije njega, ili bez njega, očitanje uređaja koje sito izbacuje ili
-// vidi u kvaru. Kao za „sada”, takvo očitanje nije mjerenje, a u satu s
-// ručnim očitanjem bira se jedno, kao u lancu. Kad se sito ne da pročitati,
-// opis to kaže (ZadnjeNeProvjereno).
-func (h *PrognozeHandler) zadnjeMjerenjeIKvar(ctx context.Context, st models.Station, izdano time.Time) (string, bool) {
+// zadnjeMjerenjeIKvar je opis zadnjeg mjerenja (zadnjeMjerenje) i razlog
+// (BezMjerenja*) kad poslije njega, ili bez njega, postoji očitanje uređaja
+// koje sito izbacuje ili vidi u kvaru. Kao za „sada”, takvo očitanje nije
+// mjerenje, a u satu s ručnim očitanjem bira se jedno, kao u lancu. Kad se
+// sito ne da pročitati, opis to kaže (ZadnjeNeProvjereno).
+func (h *PrognozeHandler) zadnjeMjerenjeIKvar(ctx context.Context, st models.Station, izdano time.Time) (opis, razlog string) {
 	sva, p, err := h.ocitanjaISito(ctx, st, izdano.Add(-prognoza.Unatrag), izdano)
 	if err != nil {
-		return ZadnjeNeProvjereno, false
+		return ZadnjeNeProvjereno, ""
 	}
 	zadnje := zadnjeSVodostajem(prosijano(prednostUSatuSRucnim(sva, p), p, izbacenoIliUKvaru))
-	kasnije := p != nil && slices.ContainsFunc(sva, func(rd models.Reading) bool {
-		return rd.Source != models.ReadingSourceManual && rd.LevelCm != nil && izbacenoIliUKvaru(*p, rd.MeasuredAt) &&
-			(zadnje == nil || rd.MeasuredAt.After(zadnje.MeasuredAt))
-	})
-	if zadnje == nil {
-		return "", kasnije
+	if kasnije := zadnjeIzbacenoPoslije(sva, p, zadnje); kasnije != nil {
+		razlog = h.razlogIzbacenog(ctx, st, *kasnije, *p, izdano)
 	}
-	return fmt.Sprintf("Zadnje mjerenje: %d cm, %s", *zadnje.LevelCm, satUpozorenja(zadnje.MeasuredAt)), kasnije
+	if zadnje == nil {
+		return "", razlog
+	}
+	return fmt.Sprintf("Zadnje mjerenje: %d cm, %s", *zadnje.LevelCm, satUpozorenja(zadnje.MeasuredAt)), razlog
+}
+
+// zadnjeIzbacenoPoslije nalazi najkasnije automatsko očitanje s vodostajem
+// koje je sito izbacilo ili vidi u kvaru, a novije je od zadnjeg prihvaćenog.
+func zadnjeIzbacenoPoslije(sva []models.Reading, p *prognoza.Prosijano, zadnje *models.Reading) *models.Reading {
+	if p == nil {
+		return nil
+	}
+	var naj *models.Reading
+	for i := range sva {
+		rd := &sva[i]
+		if jeIzbacenoUredjaja(*rd, *p) && novijeOd(rd.MeasuredAt, zadnje) && novijeOd(rd.MeasuredAt, naj) {
+			naj = rd
+		}
+	}
+	return naj
+}
+
+// jeIzbacenoUredjaja javlja je li rd automatsko očitanje s vodostajem koje
+// sito izbacuje ili vidi u kvaru.
+func jeIzbacenoUredjaja(rd models.Reading, p prognoza.Prosijano) bool {
+	return rd.Source != models.ReadingSourceManual && rd.LevelCm != nil && izbacenoIliUKvaru(p, rd.MeasuredAt)
+}
+
+// novijeOd javlja je li t kasnije od očitanja ref (uvijek true kad je ref nil).
+func novijeOd(t time.Time, ref *models.Reading) bool {
+	return ref == nil || t.After(ref.MeasuredAt)
+}
+
+// razlogIzbacenog kaže zašto očitanje uređaja nije uzeto: čekanje ručnog
+// očitanja, prepoznat kvar, ručna oznaka kvara ili neprovjeren kvar.
+func (h *PrognozeHandler) razlogIzbacenog(ctx context.Context, st models.Station, x models.Reading, p prognoza.Prosijano, izdano time.Time) string {
+	if !p.Izbaceno(x.MeasuredAt) {
+		return BezMjerenjaKvar
+	}
+	c, err := h.readings.CekanjeRucnog(ctx, st.Code, izdano)
+	if err != nil {
+		log.Printf("prognoze, zadnje mjerenje %s: čekanje ručnog se ne da pročitati: %v", st.Code, err)
+		return BezMjerenjaNeProvjereno
+	}
+	if c.Ceka() && satOcitanjaWeb(x.MeasuredAt) >= satOcitanjaWeb(c.Od) {
+		return BezMjerenjaCekaRucno
+	}
+	return BezMjerenjaKvar
 }
 
 // odDanaZa je od kojeg dana (1 = prvi) vrijednost daje dnevni model, po
