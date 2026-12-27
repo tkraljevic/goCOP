@@ -63,9 +63,11 @@ type LetvaProfila struct {
 	// kojeg prognoza polazi (PregledLetve.BezMjerenja); tada nema ni Razina.
 	SadaBezMjerenja string
 	// isto kao brojevi, za alat profila: nula i nil kad je letva izmjerena u
-	// satu izdanja
-	sadaKad   time.Time
-	sadaRacun *float64
+	// satu izdanja; sadaIzKvara je razlog kad broj nije račun nego očitanje
+	// uređaja od kojeg prognoza polazi (PregledLetve.PolaziOdKvara)
+	sadaKad     time.Time
+	sadaRacun   *float64
+	sadaIzKvara string
 }
 
 // ProfilCrta je jedna crta uzduž toka.

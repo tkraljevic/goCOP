@@ -95,6 +95,8 @@ Reci „najmanje 52 sata”, a ne „52 sata”.
   zadnja 24 h, mjerni uređaj u kvaru) nema `level_cm` ni
   `threshold_reached`, nego `computed_cm`, a `not_measured` kaže zašto.
   Taj broj nije mjerenje vode; ne računaj od njega ni val ni prag.
+- Kad uz `computed_cm` stoji `computed_now_note`, prognoza letve polazi od
+  očitanja mjernog uređaja, a ne od izračuna; rečenica kaže zašto. Reci to.
 - Uz `reservoir_elevation` broj je kota vodnog lica akumulacije nad morem,
   ne vodostaj; ne uspoređuj ga s drugim letvama.
 - `omitted` su letve koje stranica ne crta i zašto (npr. mjerni uređaj

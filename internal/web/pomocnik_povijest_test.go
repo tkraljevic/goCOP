@@ -481,3 +481,41 @@ func TestProfilSadaBezMjerenja(t *testing.T) {
 		t.Errorf("niz bez letve bez mjerenja: %s", p[0].Niz)
 	}
 }
+
+// Letva profila čija prognoza polazi od očitanja iz kvara: oblačić to kaže
+// („prognoza polazi od …”), pa razlog dobiva i alat; letva čiji je broj
+// izračunat iz uzvodnih letvi razloga nema. Letve i brojevi su izmišljeni.
+func TestProfilRacunIzKvaraZaAlat(t *testing.T) {
+	kota := 80.0
+	postaje := map[string]models.Station{}
+	for kod, km := range map[string]string{"x-gornja": "rkm 200,0", "x-donja": "rkm 100,0"} {
+		postaje[kod] = models.Station{ID: uuid.New(), Code: kod, Name: "Letva " + kod, Watercourse: "Primjerica",
+			WatercourseCode: "primjerica", Stationing: km, ZeroDatum: &kota}
+	}
+	izdano := time.Date(2026, 10, 12, 5, 0, 0, 0, time.UTC)
+	letve := []PregledLetve{
+		{Letva: "x-gornja", Sada: map[string]float64{"vodostaj": 120}, SadaKad: izdano.Add(-3 * time.Hour),
+			Izracunato: map[string]float64{"vodostaj": 1400}, PolaziOdKvara: BezMjerenjaKvar},
+		{Letva: "x-donja", Sada: map[string]float64{"vodostaj": 300}, SadaKad: izdano.Add(-2 * time.Hour),
+			Izracunato: map[string]float64{"vodostaj": 305}},
+	}
+	jutro := Jutro{Cm: map[string]float64{"x-gornja": 120, "x-donja": 280}}
+	nula := NulaProfila{Cm: map[string]float64{"x-gornja": 110, "x-donja": 270}}
+	profili := uzduzniProfili(postaje, letve, map[string]nizPrikaza{}, izdano, nil, nil, nil, nula, jutro, nil)
+	if len(profili) != 1 {
+		t.Fatalf("%d profila", len(profili))
+	}
+	za := map[string]pomocnik.LetvaUzduznog{}
+	for _, l := range profili[0].Letve {
+		za[l.Letva] = letvaUzduznog(l)
+		if l.Letva == "x-gornja" && l.SadaIzracunato != "prognoza polazi od 1.400 cm, "+BezMjerenjaKvar {
+			t.Errorf("oblačić gornje: %q", l.SadaIzracunato)
+		}
+	}
+	if g := za["x-gornja"]; g.RacunIzKvara != BezMjerenjaKvar || g.SadaRacunCm == nil || *g.SadaRacunCm != 1400 {
+		t.Errorf("gornja za alat: razlog %q, broj %v", g.RacunIzKvara, g.SadaRacunCm)
+	}
+	if d := za["x-donja"]; d.RacunIzKvara != "" || d.SadaRacunCm == nil || *d.SadaRacunCm != 305 {
+		t.Errorf("donja za alat: razlog %q, broj %v", d.RacunIzKvara, d.SadaRacunCm)
+	}
+}
