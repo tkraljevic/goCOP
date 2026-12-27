@@ -248,6 +248,23 @@ func TestDnevnikGresakaBezPonavljanja(t *testing.T) {
 	}
 }
 
+// Dok se dnevne ne daju pročitati, stranica se otvara mnogo puta, a u
+// dnevnik programa ide jedan redak.
+func TestOtvaranjeStraniceNeZatrpavaDnevnik(t *testing.T) {
+	izdano := time.Date(2026, 11, 4, 8, 0, 0, 0, time.UTC).Unix() / 3600
+	c := citacBezTablice(t, bazaPrognozaIzmisljena(t, izdano), "dnevne")
+	h := NewPrognozeHandler(nil, func() *CitacPrognoza { return c }, nil)
+	dnevnik := hvatajDnevnik(t)
+	for range 5 {
+		if d := h.podaci(httptest.NewRequest(http.MethodGet, "/prognoze", nil), ""); d.BezDnevnih == "" {
+			t.Fatal("stranica ne kaže da se dnevne ne daju pročitati")
+		}
+	}
+	if n := strings.Count(dnevnik.String(), "čitanje dnevnih prognoza"); n != 1 {
+		t.Errorf("%d redaka u dnevniku, želim 1: %q", n, dnevnik.String())
+	}
+}
+
 // Kad se upozorenja izdanja ne daju pročitati, stranica to jasno kaže i
 // zapisuje grešku u dnevnik, umjesto da tvrdi da ih stariji program ne šalje.
 func TestPrognozeGreskaCitanjaUpozorenja(t *testing.T) {

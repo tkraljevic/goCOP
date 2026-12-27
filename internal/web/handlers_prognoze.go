@@ -910,14 +910,14 @@ const (
 // razlikuje praznu bazu od greške čitanja i upisuje razlog u data. Kad se ne
 // daju pročitati samo dnevne, satne se svejedno pokazuju, uz upozorenje: u
 // obrani od poplava bolje su samo satne nego nikakva prognoza.
-func ucitajIzdanjeZaPrikaz(c *CitacPrognoza, r *http.Request, data *PrognozePageData) (time.Time, []PregledLetve, map[string][]prognoza.DnevnaIzdana, bool) {
+func (h *PrognozeHandler) ucitajIzdanjeZaPrikaz(c *CitacPrognoza, r *http.Request, data *PrognozePageData) (time.Time, []PregledLetve, map[string][]prognoza.DnevnaIzdana, bool) {
 	if c == nil {
 		data.Nema, data.Razlog = true, "Baza prognoza nije otvorena."
 		return time.Time{}, nil, nil, false
 	}
 	izdano, letve, err := c.Pregled()
 	if err != nil {
-		log.Printf("prognoze: čitanje izdanja: %v", err)
+		h.greske.zapisi(time.Now(), "izdanje", "prognoze: čitanje izdanja: %v", err)
 		data.Nema, data.NeProcitano, data.Razlog = true, true, porukaNeprocitanePrognoze
 		data.PonovnoURL = r.URL.RequestURI()
 		return time.Time{}, nil, nil, false
@@ -928,7 +928,7 @@ func ucitajIzdanjeZaPrikaz(c *CitacPrognoza, r *http.Request, data *PrognozePage
 	}
 	dnevne, err := c.DnevnoZa(izdano)
 	if err != nil {
-		log.Printf("prognoze: čitanje dnevnih prognoza: %v", err)
+		h.greske.zapisi(time.Now(), "dnevne", "prognoze: čitanje dnevnih prognoza: %v", err)
 		data.BezDnevnih, data.PonovnoURL = porukaNeprocitanihDnevnih, r.URL.RequestURI()
 	}
 	return izdano, letve, dnevne, true
@@ -953,7 +953,7 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 	data := h.zaglavlje(r)
 	data.NacinPrikaza = models.NatpisNacinaPrognoze(nacin)
 	c := h.citacZahtjeva(r)
-	izdano, letve, dnevne, ok := ucitajIzdanjeZaPrikaz(c, r, &data)
+	izdano, letve, dnevne, ok := h.ucitajIzdanjeZaPrikaz(c, r, &data)
 	if !ok {
 		return data
 	}
