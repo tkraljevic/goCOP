@@ -119,7 +119,8 @@ func TestOsvjezavanjeNePonavljaIstiSat(t *testing.T) {
 // Novo očitanje pomiče sat izdavanja i prognoza se računa iznova.
 func TestNovoOcitanjePomicePrognozu(t *testing.T) {
 	postavi(t, &PoluvijekIspravka, 0)
-	zadnji := time.Now().UTC().Truncate(time.Hour)
+	// sat ranije, da novo očitanje ni u prvoj polovici sata nije u budućnosti
+	zadnji := time.Now().UTC().Truncate(time.Hour).Add(-time.Hour)
 	ocitanja := probneOcitanja(t, 48, zadnji)
 	o := probniOsvjezivac(t, ocitanja)
 	prvi, _ := o.Osvjezi(context.Background())
