@@ -9,6 +9,7 @@ import (
 	"sort"
 	"time"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -206,7 +207,7 @@ func pokriva(w, v verzijaLista) bool {
 	if !smijePokriti(w.list, v.list) {
 		return false
 	}
-	return !napisano(v.list).After(napisano(w.list)) && imaDodatke(w.list, v.list)
+	return !napisanoVerzije(v).After(napisanoVerzije(w)) && imaDodatke(w.list, v.list)
 }
 
 // imaDodatke javlja ima li list w sve što je na list v upisano mimo
@@ -299,6 +300,20 @@ func napisano(l models.VodocuvarskiList) time.Time {
 		return time.Time{}
 	}
 	return *l.NapisanoAt
+}
+
+// napisanoVerzije daje trenutak vodočuvarova upisa verzije, a nemoguće
+// vrijeme (godina 1 ili ranije) zamjenjuje vremenom nastanka verzije iz
+// njezine oznake, da neispravno vrijeme brisanja ne ostavi obrisan nacrt
+func napisanoVerzije(v verzijaLista) time.Time {
+	t := napisano(v.list)
+	if v.list.NapisanoAt == nil || t.Year() > 1 {
+		return t
+	}
+	if kad, ok := ledger.VrijemeOznake(v.verzija); ok {
+		return kad
+	}
+	return t
 }
 
 // dodaciVerzija su upisi rukovoditelja i prijave iz svih verzija
