@@ -653,3 +653,20 @@ func zapisCrteza(p *UzduzniProfil) string {
 	c.Letve = nil
 	return strings.Replace(fmt.Sprintf("%+v", c), " Letve:[]}", "}", 1)
 }
+
+// Kad se natpis ne može izbjeći preklopiti, rub reda ostaje na dužem natpisu,
+// pa sljedeći ne padne preko njega.
+func TestSmjestiRasponPamtiDuziNatpis(t *testing.T) {
+	r := noviRedovi()
+	for _, n := range []struct {
+		lijevo, desno float64
+		dolje         bool
+	}{{0, 300, false}, {0, 280, true}, {10, 100, true}, {120, 200, true}, {293, 350, true}} {
+		if dolje := r.smjestiRaspon(n.lijevo, n.desno); dolje != n.dolje {
+			t.Errorf("natpis %v–%v: drugi red %v, očekivano %v", n.lijevo, n.desno, dolje, n.dolje)
+		}
+	}
+	if r.gore != 300 || r.dolje != 350 {
+		t.Errorf("rubovi redova: %v i %v", r.gore, r.dolje)
+	}
+}

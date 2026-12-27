@@ -138,7 +138,8 @@ func TestListMetodeUIzvozu(t *testing.T) {
 	k := &xlsxw.Knjiga{}
 	listMetode(k, ZaglavljeIzvoza{Organizacija: "Org", Centar: "COP Osijek"}, PrognozeMetodaData{
 		Odjeljci: OpisMetode(68, "COP Osijek"), RasponDo: DoseziRaspona,
-		Letve: []LetvaMetode{{Naziv: "Donja", Satni: []string{"a", "b"}, Dnevni: []string{"c"}}},
+		Letve:      []LetvaMetode{{Naziv: "Donja", Satni: []string{"a", "b"}, Dnevni: []string{"c"}}},
+		BezRaspona: "Raspon se trenutačno ne da pročitati.",
 	})
 	if len(k.Listovi) != 1 || k.Listovi[0].Naziv != "O prognozi" {
 		t.Fatalf("listovi: %+v", k.Listovi)
@@ -151,7 +152,8 @@ func TestListMetodeUIzvozu(t *testing.T) {
 	}
 	tekst := strings.Join(sve, "\n")
 	for _, want := range []string{"O PROGNOZI", "Kako čitati tablicu", "Ukratko o metodi", "Raspon i vjerojatnost",
-		"Ograničenja", "Izvori podataka", "CC BY-NC-SA 4.0", "List „Grafovi”", "Satni lanac — ulazi", "a\nb"} {
+		"Ograničenja", "Izvori podataka", "CC BY-NC-SA 4.0", "List „Grafovi”", "Satni lanac — ulazi", "a\nb",
+		"zajedno svih šest dana. Raspon se trenutačno ne da pročitati."} {
 		if !strings.Contains(tekst, want) {
 			t.Errorf("list nema %q", want)
 		}

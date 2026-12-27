@@ -21,15 +21,17 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
   Uz dosegnuti prag sad piše i vodostaj.
 - **Primjena modela letve.** Kad se nova prognoza ne uspije zapisati za ostala
   računala, poruka to kaže. Model ostaje primijenjen.
-- **Kiša po slivovima.** Kad nedostaje dan kiše, umjesto 0 mm piše crtica i da kiša
-  nije potpuna. Kiša koja je poznata i dalje diže upozorenje.
-- **Popis Očitanja.** Stanje mjernih uređaja čita se odjednom za sve letve. Kad se
-  kvar ne stigne provjeriti, uz letvu to piše.
+- **Kiša po slivovima.** Kad nedostaje dan kiše, umjesto 0 mm piše crtica ili „barem”
+  i ono što se zna, uz napomenu da kiša nije potpuna. Poznata kiša i dalje diže
+  upozorenje.
+- **Popis Očitanja.** Stanje mjernih uređaja čita se odjednom za sve letve, pa se popis
+  brže otvara. Kad se kvar neke letve ne stigne provjeriti, uz nju to piše, a pri
+  sljedećem otvaranju stanje je gotovo.
 - **Vode.** Na popisu voda i na stranici vode uz „Ulijeva se u” stoji ime i kad je
   upisana šifra.
 - **Izvori arhive.** Na računalu na kojem arhive još nema više ne piše greška.
 - **List vodočuvara.** Obrisan nacrt nestaje s popisa i kad brisanje nosi neispravno
-  vrijeme.
+  vrijeme. Drukčiji tekst napisan na drugom računalu ostaje.
 - **Opće opcije.** Kad se ne daju pročitati, stranica kaže da se tada ne mogu ni
   spremiti i gdje prijaviti grešku.
 - **Pomoćnik.** Kaže kad se tuđe prognoze ili kiša izdanja ne daju pročitati.

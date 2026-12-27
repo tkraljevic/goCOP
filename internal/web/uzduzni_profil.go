@@ -768,6 +768,11 @@ func (r *redoviNatpisa) smjestiRaspon(lijevo, desno float64) bool {
 	default:
 		dolje = lijevo-r.dolje > lijevo-r.gore
 	}
+	if dolje {
+		desno = max(desno, r.dolje)
+	} else {
+		desno = max(desno, r.gore)
+	}
 	r.zapamti(desno, dolje)
 	return dolje
 }

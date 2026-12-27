@@ -708,6 +708,32 @@ func TestMetodaGreskaCitanjaLanca(t *testing.T) {
 		_ = h.stanjaModela()
 		_ = h.racuniModela()
 	}
+
+	// Lanac je namješten, a samo se rasponi ne daju pročitati: tablica letvi i
+	// slika lanca ostaju, uz napomenu na stranici.
+	izdano := time.Date(2026, 11, 4, 8, 0, 0, 0, time.UTC).Unix() / 3600
+	put := bazaPrognozaIzmisljena(t, izdano)
+	c, err := OtvoriPrognoze(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	hvatajDnevnik(t)
+	h := NewPrognozeHandler(nil, func() *CitacPrognoza { return c }, nil)
+	r := httptest.NewRequest(http.MethodGet, "/prognoze/o-prognozi", nil)
+	data, m := h.podaci(r, ""), h.metoda(r)
+	if m.BezRaspona != "" {
+		t.Errorf("napomena uz ispravnu bazu: %q", m.BezRaspona)
+	}
+	m.Letve, m.Lanac = nil, nil
+	h.popuniPostajeMetode(r, citacBezTablice(t, put, "promasaji"), data, &m)
+	if len(m.Letve) == 0 || m.Lanac == nil || m.BezLetvi != "" {
+		t.Errorf("tablica i lanac su nestali kad se ne daju pročitati samo rasponi: letvi %d, lanac %v, %q", len(m.Letve), m.Lanac != nil, m.BezLetvi)
+	}
+	m.CurrentUser = &models.User{FullName: "Iva Ivić"}
+	if html := iscrtaj(t, "prognoze_metoda.html", m); !strings.Contains(html, "Raspon se trenutačno ne da pročitati. Pokušaj ponovno.") {
+		t.Error("stranica ne kaže da se rasponi ne daju pročitati")
+	}
 }
 
 // Kad se opcije načina prikaza ne daju pročitati, stranica Prognoze i izvoz

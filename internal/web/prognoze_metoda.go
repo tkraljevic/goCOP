@@ -80,6 +80,9 @@ type PrognozeMetodaData struct {
 	Letve    []LetvaMetode
 	RasponDo []int // dosezi u stupcu raspona
 	BezLetvi string
+	// BezRaspona je napomena ispod tablice letvi kad se izmjereni rasponi ne
+	// daju pročitati; tada je u stupcu crtica
+	BezRaspona string
 
 	Suradnja     string          // tko model radi i proučava
 	SuradnjaVeza string          // adresa profila profesora
@@ -716,7 +719,7 @@ func (h *PrognozeHandler) ucitajNamjesteno(c *CitacPrognoza) (map[string][]progn
 // od baze bez namještenog lanca.
 func (h *PrognozeHandler) popuniPostajeMetode(r *http.Request, c *CitacPrognoza, data PrognozePageData, m *PrognozeMetodaData) {
 	pojasi, promasaji, neprocitano := h.ucitajNamjesteno(c)
-	if data.NeProcitano || neprocitano {
+	if data.NeProcitano || neprocitano && len(pojasi) == 0 {
 		m.BezLetvi = "Tablica letvi trenutačno se ne da pročitati. Pokušaj ponovno."
 		return
 	}
@@ -727,6 +730,9 @@ func (h *PrognozeHandler) popuniPostajeMetode(r *http.Request, c *CitacPrognoza,
 	postaje := h.postaje(r.Context())
 	m.Letve = letveMetode(data.Tablice, postaje, pojasi, promasaji)
 	m.Lanac = slikaLanca(pojasi, postaje)
+	if neprocitano {
+		m.BezRaspona = "Raspon se trenutačno ne da pročitati. Pokušaj ponovno."
+	}
 }
 
 // metoda skuplja sve što stranica i list „O prognozi” pokazuju.
