@@ -633,12 +633,18 @@ func TestVracanjeVracaCijeloOcitanjeICuvaTudjeIzmjene(t *testing.T) {
 	if err != nil || len(vrPraz) != 1 {
 		t.Fatalf("plan vraćanja bez knjige: %+v %v", vrPraz, err)
 	}
-	// nečitljiva verzija u knjizi javlja grešku i ne mijenja očitanje
+	// nečitljiva verzija u knjizi ne zaustavlja vraćanje: broj stoji u tragu
 	if _, err := c.db.Exec(`UPDATE record_versions SET payload = '[]' WHERE entity = ? AND entity_id = ?`, EntityReadings, rdPraz.ID.String()); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Vrati(ctx, vrPraz, time.Now()); err == nil {
-		t.Error("očekivana greška za nečitljivu verziju očitanja")
+	if err := repo.Vrati(ctx, vrPraz, time.Now()); err != nil {
+		t.Errorf("vraćanje uz nečitljivu verziju: %v", err)
+	}
+	if got := ocitanjeProbe(t, repo, rdPraz.ID); got.FlowM3s == nil || *got.FlowM3s != 5.0 {
+		t.Errorf("uz nečitljivu verziju vrijednost nije vraćena: %+v", got)
+	}
+	if _, err := c.db.Exec(`UPDATE readings SET flow_m3s = NULL WHERE id = ?`, rdPraz.ID.String()); err != nil {
+		t.Fatal(err)
 	}
 	// nestala tablica knjige javlja grešku
 	if _, err := c.db.Exec(`ALTER TABLE record_versions RENAME TO knjiga_priv`); err != nil {

@@ -17,6 +17,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log"
 	"math"
 	"time"
 
@@ -240,7 +241,9 @@ func (r *ReadingRepository) vratiNaOcitanje(ctx context.Context, tx *sql.Tx, s S
 }
 
 // prijeIspravka nalazi u povijesti izmjena zadnju verziju očitanja sa starom
-// vrijednošću prije ispravka; nil kad je u knjizi nema.
+// vrijednošću prije ispravka; nil kad je u knjizi nema. Nečitljiva verzija se
+// preskače: stara vrijednost stoji u tragu, pa zbog nje ne staje vraćanje
+// cijelog niza.
 func (r *ReadingRepository) prijeIspravka(ctx context.Context, s StavkaVracanja) (*models.Reading, error) {
 	verzije, err := r.rec.History(ctx, EntityReadings, s.Ocitanje)
 	if err != nil {
@@ -249,7 +252,8 @@ func (r *ReadingRepository) prijeIspravka(ctx context.Context, s StavkaVracanja)
 	for _, v := range verzije {
 		var rd models.Reading
 		if err := json.Unmarshal(v.Payload, &rd); err != nil {
-			return nil, err
+			log.Printf("vraćanje ispravka: verzija očitanja %s se ne da pročitati: %v", s.Ocitanje, err)
+			continue
 		}
 		if s.odgovaraPrije(rd) {
 			return &rd, nil
