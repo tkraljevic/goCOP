@@ -61,6 +61,7 @@
     {{if .Izdano}}<p class="prog-izdano">Izdano {{.Izdano}}{{if .IzdaoCvor}} · izdao {{.IzdaoCvor}}{{end}}</p>
     <p class="prog-udio">Voda ostaje u rasponu u {{.Udio}} % slučajeva{{if .Oborina}} · <span class="prog-oborina{{if .BezKise}} prog-oborina-bez{{end}}">{{.Oborina}}</span>{{end}}</p>{{end}}
     {{if .NacinPrikaza}}<p class="prog-nacin">Dani u tablici i na grafovima: {{.NacinPrikaza}}.
+      {{if .NacinNeprocitan}}<span class="prog-upitno">{{.NacinNeprocitan}}</span>{{end}}
       {{if or .MozeGenerirati .MozePripremiti}}<a href="/prognoze/postavke#prikaz">Promijeni</a>{{end}}</p>{{end}}
   </div>
   <div class="prog-radnje">

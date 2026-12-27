@@ -563,6 +563,7 @@ type PrognozePageData struct {
 	prikaz   map[string]nizPrikaza // niz po satu koji pokazuju i tablica i grafovi
 
 	NacinPrikaza      string // koji model daje dane u tablici i na grafovima, opisno
+	NacinNeprocitan   string // prikaz je zadani jer se spremljene opcije trenutačno ne daju pročitati
 	Opcije            models.Opcije
 	OpcijeNeprocitane bool                 // opće opcije se nisu dale pročitati, pa spremanje ostaje zaključano
 	SmijeMijenjati    bool                 // može mijenjati način prikaza (uprava)
@@ -590,11 +591,22 @@ type TablicaPrognoza struct {
 }
 
 func (h *PrognozeHandler) ShowPrognoze(w http.ResponseWriter, r *http.Request) {
-	o := h.nacini(r.Context())
-	data := h.podaci(r, o.PrognozaPrikaz)
+	data := h.podaciZahtjeva(r)
 	suziStranicu(&data)
 	h.trakaPodataka(r.Context(), &data)
 	h.iscrtaj(w, data)
+}
+
+// podaciZahtjeva čita spremljeni način prikaza i slaže podatke pregleda;
+// kad se opcije prikaza ne daju pročitati, koristi zadani i dodaje kratku
+// poruku.
+func (h *PrognozeHandler) podaciZahtjeva(r *http.Request) PrognozePageData {
+	o, neprocitano := h.naciniSGreskom(r.Context())
+	data := h.podaci(r, o.PrognozaPrikaz)
+	if neprocitano {
+		data.NacinNeprocitan = "Prikaz je zadani jer se spremljene opcije trenutačno ne daju pročitati."
+	}
+	return data
 }
 
 // ShowPostavke je stranica „Postavke prognoze”: generiranje i priprema modela,
@@ -660,14 +672,22 @@ func (h *PrognozeHandler) ucitajOpcijePostavki(ctx context.Context, data *Progno
 	data.SmijeMijenjati = h.izmijeniOpcije != nil && data.Permissions != nil && data.Permissions.IsGlobalAdmin
 }
 
-// nacini vraća način prikaza za graf, tablicu i Excel; pri grešci čitanja
-// bilježi uzrok u dnevnik i vraća zadani način prikaza.
-func (h *PrognozeHandler) nacini(ctx context.Context) models.Opcije {
+// naciniSGreskom vraća način prikaza i javlja kad se spremljene opcije
+// trenutačno ne daju pročitati; pri grešci bilježi uzrok u dnevnik i vraća
+// zadani način prikaza.
+func (h *PrognozeHandler) naciniSGreskom(ctx context.Context) (models.Opcije, bool) {
 	o, err := h.citajOpcije(ctx)
 	if err != nil {
 		h.greske.zapisi(time.Now(), "opcije", "prognoze: opcije prikaza nisu pročitane: %v", err)
-		return models.Opcije{}
+		return models.Opcije{}, true
 	}
+	return o, false
+}
+
+// nacini vraća način prikaza za graf, tablicu i Excel; pri grešci čitanja
+// bilježi uzrok u dnevnik i vraća zadani način prikaza.
+func (h *PrognozeHandler) nacini(ctx context.Context) models.Opcije {
+	o, _ := h.naciniSGreskom(ctx)
 	return o
 }
 

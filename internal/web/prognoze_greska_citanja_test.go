@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -703,5 +704,47 @@ func TestMetodaGreskaCitanjaLanca(t *testing.T) {
 		// Ostali pozivatelji (stanjaModela i racuniModela) ne padaju pri grešci.
 		_ = h.stanjaModela()
 		_ = h.racuniModela()
+	}
+}
+
+// Kad se opcije načina prikaza ne daju pročitati, stranica Prognoze i izvoz
+// koriste zadani način prikaza i kratko javljaju da je prikaz zadani jer se
+// spremljene opcije ne daju pročitati.
+func TestPrognozeGreskaCitanjaOpcijaPrikaza(t *testing.T) {
+	izdano := time.Date(2026, 11, 4, 8, 0, 0, 0, time.UTC).Unix() / 3600
+	put := bazaPrognozaIzmisljena(t, izdano)
+	c, err := OtvoriPrognoze(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+
+	dnevnik := hvatajDnevnik(t)
+	h := NewPrognozeHandler(predlozakStranice(t, "prognoze.html"), func() *CitacPrognoza { return c }, nil)
+	h.SetOpcije(func(context.Context) (models.Opcije, error) {
+		return models.Opcije{}, errors.New("oštećene opcije")
+	}, nil)
+
+	w := httptest.NewRecorder()
+	r := zahtjevOsobe(http.MethodGet, "/prognoze", "", &models.UserPermissions{})
+	h.ShowPrognoze(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("ShowPrognoze: status %d (%s)", w.Code, w.Body.String())
+	}
+	html := w.Body.String()
+	if !strings.Contains(html, "Prikaz je zadani") || !strings.Contains(html, "ne daju pročitati") {
+		t.Errorf("stranica ne javlja da je prikaz zadani zbog greške čitanja opcija")
+	}
+	if strings.Contains(html, "oštećene opcije") {
+		t.Errorf("tehnička greška opcija procurila na stranicu")
+	}
+	if !strings.Contains(dnevnik.String(), "oštećene opcije") {
+		t.Errorf("uzrok nije zapisan u dnevnik programa: %q", dnevnik.String())
+	}
+
+	// Excel izvoz također nosi kratku poruku o zadanom prikazu.
+	wx := izvezi(h, "")
+	if wx.Code != http.StatusOK || !strings.Contains(tekstZipa(t, wx.Body.Bytes()), "Prikaz je zadani") {
+		t.Errorf("izvoz bez poruke o zadanom prikazu: status %d", wx.Code)
 	}
 }

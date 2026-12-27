@@ -40,7 +40,7 @@ func (h *PrognozeHandler) IzvoziPrognoze(w http.ResponseWriter, r *http.Request)
 		zaSazetak = append(zaSazetak, g.Letve...)
 	}
 	h.godisnje(r.Context(), zaSazetak)
-	data := h.podaci(r, h.nacini(r.Context()).PrognozaPrikaz)
+	data := h.podaciZahtjeva(r)
 	if data.Nema {
 		http.Error(w, data.Razlog, statusBezPrognoze(data))
 		return
