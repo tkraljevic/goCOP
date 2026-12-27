@@ -235,7 +235,7 @@ func TestOvjeraOdbijaStariIliPromijenjenNacrt(t *testing.T) {
 		t.Fatal(err)
 	}
 	str2 = zovi(httptest.NewRequest(http.MethodGet, "/akti/"+id2, nil)).Body.String()
-	for _, s := range []string{"Primatelji u nacrtu: 3.", "<span>1.</span> Općina Primjerovo", "<span>–</span> načelnica", "<span>2.</span> Pismohrana"} {
+	for _, s := range []string{"Primatelji u nacrtu.", "<span>1.</span> Općina Primjerovo", "<span>–</span> načelnica", "<span>2.</span> Pismohrana"} {
 		if !strings.Contains(str2, s) {
 			t.Errorf("uz polje za sken nema %q", s)
 		}

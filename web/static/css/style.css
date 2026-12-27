@@ -9324,10 +9324,10 @@ summary.ocitanja-cip { padding-right: 8px; }
 .akt-ploca .akt-sken .list-polje { margin: 0; }
 .akt-ploca .akt-sken .btn { width: 100%; }
 /* Popis primatelja uz polje za sken, za usporedbu s potpisanim papirom. */
-.akt-papir .form-help { margin: 0 0 8px; }
-.akt-papir ul { list-style: none; margin: 0; padding: 8px 12px; max-height: 14rem; overflow: auto; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 8px; font-size: 0.8125rem; line-height: 1.4; }
-.akt-papir li { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr); padding: 2px 0; overflow-wrap: anywhere; }
-.akt-papir-adresa { grid-column: 2; color: var(--md-sys-color-on-surface-variant); }
+.akt-popis-ispisa .form-help { margin: 0 0 8px; }
+.akt-popis-ispisa ul { list-style: none; margin: 0; padding: 8px 12px; max-height: 14rem; overflow: auto; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 8px; font-size: 0.8125rem; line-height: 1.4; }
+.akt-popis-ispisa li { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr); padding: 2px 0; overflow-wrap: anywhere; }
+.akt-popis-ispisa-adresa { grid-column: 2; color: var(--md-sys-color-on-surface-variant); }
 .akt-jos { display: flex; flex-direction: column; padding-block: 8px; }
 .akt-jos h2 { margin: 4px 0 4px; font-size: 0.8125rem; font-weight: 400; color: var(--md-sys-color-on-surface-variant); }
 .akt-jos a { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; color: var(--md-sys-color-on-surface); text-decoration: none; font-size: 0.9375rem; }
