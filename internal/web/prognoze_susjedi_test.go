@@ -239,7 +239,7 @@ func TestDopuniSusjedePoOpciji(t *testing.T) {
 		t.Run(tc.ime, func(t *testing.T) {
 			p := novaProbaSusjeda(t)
 			h := &PrognozeHandler{}
-			h.SetOpcije(func(context.Context) models.Opcije { return models.Opcije{PrognozaBezSusjeda: tc.bez} }, nil)
+			h.SetOpcije(func(context.Context) (models.Opcije, error) { return models.Opcije{PrognozaBezSusjeda: tc.bez}, nil }, nil)
 			if tc.ocitanjaBaza {
 				h.readings, p.t.postaje = ocitanjaSrednje(t, p.t.postaje, izdano)
 			}
@@ -403,7 +403,7 @@ func TestPostavkeDanaIzSusjeda(t *testing.T) {
 	}
 	var spremljeno models.Opcije
 	h := &PrognozeHandler{}
-	h.SetOpcije(func(context.Context) models.Opcije { return models.Opcije{} },
+	h.SetOpcije(func(context.Context) (models.Opcije, error) { return models.Opcije{}, nil },
 		func(_ context.Context, _ *models.UserPermissions, izmjena func(*models.Opcije)) error {
 			spremljeno = models.Opcije{}
 			izmjena(&spremljeno)

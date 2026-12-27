@@ -395,7 +395,9 @@ func TestStranicaPostavkiPrognoze(t *testing.T) {
 	h.citac = func() *CitacPrognoza { return c }
 	u := javnivodostaji.NoviUvoznik(&spremisteKruga{}, nil)
 	h.SetJavniUvoz(func() *javnivodostaji.Uvoznik { return u })
-	h.SetOpcije(func(context.Context) models.Opcije { return models.Opcije{PrognozaPrikaz: models.PrognozaDnevni} },
+	h.SetOpcije(func(context.Context) (models.Opcije, error) {
+		return models.Opcije{PrognozaPrikaz: models.PrognozaDnevni}, nil
+	},
 		func(context.Context, *models.UserPermissions, func(*models.Opcije)) error { return nil })
 	for _, slucaj := range []struct {
 		perms  *models.UserPermissions
@@ -445,7 +447,7 @@ func TestSpremanjeNacinaPrikazaPrognoze(t *testing.T) {
 
 	opcije := models.Opcije{PrognozaPrikaz: models.PrognozaSatni, BrisanjeSOglasnePloce: true}
 	var greska error
-	h.SetOpcije(func(context.Context) models.Opcije { return opcije },
+	h.SetOpcije(func(context.Context) (models.Opcije, error) { return opcije, nil },
 		func(_ context.Context, _ *models.UserPermissions, izmjena func(*models.Opcije)) error {
 			if greska != nil {
 				return greska

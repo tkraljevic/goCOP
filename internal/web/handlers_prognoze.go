@@ -84,7 +84,7 @@ type PrognozeHandler struct {
 
 	pricuvno func(ctx context.Context) (prognoza.PricuvniPodaci, bool) // pričuvni Excel
 
-	opcije         func(ctx context.Context) models.Opcije // način prikaza (satni, dnevni, kombinacija)
+	opcije         func(ctx context.Context) (models.Opcije, error) // način prikaza (satni, dnevni, kombinacija)
 	izmijeniOpcije func(ctx context.Context, p *models.UserPermissions, izmjena func(*models.Opcije)) error
 
 	napomena       func(ctx context.Context) string // napomena administratora na vrhu stranice
@@ -531,12 +531,13 @@ type PrognozePageData struct {
 	postajeM map[string]models.Station
 	prikaz   map[string]nizPrikaza // niz po satu koji pokazuju i tablica i grafovi
 
-	NacinPrikaza   string // koji model daje dane u tablici i na grafovima, opisno
-	Opcije         models.Opcije
-	SmijeMijenjati bool                 // može mijenjati način prikaza (uprava)
-	SmijeNapomenu  bool                 // može upisati napomenu o podacima (globalni administrator)
-	Snijeg         *KarticaSnijega      // kartica „Model snijega” postavki; nil bez baze prognoza
-	Led            *KarticaLedaPostavki // kartica „Led” postavki: sezona prognoze leda
+	NacinPrikaza      string // koji model daje dane u tablici i na grafovima, opisno
+	Opcije            models.Opcije
+	OpcijeNeprocitane bool                 // opće opcije se nisu dale pročitati, pa spremanje ostaje zaključano
+	SmijeMijenjati    bool                 // može mijenjati način prikaza (uprava)
+	SmijeNapomenu     bool                 // može upisati napomenu o podacima (globalni administrator)
+	Snijeg            *KarticaSnijega      // kartica „Model snijega” postavki; nil bez baze prognoza
+	Led               *KarticaLedaPostavki // kartica „Led” postavki: sezona prognoze leda
 
 	MozeGenerirati bool // ima krug preuzimanja, pa gumb „Generiraj” ima što pokrenuti
 	// SmijeGenerirati: ima krug preuzimanja, a osoba je dežurni ili
@@ -582,8 +583,7 @@ func (h *PrognozeHandler) ShowPostavke(w http.ResponseWriter, r *http.Request) {
 	}
 	data.Izdano, _ = h.zadnjeIzdanje()
 	data.Tjedna = tjedniPrikaz(data.MozePripremiti, h.tjedna)
-	data.Opcije = h.nacini(r.Context())
-	data.SmijeMijenjati = h.izmijeniOpcije != nil && data.Permissions != nil && data.Permissions.IsGlobalAdmin
+	h.ucitajOpcijePostavki(r.Context(), &data)
 	data.Snijeg = h.karticaSnijega(r)
 	data.Led = h.karticaLedaPostavki(r, data.Permissions)
 	if data.SmijeNapomenu {
@@ -594,20 +594,43 @@ func (h *PrognozeHandler) ShowPostavke(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// SetOpcije daje čitanje i izmjenu općih opcija, u kojima je i način
-// prikaza prognoze. Izmjena mijenja samo polja ove stranice, a ostale
+// SetOpcije daje čitanje (s greškom) i izmjenu općih opcija, u kojima je i
+// način prikaza prognoze. Izmjena mijenja samo polja ove stranice, a ostale
 // opcije (Administracija › Opcije) ostavlja kakve jesu.
-func (h *PrognozeHandler) SetOpcije(citaj func(ctx context.Context) models.Opcije,
+func (h *PrognozeHandler) SetOpcije(citaj func(ctx context.Context) (models.Opcije, error),
 	izmijeni func(ctx context.Context, p *models.UserPermissions, izmjena func(*models.Opcije)) error) {
 	h.opcije, h.izmijeniOpcije = citaj, izmijeni
 }
 
-// nacini vraća način prikaza za graf, tablicu i Excel.
-func (h *PrognozeHandler) nacini(ctx context.Context) models.Opcije {
+// citajOpcije čita opće opcije s greškom čitanja; bez izvora vraća zadane bez greške.
+func (h *PrognozeHandler) citajOpcije(ctx context.Context) (models.Opcije, error) {
 	if h.opcije == nil {
-		return models.Opcije{}
+		return models.Opcije{}, nil
 	}
 	return h.opcije(ctx)
+}
+
+// ucitajOpcijePostavki čita opće opcije za Postavke prognoze; kad se ne daju
+// pročitati, bilježi grešku u dnevnik i zaključava spremanje zadanog.
+func (h *PrognozeHandler) ucitajOpcijePostavki(ctx context.Context, data *PrognozePageData) {
+	o, err := h.citajOpcije(ctx)
+	if err != nil {
+		log.Printf("Postavke prognoze: opcije nisu pročitane: %v", err)
+		data.OpcijeNeprocitane = true
+	}
+	data.Opcije = o
+	data.SmijeMijenjati = !data.OpcijeNeprocitane && h.izmijeniOpcije != nil && data.Permissions != nil && data.Permissions.IsGlobalAdmin
+}
+
+// nacini vraća način prikaza za graf, tablicu i Excel; pri grešci čitanja
+// bilježi uzrok u dnevnik i vraća zadani način prikaza.
+func (h *PrognozeHandler) nacini(ctx context.Context) models.Opcije {
+	o, err := h.citajOpcije(ctx)
+	if err != nil {
+		log.Printf("prognoze: opcije prikaza nisu pročitane: %v", err)
+		return models.Opcije{}
+	}
+	return o
 }
 
 // zadnjaMjerenjaOdvojenih upisuje zadnje mjerenje s vremenom letvama iz zapisa
@@ -726,6 +749,14 @@ func jeDnevniCilj(letva string) bool {
 	return false
 }
 
+// valjanNacinPrognoze svodi vrijednost iz obrasca na jedan od poznatih načina prikaza.
+func valjanNacinPrognoze(s string) string {
+	if s == models.PrognozaSatni || s == models.PrognozaDnevni {
+		return s
+	}
+	return models.PrognozaKombinacija
+}
+
 // SpremiPostavke sprema način prikaza prognoze (graf, tablica, Excel).
 func (h *PrognozeHandler) SpremiPostavke(w http.ResponseWriter, r *http.Request) {
 	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
@@ -733,14 +764,13 @@ func (h *PrognozeHandler) SpremiPostavke(w http.ResponseWriter, r *http.Request)
 		redirectWith(w, r, "/prognoze/postavke#prikaz", "error", "Način prikaza mijenja globalni administrator.")
 		return
 	}
-	valjan := func(s string) string {
-		if s == models.PrognozaSatni || s == models.PrognozaDnevni {
-			return s
-		}
-		return models.PrognozaKombinacija
+	if _, err := h.citajOpcije(r.Context()); err != nil {
+		log.Printf("Postavke prognoze: opcije nisu pročitane pri spremanju: %v", err)
+		redirectWith(w, r, "/prognoze/postavke#prikaz", "error", "Način prikaza prognoze nije spremljen: "+service.ErrOpcijeNeprocitane.Error()+".")
+		return
 	}
 	err := h.izmijeniOpcije(r.Context(), perms, func(o *models.Opcije) {
-		o.PrognozaPrikaz = valjan(r.FormValue("prognoza_prikaz"))
+		o.PrognozaPrikaz = valjanNacinPrognoze(r.FormValue("prognoza_prikaz"))
 		o.PrognozaBezSusjeda = r.FormValue("prognoza_susjedi") != "1" // „samo satni lanac” šalje prazno
 	})
 	if err != nil {

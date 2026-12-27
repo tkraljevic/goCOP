@@ -1045,7 +1045,7 @@ func (s *Server) setupRoutes() {
 	prognozeH.SetUrednikModela(urednikIliNista(s), s.templates["prognoze_racun.html"])
 	prognozeH.SetSlivovi(s.slivoviZaModel)
 	prognozeH.SetKisomjeriModela(s.kisomjeriZaModel)
-	prognozeH.SetOpcije(s.opcije, func(ctx context.Context, p *models.UserPermissions, izmjena func(*models.Opcije)) error {
+	prognozeH.SetOpcije(s.procitajOpcije, func(ctx context.Context, p *models.UserPermissions, izmjena func(*models.Opcije)) error {
 		if s.akti == nil {
 			return fmt.Errorf("opcije se ne mogu spremiti na ovom računalu")
 		}
