@@ -191,7 +191,7 @@ func (h *PrognozeHandler) stanjaModela() stanjaModela {
 	for _, l := range letve {
 		s.izdane[l.Letva] = true
 	}
-	pojasi, _ := c.Namjesteno()
+	pojasi, _, _ := h.ucitajNamjesteno(c)
 	for letva := range pojasi {
 		s.racun[letva] = true
 	}

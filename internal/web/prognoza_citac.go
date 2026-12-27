@@ -299,17 +299,18 @@ func (c *CitacPrognoza) TudaLetve(izvor, letva string, od, do int64) (int64, map
 
 // Namjesteno vraća namještene pojase satnog lanca i izmjerene promašaje po
 // dosegu, po letvi i veličini — ono iz čega stranica „O prognozi” opisuje
-// svaku postaju.
-func (c *CitacPrognoza) Namjesteno() (map[string][]prognoza.Pojas, map[prognoza.Izvor]map[int]prognoza.Promasaj) {
+// svaku postaju. Kad se pojasi pročitaju, a promašaji ne daju pročitati,
+// vraća pojase uz grešku promašaja da se lanac ne izgubi.
+func (c *CitacPrognoza) Namjesteno() (map[string][]prognoza.Pojas, map[prognoza.Izvor]map[int]prognoza.Promasaj, error) {
 	if c == nil || c.db == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	pojasi, err := prognoza.SviPojasi(c.db)
 	if err != nil {
-		return nil, nil
+		return nil, nil, err
 	}
-	promasaji, _ := prognoza.Promasaji(c.db)
-	return pojasi, promasaji
+	promasaji, err := prognoza.Promasaji(c.db)
+	return pojasi, promasaji, err
 }
 
 // ZapisiModela su zapisi modela po letvi (model_letve); nil kad baze nema ili

@@ -371,7 +371,7 @@ func (h *PrognozeHandler) racuniModela() racuniModela {
 	}
 	c := h.citac()
 	rm.nacrti, rm.zapisi = c.NacrtiModela(), c.ZapisiModela()
-	pojasi, _ := c.Namjesteno()
+	pojasi, _, _ := h.ucitajNamjesteno(c)
 	for letva := range pojasi {
 		rm.glavni[letva] = true
 	}

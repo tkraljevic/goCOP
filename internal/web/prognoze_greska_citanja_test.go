@@ -652,3 +652,56 @@ func TestKisaSlivovaGreskaCitanjaPolazista(t *testing.T) {
 		t.Errorf("spojena napomena: %q", pDjel.Djelomicno)
 	}
 }
+
+// Kad u bazi još nema izdanja (pa podaci nisu javili grešku čitanja), a
+// tablica namještenih pojasa ili promašaja se ne da pročitati, „O prognozi”
+// ne smije tvrditi da lanac još nije namješten, nego javlja grešku čitanja i
+// bilježi uzrok u dnevnik programa. Za ispravnu praznu bazu poruka ostaje ista.
+func TestMetodaGreskaCitanjaLanca(t *testing.T) {
+	praznaBaza := func(t *testing.T) string {
+		t.Helper()
+		put := filepath.Join(t.TempDir(), "bez_izdanja.db")
+		db, err := prognoza.Otvori(put)
+		if err != nil {
+			t.Fatal(err)
+		}
+		db.Close()
+		return put
+	}
+
+	// Ispravna baza bez izdanja i bez lanca: i dalje piše da nema namještenog lanca.
+	var nilC *CitacPrognoza
+	if p, pr, err := nilC.Namjesteno(); err != nil || p != nil || pr != nil {
+		t.Errorf("nil Namjesteno: %v %v %v", p, pr, err)
+	}
+	cPrazna, err := OtvoriPrognoze(praznaBaza(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cPrazna.Close() })
+	hPrazna := NewPrognozeHandler(nil, func() *CitacPrognoza { return cPrazna }, nil)
+	if m := hPrazna.metoda(httptest.NewRequest(http.MethodGet, "/prognoze/o-prognozi", nil)); !strings.Contains(m.BezLetvi, "još nema namještenog lanca") {
+		t.Errorf("ispravna prazna baza: %q", m.BezLetvi)
+	}
+
+	// Bez tablice pojasi ili promasaji (dok je izdane prazna, pa Pregled ne pada):
+	// „O prognozi” mora javiti grešku čitanja i zapisati uzrok u dnevnik.
+	for _, tablica := range []string{"pojasi", "promasaji"} {
+		c := citacBezTablice(t, praznaBaza(t), tablica)
+		dnevnik := hvatajDnevnik(t)
+		h := NewPrognozeHandler(nil, func() *CitacPrognoza { return c }, nil)
+		m := h.metoda(httptest.NewRequest(http.MethodGet, "/prognoze/o-prognozi", nil))
+		if strings.Contains(m.BezLetvi, "još nema namještenog lanca") {
+			t.Errorf("%s: O prognozi tvrdi da lanac nije namješten pri grešci čitanja: %q", tablica, m.BezLetvi)
+		}
+		if !strings.Contains(m.BezLetvi, "ne da pročitati") {
+			t.Errorf("%s: O prognozi bez poruke o grešci čitanja: %q", tablica, m.BezLetvi)
+		}
+		if !strings.Contains(dnevnik.String(), "no such table: "+tablica) {
+			t.Errorf("%s: greška čitanja nije u dnevniku: %q", tablica, dnevnik.String())
+		}
+		// Ostali pozivatelji (stanjaModela i racuniModela) ne padaju pri grešci.
+		_ = h.stanjaModela()
+		_ = h.racuniModela()
+	}
+}

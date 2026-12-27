@@ -5,6 +5,7 @@ import (
 	"math"
 	"net/http"
 	"strings"
+	"time"
 
 	"gocop/internal/models"
 	"gocop/internal/prognoza"
@@ -699,6 +700,35 @@ func ulaziLanca(ps []prognoza.Pojas, ime func(string) string) []string {
 	return out
 }
 
+// ucitajNamjesteno čita pojase i promašaje lanca te pri grešci čitanja
+// bilježi uzrok u dnevnik programa bez zatrpavanja ponavljanjem i vraća true.
+func (h *PrognozeHandler) ucitajNamjesteno(c *CitacPrognoza) (map[string][]prognoza.Pojas, map[prognoza.Izvor]map[int]prognoza.Promasaj, bool) {
+	pojasi, promasaji, err := c.Namjesteno()
+	if err != nil {
+		h.greske.zapisi(time.Now(), "namješteno", "prognoze: čitanje namještenog lanca: %v", err)
+		return pojasi, promasaji, true
+	}
+	return pojasi, promasaji, false
+}
+
+// popuniPostajeMetode puni tablicu postaja i sliku lanca za stranicu
+// „O prognozi” ili upisuje razlog zašto ih nema, razlikujući grešku čitanja
+// od baze bez namještenog lanca.
+func (h *PrognozeHandler) popuniPostajeMetode(r *http.Request, c *CitacPrognoza, data PrognozePageData, m *PrognozeMetodaData) {
+	pojasi, promasaji, neprocitano := h.ucitajNamjesteno(c)
+	if data.NeProcitano || neprocitano {
+		m.BezLetvi = "Tablica letvi trenutačno se ne da pročitati. Pokušaj ponovno."
+		return
+	}
+	if data.Nema || len(pojasi) == 0 {
+		m.BezLetvi = "Tablica letvi čita se iz baze prognoza, a ona još nema namještenog lanca."
+		return
+	}
+	postaje := h.postaje(r.Context())
+	m.Letve = letveMetode(data.Tablice, postaje, pojasi, promasaji)
+	m.Lanac = slikaLanca(pojasi, postaje)
+}
+
 // metoda skuplja sve što stranica i list „O prognozi” pokazuju.
 func (h *PrognozeHandler) metoda(r *http.Request) PrognozeMetodaData {
 	o := h.nacini(r.Context())
@@ -723,18 +753,7 @@ func (h *PrognozeHandler) metoda(r *http.Request) PrognozeMetodaData {
 	if h.citac != nil {
 		c = h.citac()
 	}
-	pojasi, promasaji := c.Namjesteno()
-	if data.NeProcitano {
-		m.BezLetvi = "Tablica letvi trenutačno se ne da pročitati. Pokušaj ponovno."
-		return m
-	}
-	if data.Nema || len(pojasi) == 0 {
-		m.BezLetvi = "Tablica letvi čita se iz baze prognoza, a ona još nema namještenog lanca."
-		return m
-	}
-	postaje := h.postaje(r.Context())
-	m.Letve = letveMetode(data.Tablice, postaje, pojasi, promasaji)
-	m.Lanac = slikaLanca(pojasi, postaje)
+	h.popuniPostajeMetode(r, c, data, &m)
 	return m
 }
 
