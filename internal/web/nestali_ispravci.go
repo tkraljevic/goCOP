@@ -81,7 +81,7 @@ var poljaIspravka = map[string][]poljeIspravka{
 		{"place", "Mjesto", kaoTekst, false}, {"text", "Tekst", kaoTekst, false}, {"voided", "Storniran", kaoDaNe, false},
 	},
 	repository.EntityDezurstva: {
-		{"user_name", "Dežurni", kaoTekst, true}, {"od", "Od", kaoVrijeme, true}, {"do", "Do", kaoVrijeme, false},
+		{"user_name", "Dežurni operater", kaoTekst, true}, {"od", "Od", kaoVrijeme, true}, {"do", "Do", kaoVrijeme, false},
 		{"mjesto", "Mjesto", kaoTekst, false}, {"napomena", "Napomena", kaoTekst, false},
 	},
 	repository.EntityPrijave: {

@@ -116,7 +116,8 @@ type RazmjenaStanje struct {
 	// čvor nije u mreži, a na „sve je usklađeno” ne utječu
 	Disk []DiskRazmjene
 	// NevidljivihIspravaka je koliko ispravaka čeka pregled u Održavanju
-	// baze; puni se samo za karticu Sustav, koju ima globalni administrator
+	// baze; puni se samo za karticu Sustav, koju vide glavni rukovoditelj, voditelj
+	// Glavnog centra i zamjenici
 	NevidljivihIspravaka int
 }
 

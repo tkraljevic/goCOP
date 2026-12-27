@@ -728,10 +728,12 @@
       jer se prognoza kiše za njega iz dana u dan jako mijenja.</p>
 
     <h3 id="dashboard-razmjena">Razmjena s računalima</h3>
-    <p>Globalni administrator i glavni rukovoditelj na kartici <em>Sustav</em> na Naslovnoj vide koliko je računala
-      usklađeno i kad je izdana prognoza. Kartica upozorava kad je izdanje starije od tri sata i
-      pokazuje koliko podataka program ima. Pojedinosti razmjene su pod <a href="#sync">Stanje
-      razmjene</a>.</p>
+    <p>Glavni rukovoditelj, voditelj Glavnog centra i zamjenici na kartici <em>Sustav</em> na Naslovnoj
+      vide koliko je računala usklađeno i kad je izdana prognoza. Kartica upozorava kad je izdanje
+      starije od tri sata i pokazuje koliko podataka program ima. Pojedinosti razmjene su pod
+      <a href="#sync">Stanje razmjene</a>.</p>
+    <p>Kad na kartici piše koliko je ispravaka koji se ne vide, pritisni taj redak i pregledaj ih u
+      <a href="#admin-baza">Održavanju baze</a>.</p>
 
     <h4 id="naslovna-razmjena-novije">Zapisi novijeg goCOP-a</h4>
     <p>Kad drugo računalo radi na novijem izdanju, noviji goCOP može poslati zapise koje
@@ -752,9 +754,9 @@
     <p><strong>E-pošta.</strong> Isto upozorenje stiže i e-poštom, jednom na dan dok mjesta bude
       malo. Primaju ga osobe koje su na tom računalu spremile lozinku sandučića (Profil › Lozinka
       e-pošte), svaka sa svoje adrese na svoju.</p>
-    <p>Na zaslonu upozorenje stoji na vrhu kartice <em>Sustav</em> na Naslovnoj globalnog
-      administratora, istim riječima kao u e-pošti. Koliko je mjesta ostalo, administrator vidi i u
-      Administraciji, na Potrošnji resursa pod <em>Prostor na disku</em>.</p>
+    <p>Na zaslonu upozorenje stoji na vrhu kartice <em>Sustav</em> na Naslovnoj, istim riječima kao
+      u e-pošti. Koliko je mjesta ostalo, administrator vidi i u Administraciji, na Potrošnji resursa
+      pod <em>Prostor na disku</em>.</p>
     <p><strong>Premještanje na veći disk.</strong> Arhivu, izvorne datoteke i pakete administrator
       premješta na veći disk ovim redom:</p>
     <ol>
@@ -5839,11 +5841,22 @@
       Sažimanje ne kreće dok traje obrana, blizu satnog kruga i uz velike poslove. Ne kreće ni kad
       na disku nema bar dvostruko više mjesta nego što je podataka u bazi. Dok traje, upisi u tu bazu čekaju.</p>
     <p><strong>Zapisi s neispravnim vremenom.</strong> Ako je u bazi bilo zapisa s vremenom koje se ne
-      da pročitati, program ih popravi pri pokretanju. Globalni administrator tada ovdje vidi popis
-      računa, dužnosti i ručno upisanih podataka na koje se to odnosi. Dužnost kojoj se rok nije dao
-      pročitati ne vrijedi dok joj globalni administrator ne upiše novi rok. Na drugim računalima
-      može još vrijediti; tada to piše na popisu. Ručno očitanje bez
-      ispravnog vremena treba upisati ponovno. Kad potvrdiš da je popis pregledan, više se ne prikazuje.</p>
+      da pročitati, program ih popravi pri pokretanju. Tada ovdje vidiš popis računa, dužnosti i
+      ručno upisanih podataka na koje se to odnosi. Dužnost kojoj se rok nije dao pročitati ne
+      vrijedi dok joj ne upišeš novi rok. Na drugim računalima može još vrijediti; tada to piše na
+      popisu. Ručno očitanje bez ispravnog vremena treba upisati ponovno. Kad potvrdiš da je
+      popis pregledan, više se ne prikazuje.</p>
+    <p><strong>Ispravci koji se ne vide.</strong> Ako sat na nekom računalu nije bio točan, ispravak
+      može biti spremljen, a u programu se i dalje vidi stari podatak. Takve ispravke ovdje vidiš na
+      popisu, uz ono što se sada vidi. Ako ispravak treba vrijediti, upiši ga ponovno, a ako ne
+      treba, pritisni <em>Označi pregledanim</em>.</p>
+    <p><strong>Obriši neispravne zapise.</strong> Ako u povijesti izmjena ima zapisa koje razmjena ne
+      prima, npr. s vremenom više od jednog dana u budućnosti, ovdje piše koliko ih je. Najprije
+      provjeri sat ovog računala. Ako je točan, pritisni <em>Obriši neispravne zapise</em>: program ih
+      trajno obriše i vrati zadnje ispravno stanje.</p>
+    <p><strong>Računi s vraćenim izmjenama.</strong> Nakon nadogradnje ovdje može biti popis računa
+      kojima je program vratio zadnju izmjenu. Gdje piše da provjeriš prava, učini to na stranici
+      <em>Djelatnici i dežurstva</em>. Osobi koja ne zna zadnju postavljenu lozinku postavi novu.</p>
     <p>Potpisani <code>.cop</code> paket ugrađuje se i izvana. Stara <code>.db</code> arhiva nema
       potpis, pa se uvozi samo s ovog računala ili iz lokalne mreže, i to tek kad je računalo u
       mreži.</p>
@@ -5860,8 +5873,8 @@
     <h4 id="admin-provjera-razmjene">Provjera razmjene i arhive</h4>
     <p>Nakon pokretanja ili povezivanja računala razmjenu i arhivu provjeri ovako. Prva
       automatska razmjena počinje oko 30 sekundi nakon pokretanja. Kartica <em>Sustav</em> na
-      Naslovnoj globalnog administratora pokazuje koliko je računala usklađeno i kad je bila
-      zadnja razmjena. Po računalima je to pod <a href="#sync">Stanje razmjene</a>.</p>
+      Naslovnoj pokazuje koliko je računala usklađeno i kad je bila zadnja razmjena. Po računalima je
+      to pod <a href="#sync">Stanje razmjene</a>.</p>
     <p>Udaljeno računalo koje se samo javlja prema tebi kroz tunel, iako ga ne možeš izravno nazvati,
       u stupcu <em>Stanje</em> stoji kao <em>na mreži</em> dok razmjena s njim uspijeva. Ispod može
       pisati koliko ga puta zaredom ovo računalo nije uspjelo nazvati, a uz zadnju razmjenu može
@@ -6615,8 +6628,8 @@
       dohvaćaju se prema pretplati.</p>
     <p>Nove članove može primati nositelj ključa mreže ili ovlašteni primatelj. Primati ih
       može i na daljinu: zahtjevom, potvrdom i kodom dojavljenim drugim putem.</p>
-    <p>Na Naslovnoj globalni administrator na kartici <em>Sustav</em> vidi koliko je računala
-      usklađeno i koje je računalo izdalo posljednju prognozu.</p>
+    <p>Kartica <em>Sustav</em> na Naslovnoj pokazuje koliko je računala usklađeno i koje je računalo
+      izdalo posljednju prognozu.</p>
 
     <h3>Razvojna faza i odgovornost</h3>
     <p>Program je u alfa fazi, za testiranje i daljnji razvoj, ne za operativnu upotrebu.
