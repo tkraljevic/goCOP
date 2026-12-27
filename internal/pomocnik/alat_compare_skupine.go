@@ -1,6 +1,7 @@
 package pomocnik
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log"
@@ -180,28 +181,43 @@ func napomenaSkupina(skupina int, neprocitane []string) string {
 func (iz IzvoriPrognoze) popuniSkupine(ctx context.Context, skupine []SkupinaTudih, sve []LetvaUIzdanju, izdano time.Time) ([]SkupinaTudihJa, []string, error) {
 	out := []SkupinaTudihJa{}
 	var neprocitane []string
+	var zadnja error
 	for _, s := range skupine {
-		g, ok, bez, err := iz.skupinaJa(ctx, s, sve, izdano)
+		g, bez, err := iz.skupinaJa(ctx, s, sve, izdano)
 		if err != nil {
 			return nil, nil, err
 		}
-		neprocitane = append(neprocitane, bez...)
-		if ok {
+		for _, l := range bez.letve {
+			neprocitane = dodajJednom(neprocitane, l) // ista letva zna biti u više skupina
+		}
+		zadnja = cmp.Or(bez.greska, zadnja)
+		if len(g.Compared) > 0 {
 			out = append(out, g)
 		}
+	}
+	if zadnja != nil {
+		log.Printf("pomoćnik: tuđe prognoze se ne daju pročitati (%s): %v", strings.Join(neprocitane, ", "), zadnja)
 	}
 	return out, neprocitane, nil
 }
 
-// skupinaJa je skupina s usporedbom na letvama koje imaju tuđu prognozu;
-// false kad je nema nijedna, uz popis letava čije se tuđe prognoze nisu dale pročitati.
-func (iz IzvoriPrognoze) skupinaJa(ctx context.Context, s SkupinaTudih, sve []LetvaUIzdanju, izdano time.Time) (SkupinaTudihJa, bool, []string, error) {
+// neprocitaneTude su letve skupine čije se tuđe prognoze nisu dale pročitati
+// i zadnja greška, za jedan redak u dnevniku po pozivu alata.
+type neprocitaneTude struct {
+	letve  []string
+	greska error
+}
+
+// skupinaJa je skupina s usporedbom na letvama koje imaju tuđu prognozu
+// (Compared je prazan kad je nema nijedna), uz letve čije se tuđe prognoze
+// nisu dale pročitati.
+func (iz IzvoriPrognoze) skupinaJa(ctx context.Context, s SkupinaTudih, sve []LetvaUIzdanju, izdano time.Time) (SkupinaTudihJa, neprocitaneTude, error) {
 	g := SkupinaTudihJa{Group: []string{}, Compared: []LetvaSkupineJa{}}
-	var neprocitane []string
+	var bez neprocitaneTude
 	for _, l := range s.Letve {
 		st, err := iz.Letve.GetStationByCode(ctx, l.Letva)
 		if err != nil {
-			return SkupinaTudihJa{}, false, nil, err
+			return SkupinaTudihJa{}, neprocitaneTude{}, err
 		}
 		if st == nil {
 			continue
@@ -209,8 +225,7 @@ func (iz IzvoriPrognoze) skupinaJa(ctx context.Context, s SkupinaTudih, sve []Le
 		g.Group = append(g.Group, st.Name)
 		tude, err := iz.Prognoze.Tude(ctx, l.Letva, izdano)
 		if err != nil {
-			log.Printf("pomoćnik: tuđe prognoze letve %s se ne daju pročitati: %v", l.Letva, err)
-			neprocitane = append(neprocitane, zadaniTekst(st.Name, l.Letva))
+			bez.letve, bez.greska = append(bez.letve, zadaniTekst(st.Name, l.Letva)), err
 			continue
 		}
 		if len(tude) == 0 {
@@ -219,7 +234,7 @@ func (iz IzvoriPrognoze) skupinaJa(ctx context.Context, s SkupinaTudih, sve []Le
 		p := prognozaLetve{st: st, izd: izdanjeLetveIz(sve, l.Letva)}
 		g.Compared = append(g.Compared, p.letvaSkupine(l, tude))
 	}
-	return g, len(g.Compared) > 0, neprocitane, nil
+	return g, bez, nil
 }
 
 // izdanjeLetveIz je letva iz svih letava izdanja; prazno kad je u izdanju nema

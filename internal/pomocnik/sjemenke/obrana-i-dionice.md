@@ -79,6 +79,8 @@ poddionica, svaka na jednoj vodi s obuhvatom, nasipima i objektima.
 pragovi kažu na kojem vodostaju počinje koji stadij. Ista letva može biti
 mjerodavna za više dionica. U `get_section` su pragovi u `thresholds`;
 prag bez broja, samo s tekstom iz dokumentacije, ne služi za račun.
+Kad uz poddionicu stoji `stations_note`, popis letava nije potpun: reci da
+se letva sad ne da pročitati, a ne da je dionica nema.
 `documentation_gauges` su vodomjeri i kriteriji kako ih piše
 dokumentacija dionice, kao tekst.
 

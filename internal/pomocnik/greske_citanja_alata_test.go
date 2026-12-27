@@ -144,21 +144,22 @@ func TestGreskaCitanjaTudihISrednjegProtoka(t *testing.T) {
 		dnevnik := hvatajDnevnikPomocnika(t)
 		o := novaOkolinaOcitanja(t)
 		lp := &laznaPrognoza{svih: []LetvaUIzdanju{{Letva: "p-ravnica", Izdanje: valIzdanja()}}, gTude: errBaza}
-		ls := &lazneSkupine{s: []SkupinaTudih{{Letve: []LetvaSkupine{{Letva: "p-ravnica"}}}}}
+		// ista letva u dvije skupine: u napomeni i u dnevniku je jednom
+		ls := &lazneSkupine{s: []SkupinaTudih{{Letve: []LetvaSkupine{{Letva: "p-ravnica"}}}, {Letve: []LetvaSkupine{{Letva: "p-ravnica"}}}}}
 		s := o.servisSkupina(t, lp, ls)
 		k := izmisljeni("aanic", vodocuvar())
 		out := pozovi[OdgovorSkupina](t, s, k, "compare_forecasts", `{}`)
 		if out.Note == "" || out.Note == porukaPrazneSkupine {
 			t.Errorf("očekujem napomenu o grešci čitanja tuđih prognoza, dobio: %q", out.Note)
 		}
-		if !strings.Contains(out.Note, "ne daju pročitati") || !strings.Contains(out.Note, "Ravnica") {
+		if !strings.Contains(out.Note, "ne daju pročitati") || strings.Count(out.Note, "Ravnica") != 1 {
 			t.Errorf("napomena mora navesti što se ne da pročitati: %q", out.Note)
 		}
 		if strings.Contains(out.Note, "SQLITE_BUSY") {
 			t.Errorf("tekst baze ne smije u odgovor: %q", out.Note)
 		}
-		if !strings.Contains(dnevnik.String(), "SQLITE_BUSY") {
-			t.Errorf("greška mora u dnevnik: %q", dnevnik.String())
+		if strings.Count(dnevnik.String(), "SQLITE_BUSY") != 1 {
+			t.Errorf("greška mora u dnevnik, jednim retkom: %q", dnevnik.String())
 		}
 	})
 
