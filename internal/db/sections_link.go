@@ -350,8 +350,10 @@ func (l *Linker) Link(ctx context.Context, sec *models.Section) error {
 }
 
 // LinkNewGauges veže vodomjere iz Plana na postaje za nove retke i prenosi
-// postojeću vezu za retke premještene na drugu poddionicu iste vode. Kod nove
-// dionice (prev == nil ili bez šifre) veže sve retke.
+// postojeću vezu za retke premještene na drugu poddionicu iste vode. Kad su se
+// poddionice vode promijenile, premještaj se ne da razlikovati od pomaknutog
+// rednog broja, pa se vežu samo dodani retci: maknuta letva ne smije se
+// vratiti. Kod nove dionice (prev == nil ili bez šifre) veže sve retke.
 func (l *Linker) LinkNewGauges(sec, prev *models.Section) {
 	if prev == nil || prev.Code == "" {
 		for i := range sec.Parts {
@@ -361,12 +363,101 @@ func (l *Linker) LinkNewGauges(sec, prev *models.Section) {
 	}
 	stari := vodomjeriPoPoddionici(prev.Parts)
 	nestali := l.nestaleVeze(sec.Parts, prev.Parts)
+	sad, prije := oznakePoddionica(sec.Parts), oznakePoddionica(prev.Parts)
+	dodani := l.bezMaknutih(dodaniVodomjeri(sec.Parts, prev.Parts), prev.Parts)
 	broj := map[string]int{}
 	for i := range sec.Parts {
 		p := &sec.Parts[i]
-		kljuc := kljucPoddionice(p.WatercourseCode, broj)
-		l.veziNoveIPremjestene(p, stari[kljuc], nestali)
+		kljuc, voda := kljucPoddionice(p.WatercourseCode, broj), p.WatercourseCode
+		if istePoddionice(sad[voda], prije[voda]) {
+			l.veziNoveIPremjestene(p, stari[kljuc], nestali)
+			continue
+		}
+		l.linkGauges(p, noviVodomjeri(p, stari[kljuc], dodani))
 	}
+}
+
+// oznakePoddionica su po vodi, redom, oznake njezinih poddionica: obala, opis
+// dijela i kilometri na metar. Po njima se vidi stoji li poddionica na istom
+// mjestu na kojem je bila pri prošlom spremanju.
+func oznakePoddionica(parts []models.SectionPart) map[string][]string {
+	km := func(v *float64) string {
+		if v == nil {
+			return "-"
+		}
+		return fmt.Sprintf("%.3f", *v)
+	}
+	out := map[string][]string{}
+	for _, p := range parts {
+		out[p.WatercourseCode] = append(out[p.WatercourseCode],
+			strings.Join([]string{p.Bank, strings.TrimSpace(p.Extent), km(p.KmFrom), km(p.KmTo)}, "|"))
+	}
+	return out
+}
+
+// istePoddionice javlja da su poddionice jedne vode ostale iste i istim redom.
+// Dvije s istom oznakom ne razlikuju se, pa ni njihov red nije pouzdan.
+func istePoddionice(sad, prije []string) bool {
+	vidjeno := map[string]bool{}
+	for _, o := range sad {
+		if vidjeno[o] {
+			return false
+		}
+		vidjeno[o] = true
+	}
+	return slices.Equal(sad, prije)
+}
+
+// dodaniVodomjeri su nazivi kojih na vodi ima više redaka nego prije. Sam redni
+// broj poddionice nije dovoljan: kad se jedna poddionica obriše ili umetne,
+// ostale promijene broj, a njihovi su redci isti kao i prije.
+func dodaniVodomjeri(sad, prije []models.SectionPart) map[vodomjerNaVodi]bool {
+	brojSad, brojPrije := brojVodomjera(sad), brojVodomjera(prije)
+	out := map[vodomjerNaVodi]bool{}
+	for k, n := range brojSad {
+		if n > brojPrije[k] {
+			out[k] = true
+		}
+	}
+	return out
+}
+
+// bezMaknutih iz dodanih naziva izbacuje one koji su na toj vodi već stajali
+// bez veze na letvu koju registar ima. Kad se poddionice pomaknu, dodani se
+// redak ne razlikuje od onoga s kojeg je letva maknuta, pa bi se ona vratila;
+// takav redak veže osoba gumbom „Dodaj letvu”.
+func (l *Linker) bezMaknutih(dodani map[vodomjerNaVodi]bool, prije []models.SectionPart) map[vodomjerNaVodi]bool {
+	for _, p := range prije {
+		for _, g := range p.Gauges {
+			if g.IsGauge() && len(l.postajeVodomjera(g, p.WatercourseCode)) > 0 && l.vezaRedka(p, g) == "" {
+				delete(dodani, vodomjerNaVodi{p.WatercourseCode, strings.TrimSpace(g.StationName)})
+			}
+		}
+	}
+	return dodani
+}
+
+// brojVodomjera je broj redaka svakog naziva vodomjera na pojedinoj vodi.
+func brojVodomjera(parts []models.SectionPart) map[vodomjerNaVodi]int {
+	out := map[vodomjerNaVodi]int{}
+	for _, p := range parts {
+		for _, g := range p.Gauges {
+			out[vodomjerNaVodi{p.WatercourseCode, strings.TrimSpace(g.StationName)}]++
+		}
+	}
+	return out
+}
+
+// noviVodomjeri su redci poddionice kojih na njoj nije bilo, a na vodi su dodani.
+func noviVodomjeri(p *models.SectionPart, stari map[string]int, dodani map[vodomjerNaVodi]bool) []models.GaugeItem {
+	var out []models.GaugeItem
+	for _, g := range p.Gauges {
+		ime := strings.TrimSpace(g.StationName)
+		if stari[ime] == 0 && dodani[vodomjerNaVodi{p.WatercourseCode, ime}] {
+			out = append(out, g)
+		}
+	}
+	return out
 }
 
 // vodomjerNaVodi je naziv vodomjera iz Plana na jednoj vodi
