@@ -213,8 +213,14 @@ func TestNepotpunaKisaPodignutaRazina(t *testing.T) {
 		t.Errorf("sažetak: %q", saz)
 	}
 
-	if got := mmBarem(0, false); got != "—" {
-		t.Errorf("nepotpun zbroj bez poznate kiše: %q", got)
+	for _, v := range []float64{0, 0.3} {
+		if got := mmBarem(v, false); got != "—" {
+			t.Errorf("nepotpun zbroj s poznatih %v mm: %q", v, got)
+		}
+	}
+	malo := SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "D", Ima: true, Palo24: 20, Dani: [5]float64{0, 0.3, 20, 0.3, 0}, ImaDan: [5]bool{false, true, true, true, false}}}
+	if got := opisKise(malo); got != "20 mm u zadnja 24 h" {
+		t.Errorf("poznato je manje od 1 mm: %q", got)
 	}
 	// Redoslijed tablice gleda i kišu koja se zna: 60 mm sutra ide prije 5 mm
 	manji := SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "C", Ima: true, Razina: 2, ImaPalo72: true, ImaDolazi48: true, Palo24: 5, Dolazi48: 5}}

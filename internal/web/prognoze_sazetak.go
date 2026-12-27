@@ -462,9 +462,9 @@ func recenicaKise(stanja []prognoza.StanjeSliva, err error) string {
 }
 
 // mmBarem piše zaokružene milimetre zbroja. Kad nekog dana nema, ispred
-// poznatog dijela stoji „barem”, a crtica kad ni on nema kiše.
+// poznatog dijela stoji „barem”, a crtica kad ni on nema barem 1 mm.
 func mmBarem(v float64, potpun bool) string {
-	if !potpun && v == 0 {
+	if !potpun && math.Round(v) == 0 {
 		return "—"
 	}
 	return barem(potpun) + brojHRf(v, 0) + " mm"

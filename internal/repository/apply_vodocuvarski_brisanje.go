@@ -1,6 +1,10 @@
 package repository
 
-import "gocop/internal/models"
+import (
+	"slices"
+
+	"gocop/internal/models"
+)
 
 // Brisanje nacrta i bilješka s drugog čvora (Odluke (8. 10. 2026.),
 // pitanje 7). Brisanje nacrta odnosi ono što je čvor koji briše znao, a
@@ -43,10 +47,10 @@ func tekstNijeNoviji(v, w verzijaLista) bool {
 	return w.arhivirana && w.list.NapisanoAt != nil && w.list.NapisanoAt.Year() <= 1 && istiTekst(v.list, w.list)
 }
 
-// istiTekst javlja je li vodočuvar u oba lista napisao isto i priložio iste
-// fotografije
+// istiTekst javlja je li vodočuvar u oba lista upisao isto (tekst, radno
+// vrijeme i stanje zadataka) i ima li b sve fotografije lista a
 func istiTekst(a, b models.VodocuvarskiList) bool {
-	return a.Prilike == b.Prilike && a.Naredbe == b.Naredbe && a.Opis == b.Opis && a.Zapazanja == b.Zapazanja &&
+	return tekstLista(&a) == tekstLista(&b) && slices.EqualFunc(a.Zadaci, b.Zadaci, istiOdgovor) &&
 		imaSve(b.Prilozi, a.Prilozi, oznakaPriloga)
 }
 

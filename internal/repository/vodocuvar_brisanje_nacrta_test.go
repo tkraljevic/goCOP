@@ -260,6 +260,30 @@ func TestBrisanjeNacrtaSNeispravnimVremenom(t *testing.T) {
 		}
 	})
 
+	t.Run("zadatak ili radno vrijeme koje brisanje nije vidjelo čuva nacrt", func(t *testing.T) {
+		sa := func(napisano *time.Time, od, status string) *models.VodocuvarskiList {
+			l := nacrt("tekst", napisano)
+			l.Od, l.Zadaci = od, []models.ZadatakNaListu{{ID: "z1", Tekst: "zatvoriti ustavu", Status: status}}
+			return l
+		}
+		for ime, noviji := range map[string]*models.VodocuvarskiList{
+			"zadatak":       sa(&t2, "08:00", models.ZadatakObavljen),
+			"radno vrijeme": sa(&t2, "05:00", models.ZadatakOtvoren),
+		} {
+			skup := []ledger.Version{
+				verzija(sa(&t1, "08:00", models.ZadatakOtvoren), t1, 1, false),
+				verzija(noviji, t2, 2, false),
+				verzija(sa(&godinaNula, "08:00", models.ZadatakOtvoren), t3, 3, true),
+			}
+			for _, red := range sviRedoslijedi(len(skup)) {
+				listovi := primijeniRedom(t, skup, red)
+				if len(listovi) != 1 || listovi[0].Od != noviji.Od || listovi[0].Zadaci[0].Status != noviji.Zadaci[0].Status {
+					t.Errorf("%s, red %v: %+v", ime, red, listovi)
+				}
+			}
+		}
+	})
+
 	t.Run("fotografija koju brisanje nema čuva nacrt", func(t *testing.T) {
 		w := verzijaLista{arhivirana: true, list: *nacrt("tekst", &godinaNula)}
 		v := verzijaLista{list: *nacrt("tekst", &t1)}

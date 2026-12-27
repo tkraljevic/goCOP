@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"slices"
 	"sort"
@@ -571,11 +572,11 @@ func redakKarticeKise(s SlivUKisi, sporedno string, hitno bool) RedakKartice {
 // „barem” i zbroj dana koji se znaju.
 func opisKise(s SlivUKisi) string {
 	palo := brojHRf(s.Palo24, 0) + " mm u zadnja 24 h"
-	if u72 := s.BaremPalo72(); s.ImaPalo72 && u72 > 0 || u72 > s.Palo24 {
+	if u72 := s.BaremPalo72(); s.ImaPalo72 && u72 > 0 || math.Round(u72) > math.Round(s.Palo24) {
 		palo = barem(s.ImaPalo72) + brojHRf(u72, 0) + " mm u 3 dana (" + palo + ")"
 	}
 	dijelovi := []string{palo}
-	if u48 := s.BaremDolazi48(); u48 > 0 {
+	if u48 := s.BaremDolazi48(); math.Round(u48) > 0 {
 		dijelovi = append(dijelovi, "još "+barem(s.ImaDolazi48)+brojHRf(u48, 0)+" mm u 2 dana")
 	}
 	if s.Ucestalost != "" {
