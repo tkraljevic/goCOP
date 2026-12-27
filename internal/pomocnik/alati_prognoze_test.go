@@ -448,6 +448,13 @@ func TestGetSnow(t *testing.T) {
 		t.Errorf("Dunav: %+v, %+v", dunav, kk)
 	}
 
+	// Upozorenje koje se nije dalo provjeriti stoji uz sliv s razlogom.
+	razlog := "Upozorenje na topljenje nije provjereno. Podaci se trenutačno ne daju pročitati."
+	lp.snijeg = SnijegAlpa{Slivovi: []snijeg.StanjeSliva{{Sliv: snijeg.Alpski[0], Ima: true, Dan: dan, Mm: 300, PunoZaDoba: true, AlarmNeprovjeren: razlog}}}
+	if out := pozovi[OdgovorSnijega](t, s, k, "get_snow", `{}`); a.NotChecked != "" || out.Rivers[0].Basins[0].NotChecked != razlog {
+		t.Errorf("neprovjereno upozorenje: %q, %+v", a.NotChecked, out.Rivers)
+	}
+
 	lp.snijeg = SnijegAlpa{}
 	if out := pozovi[OdgovorSnijega](t, s, k, "get_snow", `{}`); out.Alarm != nil || len(out.Rivers) != 0 {
 		t.Errorf("bez snijega: %+v", out)

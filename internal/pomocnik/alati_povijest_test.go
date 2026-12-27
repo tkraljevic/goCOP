@@ -269,3 +269,21 @@ func TestPovijestSamoSOcitanjima(t *testing.T) {
 		t.Errorf("izvor pitan bez prava: %q %q", lp.letva, lp.voda)
 	}
 }
+
+// Val na rubu niza ili uz dugu rupu nosi oznaku da je trajanje najmanje
+// toliko, i uz val i u zbroju po stadiju; ostali valovi je nemaju.
+func TestValoviJaNajmanjeTrajanje(t *testing.T) {
+	od := time.Date(2026, 3, 1, 7, 0, 0, 0, time.UTC)
+	val := func(rub bool) models.Val {
+		return models.Val{Pocelo: od, Zavrsilo: od.Add(52 * time.Hour), VrhKad: od, VrhCm: 310,
+			Stupnjevi: []models.StupanjVala{{Pocelo: od, Zavrsilo: od.Add(52 * time.Hour), KrajNaRubu: rub}}}
+	}
+	out := valoviJa(PovijestLetve{Valovi: []models.Val{val(true), val(false)},
+		ZbrojValova: []models.ZbrojStupnja{{Valova: 2, NaRubu: true}, {Valova: 1}}})
+	if out == nil || len(out.Recent) != 2 || len(out.ByStage) != 2 {
+		t.Fatalf("valovi: %+v", out)
+	}
+	if !out.Recent[0].AtLeast || out.Recent[1].AtLeast || !out.ByStage[0].AtLeast || out.ByStage[1].AtLeast {
+		t.Errorf("najmanje toliko: valovi %+v, zbroj %+v", out.Recent, out.ByStage)
+	}
+}

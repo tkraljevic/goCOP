@@ -478,6 +478,7 @@ type SlivSnijegaJa struct {
 	SeasonNote    string            `json:"same_season_note,omitempty"`
 	Unusual       bool              `json:"unusual_for_time_of_year"`
 	HoldsCard     bool              `json:"holds_card"`
+	NotChecked    string            `json:"melt_alarm_not_checked,omitempty"` // zašto upozorenje na topljenje nije provjereno
 }
 
 // PragoviSnijegaJa su pragovi za 3, 5 i 10 zima
@@ -522,7 +523,7 @@ func dodajSliv(rijeke []RijekaSnijegaJa, s snijeg.StanjeSliva, redakUzbune strin
 
 func slivSnijegaJa(s snijeg.StanjeSliva) SlivSnijegaJa {
 	out := SlivSnijegaJa{Basin: s.Oznaka, Name: s.Naziv, Area: s.Podrucje, HasData: s.Ima, Level: s.Razina,
-		Unusual: s.PunoZaDoba, HoldsCard: s.Ukljucen || s.PunoZaDoba}
+		Unusual: s.PunoZaDoba, HoldsCard: s.Ukljucen || s.PunoZaDoba, NotChecked: s.AlarmNeprovjeren}
 	if s.ImaPragove {
 		out.Thresholds = &PragoviSnijegaJa{Winters3: math.Round(s.Pragovi[0]), Winters5: math.Round(s.Pragovi[1]),
 			Winters10: math.Round(s.Pragovi[2])}
