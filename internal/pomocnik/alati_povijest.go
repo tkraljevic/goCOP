@@ -106,11 +106,14 @@ type PovijestLetve struct {
 	KrajnostiNapomena string
 	VisiVrh           *models.VisiVrh
 	Sada              *VrijednostLetve
-	Razina            *float64
-	ZadnjiPut         []ZadnjiPut
-	Valovi            []models.Val
-	NizValova         models.RazdobljeNiza
-	ZbrojValova       []models.ZbrojStupnja
+	// SadaNapomena je unread_note: očitanja letve se ne daju pročitati, pa
+	// se ne zna je li Sada stvarno zadnji vodostaj; prazno inače
+	SadaNapomena string
+	Razina       *float64
+	ZadnjiPut    []ZadnjiPut
+	Valovi       []models.Val
+	NizValova    models.RazdobljeNiza
+	ZbrojValova  []models.ZbrojStupnja
 }
 
 // najviseValova je koliko najnovijih valova get_history daje
@@ -155,6 +158,7 @@ type OdgovorPovijesti struct {
 	HigherPeak       *VisiVrhJa       `json:"higher_peak_in_source,omitempty"`
 	ReturnLevels     []PovratniJa     `json:"return_levels,omitempty"`
 	Now              *VrijednostJa    `json:"now,omitempty"`
+	UnreadNote       string           `json:"unread_note,omitempty"` // očitanja letve se ne daju pročitati
 	LastTime         *ZadnjiPutRazine `json:"last_time,omitempty"`
 	Waves            *ValoviJa        `json:"defense_waves,omitempty"`
 }
@@ -290,7 +294,7 @@ func (iz IzvoriPovijesti) getHistory(ctx context.Context, _ Korisnik, ulaz json.
 	out := OdgovorPovijesti{Station: letvaKratko(*st), Page: "/stations/" + st.ID.String() + "/historijat",
 		HasArchive: p.ImaArhive, RecordedExtremes: ekstremiJa(st.Extremes), Record: pragJa("najviši zabilježeni vodostaj", st.Record),
 		FromSeries: krajnostiJa(p.Krajnosti, p.Niz), ExtremesNote: p.KrajnostiNapomena, HigherPeak: visiVrhJa(p.VisiVrh), ReturnLevels: povratniJa(st.ReturnLevels),
-		Now: vrijednostJa(p.Sada, iz.Sat()), LastTime: zadnjiPutJa(p, upit), Waves: valoviJa(p)}
+		Now: vrijednostJa(p.Sada, iz.Sat()), UnreadNote: p.SadaNapomena, LastTime: zadnjiPutJa(p, upit), Waves: valoviJa(p)}
 	if !p.ImaArhive {
 		out.Note = "Letva nema niz vodostaja u arhivi na ovom računalu: nema zadnjeg puta na razini ni valova iz " +
 			"niza, a krajnosti su samo iz zabilježenih ekstrema i očitanja."
