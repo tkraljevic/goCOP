@@ -70,17 +70,10 @@ type pisacUpozorenja struct {
 	dani    []string
 }
 
-// upozorenjaStranice slaže upozorenja izdanja za pregled: otvorena,
-// sklopljene napomene, zastarjelost i redak na kartici svake letve kojoj je
-// prognoza upitna.
-func upozorenjaStranice(data *PrognozePageData, c *CitacPrognoza, izdano, sad time.Time, postaje map[string]models.Station) {
-	u, zapisano, err := c.Upozorenja(izdano)
-	primijeniUpozorenjaStranice(data, u, zapisano, err, izdano, sad, postaje)
-}
-
 // primijeniUpozorenjaStranice upisuje već pročitana upozorenja izdanja u
-// podatke stranice, a grešku čitanja bilježi u dnevnik i pokazuje kao
-// upozorenje.
+// podatke stranice: otvorena, sklopljene napomene, zastarjelost i redak na
+// kartici svake letve kojoj je prognoza upitna. Grešku čitanja (err) bilježi
+// u dnevnik i pokazuje kao upozorenje.
 func primijeniUpozorenjaStranice(data *PrognozePageData, u []prognoza.Upozorenje, zapisano bool, err error, izdano, sad time.Time, postaje map[string]models.Station) {
 	p := pisacUpozorenja{postaje: postaje, letve: data.Letve, dani: data.Dani}
 	data.Upozorenja, data.Napomene = p.slozi(u)
@@ -566,13 +559,11 @@ func letveUpozorenja(u prognoza.Upozorenje) []string {
 	return out
 }
 
-// upozorenjaIzvoza su zastarjelost i otvorena upozorenja koja imenuju
-// ijednu od zadanih letvi, za napomenu lista izvoza; svako u svom retku.
+// upozorenjaIzvoza su zastarjelost, poruka o nepročitanim dnevnim prognozama
+// i otvorena upozorenja koja imenuju ijednu od zadanih letvi, za napomenu
+// lista izvoza; svako u svom retku.
 func upozorenjaIzvoza(data PrognozePageData, letve []LetvaPrognoze) string {
-	var s []string
-	if data.Zastarjelo != "" {
-		s = append(s, data.Zastarjelo)
-	}
+	s := neprazno(data.Zastarjelo, data.BezDnevnih)
 	for _, u := range data.Upozorenja {
 		if slices.ContainsFunc(letve, func(l LetvaPrognoze) bool { return slices.Contains(u.letve, l.Kod) }) {
 			s = append(s, "Upozorenje: "+strings.TrimSpace(u.Sto+" "+u.Upitno))
@@ -584,12 +575,14 @@ func upozorenjaIzvoza(data PrognozePageData, letve []LetvaPrognoze) string {
 	return strings.Join(s, "\n") + "\n"
 }
 
-// upozorenjaSazetka su zastarjelost i sva otvorena upozorenja izdanja, za
-// odlomak na početku sažetka; prazno kad ih nema.
+// upozorenjaSazetka su zastarjelost, poruka o nepročitanim dnevnim
+// prognozama i sva otvorena upozorenja izdanja, za odlomak na početku
+// sažetka; prazno kad ih nema. Letve koje imaju samo dnevnu prognozu tada
+// nemaju ni svoj list, pa sažetak kaže i to.
 func upozorenjaSazetka(data PrognozePageData) string {
-	var s []string
-	if data.Zastarjelo != "" {
-		s = append(s, data.Zastarjelo)
+	s := neprazno(data.Zastarjelo, data.BezDnevnih)
+	if data.BezDnevnih != "" {
+		s = append(s, "Letve koje imaju samo dnevnu prognozu nisu u ovom izvozu.")
 	}
 	for _, u := range data.Upozorenja {
 		s = append(s, strings.TrimSpace(u.Sto+" "+u.Upitno))

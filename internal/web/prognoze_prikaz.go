@@ -2,8 +2,8 @@ package web
 
 import (
 	"context"
-	"log"
 	"math"
+	"strings"
 	"time"
 
 	"gocop/internal/models"
@@ -588,15 +588,19 @@ func (h *PrognozeHandler) PrikazZaLetvu(ctx context.Context, letva, velicina str
 	// ostaje iz izdanja: starije mjerenje ondje bi bilo na krivom satu.
 	sada, postaje := sadaLetve(letve, letva, velicina), h.postaje(ctx)
 	h.sadaIzdanja(ctx, postaje, letve, c, izdano)
-	n, ima := h.nizoviIzdanja(ctx, c, izdano, letve, postaje).nizovi[letva]
+	n := h.nizoviIzdanja(ctx, c, izdano, letve, postaje)
+	niz, ima := n.nizovi[letva]
 	if !ima {
 		return nil
 	}
-	p := prognozaIzNiza(izdano, sada, n.uVelicini(velicina))
+	p := prognozaIzNiza(izdano, sada, niz.uVelicini(velicina))
 	if p == nil {
 		return nil
 	}
 	p.Upitno = c.upozorenjaLetve(izdano, letva)
+	if n.bezDnevnih && ocekujeDnevnu(letva) {
+		p.Upitno = strings.Join(neprazno(p.Upitno, "Dnevna prognoza trenutačno se ne da pročitati, pa je pokazana samo satna"), ". ")
+	}
 	return p
 }
 
@@ -608,20 +612,22 @@ type nizoviIzdanja struct {
 	dnevne  map[string][]prognoza.DnevnaIzdana
 	naslovi []string // naslovi stupaca dana
 	ciljevi []int64  // sati stupaca dana od epohe
+	// bezDnevnih: dnevne prognoze izdanja nisu se dale pročitati
+	bezDnevnih bool
 }
 
 // nizoviIzdanja slaže nizove izdanja istim pravilom kao tablica (način
 // prikaza, susjedi, krivulje susjeda); bez dnevne prognoze niz ide satnim
-// lancem, kao i tablica.
+// lancem, kao i tablica, a kad se dnevna nije dala pročitati, to i javlja.
 func (h *PrognozeHandler) nizoviIzdanja(ctx context.Context, c *CitacPrognoza, izdano time.Time, letve []PregledLetve,
 	postaje map[string]models.Station) nizoviIzdanja {
-	dnevne, err := c.DnevnoZa(izdano) // bez dnevne prognoze niz ide satnim lancem, kao i tablica
+	dnevne, err := c.DnevnoZa(izdano)
 	if err != nil {
-		log.Printf("prognoze: čitanje dnevnih prognoza: %v", err)
+		h.greske.zapisi(time.Now(), "dnevne", "prognoze: čitanje dnevnih prognoza: %v", err)
 	}
 	naslovi, ciljevi := daniPregleda(izdano)
 	susjedi, srednjaci := h.susjediIzdanja(ctx, postaje, izdano)
-	return nizoviIzdanja{dnevne: dnevne, naslovi: naslovi, ciljevi: ciljevi,
+	return nizoviIzdanja{dnevne: dnevne, bezDnevnih: err != nil, naslovi: naslovi, ciljevi: ciljevi,
 		nizovi: prikazIzdanja(ulazPrikaza{pregled: letve, dnevne: dnevne, postaje: postaje, ciljevi: ciljevi,
 			izdanoH: izdano.Unix() / 3600, nacin: h.nacini(ctx).PrognozaPrikaz, susjedi: susjedi, srednjak: srednjaci,
 			krivulje: h.krivuljeSusjeda(ctx)})}

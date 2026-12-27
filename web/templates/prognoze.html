@@ -75,6 +75,8 @@
 </div>
 
 {{if .Zastarjelo}}<div class="prog-traka prog-zastarjelo" role="alert">{{icon "clock"}}<span>{{.Zastarjelo}}</span></div>{{end}}
+{{if .BezDnevnih}}<div class="prog-traka prog-bez-dnevnih" role="alert">{{icon "triangle-alert"}}<span>{{.BezDnevnih}}
+  <a href="{{.PonovnoURL}}" class="prog-jos">Pokušaj ponovno</a></span></div>{{end}}
 {{with .GlavnoUpozorenje}}<div class="prog-traka prog-glavno-upozorenje" role="alert">{{icon "triangle-alert"}}
   <span>{{.Sto}}{{if .Upitno}} <span class="prog-upitno">{{.Upitno}}</span>{{end}}{{if $.JosUpozorenja}}
     <a href="#upozorenja-izdanja" class="prog-jos">i još {{$.JosUpozorenja}}</a>{{end}}</span></div>{{end}}

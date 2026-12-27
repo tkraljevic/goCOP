@@ -724,6 +724,10 @@ func (h *PrognozeHandler) metoda(r *http.Request) PrognozeMetodaData {
 		c = h.citac()
 	}
 	pojasi, promasaji := c.Namjesteno()
+	if data.NeProcitano {
+		m.BezLetvi = "Tablica letvi trenutačno se ne da pročitati. Pokušaj ponovno."
+		return m
+	}
 	if data.Nema || len(pojasi) == 0 {
 		m.BezLetvi = "Tablica letvi čita se iz baze prognoza, a ona još nema namještenog lanca."
 		return m
