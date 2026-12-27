@@ -449,6 +449,32 @@ func TestBrojStarihBezPotpisa(t *testing.T) {
 	}
 }
 
+// Zapis bez potpisa broji se i kad je poslije njega upisan drugi zapis, a
+// prestane tek s vlastitom novijom verzijom
+func TestBrojStarihPoZapisu(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	rec := New(db, "cop-osijek")
+	upisi := func(id string) {
+		t.Helper()
+		if _, err := rec.Record(ctx, db, "users", id, map[string]string{"id": id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	provjeri := func(treba int) {
+		t.Helper()
+		if n, err := rec.BrojStarihBezPotpisa(ctx, []string{"users"}); err != nil || n != treba {
+			t.Errorf("zapisa bez potpisa %d (%v), a treba %d", n, err, treba)
+		}
+	}
+	upisi("a")
+	upisi("b")
+	rec.PostaviPotpisnika(func(Version) (string, string, error) { return "UA==", "Sw==", nil })
+	provjeri(2)
+	upisi("a")
+	provjeri(1)
+}
+
 // Oznaka zapisa u greškama potpisa ide u navodnicima i ograničene duljine,
 // pa prijelom retka u njoj ne napravi novi redak u dnevniku
 func TestGreskaPotpisaBezPrijelomaRetka(t *testing.T) {
