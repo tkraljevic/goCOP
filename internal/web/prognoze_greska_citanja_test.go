@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/pomocnik"
 	"gocop/internal/prognoza"
 )
 
@@ -408,8 +409,9 @@ func TestRanijeIzdanjeBezProcitanogDijela(t *testing.T) {
 	}
 }
 
-// Pomoćnik na zatvorenoj bazi za zadani sat vraća grešku čitanja, a pri grešci
-// čitanja upozorenja bilježi je u dnevnik i dalje vraća prognozu.
+// Pomoćnik na zatvorenoj bazi vraća grešku čitanja, ne „nije izdana nijedna
+// prognoza”. Kad se ne da pročitati samo dio izdanja, prognozu i dalje daje i
+// zna što nedostaje.
 func TestPomocnikPrognozeGreskeCitanja(t *testing.T) {
 	izdano := time.Date(2026, 11, 4, 8, 0, 0, 0, time.UTC).Unix() / 3600
 	put := bazaPrognozaIzmisljena(t, izdano)
@@ -419,30 +421,31 @@ func TestPomocnikPrognozeGreskeCitanja(t *testing.T) {
 	}
 	c.Close()
 	s := &Server{prognoze: c, prognozeH: NewPrognozeHandler(nil, func() *CitacPrognoza { return c }, nil)}
-	if _, _, err := s.PrognozePomocnika().citac(satOdEpohe(izdano)); err == nil || !strings.Contains(err.Error(), "database is closed") {
-		t.Errorf("citac za zadani sat na zatvorenoj bazi: %v", err)
+	for _, sat := range []time.Time{{}, satOdEpohe(izdano)} { // zadnje izdanje i zadani sat
+		if _, _, err := s.PrognozePomocnika().citac(sat); err == nil || !strings.Contains(err.Error(), "database is closed") {
+			t.Errorf("citac za sat %v na zatvorenoj bazi: %v", sat, err)
+		}
+	}
+	dnevnik := hvatajDnevnik(t)
+	if sada := satOdEpohe(izdano); !granicaSata(c, sada).Equal(sada) || !s.izdanjePorasta(context.Background(), nil).IsZero() {
+		t.Error("zadnje izdanje koje se ne da pročitati ipak je nađeno")
+	}
+	if n := strings.Count(dnevnik.String(), "database is closed"); n != 2 {
+		t.Errorf("uzrok nije u dnevniku: %q", dnevnik.String())
 	}
 
-	putU := bazaPrognozaIzmisljena(t, izdano)
-	dbu, err := prognoza.Otvori(putU)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := dbu.Exec(`DROP TABLE izdanja`); err != nil {
-		t.Fatal(err)
-	}
-	dbu.Close()
-	cu, err := OtvoriPrognoze(putU)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cu.Close()
-	dnevnik := hvatajDnevnik(t)
-	su := &Server{prognoze: cu, prognozeH: NewPrognozeHandler(nil, func() *CitacPrognoza { return cu }, nil)}
-	if _, err := su.PrognozePomocnika().osnovaIzdanja(context.Background(), time.Time{}); err != nil {
-		t.Errorf("osnovaIzdanja bez tablice izdanja ne smije pasti: %v", err)
-	}
-	if !strings.Contains(dnevnik.String(), "upozorenja se ne daju pročitati") {
-		t.Errorf("greška upozorenja pomoćnika nije u dnevniku: %q", dnevnik.String())
+	for tablica, want := range map[string]pomocnik.Izdanje{"izdanja": {UpozorenjaNeprocitana: true}, "dnevne": {DnevneNeprocitane: true}} {
+		cu := citacBezTablice(t, bazaPrognozaIzmisljena(t, izdano), tablica)
+		su := &Server{prognoze: cu, prognozeH: NewPrognozeHandler(nil, func() *CitacPrognoza { return cu }, nil)}
+		o, err := su.PrognozePomocnika().osnovaIzdanja(context.Background(), time.Time{})
+		if err != nil {
+			t.Fatalf("osnovaIzdanja bez tablice %s ne smije pasti: %v", tablica, err)
+		}
+		if got := o.zajednicko.Izdanje; got.DnevneNeprocitane != want.DnevneNeprocitane || got.UpozorenjaNeprocitana != want.UpozorenjaNeprocitana {
+			t.Errorf("bez tablice %s pomoćnik ne zna što nije pročitano: %+v", tablica, got)
+		}
+		if !strings.Contains(dnevnik.String(), "no such table: "+tablica) {
+			t.Errorf("uzrok za %s nije u dnevniku: %q", tablica, dnevnik.String())
+		}
 	}
 }

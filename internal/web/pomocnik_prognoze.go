@@ -54,18 +54,16 @@ func (p PrognozePomocnika) citac(sat time.Time) (*CitacPrognoza, time.Time, erro
 // satIzdanjaPomocnika pronalazi sat izdanja za alate pomoćnika (zadnje ili do
 // traženog sata) i razlikuje praznu bazu od greške čitanja.
 func satIzdanjaPomocnika(c *CitacPrognoza, sat time.Time) (time.Time, error) {
-	if sat.IsZero() {
-		if izdano, ok := c.ZadnjeIzdano(); ok {
-			return izdano, nil
-		}
-		return time.Time{}, pomocnik.ErrNemaIzdanja
+	citaj, nema := c.ZadnjeIzdano, pomocnik.ErrNemaIzdanja
+	if !sat.IsZero() {
+		citaj, nema = func() (time.Time, bool, error) { return c.IzdanjeDo(sat) }, pomocnik.ErrBezIzdanja
 	}
-	izdano, ok, err := c.IzdanjeDo(sat)
+	izdano, ok, err := citaj()
 	if err != nil {
 		return time.Time{}, err
 	}
 	if !ok {
-		return time.Time{}, pomocnik.ErrBezIzdanja
+		return time.Time{}, nema
 	}
 	return izdano, nil
 }
@@ -133,6 +131,7 @@ func (p PrognozePomocnika) osnovaIzdanja(ctx context.Context, sat time.Time) (os
 	o.pis = pisacUpozorenja{postaje: o.postaje, dani: o.n.naslovi}
 	o.zajednicko = pomocnik.IzdanjeLetve{Izdanje: p.opisIzdanja(ctx, c, izdano, sat), Dani: stupciDana(o.n),
 		BezPrognoze: bezPrognoze(o.pis, o.u, letve, o.postaje)}
+	o.zajednicko.DnevneNeprocitane, o.zajednicko.UpozorenjaNeprocitana = o.n.bezDnevnih, err != nil
 	return o, nil
 }
 

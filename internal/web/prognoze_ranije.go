@@ -108,7 +108,11 @@ func sadZahtjeva(r *http.Request) time.Time {
 // označeno satom najnovijeg mjerenja, pa zna nastati i prije punog sata
 // kojim je označeno, a Prognoze ga tada već pokazuju.
 func granicaSata(c *CitacPrognoza, sada time.Time) time.Time {
-	if zadnje, ima := c.ZadnjeIzdano(); ima && zadnje.After(sada) {
+	zadnje, ima, err := c.ZadnjeIzdano()
+	if err != nil {
+		log.Printf("prognoze: zadnje izdanje: %v", err)
+	}
+	if ima && zadnje.After(sada) {
 		return zadnje
 	}
 	return sada

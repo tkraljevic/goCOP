@@ -171,3 +171,23 @@ func TestPregledBezUpitnogZaLetvuBezPrognoze(t *testing.T) {
 		t.Errorf("uz letvu s prognozom: %+v", out.Notes)
 	}
 }
+
+// Kad se dnevne prognoze ili upozorenja izdanja ne daju pročitati, izdanje to
+// kaže, a razlog bez prognoze ne tvrdi da dnevni model nije dao vrijednost.
+// Letvi koja dnevni model nema razlog ostaje isti.
+func TestIzdanjeBezProcitanogDijela(t *testing.T) {
+	if s := izdanjeJa(Izdanje{}).UnreadNote; s != "" {
+		t.Errorf("sve je pročitano: %q", s)
+	}
+	s := izdanjeJa(Izdanje{DnevneNeprocitane: true, UpozorenjaNeprocitana: true}).UnreadNote
+	if !strings.Contains(s, "Dnevne prognoze") || !strings.Contains(s, "Upozorenja") || strings.Count(s, "ne daju pročitati") != 2 {
+		t.Errorf("napomena izdanja: %q", s)
+	}
+	for vrsta, neZnaSe := range map[string]bool{BezRacunaDnevni: true, BezRacunaVrhModela: true, "": true,
+		BezRacunaVrh: false, BezRacunaUlaz: false, BezRacunaPregledna: false} {
+		r := IzdanjeLetve{BezRacuna: vrsta, Izdanje: Izdanje{DnevneNeprocitane: true}}.razlogBezPrognoze(false)
+		if strings.HasPrefix(r, bezPrognozeNeprocitano) != neZnaSe || !strings.HasSuffix(r, bezPrognozeMjerenje) {
+			t.Errorf("%q: %q", vrsta, r)
+		}
+	}
+}

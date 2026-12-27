@@ -68,13 +68,17 @@ func (c *CitacPrognoza) IzdanjeDo(t time.Time) (time.Time, bool, error) {
 	return satOdEpohe(sat), true, nil
 }
 
-// ZadnjeIzdano je sat zadnjeg izdanja u bazi prognoza.
-func (c *CitacPrognoza) ZadnjeIzdano() (time.Time, bool) {
+// ZadnjeIzdano je sat zadnjeg izdanja u bazi prognoza; bez izdanja vraća
+// false bez greške.
+func (c *CitacPrognoza) ZadnjeIzdano() (time.Time, bool, error) {
 	if c == nil || c.db == nil {
-		return time.Time{}, false
+		return time.Time{}, false, nil
 	}
 	sat, ok, err := prognoza.ZadnjeIzdanje(c.db)
-	return satOdEpohe(sat), ok && err == nil
+	if err != nil || !ok {
+		return time.Time{}, false, err
+	}
+	return satOdEpohe(sat), true, nil
 }
 
 // PrvoIzdanje je najstarije izdanje u bazi prognoza; bez izdanja vraća false

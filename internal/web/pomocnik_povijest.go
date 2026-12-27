@@ -240,6 +240,7 @@ func (p PrognozePomocnika) Profil(ctx context.Context, voda string, sat time.Tim
 	}
 	out := pomocnik.UzduzniProfil{Voda: pr.Ime, Izdanje: p.opisIzdanja(ctx, c, izdano, sat), Jutro: pr.JutroOpis,
 		Nula: pr.NulaKratko, Pad: pr.Pad, Izostavljeno: pr.Izostavljeno}
+	out.Izdanje.DnevneNeprocitane = n.bezDnevnih
 	for _, t := range terminiProfila(n.naslovi, n.ciljevi, izdano.Unix()/3600) {
 		out.Termini = append(out.Termini, pomocnik.TerminProfila{Oznaka: t.Oznaka, Naslov: t.Naslov, Opis: t.Opis,
 			Doseg: t.Doseg, Kad: izdano.Add(time.Duration(t.Doseg) * time.Hour)})

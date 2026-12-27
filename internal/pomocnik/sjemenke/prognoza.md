@@ -55,7 +55,9 @@ rijeci, uputi ga na javni izvor mjerenja letve (adresa je uz letvu u
 stiglo s drugog računala), kad je izračunato i kad je namješten model
 (`model_fitted_at`, `model_age_days`). Reci tko je izdao i koliko je model
 star. `display_mode` kaže koji model daje dane na zaslonu (način prikaza
-iz postavki prognoze).
+iz postavki prognoze). Kad stoji `unread_note`, dio izdanja (dnevne prognoze
+ili upozorenja) trenutačno se ne da pročitati: prenesi to korisniku i ne
+govori da toga u izdanju nema.
 
 ## Danas, sutra, prekosutra
 

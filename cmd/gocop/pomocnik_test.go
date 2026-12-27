@@ -53,7 +53,7 @@ func TestPokreniPomocnika(t *testing.T) {
 		"list_bug_reports,update_station,set_watercourse_line,correct_journal_entries,record_manual_readings,correct_station_readings" {
 		t.Errorf("alati na čvoru: %v", imena)
 	}
-	if _, ok := zadnjeIzdanjeServera(&web.Server{})(); ok {
+	if _, ok, err := zadnjeIzdanjeServera(&web.Server{})(); ok || err != nil {
 		t.Error("izdanje prognoze bez baze prognoza")
 	}
 	if w := p.Web(); w.MCP == nil || w.Kljucevi == nil {
