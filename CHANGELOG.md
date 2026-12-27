@@ -18,7 +18,8 @@ vezom. Kad se satovi računala razlikuju, na oba piše koliko.
   kad se odbije druga promjena istog računa.
 - **Promjene prava.** Odluka na računalu s ključem mreže vrijedi jednako na svim
   računalima, bez obzira na red kojim promjene stignu. Na popisu za potvrdu je i
-  oduzimanje prava koje je stiglo kasno.
+  oduzimanje prava koje je stiglo kasno. Izmjena napravljena na računalu s ključem
+  mreže odmah je i na njegovu popisu zadnjih odluka.
 - **Zadnji globalni administrator.** Promjena nakon koje mreža ne bi imala
   globalnog administratora ne može se potvrditi. Poruka kaže da prava najprije
   daš još nekome. Dužnost s rokom ne broji se.
@@ -49,6 +50,8 @@ vezom. Kad se satovi računala razlikuju, na oba piše koliko.
 - **Uvoz arhive i COP paketa.** Oštećena arhiva se ne uvozi. Kad se podaci mreže
   trenutačno ne daju pročitati, uvoz stane. Poruka kaže je li dio zapisa već
   upisan. Tada istu datoteku uvezi ponovno, pa se upiše i ostatak.
+- **Pomoć: Održavanje baze.** Piše što znače ispravci koji se ne vide, računi s
+  vraćenim izmjenama i gumb „Obriši neispravne zapise”, i što ondje napraviti.
 
 Poznato: kad se isti račun promijeni na dva računala prije nego što se razmijene,
 vrijedi kasnija izmjena. Zato nakon isključenja računa pokreni razmjenu sa svima,
