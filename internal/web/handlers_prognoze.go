@@ -1703,6 +1703,45 @@ func samoIzbora(letve []LetvaProfila, samo map[string]bool) []LetvaProfila {
 	return out
 }
 
+// letvaToka je letva na uzdužnom profilu s podatcima za oznaku ušća.
+type letvaToka struct {
+	sifra, naziv, vodaSifra string
+	rkm, sada               float64
+	napomena                string // razlog bez mjerenja ili sat starijeg mjerenja
+}
+
+// ciljUtoka provjerava ulijeva li se pritoka w u tok ime i vraća točnu vodu u
+// koju se ulijeva: šifra uvijek vodi na točno tu vodu, dok upisano ime zadržava
+// dosadašnji glavni tok.
+func ciljUtoka(w models.Watercourse, ime string, glavni models.Watercourse,
+	poSifri map[string]models.Watercourse, letve []letvaToka) (models.Watercourse, bool) {
+	if w.Name == ime || nazivUtoka(w.FlowsInto, poSifri) != ime {
+		return models.Watercourse{}, false
+	}
+	if u, ima := poSifri[w.FlowsInto]; ima {
+		if !tokImaSifru(letve, u.Code) {
+			return models.Watercourse{}, false
+		}
+		return u, true
+	}
+	return glavni, true
+}
+
+// tokImaSifru javlja pripadaju li letve toka vodi zadane šifre; kad nijedna
+// letva nema upisanu šifru vode, ne odbija nijednu.
+func tokImaSifru(letve []letvaToka, sifra string) bool {
+	imaSifru := false
+	for _, l := range letve {
+		if l.vodaSifra == sifra {
+			return true
+		}
+		if l.vodaSifra != "" {
+			imaSifru = true
+		}
+	}
+	return !imaSifru
+}
+
 // usca nalazi ušća za svaki tok koji ima letve na pregledu: pritoke koje se
 // u njega ulijevaju, s kilometrom ušća iz geometrije ili iz opisa ušća u
 // registru. Na tok ide oznaka s vodostajem zadnje letve pritoke, a na pritoku
@@ -1723,11 +1762,7 @@ func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.St
 	for _, w := range sve {
 		poImenu[w.Name] = w
 	}
-	type letvaToka struct {
-		sifra, naziv string
-		rkm, sada    float64
-		napomena     string // razlog bez mjerenja ili sat starijeg mjerenja
-	}
+	poSifri := vodePoSifri(sve)
 	poToku := map[string][]letvaToka{}
 	for _, l := range letve {
 		st, ima := postaje[l.Letva]
@@ -1742,7 +1777,7 @@ func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.St
 		if !ima {
 			continue
 		}
-		poToku[st.Watercourse] = append(poToku[st.Watercourse], letvaToka{l.Letva, st.Name, rkm, sada, napomenaUsca(l, izdano)})
+		poToku[st.Watercourse] = append(poToku[st.Watercourse], letvaToka{l.Letva, st.Name, st.WatercourseCode, rkm, sada, napomenaUsca(l, izdano)})
 	}
 	geometrije := map[string]*geoTok{}
 	geometrija := func(code string) (geoTok, bool) {
@@ -1774,10 +1809,11 @@ func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.St
 			continue
 		}
 		for _, w := range sve {
-			if w.FlowsInto != ime || w.Name == ime {
+			cilj, ok := ciljUtoka(w, ime, glavni, poSifri, poToku[ime])
+			if !ok {
 				continue
 			}
-			rkm, ok := kilometar(w, glavni)
+			rkm, ok := kilometar(w, cilj)
 			if !ok {
 				continue
 			}

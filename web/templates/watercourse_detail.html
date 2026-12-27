@@ -16,7 +16,7 @@
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>{{$w.OfficialName}}</h1>
-    <p class="page-desc">{{if $w.Kind}}{{$w.Kind}} · {{end}}{{$w.CategoryLabel}}{{with $w.FlowsInto}} · → {{.}}{{end}}</p>
+    <p class="page-desc">{{if $w.Kind}}{{$w.Kind}} · {{end}}{{$w.CategoryLabel}}{{with .NazivUtoka}} · → {{.}}{{end}}</p>
   </div>
   {{if .Permissions.IsGlobalAdmin}}
   <div class="page-actions">
@@ -99,7 +99,7 @@
     {{with $w.RedZaObrazac}}<dt>Red</dt><dd>{{.}}. red</dd>{{end}}
     <dt>Kategorija</dt><dd>{{if $w.IsFirstOrder}}<span title="{{$w.Category}}">{{$w.CategoryLabel}}</span>{{else}}{{$w.CategoryLabel}}{{end}}</dd>
     {{if $w.Subcategory}}<dt>{{if $w.IsFirstOrder}}Skupina u Odluci{{else}}Skupina{{end}}</dt><dd>{{$w.Subcategory}}</dd>{{end}}
-    {{if $w.FlowsInto}}<dt>Ulijeva se u</dt><dd>{{$w.FlowsInto}}</dd>{{end}}
+    {{with .NazivUtoka}}<dt>Ulijeva se u</dt><dd>{{.}}</dd>{{end}}
     {{if $w.Mouth}}<dt>Ušće</dt><dd>{{$w.Mouth}}</dd>{{end}}
     {{if $w.Source}}<dt>Izvor</dt><dd>{{$w.Source}}</dd>{{end}}
     {{if $w.LengthKm}}<dt>Duljina</dt><dd>{{brojHRd $w.LengthKm 1}} km</dd>{{end}}

@@ -51,7 +51,7 @@
       <td class="vd-ime"><a class="dl-poveznica" href="/watercourses/{{.Code}}">{{.Name}}</a>
         <span class="dl-sitno">{{if ne .OfficialName .Name}}{{.OfficialName}}{{else if .Kind}}{{.Kind}}{{else}}vrsta nije upisana{{end}}</span></td>
       <td class="vd-kategorija">{{if .IsFirstOrder}}<span title="{{.Category}}">{{.CategoryLabel}}</span>{{else}}<span class="dl-sitno">{{.CategoryLabel}}</span>{{end}}</td>
-      <td class="vd-utok">{{if .FlowsInto}}{{.FlowsInto}}{{else if .Mouth}}{{.Mouth}}{{else}}—{{end}}</td>
+      <td class="vd-utok">{{if .FlowsInto}}{{$.NazivUtoka .FlowsInto}}{{else if .Mouth}}{{.Mouth}}{{else}}—{{end}}</td>
       <td class="vd-dionice"><span class="usluga-samo-usko">Dionice: </span>{{if .SectionCount}}{{dionice .SectionCount}}{{else}}—{{end}}</td>
       <td class="vd-letve"><span class="usluga-samo-usko">Letve: </span>{{if .StationCount}}{{.StationCount}} {{uzBroj .StationCount "letva" "letve" "letava"}}{{else}}—{{end}}</td>
       <td class="vd-karta">{{if .HasGeometry}}<span class="dl-sitno">ucrtano</span>{{else}}<a class="oznaka-stanja pozor" href="{{kartaNeucrtaneVode . $admin}}">Nije ucrtano</a>{{end}}</td>

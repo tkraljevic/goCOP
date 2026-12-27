@@ -61,6 +61,31 @@ type WatercoursePageData struct {
 	// CanEdit pali alat karte i učitavanje GeoJSON-a; registar voda (pa i
 	// tok na karti) uređuje samo globalni administrator
 	CanEdit bool
+	// UtokIme je prikazno ime vode u koju se ova voda ulijeva kad je u
+	// FlowsInto spremljena šifra.
+	UtokIme string
+}
+
+// NazivUtoka vraća ime vode u koju se ova voda ulijeva za prikaz; kad nije
+// prevedeno, vraća spremljenu vrijednost kakva jest.
+func (d WatercoursePageData) NazivUtoka() string {
+	if d.UtokIme != "" {
+		return d.UtokIme
+	}
+	return d.Water.FlowsInto
+}
+
+// nazivUtokaVode prevodi spremljeno polje „Ulijeva se u” u ime vode iz
+// registra; nepoznatu vrijednost ostavlja kakva jest.
+func (h *WatercoursesHandler) nazivUtokaVode(ctx context.Context, utok string) string {
+	if utok == "" {
+		return ""
+	}
+	sve, err := h.watercourseService.ListWatercourses(ctx, "", "", false)
+	if err != nil {
+		return utok
+	}
+	return nazivUtoka(utok, vodePoSifri(sve))
 }
 
 // IzboriRedaObrasca su stavke izbornika Red vode, uz zatečeni red zapisa koji
@@ -139,6 +164,7 @@ func (h *WatercoursesHandler) ShowWatercourse(w http.ResponseWriter, r *http.Req
 		return
 	}
 	data.Water = *water
+	data.UtokIme = h.nazivUtokaVode(ctx, water.FlowsInto)
 
 	if codes, err := h.watercourseService.SectionsForWatercourse(ctx, water.Code); err == nil {
 		for _, code := range codes {

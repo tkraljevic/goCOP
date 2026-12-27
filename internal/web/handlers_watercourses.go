@@ -62,6 +62,25 @@ type WatercoursesPageData struct {
 	ViewAsBanner
 	// CipoviUpotrebe su Sve i „S dionicom ili postajom”
 	CipoviUpotrebe []CipPopisa
+	// VodePoSifri služi prikazu imena umjesto šifre u stupcu „Ulijeva se u”.
+	VodePoSifri map[string]models.Watercourse
+}
+
+// NazivUtoka vraća ime vode za prikaz u stupcu „Ulijeva se u”: šifru poznate
+// vode prevodi u njezino ime, a nepoznatu vrijednost vraća kakva jest.
+func (d WatercoursesPageData) NazivUtoka(utok string) string {
+	return nazivUtoka(utok, d.VodePoSifri)
+}
+
+// vodeZaUtoke gradi indeks svih vodotoka po šifri; kad popis nije filtriran
+// ponovno koristi već pročitane vode.
+func (h *WatercoursesHandler) vodeZaUtoke(ctx context.Context, prikazane []models.Watercourse, d WatercoursesPageData) map[string]models.Watercourse {
+	if d.SearchQuery != "" || d.SelectedCategory != "" || d.OnlyUsed {
+		if sve, err := h.watercourseService.ListWatercourses(ctx, "", "", false); err == nil {
+			return vodePoSifri(sve)
+		}
+	}
+	return vodePoSifri(prikazane)
 }
 
 // ShowWatercourses prikazuje registar vodnih tijela
@@ -92,6 +111,7 @@ func (h *WatercoursesHandler) ShowWatercourses(w http.ResponseWriter, r *http.Re
 		}
 	}
 	data.Watercourses, data.Pager = paginate(waters, r, registryPerPage)
+	data.VodePoSifri = h.vodeZaUtoke(ctx, waters, data)
 	if cats, err := h.watercourseService.ListCategories(ctx); err == nil {
 		data.Categories = cats
 	}

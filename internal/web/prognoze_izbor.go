@@ -327,23 +327,35 @@ func (h *PrognozeHandler) uscaLetvi(ctx context.Context, postaje map[string]mode
 	return usceLetvi(postaje, sve)
 }
 
-// usceLetvi je čisti dio uscaLetvi: „ulijeva se u” može biti ime ili šifra
-// vodotoka, pa se šifra prevodi u ime.
-func usceLetvi(postaje map[string]models.Station, vodotoci []models.Watercourse) map[string]string {
-	poSifri := map[string]models.Watercourse{}
+// vodePoSifri indeksira vodotoke po šifri radi prevođenja šifre u ime.
+func vodePoSifri(vodotoci []models.Watercourse) map[string]models.Watercourse {
+	poSifri := make(map[string]models.Watercourse, len(vodotoci))
 	for _, w := range vodotoci {
 		poSifri[w.Code] = w
 	}
+	return poSifri
+}
+
+// nazivUtoka prevodi polje „Ulijeva se u” u ime vode: kad je u njemu šifra
+// poznate vode, vraća njezino ime, a inače vrijednost kakva jest.
+func nazivUtoka(utok string, poSifri map[string]models.Watercourse) string {
+	if u, ima := poSifri[utok]; ima {
+		return u.Name
+	}
+	return utok
+}
+
+// usceLetvi je čisti dio uscaLetvi: „ulijeva se u” može biti ime ili šifra
+// vodotoka, pa se šifra prevodi u ime.
+func usceLetvi(postaje map[string]models.Station, vodotoci []models.Watercourse) map[string]string {
+	poSifri := vodePoSifri(vodotoci)
 	out := map[string]string{}
 	for kod, st := range postaje {
 		w, ima := poSifri[st.WatercourseCode]
 		if !ima || w.FlowsInto == "" {
 			continue
 		}
-		out[kod] = w.FlowsInto
-		if u, ima := poSifri[w.FlowsInto]; ima {
-			out[kod] = u.Name
-		}
+		out[kod] = nazivUtoka(w.FlowsInto, poSifri)
 	}
 	return out
 }
