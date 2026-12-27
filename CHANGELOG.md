@@ -41,7 +41,9 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
   *Odustani* uz novu crtu, *Gotovo* uz brisanje vrhova te *GeoJSON* i *KML* uz izvoz.
   Prije su bili odrezani, pa se crtež s Karte nije mogao izvesti. Kad s brisanja
   vrhova prijeđeš na pomicanje, vrhovi se vide odmah. Poruke više nisu ispod ploče.
-- **Pomoć.** Uz svaki alat za crtanje stoji njegova ikona. U Pojmovniku su novi
+  Pri generiranju stacionaže oznake km više ne prekrivaju krajeve A i B.
+- **Pomoć.** Crtanje na karti ima slike i dvije animacije: kako se crta i ispravlja
+  crta i kako se prekine. Uz svaki alat stoji njegova ikona. U Pojmovniku su novi
   pojmovi WGS84, HTRS96/TM, KML, GeoJSON i ENC.
 
 ## 0.0.97-alfa — u pripremi

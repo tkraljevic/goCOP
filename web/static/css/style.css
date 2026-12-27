@@ -7842,6 +7842,7 @@ button.karta-nedostaje-ucrtaj { padding: 0; border: 0; background: none; font-fa
   background: #fff; color: #9a3412; font-size: 11px; font-weight: 600; white-space: nowrap; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.3);
 }
 .karta-kraj-oznaka { font-weight: 700; }
+.karta-vide-krajevi .karta-km-oznaka span { transform: translate(-50%, calc(-100% - 22px)); }
 .karta-bez-oznaka-km .karta-km-oznaka { display: none; }
 .karta-ucrtavanje-prekidac { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 0.875rem; color: var(--text); cursor: pointer; }
 .karta-ucrtavanje-prekidac small { display: block; font-size: 0.75rem; color: var(--text-secondary); }

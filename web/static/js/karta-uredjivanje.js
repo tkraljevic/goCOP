@@ -520,7 +520,10 @@
       function oznaciKrajeve(dij) {
         if (oznakeKrajeva) { karta.removeLayer(oznakeKrajeva); oznakeKrajeva = null; }
         var st = el('.karta-ucrtavanje-stacionaza');
-        if (!dij.length || st.hidden || !st.open) return;
+        var vide = !!dij.length && !st.hidden && st.open;
+        // oznake km tada su iznad crte, da na krajevima ne prekriju A i B
+        okvir.classList.toggle('karta-vide-krajevi', vide);
+        if (!vide) return;
         var niz = sloziNiz(dij).niz, prvi = niz[0], zadnji = niz[niz.length - 1];
         var t = [prvi[0], zadnji[zadnji.length - 1]];
         function kraj(ll, boja, natpis) {
@@ -667,7 +670,7 @@
       function zavrsi() {
         prekidaj(false);
         karta.off('click', klikLetve);
-        okvir.classList.remove('karta-u-uredjivanju', 'karta-postavlja-letvu');
+        okvir.classList.remove('karta-u-uredjivanju', 'karta-vide-krajevi', 'karta-postavlja-letvu');
         if (letva) { karta.removeLayer(letva); letva = null; }
         if (oznakeKrajeva) { karta.removeLayer(oznakeKrajeva); oznakeKrajeva = null; }
         karta._uredjuje = false;

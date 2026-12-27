@@ -44,7 +44,7 @@
       <source media="(prefers-reduced-motion: reduce)" srcset="{{statika (printf "img/pomoc/%s-mirna-tamna.webp" (index . 0))}}">
       <img class="pomoc-slika-tamna" src="{{statika (printf "img/pomoc/%s-tamna.webp" (index . 0))}}" alt="{{index . 1}}" width="{{index . 2}}" height="{{index . 3}}" loading="lazy">
     </picture>
-    <figcaption>Traje pola minute. Za ponovni prikaz zatvori i opet otvori.</figcaption>
+    <figcaption>Traje do pola minute. Za ponovni prikaz zatvori i opet otvori.</figcaption>
   </figure>
 </details>
 {{end}}
@@ -359,13 +359,18 @@
 
     <h4 id="karta-uredjivanje-alati">Traka s alatima i prianjanje</h4>
     <p>Kad na Karti crtaš objekt ili vodotok, gore lijevo na karti je traka s ovim alatima:</p>
+    {{template "pomocSlika" (list "karta-alati" "Traka s alatima za crtanje nasipa, odozgo prema dolje: Nova točka, Nova crta, Učitaj, Izvezi, Pomiči točke i vrhove, Pomakni cijeli dio, Obriši dio, Briši vrhove, Prianjanje, Poništi i Ponovi." "340")}}
     <ul>
       <li>{{template "pomocAlat" "crta"}} <strong>Nova crta</strong>: klikni prvu točku, pa sljedeće, a crtu završi klikom na
-        zadnju točku ili gumbom <em>Završi</em>. Kod objekata koji nisu nasip ni brana tu su
-        {{template "pomocAlat" "tocka"}} <em>Nova točka</em> i
-        {{template "pomocAlat" "poligon"}} <em>Novi poligon</em>. Nova crta koja počne ili završi na kraju
-        postojeće nastavlja je, ako je prianjanje uključeno, pa ostaje jedna crta. Vodotok ucrtan
-        kao površina vode crta se samo alatom <em>Novi poligon</em>.</li>
+        zadnju točku ili gumbom <em>Završi</em>. Crtu imaju nasip, brana i vodotok.
+        Nova crta koja počne ili završi na kraju postojeće nastavlja je, ako je prianjanje
+        uključeno, pa ostaje jedna crta.</li>
+      <li>{{template "pomocAlat" "tocka"}} <strong>Nova točka</strong>: klikni mjesto na karti. Na
+        nasipu i brani to je točka km (<a href="#karta-uredjivanje-stacionaza">Točke km i
+        stacionaža</a>).</li>
+      <li>{{template "pomocAlat" "poligon"}} <strong>Novi poligon</strong>: klikni točke uz rub, a
+        zatvori ga klikom na prvu točku. Imaju ga objekti koji nisu nasip ni brana i vodotok
+        ucrtan kao površina vode.</li>
       <li>{{template "pomocAlat" "ucitaj"}} <strong>Učitaj</strong> i
         {{template "pomocAlat" "izvezi"}} <strong>Izvezi</strong>:
         <a href="#pojam-kml">KML</a> ili <a href="#pojam-geojson">GeoJSON</a> iz datoteke, odnosno
@@ -382,6 +387,7 @@
         {{template "pomocAlat" "ponovi"}} <strong>Ponovi</strong> (Ctrl+Z, Ctrl+Shift+Z): korak natrag
         i naprijed, do 50 koraka, dok crtež nije spremljen.</li>
     </ul>
+    {{template "pomocAnimacija" (list "karta-crtanje" "Animacija crtanja nasipa: nova crta se crta točku po točku do gumba Završi, vrh se povuče na novo mjesto, vrh koji je viška obriše se, kraj crte prianja na susjedni nasip, a Poništi i Ponovi vraćaju korak natrag i naprijed." "480" "606" "Pogledaj kako se crta i ispravlja crta")}}
     <p>Na ploči desno mogu biti i <em>Generiraj stacionažu</em> i <em>Prekini crtu</em>
       (<a href="#karta-uredjivanje-stacionaza">Točke km i stacionaža</a>,
       <a href="#karta-uredjivanje-dijelovi">Nasip u više dijelova</a>).</p>
@@ -399,12 +405,14 @@
     <p>Dok crtaš na Karti, ploča desno pokazuje koliko je nacrtano. Kod nasipa uz to piše duljina po
       dionicama, na primjer <em>Po dionici 2,19 km (B.16.1 · km 0+000 – 2+185). Crta je dulja za
       21 m.</em> Traka pokazuje koliki je dio nacrtan.</p>
+    {{template "pomocSlika" (list "karta-ploca-dionica" "Ploča desno dok se crta nasip: nacrtano je 982 m od 1,24 km po dionici, traka pokazuje koliki je dio nacrtan, a dolje su gumbi Odustani i Spremi." "392")}}
     <p>Ništa nije spremljeno dok ne pritisneš <em>Spremi</em>. <em>Odustani</em> vraća kartu kakva
       je bila. Prethodni crtež ostaje u povijesti zapisa.</p>
     <p><strong>Preklapanje nasipa.</strong> Kad se crta nasipa dulje od 50 m poklapa s drugim
       nasipom, bliže od 10 m, ploča upozori. Na primjer:
       <em>Crta se 456 m poklapa s nasipom Državna granica – Draž. Kraj jednog nasipa treba biti
       početak drugog.</em> <em>Prikaži na karti</em> pokaže taj komad.</p>
+    {{template "pomocSlika" (list "karta-preklapanje" "Upozorenje da se crta 230 m poklapa s drugim nasipom, a ispod njega taj komad na karti, označen debelom narančastom crtom nakon Prikaži na karti." "376")}}
     <p><strong>Obrisana crta nasipa.</strong> Kad je crta nasipa obrisana, a ostale su samo točke km,
       ploča to kaže i <em>Spremi</em> ne radi. Nacrtaj crtu, vrati je s <em>Poništi</em> ili
       pritisni <em>Odustani</em>.</p>
@@ -416,7 +424,7 @@
 
     <h4 id="karta-uredjivanje-stacionaza">Točke km i stacionaža</h4>
     <p>Točke km stacionaže na nasipu i brani dodaju se pri crtanju na Karti. <em>Nova točka</em> pita
-      km stacionaže, npr. 1+250. Ako polje ostavi prazno, točka je obična točka.</p>
+      km stacionaže, npr. 1+250. Ako polje ostaviš prazno, točka je obična točka.</p>
     <p><strong>Generiraj stacionažu</strong> postavi točke km uzduž nacrtane crte: na svaki puni
       kilometar i na oba kraja.</p>
     <ol>
@@ -426,6 +434,7 @@
       <li>Po želji označi <em>Rastegni na duljinu po dionici</em>.</li>
       <li>Pritisni <em>Generiraj</em>, provjeri točke i pritisni <em>Spremi</em>.</li>
     </ol>
+    {{template "pomocSlika" (list "karta-stacionaza" "Na jednom kraju nasipa zelena je točka A, a na drugom crvena točka B; ispod karte otvorena je ploča Generiraj stacionažu s početnim km i izborom kraja." "360")}}
     <p>Kvačica <em>Rastegni na duljinu po dionici</em> rasporedi km tako da zadnji bude službeni kraj
       iz dionice, i kad je nacrtana crta malo kraća ili dulja.</p>
     <p>Dosadašnje točke km se zamijene, a spremaju se tek gumbom <em>Spremi</em>.</p>
@@ -435,6 +444,7 @@
       generira.</p>
     <p><strong>Oznake km smetaju.</strong> Kad oznake km smetaju pri crtanju, prekidač <em>Oznake
       km</em> ih skrije. Točke ostaju i spremaju se.</p>
+    {{template "pomocSlika" (list "karta-oznake-km" "Isti nasip dvaput: s uključenim prekidačem Oznake km na crti piše 0+000, 1+000 i 1+240, a s isključenim ostaje samo crta." "440")}}
 
     <h4 id="karta-uredjivanje-dijelovi">Nasip u više dijelova i Prekini crtu</h4>
     <p>Nasip na Karti može biti nacrtan u više dijelova, na primjer prekinut gdje spojni kanal iz
@@ -453,6 +463,7 @@
       <li>Klikni na crtu gdje prekid počinje, pa gdje završava. Komad između se makne.</li>
       <li>Pritisni <em>Spremi</em>. Prekid se, kao i sve ostalo, sprema tek tim gumbom.</li>
     </ol>
+    {{template "pomocAnimacija" (list "karta-prekid" "Animacija prekida crte: na ploči se pritisne Prekini crtu, na nasipu se klikne gdje prekid počinje i gdje završava, komad između nestane, a Spremi spremi nasip u dva dijela." "400" "599" "Pogledaj kako se prekine crta nasipa")}}
     <p>Nasip ostaje isti zapis, samo u dva dijela. Dvaput kliknuto isto mjesto razdvoji crtu bez
       praznine, na primjer na granici dionica.</p>
   </div>

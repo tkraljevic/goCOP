@@ -396,6 +396,8 @@ func TestRadnjeUzAlatKarteNisuOdrezane(t *testing.T) {
 		".leaflet-container .leaflet-pm-toolbar.leaflet-bar { overflow: visible; }",
 		".karta-u-uredjivanju .leaflet-top.leaflet-left { z-index: 1001; }",
 		"body:has(.karta-stranica) .toast-container { z-index: 10001;",
+		// dok se vide krajevi A i B, oznake km stoje iznad njih
+		".karta-vide-krajevi .karta-km-oznaka span { transform: translate(-50%, calc(-100% - 22px)); }",
 	})
 }
 
