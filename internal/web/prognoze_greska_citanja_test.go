@@ -180,12 +180,13 @@ func TestPrognozeGreskaCitanjaDnevnih(t *testing.T) {
 
 	data.CurrentUser = &models.User{FullName: "Iva Ivić"}
 	html := iscrtaj(t, "prognoze.html", data)
-	for _, want := range []string{"prog-bez-dnevnih", "pa su pokazane samo satne", `href="/prognoze?sektor=Z"`, "Pokušaj ponovno", "prog-kartica"} {
+	for _, want := range []string{"prog-bez-dnevnih", "pa su pokazane samo satne", `href="/prognoze?sektor=Z"`, "Pokušaj ponovno", "prog-kartica",
+		"u drugoj boji znači da se dnevni model sad ne da pročitati"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("stranica nema %q", want)
 		}
 	}
-	for _, nema := range []string{"Dnevne prognoze u ovom izdanju nema", "no such table"} {
+	for _, nema := range []string{"Dnevne prognoze u ovom izdanju nema", "dnevnog modela u tom izdanju", "no such table"} {
 		if strings.Contains(html, nema) {
 			t.Errorf("na stranici je %q", nema)
 		}
