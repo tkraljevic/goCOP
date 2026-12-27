@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/prognoza"
 )
 
 // Letva koja u satu izdanja još nije javila mjerenje: u „sada” ide zadnje
@@ -133,5 +134,29 @@ func TestKarticaSadaBezMjerenja(t *testing.T) {
 		if a, b := bezMjerenjaNatpis(PregledLetve{BezMjerenja: razlog}); a != natpis[0] || b != natpis[1] {
 			t.Errorf("%s: %q, %q", razlog, a, b)
 		}
+	}
+}
+
+// Kad se stanje čekanja ručnog očitanja ne da pročitati iz baze, kartica ne
+// smije tvrditi da je mjerni uređaj u kvaru, nego da se mjerenja sad ne daju
+// provjeriti; greška ide u dnevnik programa, a razlog polaska ostaje isti.
+func TestRazlogBezMjerenjaGreskaStanjaIspravka(t *testing.T) {
+	izdano := time.Date(2026, 9, 23, 5, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	st := r.postaje["srednja"]
+	cm := 140
+	rd := models.Reading{StationID: st.ID.String(), MeasuredAt: izdano, LevelCm: &cm, Source: models.ReadingSourceImport}
+	if err := r.baza.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dnevnik := hvatajDnevnik(t)
+	if got := r.h.razlogBezMjerenja(context.Background(), st, []models.Reading{rd}, izdano); got != BezMjerenjaNeProvjereno {
+		t.Errorf("razlogBezMjerenja pri greški baze: %q, očekivano %q", got, BezMjerenjaNeProvjereno)
+	}
+	if !strings.Contains(dnevnik.String(), "stanje ispravka") {
+		t.Errorf("greška stanja ispravka nije u dnevniku: %q", dnevnik.String())
+	}
+	if got := r.h.razlogPolaska(context.Background(), st, rd, prognoza.Prosijano{}, izdano); got != BezMjerenjaNeProvjereno {
+		t.Errorf("razlogPolaska pri greški baze: %q, očekivano %q", got, BezMjerenjaNeProvjereno)
 	}
 }

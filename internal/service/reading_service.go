@@ -112,6 +112,15 @@ func (s *ReadingService) StanjeIspravka(ctx context.Context, stationID string, s
 	return stanje
 }
 
+// StanjeIspravkaSGreskom vraća stanje ispravka telemetrije jedne letve i
+// grešku kad se stanje ne da pročitati.
+func (s *ReadingService) StanjeIspravkaSGreskom(ctx context.Context, stationID string, sada time.Time) (models.StanjeIspravka, error) {
+	if s == nil || s.repo == nil {
+		return models.StanjeIspravka{}, nil
+	}
+	return s.repo.StanjeIspravka(ctx, stationID, sada)
+}
+
 // CekanjaRucnog vraća, po id-u postaje, letve kojima vrijednosti mjernog
 // uređaja čekaju ručno očitanje (models.CekanjeRucnog). Kad se ne da
 // pročitati, popis ostaje bez znaka čekanja, a greška ide u dnevnik.

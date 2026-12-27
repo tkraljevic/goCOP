@@ -242,15 +242,26 @@ const (
 
 // razlogBezMjerenja kaže zašto letva u zadnja 24 h nema mjerenja koje
 // prognoza uzima, kad su sva očitanja prozora (sva, bez ručnih koja ne
-// ulaze) poznata: nema nijednog, zadnje čeka ručno očitanje, ili ih je sito
-// izbacilo kao kvar (ručna oznaka, gornja granica letve, kvar koji potvrđuje
-// susjed).
+// ulaze) poznata: nema nijednog, zadnje čeka ručno očitanje, stanje čekanja
+// se ne da provjeriti, ili ih je sito izbacilo kao kvar (ručna oznaka,
+// gornja granica letve, kvar koji potvrđuje susjed).
 func (h *PrognozeHandler) razlogBezMjerenja(ctx context.Context, st models.Station, sva []models.Reading, do time.Time) string {
 	z := zadnjeSVodostajem(sva)
 	if z == nil {
 		return BezMjerenja24h
 	}
-	if c := h.readings.StanjeIspravka(ctx, st.ID.String(), do).Cekanje(); c.Ceka() && satOcitanjaWeb(z.MeasuredAt) >= satOcitanjaWeb(c.Od) {
+	return h.razlogBezMjerenjaZa(ctx, st, *z, do)
+}
+
+// razlogBezMjerenjaZa provjerava čeka li očitanje z ručno očitanje; kad se
+// stanje čekanja ne da pročitati, vraća BezMjerenjaNeProvjereno umjesto kvara.
+func (h *PrognozeHandler) razlogBezMjerenjaZa(ctx context.Context, st models.Station, z models.Reading, do time.Time) string {
+	stanje, err := h.readings.StanjeIspravkaSGreskom(ctx, st.ID.String(), do)
+	if err != nil {
+		h.greske.zapisi(time.Now(), "stanje ispravka", "prognoze, stanje ispravka %s: %v", st.Code, err)
+		return BezMjerenjaNeProvjereno
+	}
+	if c := stanje.Cekanje(); c.Ceka() && satOcitanjaWeb(z.MeasuredAt) >= satOcitanjaWeb(c.Od) {
 		return BezMjerenjaCekaRucno // sito čekanje računa od punog sata
 	}
 	return BezMjerenjaKvar
