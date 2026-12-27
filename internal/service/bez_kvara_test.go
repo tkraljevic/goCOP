@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/plato"
 )
 
 // Izmišljena letva „mala-voda” pod ručnom oznakom kvara od 12 h.
@@ -34,9 +35,9 @@ func (dobraIzPopisa) LetveIznadPragaOd(context.Context, time.Time) (map[string]b
 	return nil, nil
 }
 
-// BezOznacenih izbacuje samo vrijednosti uređaja pod oznakom, a kad se
-// oznake ne daju pročitati, to i javi.
-func TestBezOznacenihOcitanja(t *testing.T) {
+// BezKvara izbacuje vrijednosti uređaja u kvaru (ručna oznaka, prepoznati
+// kvar, čekanje ručnog), a kad se kvar ne da provjeriti, to i javi.
+func TestBezKvaraOcitanja(t *testing.T) {
 	podne := time.Date(2026, 5, 4, 12, 0, 0, 0, time.UTC)
 	sva := []models.Reading{
 		ocitanjeU(podne.Add(2*time.Hour), 470, models.ReadingSourceManual),
@@ -49,20 +50,30 @@ func TestBezOznacenihOcitanja(t *testing.T) {
 		citano++
 		return []models.KvarUredjaja{{Letva: "mala-voda", Od: podne}}, greska
 	}, nil)
-	dobra, ok := p.BezOznacenih(context.Background(), "mala-voda", sva)
+	dobra, ok := p.BezKvara(context.Background(), "mala-voda", models.Umjerenje{}, sva)
 	if !ok || len(dobra) != 2 || *dobra[0].LevelCm != 470 || *dobra[1].LevelCm != 460 || len(sva) != 3 || *sva[1].LevelCm != 20 {
 		t.Errorf("dobra %+v %v, popis %+v", dobra, ok, sva)
 	}
 	greska = errors.New("baza zaključana")
-	if _, ok := p.BezOznacenih(context.Background(), "mala-voda", sva); ok {
+	if _, ok := p.BezKvara(context.Background(), "mala-voda", models.Umjerenje{}, sva); ok {
 		t.Error("greška čitanja oznaka nije javljena")
 	}
-	// samo ručna očitanja: oznake se ne čitaju
+	// prepoznati kvar i čekanje ručnog također se izbacuju
+	m := &probnaMjerila{kvarovi: []plato.Kvar{{Od: podne, Do: podne.Add(2 * time.Hour)}}}
+	p2 := NovaProvjeraKvara(m, nil, nil)
+	if dobra, ok := p2.BezKvara(context.Background(), "mala-voda", models.Umjerenje{}, sva); !ok || len(dobra) != 2 || *dobra[0].LevelCm != 470 || *dobra[1].LevelCm != 460 {
+		t.Errorf("prepoznati kvar: %+v %v", dobra, ok)
+	}
+	p3 := NovaProvjeraKvara(nil, nil, probnoCekanje{c: models.CekanjeRucnog{Od: podne, Stanje: models.CekaDrugoRucno}})
+	if dobra, ok := p3.BezKvara(context.Background(), "mala-voda", models.Umjerenje{}, sva); !ok || len(dobra) != 2 {
+		t.Errorf("čekanje ručnog: %+v %v", dobra, ok)
+	}
+	// samo ručna očitanja ili prazna šifra: provjera se ne zove
 	citano = 0
-	if dobra, ok := p.BezOznacenih(context.Background(), "mala-voda", sva[:1]); !ok || len(dobra) != 1 || citano != 0 {
+	if dobra, ok := p.BezKvara(context.Background(), "mala-voda", models.Umjerenje{}, sva[:1]); !ok || len(dobra) != 1 || citano != 0 {
 		t.Errorf("ručno %+v %v, čitano %d", dobra, ok, citano)
 	}
-	if dobra, ok := (*ProvjeraKvara)(nil).BezOznacenih(context.Background(), "mala-voda", sva); !ok || len(dobra) != 3 {
+	if dobra, ok := (*ProvjeraKvara)(nil).BezKvara(context.Background(), "mala-voda", models.Umjerenje{}, sva); !ok || len(dobra) != 3 {
 		t.Errorf("bez provjere %+v %v", dobra, ok)
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 
 	"gocop/internal/models"
@@ -157,7 +156,7 @@ func (h *UvozHandler) PregledUvozaProfila(w http.ResponseWriter, r *http.Request
 			p.Snimke = append(p.Snimke, snimka)
 			continue
 		}
-		snimka.Sustav = prepoznajSustav(c.profil.KotaNule, p.KotaStara, p.KotaNova)
+		snimka.Sustav = his2000.PrepoznajSustav(c.profil.KotaNule, p.KotaStara, p.KotaNova)
 		if snimka.Sustav == "" {
 			p.Neprepoznatih++
 		}
@@ -253,7 +252,7 @@ func (h *UvozHandler) UpisiProfile(w http.ResponseWriter, r *http.Request) {
 			greske = append(greske, ceka.ime+" — više se ne čita kao snimka korita")
 			continue
 		}
-		s.Profil.Sustav = prepoznajSustav(s.Profil.KotaNule, kotaStara, kotaNova)
+		s.Profil.Sustav = his2000.PrepoznajSustav(s.Profil.KotaNule, kotaStara, kotaNova)
 		if s.Profil.Sustav == "" {
 			if odabrani == "" {
 				greske = append(greske, ceka.ime+" — kota nule "+s.Profil.KotaNule+
@@ -294,32 +293,4 @@ func (h *UvozHandler) UpisiProfile(w http.ResponseWriter, r *http.Request) {
 		})
 	d.PosaoID, d.PosaoNaziv = p.ID, p.Naziv
 	h.pisi(w, d)
-}
-
-// prepoznajSustav kaže u kojem su sustavu kote snimke, usporedbom njezine kote
-// nule s onima koje letva vodi. Razlika između sustava je na Dravi dvadesetak
-// centimetara, a mjerenja se podudaraju na milimetre, pa je milimetar dovoljno
-// široka mjera. Prazan odgovor znači da se ne poklapa ni s jednom — tada se ne
-// nagađa: snimka je ili s druge letve, ili joj je nula premještena, ili je
-// netko kotu prepisao krivo.
-func prepoznajSustav(kotaSnimke string, stara, nova float64) string {
-	k, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSpace(kotaSnimke), ",", "."), 64)
-	if err != nil || k == 0 {
-		return ""
-	}
-	const dopusteno = 0.005 // pola centimetra
-	switch {
-	case stara != 0 && absF(k-stara) <= dopusteno:
-		return models.ZeroDatumSystemOld
-	case nova != 0 && absF(k-nova) <= dopusteno:
-		return models.ZeroDatumSystemNew
-	}
-	return ""
-}
-
-func absF(v float64) float64 {
-	if v < 0 {
-		return -v
-	}
-	return v
 }

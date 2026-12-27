@@ -339,3 +339,159 @@ func TestVrhValaZaokruzen(t *testing.T) {
 		}
 	}
 }
+
+// Rupa u podacima dulja od tri dana ne smije se premostiti pravocrtno:
+// inače mjerenje od prije nekoliko mjeseci razvuče val na mjesece. Uz takvu
+// rupu prijelaz staje na prvom odnosno zadnjem mjerenju iznad praga i dobiva
+// oznaku nesigurnog trajanja, jednako kao rub niza.
+func TestRupaDuljaOdTriDanaNeProduljujeVal(t *testing.T) {
+	pragovi := []PragObrane{{Faza: PhasePrep, Cm: 300}, {Faza: PhaseRegular, Cm: 500}}
+	p := time.Date(2025, 1, 1, 7, 0, 0, 0, time.UTC)
+	dan := func(d int, cm float64) HidroTocka {
+		return HidroTocka{Kad: p.AddDate(0, 0, d), Vrijednost: cm}
+	}
+
+	t.Run("rupa prije vala", func(t *testing.T) {
+		niz := []HidroTocka{dan(0, 200), dan(90, 600), dan(91, 400), dan(92, 200)}
+		valovi := Valovi(niz, pragovi)
+		if len(valovi) != 1 {
+			t.Fatalf("očekivan 1 val, dobiveno %d", len(valovi))
+		}
+		v := valovi[0]
+		if !v.NaRubu() {
+			t.Fatal("val iza duge rupe mora biti označen kao nesiguran")
+		}
+		pr := v.StupanjZa(PhasePrep)
+		if !pr.Pocelo.Equal(niz[1].Kad) || !pr.PocetakNaRubu || pr.KrajNaRubu {
+			t.Errorf("pripremno početak: %+v", pr)
+		}
+		if pr.TrajanjeIznad != 36*time.Hour {
+			t.Errorf("pripremno iznad praga %v, očekivano 36 h", pr.TrajanjeIznad)
+		}
+		re := v.StupanjZa(PhaseRegular)
+		if !re.Pocelo.Equal(niz[1].Kad) || !re.PocetakNaRubu || re.KrajNaRubu {
+			t.Errorf("redovna početak: %+v", re)
+		}
+		if re.TrajanjeIznad != 12*time.Hour {
+			t.Errorf("redovna iznad praga %v, očekivano 12 h", re.TrajanjeIznad)
+		}
+	})
+
+	t.Run("rupa poslije vala", func(t *testing.T) {
+		niz := []HidroTocka{dan(0, 200), dan(1, 400), dan(2, 600), dan(92, 200)}
+		valovi := Valovi(niz, pragovi)
+		if len(valovi) != 1 {
+			t.Fatalf("očekivan 1 val, dobiveno %d", len(valovi))
+		}
+		v := valovi[0]
+		pr := v.StupanjZa(PhasePrep)
+		if !pr.Zavrsilo.Equal(niz[2].Kad) || pr.PocetakNaRubu || !pr.KrajNaRubu {
+			t.Errorf("pripremno kraj: %+v", pr)
+		}
+		if pr.TrajanjeIznad != 36*time.Hour {
+			t.Errorf("pripremno iznad praga %v, očekivano 36 h", pr.TrajanjeIznad)
+		}
+		re := v.StupanjZa(PhaseRegular)
+		if !re.Zavrsilo.Equal(niz[2].Kad) || re.PocetakNaRubu || !re.KrajNaRubu {
+			t.Errorf("redovna kraj: %+v", re)
+		}
+		if re.TrajanjeIznad != 12*time.Hour {
+			t.Errorf("redovna iznad praga %v, očekivano 12 h", re.TrajanjeIznad)
+		}
+	})
+
+	t.Run("usamljeno mjerenje izmedu dvije rupe", func(t *testing.T) {
+		niz := []HidroTocka{dan(0, 200), dan(60, 400), dan(120, 200)}
+		valovi := Valovi(niz, pragovi)
+		if len(valovi) != 1 {
+			t.Fatalf("očekivan 1 val, dobiveno %d", len(valovi))
+		}
+		pr := valovi[0].StupanjZa(PhasePrep)
+		if !pr.Pocelo.Equal(niz[1].Kad) || !pr.Zavrsilo.Equal(niz[1].Kad) || pr.Trajanje != 0 {
+			t.Errorf("usamljen val: %+v", pr)
+		}
+		if !pr.PocetakNaRubu || !pr.KrajNaRubu {
+			t.Errorf("oba ruba moraju biti označena: %+v", pr)
+		}
+	})
+
+	t.Run("rupa usred vala iznad praga dijeli na dva i ne rasteze visi stupanj", func(t *testing.T) {
+		niz := []HidroTocka{dan(0, 200), dan(1, 600), dan(11, 400), dan(12, 200)}
+		valovi := Valovi(niz, pragovi)
+		if len(valovi) != 2 {
+			t.Fatalf("očekivana 2 vala, dobiveno %d", len(valovi))
+		}
+		noviji, stariji := valovi[0], valovi[1]
+		prStari := stariji.StupanjZa(PhasePrep)
+		reStari := stariji.StupanjZa(PhaseRegular)
+		if !prStari.Zavrsilo.Equal(niz[1].Kad) || !prStari.KrajNaRubu || prStari.PocetakNaRubu {
+			t.Errorf("stariji pripremno: %+v", prStari)
+		}
+		if !reStari.Zavrsilo.Equal(niz[1].Kad) || !reStari.KrajNaRubu || reStari.PocetakNaRubu {
+			t.Errorf("stariji redovna: %+v", reStari)
+		}
+		if reStari.TrajanjeIznad != 6*time.Hour {
+			t.Errorf("stariji redovna trajanje %v, očekivano 6 h", reStari.TrajanjeIznad)
+		}
+		prNovi := noviji.StupanjZa(PhasePrep)
+		if !prNovi.Pocelo.Equal(niz[2].Kad) || !prNovi.PocetakNaRubu || prNovi.KrajNaRubu {
+			t.Errorf("noviji pripremno: %+v", prNovi)
+		}
+		if prNovi.TrajanjeIznad != 12*time.Hour {
+			t.Errorf("noviji pripremno trajanje %v, očekivano 12 h", prNovi.TrajanjeIznad)
+		}
+	})
+
+	t.Run("razmak tocno tri dana jos se interpolira", func(t *testing.T) {
+		niz := []HidroTocka{dan(0, 200), dan(3, 400), dan(6, 200)}
+		valovi := Valovi(niz, pragovi)
+		if len(valovi) != 1 {
+			t.Fatalf("očekivan 1 val, dobiveno %d", len(valovi))
+		}
+		pr := valovi[0].StupanjZa(PhasePrep)
+		if pr.NaRubu() {
+			t.Errorf("razmak od tri dana nije rupa: %+v", pr)
+		}
+		if wantOd := p.Add(36 * time.Hour); !pr.Pocelo.Equal(wantOd) {
+			t.Errorf("početak %v, očekivano %v", pr.Pocelo, wantOd)
+		}
+		if wantDo := p.Add(108 * time.Hour); !pr.Zavrsilo.Equal(wantDo) {
+			t.Errorf("kraj %v, očekivano %v", pr.Zavrsilo, wantDo)
+		}
+		if pr.Trajanje != 72*time.Hour {
+			t.Errorf("trajanje %v, očekivano 72 h", pr.Trajanje)
+		}
+	})
+}
+
+// Kad u nizu nema rupa duljih od tri dana, počeci, krajevi, trajanja i broj
+// navrata ostaju istovjetni dosadašnjem računu.
+func TestBezRupaDuljihOdTriDanaRezultatIsti(t *testing.T) {
+	pragovi := []PragObrane{{Faza: PhasePrep, Cm: 300}, {Faza: PhaseRegular, Cm: 500}}
+	p := time.Date(2025, 4, 1, 0, 0, 0, 0, time.UTC)
+	dan := func(d int, cm float64) HidroTocka {
+		return HidroTocka{Kad: p.AddDate(0, 0, d), Vrijednost: cm}
+	}
+	niz := []HidroTocka{
+		dan(0, 200), dan(2, 400), dan(3, 600), dan(4, 400), dan(5, 600), dan(6, 400), dan(9, 200),
+	}
+	valovi := Valovi(niz, pragovi)
+	if len(valovi) != 1 {
+		t.Fatalf("očekivan 1 val, dobiveno %d", len(valovi))
+	}
+	v := valovi[0]
+	if v.NaRubu() {
+		t.Fatalf("niz bez dugih rupa ne smije imati oznaku ruba: %+v", v)
+	}
+	pr := v.StupanjZa(PhasePrep)
+	re := v.StupanjZa(PhaseRegular)
+	if !pr.Pocelo.Equal(p.Add(24*time.Hour)) || !pr.Zavrsilo.Equal(p.Add(7*24*time.Hour+12*time.Hour)) {
+		t.Errorf("pripremno granice: %v – %v", pr.Pocelo, pr.Zavrsilo)
+	}
+	if pr.TrajanjeIznad != 156*time.Hour || re.TrajanjeIznad != 48*time.Hour || pr.Trajanje != 108*time.Hour {
+		t.Errorf("trajanja: prep=%v (iznad %v), reg=%v", pr.Trajanje, pr.TrajanjeIznad, re.TrajanjeIznad)
+	}
+	if re.Navrata != 2 || pr.Navrata != 1 {
+		t.Errorf("navrati: prep=%d reg=%d", pr.Navrata, re.Navrata)
+	}
+}

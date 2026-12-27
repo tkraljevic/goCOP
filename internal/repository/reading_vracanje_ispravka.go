@@ -1,20 +1,23 @@
 package repository
 
 // Vraćanje ispravka preuzetih očitanja (Odluke (10. 12. 2026.)): stara
-// vrijednost iz traga ispravka (models.TragIspravka) vraća se na očitanje.
-// Očitanje koje je ispravak obrisao upisuje se ponovno iz zadnje verzije u
-// knjizi, s vraćenom vrijednošću. Uz vodostaj se vraća i vrijednost mjernog
-// uređaja, pa očitanje opet vrijedi kao preuzeto. Trag ostaje, s oznakom da je
-// vodostaj vraćen. Trag bez broja (stariji zapis) ne vraća se: opis je samo
-// tekst i ne čita se kao broj. Trag bez vrijednosti uređaja vrati samo stari
-// vodostaj i ostaje bez oznake: ne zna se je li on već bio ispravljen, pa ga
-// ispravak po ručnom očitanju i dalje ne dira.
+// vrijednost iz traga ispravka (models.TragIspravka) vraća se na očitanje,
+// zajedno s podrijetlom protoka i protokom izračunatim krivuljom iz povijesti
+// izmjena, dok ostala polja očitanja (i naknadno upisani protok druge osobe)
+// ostaju netaknuta. Očitanje koje je ispravak obrisao upisuje se ponovno iz
+// zadnje verzije u knjizi, s vraćenom vrijednošću. Uz vodostaj se vraća i
+// vrijednost mjernog uređaja, pa očitanje opet vrijedi kao preuzeto. Trag
+// ostaje, s oznakom da je vodostaj vraćen. Trag bez broja (stariji zapis) ne
+// vraća se: opis je samo tekst i ne čita se kao broj. Trag bez vrijednosti
+// uređaja vrati samo stari vodostaj i ostaje bez oznake: ne zna se je li on
+// već bio ispravljen, pa ga ispravak po ručnom očitanju i dalje ne dira.
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log"
 	"math"
 	"time"
 
@@ -222,28 +225,76 @@ func (r *ReadingRepository) vratiNaOcitanje(ctx context.Context, tx *sql.Tx, s S
 	if err != nil {
 		return err
 	}
-	if rd != nil {
-		return r.isprazniUTx(ctx, tx, s.naOcitanju(*rd), sada)
-	}
-	if s.Obrisano == nil {
+	if rd == nil && s.Obrisano == nil {
 		return nil
 	}
-	novo := s.naOcitanju(*s.Obrisano)
+	prije, err := r.prijeIspravka(ctx, s)
+	if err != nil {
+		return err
+	}
+	if rd != nil {
+		return r.isprazniUTx(ctx, tx, s.naOcitanju(*rd, prije), sada)
+	}
+	novo := s.naOcitanju(*s.Obrisano, prije)
 	novo.UpdatedAt = sada.UTC()
 	return r.umetni(ctx, tx, &novo)
 }
 
-// naOcitanju je očitanje s vraćenom vrijednošću.
-func (s StavkaVracanja) naOcitanju(rd models.Reading) models.Reading {
+// prijeIspravka nalazi u povijesti izmjena zadnju verziju očitanja sa starom
+// vrijednošću prije ispravka; nil kad je u knjizi nema. Nečitljiva verzija se
+// preskače: stara vrijednost stoji u tragu, pa zbog nje ne staje vraćanje
+// cijelog niza.
+func (r *ReadingRepository) prijeIspravka(ctx context.Context, s StavkaVracanja) (*models.Reading, error) {
+	verzije, err := r.rec.History(ctx, EntityReadings, s.Ocitanje)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range verzije {
+		var rd models.Reading
+		if err := json.Unmarshal(v.Payload, &rd); err != nil {
+			log.Printf("vraćanje ispravka: verzija očitanja %s se ne da pročitati: %v", s.Ocitanje, err)
+			continue
+		}
+		if s.odgovaraPrije(rd) {
+			return &rd, nil
+		}
+	}
+	return nil, nil
+}
+
+// odgovaraPrije javlja nosi li verzija očitanja vrijednost od prije ispravka.
+func (s StavkaVracanja) odgovaraPrije(rd models.Reading) bool {
+	if s.Protok {
+		return rd.FlowM3s != nil && *rd.FlowM3s == s.Vrijednost
+	}
+	return rd.LevelCm != nil && float64(*rd.LevelCm) == s.Vrijednost
+}
+
+// naOcitanju je očitanje s vraćenom vrijednošću i poljima koja je ispravak
+// promijenio iz stanja prije ispravka; ostala polja očitanja ostaju kakva jesu.
+func (s StavkaVracanja) naOcitanju(rd models.Reading, prije *models.Reading) models.Reading {
 	v := s.Vrijednost
 	if s.Protok {
 		rd.FlowM3s = &v
+		if prije != nil {
+			rd.FlowMethod, rd.FlowNote = prije.FlowMethod, prije.FlowNote
+		}
 		return rd
 	}
 	cm := int(math.Round(v))
 	rd.LevelCm, rd.SirovoCm = &cm, nil
 	if s.SirovoCm != nil {
-		return rd.SVrijednoscuUredjaja(*s.SirovoCm)
+		rd = rd.SVrijednoscuUredjaja(*s.SirovoCm)
+	}
+	return vratiKrivulju(rd, prije)
+}
+
+// vratiKrivulju vraća protok izračunat krivuljom iz vodostaja kad ga je
+// ispravak vodostaja uklonio, a na očitanju poslije nije upisan drugi protok.
+func vratiKrivulju(rd models.Reading, prije *models.Reading) models.Reading {
+	if rd.FlowM3s == nil && prije != nil && prije.FlowMethod == models.FlowMethodKrivulja && prije.FlowM3s != nil {
+		q := *prije.FlowM3s
+		rd.FlowM3s, rd.FlowMethod, rd.FlowNote = &q, prije.FlowMethod, prije.FlowNote
 	}
 	return rd
 }

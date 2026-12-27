@@ -730,6 +730,7 @@ func (s *Server) setupRoutes() {
 		s.sectionService, s.watercourseService)
 	stationsH.SetEpisodeService(s.episodeService)
 	stationsH.SetReadingService(s.readingService)
+	stationsH.SetProvjeraKvara(func() *service.ProvjeraKvara { return s.stadijKvara })
 	stationsH.SetJavniUvoz(func() *javnivodostaji.Uvoznik { return s.javni })
 	stationsH.SetHidroView(func() *repository.HidroViewRepository {
 		if s.db == nil {

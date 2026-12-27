@@ -32,6 +32,7 @@ type StationsHandler struct {
 	watercourseService *service.WatercourseService
 	episodeService     *service.EpisodeService
 	readingService     *service.ReadingService
+	provjera           func() *service.ProvjeraKvara
 	uStablu            func(letva string) bool // drži li čvor izvorne datoteke letve
 	arhiva             func() *repository.ArhivaRepository
 	ispravci           func() *repository.IspravakRepository
@@ -64,6 +65,17 @@ func NewStationsHandler(stationService *service.StationService, tmpl *template.T
 		stationService: stationService,
 		tmpl:           tmpl,
 	}
+}
+
+// SetProvjeraKvara daje karti letava provjeru kvara mjernog uređaja.
+func (h *StationsHandler) SetProvjeraKvara(f func() *service.ProvjeraKvara) { h.provjera = f }
+
+// provjeraKvara vraća provjeru kvara mjernog uređaja ili nil kad nije spojena.
+func (h *StationsHandler) provjeraKvara() *service.ProvjeraKvara {
+	if h.provjera == nil {
+		return nil
+	}
+	return h.provjera()
 }
 
 type StationsPageData struct {
@@ -116,7 +128,8 @@ type StationMapItem struct {
 	NeedsReview bool     `json:"needs_review"`
 	LatestLevel string   `json:"latest_level,omitempty"` // npr. "+412 cm"
 	LatestFlow  string   `json:"latest_flow,omitempty"`
-	LatestTime  string   `json:"latest_time,omitempty"` // npr. "21.09. 13:00"
+	LatestTime  string   `json:"latest_time,omitempty"`  // npr. "21.09. 13:00"
+	LatestFault string   `json:"latest_fault,omitempty"` // npr. "Mjerni uređaj je u kvaru."
 }
 
 // zadnjeNaKarti je zadnje operativno očitanje letve za kartu; kad mu
@@ -133,8 +146,18 @@ func (h *StationsHandler) zadnjeNaKarti(ctx context.Context, id string) ([]model
 	return []models.Reading{*zadnje}, err
 }
 
-// stationMapThreshold izostavlja prazne pragove samo iz prikaza karte.
+// stationMapItem slaže podatke jedne letve za kartu, uključujući zadnje
+// očitanje i znak kvara mjernog uređaja kad ga ima.
 func (h *StationsHandler) stationMapItem(ctx context.Context, st models.Station) StationMapItem {
+	item, rd := h.stationMapItemSOcitanjem(ctx, st)
+	items := []StationMapItem{item}
+	h.oznaciKvarNaKarti(ctx, items, []models.Station{st}, []*models.Reading{rd})
+	return items[0]
+}
+
+// stationMapItemSOcitanjem slaže osnovne podatke letve i njezino zadnje
+// operativno očitanje za kartu, bez provjere kvara uređaja.
+func (h *StationsHandler) stationMapItemSOcitanjem(ctx context.Context, st models.Station) (StationMapItem, *models.Reading) {
 	idStr := st.ID.String()
 	item := StationMapItem{
 		ID:          idStr,
@@ -152,31 +175,97 @@ func (h *StationsHandler) stationMapItem(ctx context.Context, st models.Station)
 		State:       stationMapThreshold(st.State),
 		NeedsReview: st.NeedsReview,
 	}
+	if h.readingService == nil {
+		return item, nil
+	}
 	// Kao u pregledu očitanja: zadnje operativno očitanje, nikad historijat.
-	if h.readingService != nil {
-		if rs, err := h.zadnjeNaKarti(ctx, idStr); err == nil && len(rs) > 0 {
-			if rs[0].LevelCm != nil {
-				item.LatestLevel = fmt.Sprintf("%+d cm", *rs[0].LevelCm)
-			}
-			if rs[0].FlowM3s != nil {
-				item.LatestFlow = protokNaKarti(rs[0])
-			} else if rs[0].LevelCm != nil && st.Code != "" {
-				if a := h.arh(); a != nil {
-					krivulje, _ := a.Krivulje(ctx, st.Code)
-					if q, izvan := protokIzKrivulje(krivulje, rs[0].LocalTime(), rs[0].LevelCm); q != "" {
-						item.LatestFlow = q + " m³/s (izračunato)"
-						if izvan {
-							item.LatestFlow += " — " + UpozorenjeIzvanKrivulje
-						}
-					}
-				}
-			}
-			if item.LatestLevel != "" || item.LatestFlow != "" {
-				item.LatestTime = rs[0].LocalTime().Format("02.01. 15:04")
-			}
+	rs, err := h.zadnjeNaKarti(ctx, idStr)
+	if err != nil || len(rs) == 0 {
+		return item, nil
+	}
+	h.dodajOcitanjeNaKartu(ctx, st, rs[0], &item)
+	return item, &rs[0]
+}
+
+// dodajOcitanjeNaKartu upisuje vodostaj, protok i vrijeme zadnjeg očitanja
+// u stavku karte letve.
+func (h *StationsHandler) dodajOcitanjeNaKartu(ctx context.Context, st models.Station, rd models.Reading, item *StationMapItem) {
+	if rd.LevelCm != nil {
+		item.LatestLevel = fmt.Sprintf("%+d cm", *rd.LevelCm)
+	}
+	if rd.FlowM3s != nil {
+		item.LatestFlow = protokNaKarti(rd)
+	} else if rd.LevelCm != nil && st.Code != "" {
+		item.LatestFlow = h.protokIzArhiveNaKarti(ctx, st.Code, rd)
+	}
+	if item.LatestLevel != "" || item.LatestFlow != "" {
+		item.LatestTime = rd.LocalTime().Format("02.01. 15:04")
+	}
+}
+
+// protokIzArhiveNaKarti računa protok iz HQ krivulje arhive kad očitanje
+// nema vlastiti protok.
+func (h *StationsHandler) protokIzArhiveNaKarti(ctx context.Context, sifra string, rd models.Reading) string {
+	a := h.arh()
+	if a == nil {
+		return ""
+	}
+	krivulje, err := a.Krivulje(ctx, sifra)
+	if err != nil {
+		return ""
+	}
+	q, izvan := protokIzKrivulje(krivulje, rd.LocalTime(), rd.LevelCm)
+	if q == "" {
+		return ""
+	}
+	if izvan {
+		return q + " m³/s (izračunato) — " + UpozorenjeIzvanKrivulje
+	}
+	return q + " m³/s (izračunato)"
+}
+
+// stavkeKarte slaže stavke svih letava s koordinatama za kartu i jednim
+// skupnim čitanjem upisuje znak kvara mjernog uređaja uz zadnje očitanje.
+func (h *StationsHandler) stavkeKarte(ctx context.Context, stations []models.Station) []StationMapItem {
+	var items []StationMapItem
+	var saKoord []models.Station
+	var rds []*models.Reading
+	for _, st := range stations {
+		if !st.ImaKoordinate() {
+			continue
+		}
+		item, rd := h.stationMapItemSOcitanjem(ctx, st)
+		items = append(items, item)
+		saKoord = append(saKoord, st)
+		rds = append(rds, rd)
+	}
+	h.oznaciKvarNaKarti(ctx, items, saKoord, rds)
+	return items
+}
+
+// oznaciKvarNaKarti upisuje razlog kvara mjernog uređaja uz zadnji vodostaj
+// na karti; ručna očitanja ostaju bez znaka i kad je uređaj u kvaru.
+func (h *StationsHandler) oznaciKvarNaKarti(ctx context.Context, items []StationMapItem, stations []models.Station, rds []*models.Reading) {
+	p := h.provjeraKvara()
+	if p == nil {
+		return
+	}
+	var zaProvjeru []service.ProvjeraOcitanja
+	var indeksi []int
+	for i, rd := range rds {
+		if rd == nil || (items[i].LatestLevel == "" && items[i].LatestFlow == "") {
+			continue
+		}
+		zaProvjeru = append(zaProvjeru, service.ProvjeraOcitanja{
+			Sifra: stations[i].Code, Umjerenje: stations[i].Umjerenje(), Ocitanje: *rd,
+		})
+		indeksi = append(indeksi, i)
+	}
+	for j, s := range p.StanjaOcitanja(ctx, zaProvjeru) {
+		if s.Slucaj != service.BezKvara {
+			items[indeksi[j]].LatestFault = velikoSlovo(s.Razlog) + "."
 		}
 	}
-	return item
 }
 
 // protokNaKarti piše protok očitanja u oblačiću letve, kratko: uz neizmjeren
@@ -307,19 +396,15 @@ func (h *StationsHandler) ShowStations(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Postaje koje ulaze u kartu (sve filtrirane postaje s koordinatama, neovisno o paginaciji)
-	var mapStations []StationMapItem
-	for _, st := range stations {
-		if st.ImaKoordinate() {
-			item := h.stationMapItem(ctx, st)
-			mapStations = append(mapStations, item)
+	if viewMode == "map" {
+		mapStations := h.stavkeKarte(ctx, stations)
+		if len(mapStations) > 0 {
+			if b, err := json.Marshal(mapStations); err == nil {
+				data.MapStationsJSON = template.JS(b)
+			}
 		}
+		data.MapStationsCount = len(mapStations)
 	}
-	if len(mapStations) > 0 {
-		if b, err := json.Marshal(mapStations); err == nil {
-			data.MapStationsJSON = template.JS(b)
-		}
-	}
-	data.MapStationsCount = len(mapStations)
 
 	data.Stations, data.Pager = paginate(stations, r, registryPerPage)
 

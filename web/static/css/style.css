@@ -3269,6 +3269,8 @@ textarea {
 .karta-popup-znacka { display: inline-flex; align-items: center; min-height: 24px; padding: 4px 10px; line-height: 16px; border-radius: var(--shape-small); font-size: 13px; font-weight: 500; white-space: nowrap; background: var(--s-bg, var(--znacka-bg)); color: var(--s-fg, var(--znacka-fg)); }
 .karta-popup-vodostaj { margin-top: 6px; padding: 5px 8px; background: var(--tint-sky-bg); border: 1px solid var(--znacka-rub); border-radius: var(--r-kontrola); }
 .karta-popup-vodostaj-vrijednost { font-size: 1rem; font-weight: 700; color: var(--tint-blue-fg); }
+.karta-popup-kvar { display: flex; align-items: flex-start; gap: 4px; margin-top: 2px; font-size: 0.75rem; line-height: 1.35; color: var(--md-sys-color-error, var(--danger)); overflow-wrap: break-word; }
+.karta-popup-kvar .icon { flex: none; width: 14px; height: 14px; margin-top: 1px; }
 .karta-popup-pragovi { margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--border); font-size: 0.75rem; }
 .karta-popup-pragovi-naslov { margin-bottom: 3px; font-weight: 600; color: var(--text-muted); }
 .karta-popup-pragovi-mreza { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 8px; }

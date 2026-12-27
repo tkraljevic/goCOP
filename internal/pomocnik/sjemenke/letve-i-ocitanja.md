@@ -212,8 +212,8 @@ u kvaru.
 
 Uz letvu u `get_latest_readings` može stajati `device_note`: rečenica o
 mjernom uređaju, ista kao znak uz letvu na stranici Očitanja (uređaj u
-kvaru, uređaj treba ispraviti na terenu, vrijednosti uređaja čekaju ručno
-očitanje). Uz kvar ili čekanje ručnog očitanja vodostaj te letve ne navodi
+kvaru, česti lažni skokovi, uređaj treba ispraviti na terenu, vrijednosti
+uređaja čekaju ručno očitanje). Uz kvar ili čekanje ručnog očitanja vodostaj te letve ne navodi
 kao pouzdan, nego korisniku reci i rečenicu o uređaju. Kad je voda ispod
 dosega uređaja, `level_cm` je samo dno dosega, a prava voda je niža. Uz
 „treba ispraviti na terenu” `level_cm` je već ispravljen prema ručnom

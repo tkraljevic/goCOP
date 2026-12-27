@@ -46,6 +46,9 @@ type IzvoriNaslovne struct {
 	// UzKvar je kopija pregleda letava sa stadijem uz kvar mjernog uređaja
 	// (service.ReadingService.UzKvar); ručne oznake čita svaki put
 	UzKvar func(context.Context, []models.GaugeSummary, map[string]service.UredjajLetve) []models.GaugeSummary
+	// KvaroviOcitanja provjerava kvar mjernog uređaja za očitanja letava
+	// ispod praga obrane na karticama područja, sektora i dionica
+	KvaroviOcitanja func(context.Context, []service.ProvjeraOcitanja) []service.StanjeOcitanja
 	// Tjedna je stanje tjedne pripreme lanca prognoze; nil bez nje
 	Tjedna func() *StanjeTjedne
 	// SaZaduzenjem su računi koji imaju ili su imali zaduženje: račun bez
@@ -208,27 +211,81 @@ func (h *DashboardHandler) vodostaji(ctx context.Context, perms *models.UserPerm
 	if h.izvori.Prije != nil {
 		prije = func(g models.GaugeSummary) *int { return h.izvori.Prije(ctx, g) }
 	}
-	return karticaVodostajaZa(letve, perms, prije, sad)
+	dopuni := func(l []models.GaugeSummary) []models.GaugeSummary { return h.dopuniKvarIspodPraga(ctx, l, sad) }
+	return karticaVodostajaZa(letve, perms, prije, dopuni, sad)
+}
+
+// bezDopune vraća letve bez dopune kvara ispod praga, kad su dovoljne samo
+// letve vidljive na kartici.
+func bezDopune(l []models.GaugeSummary) []models.GaugeSummary { return l }
+
+// dopuniKvarIspodPraga upisuje kvar mjernog uređaja letvama ispod praga
+// obrane koje kartica mjesta prikazuje, da se umjesto lažne promjene u 24 h
+// pokaže napomena o kvaru.
+func (h *DashboardHandler) dopuniKvarIspodPraga(ctx context.Context, letve []models.GaugeSummary, sad time.Time) []models.GaugeSummary {
+	if h.izvori.KvaroviOcitanja == nil {
+		return letve
+	}
+	zaProvjeru, indeksi := kandidatiIspodPraga(letve, sad)
+	if len(zaProvjeru) == 0 {
+		return letve
+	}
+	out := slices.Clone(letve)
+	for j, s := range h.izvori.KvaroviOcitanja(ctx, zaProvjeru) {
+		if s.Slucaj != service.BezKvara {
+			g := out[indeksi[j]]
+			g.Kvar = &models.StadijUzKvar{Dodatak: s.Dodatak(), Neprovjereno: s.Slucaj == service.KvarNeprovjeren, Razlog: s.Razlog, Faza: g.Phase}
+			out[indeksi[j]] = g
+		}
+	}
+	return out
+}
+
+// kandidatiIspodPraga bira svježe letve ispod praga obrane čije je zadnje
+// očitanje s mjernog uređaja i još nema izračunat kvar.
+func kandidatiIspodPraga(letve []models.GaugeSummary, sad time.Time) ([]service.ProvjeraOcitanja, []int) {
+	var zaProvjeru []service.ProvjeraOcitanja
+	var indeksi []int
+	for i, g := range letve {
+		if !zaProvjeruIspodPraga(g, sad) {
+			continue
+		}
+		zaProvjeru = append(zaProvjeru, service.ProvjeraOcitanja{
+			Sifra: g.Sifra, Umjerenje: g.Umjerenje, Ocitanje: *g.Latest,
+		})
+		indeksi = append(indeksi, i)
+	}
+	return zaProvjeru, indeksi
+}
+
+// zaProvjeruIspodPraga javlja treba li letvi provjeriti kvar uređaja izvan
+// obrane od poplava.
+func zaProvjeruIspodPraga(g models.GaugeSummary, sad time.Time) bool {
+	if g.StructureID != "" || g.Kvar != nil || g.Phase.InForce() || g.Sifra == "" {
+		return false
+	}
+	return svjeze(g, sad) && g.Latest.LevelCm != nil && g.Latest.Source != models.ReadingSourceManual
 }
 
 // bezPrije: promjena u 24 h se ne zna
 func bezPrije(models.GaugeSummary) *int { return nil }
 
 // karticaVodostajaZa slaže karticu Vodostaji za ulogu osobe
-func karticaVodostajaZa(letve []models.GaugeSummary, perms *models.UserPermissions, prije func(models.GaugeSummary) *int, sad time.Time) KarticaNaslovne {
+func karticaVodostajaZa(letve []models.GaugeSummary, perms *models.UserPermissions, prije func(models.GaugeSummary) *int, dopuni func([]models.GaugeSummary) []models.GaugeSummary, sad time.Time) KarticaNaslovne {
 	switch ulogaKartice(perms, kVodostaji, sad) {
 	case uSektor:
-		return vodostajiSektora(letve, prije, sektorOsobe(perms, sad), sad)
+		sektor := sektorOsobe(perms, sad)
+		return vodostajiSektora(dopuni(letveSektora(letve, sektor)), prije, sektor, sad)
 	case uDezurni:
 		letve = letveSektora(letve, *dezurnaDuznost(&perms.User, sad).SectorID)
 	case uIzvObrana:
 		letve = letveSektora(letve, *duznostObraneIzvodjaca(&perms.User, sad).SectorID)
 	case uPodrucje:
 		area := *duznostPodrucja(&perms.User, sad).AreaID
-		return karticaVodostajaPodrucja(letvePodrucja(letve, area), prije, area, sad)
+		return karticaVodostajaPodrucja(dopuni(letvePodrucja(letve, area)), prije, area, sad)
 	case uUgovor:
 		area := *duznostUgovora(&perms.User, sad).AreaID
-		return karticaVodostajaPodrucja(letvePodrucja(letve, area), prije, area, sad)
+		return karticaVodostajaPodrucja(dopuni(letvePodrucja(letve, area)), prije, area, sad)
 	}
 	return karticaVodostaja(letve, prije, sad)
 }
@@ -265,7 +322,7 @@ func (h *DashboardHandler) letveUVodostajima(ctx context.Context, perms *models.
 			return
 		}
 		out := map[string]bool{}
-		for _, r := range karticaVodostajaZa(letve, perms, bezPrije, sad).Vidljivi() {
+		for _, r := range karticaVodostajaZa(letve, perms, bezPrije, bezDopune, sad).Vidljivi() {
 			if r.Letva != "" {
 				out[r.Letva] = true
 			}

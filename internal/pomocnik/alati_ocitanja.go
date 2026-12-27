@@ -42,7 +42,7 @@ func alatGetReadings(iz IzvoriOcitanja) Alat {
 	return Alat{
 		Ime: "get_readings",
 		Opis: "Zovi za tijek jedne letve kroz razdoblje do 31 dan (zadano 7), najnovije prvo; najviši i najniži u razdoblju i " +
-			"po danima, promjenu za 24 h i trend već daje summary (bez uređaja pod oznakom kvara), ne računaj ih iz redaka. Ne za sadašnji vodostaj s vremenom " +
+			"po danima, promjenu za 24 h i trend već daje summary (bez vrijednosti uređaja u kvaru; fault_excluded kaže koliko ih je izostavljeno), ne računaj ih iz redaka. Ne za sadašnji vodostaj s vremenom " +
 			"očitanja (get_station) ni za rekorde i stare valove (get_history).",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
@@ -69,8 +69,8 @@ func alatGetLatestReadings(iz IzvoriOcitanja) Alat {
 			"računaj. Letve s kvarom mjernog uređaja ili starim mjerenjem nisu u poretku nego u outside_order, " +
 			"s razlogom i pragom na kojem su (threshold_reached); letva sa zadnjim ručnim očitanjem ostaje u " +
 			"poretku. Uz threshold_status from_last_good level_cm i at su iz zadnjeg dobrog očitanja. " +
-			"device_note je rečenica o mjernom uređaju letve (kvar, ispravak na terenu, vrijednosti " +
-			"koje čekaju ručno očitanje), ista kao znak uz letvu na stranici. Uz kvar ili čekanje ručnog očitanja " +
+			"device_note je rečenica o mjernom uređaju letve (kvar, česti lažni skokovi, ispravak na terenu, " +
+			"vrijednosti koje čekaju ručno očitanje), ista kao znak uz letvu na stranici. Uz kvar ili čekanje ručnog očitanja " +
 			"vodostaj uređaja ne navodi kao pouzdan, a uz vodu ispod dosega uređaja prava voda je niža od level_cm. " +
 			"Uz ispravak na terenu level_cm je već ispravljen: navedi ga i reci da je ispravljen, ne oduzimaj " +
 			"ništa. Kad uz letvu stoje i kvar i ispravak na terenu, prednost ima kvar. Letva koja javlja samo protok ima flow_m3s umjesto level_cm. " +
@@ -105,14 +105,16 @@ type LetvaKratko struct {
 
 // OdgovorOcitanja je odgovor alata get_readings
 type OdgovorOcitanja struct {
-	Station   LetvaKratko  `json:"station"`
-	From      time.Time    `json:"from"`
-	To        time.Time    `json:"to"`
-	Total     int          `json:"total"`
-	Truncated bool         `json:"truncated"`
-	Summary   *SazetakJa   `json:"summary,omitempty"`
-	Readings  []OcitanjeJa `json:"readings"`
-	Note      string       `json:"note,omitempty"` // napomena uz prazan popis
+	Station         LetvaKratko  `json:"station"`
+	From            time.Time    `json:"from"`
+	To              time.Time    `json:"to"`
+	Total           int          `json:"total"`
+	Truncated       bool         `json:"truncated"`
+	FaultExcluded   int          `json:"fault_excluded,omitempty"`
+	Summary         *SazetakJa   `json:"summary,omitempty"`
+	Readings        []OcitanjeJa `json:"readings"`
+	Note            string       `json:"note,omitempty"` // napomena uz prazan, skraćen ili kvarom okrnjen popis
+	kvarNeprovjeren bool
 }
 
 // SazetakJa je ono što model inače računa iz redaka, izračunato iz svih
@@ -154,15 +156,34 @@ func poDanima(s []models.Reading) []DanOcitanjaJa {
 	return out
 }
 
-// sazetakOcitanja je sažetak razdoblja; nil kad u njemu nema vodostaja
-func sazetakOcitanja(ocitanja []models.Reading) *SazetakJa {
-	s := sVodostajem(ocitanja)
+// sazetakOcitanja je sažetak razdoblja bez vrijednosti mjernog uređaja u
+// kvaru, broj izostavljenih takvih očitanja i je li za očitanja uređaja u
+// sažetku kvar ostao neprovjeren; sažetak je nil kad dobrih vodostaja nema.
+func sazetakOcitanja(ocitanja []models.Reading, k service.KvarLetve) (*SazetakJa, int, bool) {
+	s, izostavljeno, imaUredjaja := bezKvaraSazetka(sVodostajem(ocitanja), k)
 	if len(s) == 0 {
-		return nil
+		return nil, izostavljeno, false
 	}
 	vrh, dno := krajnostiRazdoblja(s)
 	return &SazetakJa{LastInPeriod: VodostajUJa{LevelCm: *s[0].LevelCm, At: s[0].LocalTime()}, PeriodHighest: vrh,
-		PeriodLowest: dno, TijekJa: tijekVodostaja(s), ByDay: poDanima(s)}
+		PeriodLowest: dno, TijekJa: tijekVodostaja(s), ByDay: poDanima(s)}, izostavljeno, k.Neprovjeren() && imaUredjaja
+}
+
+// bezKvaraSazetka iz očitanja s vodostajem izostavlja vrijednosti mjernog
+// uređaja u kvaru (ručna oznaka, prepoznati kvar, nagli pad, čekanje ručnog
+// očitanja); ručna očitanja ulaze uvijek.
+func bezKvaraSazetka(ocitanja []models.Reading, k service.KvarLetve) (dobra []models.Reading, izostavljeno int, imaUredjaja bool) {
+	for _, rd := range ocitanja {
+		if rd.Source != models.ReadingSourceManual {
+			if !k.Dobro(rd) {
+				izostavljeno++
+				continue
+			}
+			imaUredjaja = true
+		}
+		dobra = append(dobra, rd)
+	}
+	return dobra, izostavljeno, imaUredjaja
 }
 
 // OcitanjeJa je jedno očitanje letve
@@ -211,7 +232,7 @@ func (iz IzvoriOcitanja) getReadings(ctx context.Context, _ Korisnik, ulaz json.
 	out := OdgovorOcitanja{Station: letvaKratko(*st), From: od.In(models.Zagreb), To: do.In(models.Zagreb),
 		Total: len(sva), Readings: []OcitanjeJa{}}
 	k, bez := iz.kvarLetveZa(ctx, st, od)
-	out.Summary = sazetakOcitanja(bezOznacenih(sva, k))
+	out.Summary, out.FaultExcluded, out.kvarNeprovjeren = sazetakOcitanja(sva, k)
 	for _, rd := range sva[:min(len(sva), u.granica())] {
 		o := iz.ocitanjeJa(st, rd)
 		o.uzKvar(k.Za(rd), rd, bez, iz.Sat())
@@ -254,12 +275,22 @@ func staneNajvise(n, najvise int, velicina func(k int) int) int {
 	return max(sort.Search(n, func(k int) bool { return velicina(k) > najvise })-1, 0)
 }
 
-// napomenaOcitanja: uz prazan popis kako ga proširiti, a uz skraćen koliko
-// je starijih očitanja izostavljeno i kako do njih. to je vrijeme samog
-// zadnjeg prikazanog očitanja, u sekundama i zaokruženo naviše: kraj
-// razdoblja je uključen, pa se to očitanje ponovi, ali se drugo iz iste
-// minute (ručno i uređaj u 7:00) ne preskoči.
+// napomenaOcitanja: uz prazan popis kako ga proširiti, uz skraćen koliko
+// je starijih očitanja izostavljeno i kako do njih, te napomena o satima
+// kvara izostavljenima iz sažetka. Bez kvara tekst ostaje isti do slova.
 func napomenaOcitanja(out OdgovorOcitanja) string {
+	var dijelovi []string
+	if s := napomenaSkupaOcitanja(out); s != "" {
+		dijelovi = append(dijelovi, s)
+	}
+	if s := napomenaKvaraSazetka(out); s != "" {
+		dijelovi = append(dijelovi, s)
+	}
+	return strings.Join(dijelovi, " ")
+}
+
+// napomenaSkupaOcitanja je napomena o praznom ili skraćenom popisu očitanja.
+func napomenaSkupaOcitanja(out OdgovorOcitanja) string {
 	if !out.Truncated {
 		return napomenaPraznog(out.Total, "proširi razdoblje (najviše 31 dan)")
 	}
@@ -272,6 +303,23 @@ func napomenaOcitanja(out OdgovorOcitanja) string {
 	}
 	return fmt.Sprintf("Izostavljeno je %d starijih od %d očitanja; za njih pozovi ponovno s to=%s ili s kraćim razdobljem (from/to). Zadnje prikazano očitanje tada dođe još jednom.",
 		out.Total-len(out.Readings), out.Total, do.In(models.Zagreb).Format("2006-01-02T15:04:05"))
+}
+
+// napomenaKvaraSazetka javlja koliko je vrijednosti mjernog uređaja u kvaru
+// izostavljeno iz sažetka ili da kvar za vrijednosti u sažetku nije provjeren.
+func napomenaKvaraSazetka(out OdgovorOcitanja) string {
+	var dijelovi []string
+	switch {
+	case out.FaultExcluded > 0 && out.Summary == nil:
+		dijelovi = append(dijelovi, fmt.Sprintf("Sva očitanja vodostaja u razdoblju (%d) su vrijednosti mjernog uređaja u kvaru, pa sažetka nema.", out.FaultExcluded))
+	case out.FaultExcluded > 0:
+		dijelovi = append(dijelovi, fmt.Sprintf("Iz sažetka je izostavljeno %d %s mjernog uređaja u kvaru.",
+			out.FaultExcluded, models.UzBrojHR(out.FaultExcluded, "očitanje", "očitanja", "očitanja")))
+	}
+	if out.kvarNeprovjeren {
+		dijelovi = append(dijelovi, "Kvar mjernog uređaja za vrijednosti u sažetku nije provjeren.")
+	}
+	return strings.Join(dijelovi, " ")
 }
 
 // granica je broj očitanja u odgovoru: od 1 do najviseOcitanja, zadano

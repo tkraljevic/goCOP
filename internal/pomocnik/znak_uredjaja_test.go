@@ -3,6 +3,7 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -92,5 +93,76 @@ func TestZadnjaOcitanjaZnakUredjaja(t *testing.T) {
 	}
 	if st := rez.(OdgovorZadnjih).Stations; len(st) != 1 || st[0].Code != "x-teren" || st[0].DeviceNote != znak["x-teren"] {
 		t.Errorf("uz prag: %+v", st)
+	}
+}
+
+// Česti lažni skokovi ulaze u device_note istim riječima kao na stranici
+// Očitanja, osim za ustave, crpne stanice i izuzete letve; greška čitanja
+// skokova ne smije izgledati kao da je uređaj ispravan.
+func TestZadnjaOcitanjaCestiSkokovi(t *testing.T) {
+	sad := time.Date(2026, 3, 10, 9, 0, 0, 0, time.UTC)
+	nova := func(sifra string) models.Station {
+		return models.Station{ID: uuid.New(), Code: sifra, Name: "Izmišljena " + sifra, Watercourse: "Izmišljena rijeka"}
+	}
+	skakac, malo, ustava, izuzeta := nova("x-skokovi"), nova("x-malo"), nova("x-ustava"), nova("x-izuzeta")
+	postaje := []models.Station{skakac, malo, ustava, izuzeta}
+	var sazeci []models.GaugeSummary
+	for _, st := range postaje {
+		g := models.GaugeSummary{Key: "station:" + st.ID.String(), StationID: st.ID.String(),
+			Latest: &models.Reading{MeasuredAt: sad.Add(-time.Hour), LevelCm: new(150), Source: models.ReadingSourceImport}}
+		if st.Code == "x-ustava" {
+			g.Kind = models.StructureKindSluice
+		}
+		sazeci = append(sazeci, g)
+	}
+	skokovi := map[string]int{
+		"station:" + skakac.ID.String():  4,
+		"station:" + malo.ID.String():    models.CestiSkokovi - 1,
+		"station:" + ustava.ID.String():  5,
+		"station:" + izuzeta.ID.String(): 5,
+	}
+	iz := IzvoriOcitanja{
+		Letve:    lazneLetve{postaje: postaje},
+		Ocitanja: laznaOcitanja{sazeci: sazeci, skokovi: skokovi},
+		Kvarovi:  lazniKvarovi{izuzeta: map[string]bool{"x-izuzeta": true}},
+		Sat:      func() time.Time { return sad },
+	}
+	rez, err := iz.getLatestReadings(context.Background(), Korisnik{}, json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	znak := map[string]string{}
+	for _, z := range rez.(OdgovorZadnjih).Stations {
+		znak[z.Code] = z.DeviceNote
+	}
+	want := "Česti lažni skokovi mjernog uređaja. Broj lažnih skokova u zadnjih 7 dana: 4."
+	if znak["x-skokovi"] != want {
+		t.Errorf("skokovi = %q, želim %q", znak["x-skokovi"], want)
+	}
+	for _, sifra := range []string{"x-malo", "x-ustava", "x-izuzeta"} {
+		if znak[sifra] != "" {
+			t.Errorf("%s ne smije imati znak skokova: %q", sifra, znak[sifra])
+		}
+	}
+
+	// Greška čitanja skokova: ne smije izgledati kao da je uređaj ispravan
+	iz.Ocitanja = laznaOcitanja{sazeci: sazeci, skokoviErr: errors.New("baza zaključana")}
+	rez, err = iz.getLatestReadings(context.Background(), Korisnik{}, json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, z := range rez.(OdgovorZadnjih).Stations {
+		if z.Code == "x-skokovi" || z.Code == "x-malo" {
+			if !strings.Contains(z.DeviceNote, "lažni skokovi") || !strings.Contains(z.DeviceNote, "nisu provjereni") {
+				t.Errorf("%s uz grešku čitanja: %q", z.Code, z.DeviceNote)
+			}
+		} else if z.DeviceNote != "" {
+			t.Errorf("%s ne smije imati napomenu skokova uz grešku: %q", z.Code, z.DeviceNote)
+		}
+	}
+
+	// Opis alata get_latest_readings mora spominjati česte lažne skokove
+	if opis := alatGetLatestReadings(iz).Opis; !strings.Contains(opis, "česti lažni skokovi") {
+		t.Errorf("opis alata ne spominje česte lažne skokove: %q", opis)
 	}
 }
