@@ -1258,7 +1258,7 @@ func uVelicini(sada map[string]float64, velicina string) string {
 	if velicina == "protok" {
 		return brojProtoka(v)
 	}
-	return brojHRf(v, 0)
+	return cmPrognoze(v) // kad letva nije izmjerena, „sada” je izračunato, pa ima i decimale
 }
 
 // PregledVrijednost je jedna prognozirana vrijednost na pregledu.
@@ -1742,9 +1742,9 @@ func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.St
 func natpisNaUscu(naziv string, sada float64, bez string) string {
 	ime, _ := imeIDrzava(naziv)
 	if bez != "" {
-		return ime + " " + brojHRf(sada, 0) + " cm, " + bez
+		return ime + " " + cmPrognoze(sada) + " cm, " + bez
 	}
-	return ime + " " + brojHRf(sada, 0) + " cm"
+	return ime + " " + cmPrognoze(sada) + " cm"
 }
 
 // opisDnevnogCilja kaže iz čega dnevni model računa letvu koja nema satni
@@ -2071,7 +2071,7 @@ func celijeDana(letva string, odDana int, l PregledLetve, ciljevi []int64, dnevn
 			if !ima {
 				continue
 			}
-			tc := TudaCelija{Oznaka: iz.oznaka, Klasa: iz.klasa, Naslov: iz.naslov, Cm: brojHRf(v.Cm, 0), CmV: v.Cm}
+			tc := TudaCelija{Oznaka: iz.oznaka, Klasa: iz.klasa, Naslov: iz.naslov, Cm: cmPrognoze(v.Cm), CmV: v.Cm}
 			if v.PlusMin > 0 {
 				tc.Raspon = "±" + brojHRf(v.PlusMin, 0)
 			}

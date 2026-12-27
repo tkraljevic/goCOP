@@ -388,11 +388,11 @@ func izracunatoZa(l PregledLetve, izdano time.Time) string {
 	case !ima:
 		return ""
 	case l.PolaziOdKvara == BezMjerenjaCekaRucno:
-		return fmt.Sprintf("prognoza polazi od %s cm, mjerni uređaj čeka ručno očitanje", brojHRf(v, 0))
+		return fmt.Sprintf("prognoza polazi od %s cm, mjerni uređaj čeka ručno očitanje", cmPrognoze(v))
 	case l.PolaziOdKvara != "":
-		return fmt.Sprintf("prognoza polazi od %s cm, %s", brojHRf(v, 0), l.PolaziOdKvara)
+		return fmt.Sprintf("prognoza polazi od %s cm, %s", cmPrognoze(v), l.PolaziOdKvara)
 	}
-	return fmt.Sprintf("izračunato za %s: %s cm", izdano.In(models.Zagreb).Format("15:04"), brojHRf(v, 0))
+	return fmt.Sprintf("izračunato za %s: %s cm", izdano.In(models.Zagreb).Format("15:04"), cmPrognoze(v))
 }
 
 // izracunatoOblacic je oblačić uz natpis izracunatoZa. Kad se uređaj ne

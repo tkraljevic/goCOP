@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -132,5 +133,37 @@ func TestPrognozaZaokruzenaNaPragNosiStadij(t *testing.T) {
 	}
 	if oz := oznakaPrognozeVelicine("vodostaj", 0, TockaPrognoze{Vrijednost: 300.5, Dolje: 294.5, Gore: 306.5}, "cm"); oz != "301 cm (295 do 307)" {
 		t.Errorf("oznakaPrognozeVelicine(300.5) = %q, želim 301 cm (295 do 307)", oz)
+	}
+}
+
+// Isti broj piše na kartici, u natpisu izračunatog, na oznaci ušća i u
+// oblačiću uzdužnog profila, i ispod nule i kad je decimala blizu polovice.
+func TestIstiBrojNaKarticiIUOblacicu(t *testing.T) {
+	izdano := time.Date(2026, 9, 27, 7, 0, 0, 0, models.Zagreb)
+	for v, zelim := range map[float64]string{49.46: "49", 300.5: "301", -300.5: "-301", -12.5: "-13", -0.4: "0"} {
+		if g := cmPrognoze(v); g != zelim {
+			t.Errorf("kartica za %v: %q, želim %q", v, g, zelim)
+		}
+		if g := uVelicini(map[string]float64{"vodostaj": v}, "vodostaj"); g != zelim {
+			t.Errorf("„sada” za %v: %q, želim %q", v, g, zelim)
+		}
+		if g := natpisNaUscu("Izmišljena", v, ""); g != "Izmišljena "+zelim+" cm" {
+			t.Errorf("ušće za %v: %q", v, g)
+		}
+		if g := izracunatoZa(PregledLetve{Izracunato: map[string]float64{"vodostaj": v}}, izdano); g != "izračunato za 07:00: "+zelim+" cm" {
+			t.Errorf("izračunato za %v: %q", v, g)
+		}
+		l := LetvaProfila{Letva: "x", Naziv: "Izmišljena", JutroCm: v, SadaCm: v, ImaSada: true, Cm: map[int]float64{24: v}}
+		var n nizProfila
+		js := nizZaOblacic([]LetvaProfila{l}, []ProfilCrta{{Doseg: 24}}, func(r float64) float64 { return r })
+		if err := json.Unmarshal([]byte(js), &n); err != nil {
+			t.Fatal(err)
+		}
+		// cijeli broj skripta više ne može zaokružiti na drugu stranu
+		for ime, x := range map[string]float64{"prognoza": *n.V[0][0], "sada": *n.Sada[0], "jutro": n.Jutro[0]} {
+			if g := brojHRf(x, -1); g != zelim {
+				t.Errorf("oblačić, %s za %v: %q, želim %q", ime, v, g, zelim)
+			}
+		}
 	}
 }

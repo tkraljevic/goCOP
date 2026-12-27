@@ -141,7 +141,7 @@ func jutraPrognoze(c *Chart, prog *PrognozaNiza) []TockaPrognoze {
 // funkcijom kao na kartici letve (cmPrognoze), s iste strane praga kao točka, unutar
 // slike i bez preklapanja. „sada” ima prednost: vrijednost koja bi se s njim
 // preklopila izostaje, a s njom i njezina točka.
-func oznaciPrognozu7h(c *Chart, velicina string, dec int, prog *PrognozaNiza, pragY []float64,
+func oznaciPrognozu7h(c *Chart, velicina string, prog *PrognozaNiza, pragY []float64,
 	xOf func(time.Time) float64, yOf func(float64) float64) {
 	if !jeGrafPrognozeVodostaja(velicina, prog) || c.Zadnje == nil {
 		return
