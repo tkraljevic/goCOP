@@ -4,7 +4,7 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
-## Neizdano
+## 0.0.99-alfa — 27. 12. 2026.
 
 Preglednik, gost i analitičar na Naslovnoj sad vide stanje obrane. Prognoze jasnije
 kažu što je izmjereno, a Pomoć pokazuje kako izgleda Naslovna za svaku ulogu.
