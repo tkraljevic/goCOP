@@ -59,8 +59,11 @@ func ImeProfila(letva string, p *Profil) string {
 }
 
 // PrepoznajSustav kaže u kojem su sustavu kote snimke (TRST ili HVRS71),
-// usporedbom njezine kote nule s onima koje letva vodi uz dopuštenje od pola
-// centimetra; prazno znači da se sustav ne da prepoznati.
+// usporedbom njezine kote nule s onima koje letva vodi. Razlika između sustava
+// je na Dravi dvadesetak centimetara, a mjerenja se podudaraju na milimetre, pa
+// je pola centimetra dovoljno široka mjera. Prazno znači da se kota ne poklapa
+// ni s jednom. Tada se ne nagađa: snimka je s druge letve, letvi je premještena
+// nula ili je kota krivo prepisana.
 func PrepoznajSustav(kotaSnimke string, stara, nova float64) string {
 	k, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSpace(kotaSnimke), ",", "."), 64)
 	if err != nil || k == 0 {

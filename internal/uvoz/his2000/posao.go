@@ -340,16 +340,6 @@ func (p *Posao) pisiSpajanje(sp SpojeneKrivulje) {
 	p.pisi("              nakon spajanja: %d %s\n", sp.Krivulja, models.UzBrojHR(sp.Krivulja, "krivulja", "krivulje", "krivulja"))
 }
 
-// Profil zapisuje jednu snimku korita pod datumom mjerenja ako sustav visina
-// odgovara letvi i snimka istog dana još ne postoji.
-func (p *Posao) Profil(s *Sadrzaj) error {
-	razlog, err := p.upisiProfil(s)
-	if razlog != "" {
-		p.pisi("  preskočeno: %s\n", razlog)
-	}
-	return err
-}
-
 // upisiProfile zapisuje snimke korita iz izvoza i vraća razloge za preskočene.
 func (p *Posao) upisiProfile(profili []*Sadrzaj) ([]string, error) {
 	var preskoceno []string
@@ -365,8 +355,8 @@ func (p *Posao) upisiProfile(profili []*Sadrzaj) ([]string, error) {
 	return preskoceno, nil
 }
 
-// upisiProfil zapisuje jednu snimku korita ili vraća razlog zašto je
-// preskočena bez izmjene postojećih datoteka.
+// upisiProfil zapisuje jednu snimku korita pod datumom mjerenja, ili vraća
+// razlog zašto je preskočena. Postojeću snimku ne mijenja.
 func (p *Posao) upisiProfil(s *Sadrzaj) (string, error) {
 	ime := filepath.Join("profil", ImeProfila(p.Letva, s.Profil))
 	zaUpis, razlog := p.pripremiProfil(s, ime)

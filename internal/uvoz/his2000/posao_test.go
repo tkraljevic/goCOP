@@ -167,7 +167,7 @@ func TestPosaoProfil(t *testing.T) {
 	cilj := t.TempDir()
 	var dnevnik strings.Builder
 	p := &Posao{Cilj: cilj, Letva: "primjer", Probno: true, KotaStara: 81.23, Dnevnik: &dnevnik}
-	if err := p.Profil(s); err != nil {
+	if _, err := p.upisiProfil(s); err != nil {
 		t.Fatal(err)
 	}
 	if stavke, _ := os.ReadDir(cilj); len(stavke) != 0 || p.Zapisano != 1 {
@@ -179,7 +179,7 @@ func TestPosaoProfil(t *testing.T) {
 	}
 
 	p = &Posao{Cilj: cilj, Letva: "primjer", KotaStara: 81.23}
-	if err := p.Profil(s); err != nil {
+	if _, err := p.upisiProfil(s); err != nil {
 		t.Fatal(err)
 	}
 	ocek := *s.Profil
@@ -189,13 +189,13 @@ func TestPosaoProfil(t *testing.T) {
 	}
 
 	p = &Posao{Cilj: ciljDatoteka(t), Letva: "primjer", KotaStara: 81.23}
-	if err := p.Profil(s); err == nil {
+	if _, err := p.upisiProfil(s); err == nil {
 		t.Error("mapa profil/ pod datotekom je prošla")
 	}
 	c := t.TempDir()
 	mapaNaMjestu(t, c, "profil", "primjer_profil_2011-04-17.csv")
 	p = &Posao{Cilj: c, Letva: "primjer", KotaStara: 81.23}
-	if err := p.Profil(s); err == nil || p.Zapisano != 0 {
+	if _, err := p.upisiProfil(s); err == nil || p.Zapisano != 0 {
 		t.Errorf("snimka preko mape: %v, izbrojeno %d", err, p.Zapisano)
 	}
 }
@@ -593,15 +593,11 @@ func TestPosaoProfilNePrepisujeZatecenuIBezSustava(t *testing.T) {
 		}
 	}
 
-	// Izravan poziv Profil bez imena datoteke bilježi preskok u dnevnik.
-	dnevnik.Reset()
-	sZat := &Sadrzaj{Profil: &Profil{Datum: dan(2021, 6, 15), Vodostaj: 120, KotaNule: "100,00",
+	// Snimka bez imena datoteke u razlogu nosi ime pod kojim bi se zapisala
+	bezImena := &Sadrzaj{Profil: &Profil{Datum: dan(2021, 6, 15), Vodostaj: 120, KotaNule: "100,00",
 		Tocke: []Tocka{{"0,0", "91,0"}, {"5,0", "88,0"}, {"10,0", "90,0"}}}}
-	if err := p.Profil(sZat); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(dnevnik.String(), "preskočeno: primjer_profil_2021-06-15.csv") {
-		t.Errorf("izravan Profil bez preskoka u dnevniku:\n%s", dnevnik.String())
+	if razlog, err := p.upisiProfil(bezImena); err != nil || !strings.HasPrefix(razlog, "primjer_profil_2021-06-15.csv — ") {
+		t.Errorf("razlog za snimku bez imena: %q %v", razlog, err)
 	}
 
 	// PrepoznajSustav: rubni ulazi (prazno, nula, pogrešan broj, bez kote)
