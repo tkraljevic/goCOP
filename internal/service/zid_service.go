@@ -1209,7 +1209,7 @@ func (c *opisivac) mjestoPrometa(p models.Promet, d *Dogadjaj) string {
 	sk := c.skladiste(p.SkladisteID)
 	if sk == nil {
 		d.Link = "/sredstva/na-terenu?sektor=" + p.Sektor
-		return "teren · " + p.MjestoNaziv()
+		return p.MjestoNaziv()
 	}
 	d.Link = "/sredstva/skladista/" + sk.ID
 	if d.AreaID == 0 {

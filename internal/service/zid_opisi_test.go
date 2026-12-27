@@ -513,11 +513,11 @@ func TestZidOpisiPrometSredstava(t *testing.T) {
 		}},
 		{"na terenu", verzijaZida(t, e, naTeren), true, ModulSredstva, func(d *Dogadjaj) {
 			d.Sektor, d.Tko, d.Naslov, d.AreaID = "B", "Ana Anić", "Izdano na teren", 34
-			d.Tekst, d.Link = "4\u00a0000 kom Vreće 50x80 cm (prazno) · teren · teren · BP 34 · B.34.1", "/sredstva/na-terenu?sektor=B"
+			d.Tekst, d.Link = "4\u00a0000 kom Vreće 50x80 cm (prazno) · teren · BP 34 · B.34.1", "/sredstva/na-terenu?sektor=B"
 		}},
 		{"nepoznato skladište i sredstvo", verzijaZida(t, e, nestalo), true, ModulSredstva, func(d *Dogadjaj) {
 			d.Sektor, d.Tko, d.Naslov = "B", "Ana Anić", "Primka"
-			d.Tekst, d.Link = "12,5  nepoznata · teren · skladište", "/sredstva/na-terenu?sektor=B"
+			d.Tekst, d.Link = "12,5  nepoznata · skladište", "/sredstva/na-terenu?sektor=B"
 		}},
 		{"prijenos kojem se izlaz ne zna", verzijaZida(t, e, prijenos), true, ModulSredstva, func(d *Dogadjaj) {
 			d.Sektor, d.Tko, d.Naslov, d.AreaID = "D", "Ana Anić", "Prijenos", 34

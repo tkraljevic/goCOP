@@ -12,6 +12,7 @@ kažu što je izmjereno, a Pomoć pokazuje kako izgleda Naslovna za svaku ulogu.
 - **Naslovna: stanje obrane.** Pregledniku, gostu i analitičaru pisalo je da stanje
   nije dostupno. Sad vide sve sektore, a preglednik u Događanjima i zapise pojedinih
   sektora.
+- **Događanja: roba na terenu.** Uz mjesto više ne piše dvaput „teren”.
 - **Naslovna: riječ uz broj.** U zadnjem retku kartice piše „od toga 1 važan”, a ne
   „1 važnih”.
 - **Pomoć: Naslovna.** Uz opis kartice stoji slika s označenim dijelovima, a ispod
