@@ -620,7 +620,7 @@ func TestKisaSlivovaGreskaCitanjaPolazista(t *testing.T) {
 	sOK := &Server{
 		prognoze: cOK,
 		kisaSlivova: func(context.Context) ([]prognoza.StanjeSliva, map[string][]prognoza.DnevnaIzdana, error) {
-			return []prognoza.StanjeSliva{{Sliv: "A", Ima: true, Pragovi: probniPragovi()}},
+			return []prognoza.StanjeSliva{{Sliv: "A", Ima: true, ImaPalo72: true, ImaDolazi48: true, Pragovi: probniPragovi()}},
 				map[string][]prognoza.DnevnaIzdana{"s-donja": {{Letva: "s-donja", Izdano: izdano.Unix() / 3600, Dan: 1, Vrijednost: 150}}},
 				nil
 		},
@@ -634,7 +634,7 @@ func TestKisaSlivovaGreskaCitanjaPolazista(t *testing.T) {
 	s := &Server{
 		prognoze: c,
 		kisaSlivova: func(context.Context) ([]prognoza.StanjeSliva, map[string][]prognoza.DnevnaIzdana, error) {
-			return []prognoza.StanjeSliva{{Sliv: "A", Ima: true, Pragovi: probniPragovi()}},
+			return []prognoza.StanjeSliva{{Sliv: "A", Ima: true, ImaPalo72: true, ImaDolazi48: true, Pragovi: probniPragovi()}},
 				map[string][]prognoza.DnevnaIzdana{"s-donja": {{Letva: "s-donja", Izdano: izdano.Unix() / 3600, Dan: 1, Vrijednost: 150}}},
 				nil
 		},
