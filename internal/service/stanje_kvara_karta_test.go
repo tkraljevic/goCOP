@@ -53,6 +53,19 @@ func TestStanjaOcitanja(t *testing.T) {
 		t.Fatalf("skupne oznake: %+v", got)
 	}
 
+	// uređaj koji od početka oznake šuti: zadnje očitanje je prije nje, a
+	// uređaj je svejedno u kvaru, isto kao na popisu letava
+	prijeOznake := auto
+	prijeOznake.MeasuredAt = sat.Add(-5 * time.Hour)
+	if got := p.StanjaOcitanja(ctx, []ProvjeraOcitanja{{Sifra: "luka", Ocitanje: prijeOznake}}); got[0].Slucaj != KvarOznacen || got[0].Razlog != RazlogKvaraOperatera {
+		t.Fatalf("uređaj šuti od oznake: %+v", got)
+	}
+
+	// kartica koja i sama traži jedan rok ostaje u roku cijelog prikaza
+	if rok := SJednimRokom(ctx); SJednimRokom(rok) != rok {
+		t.Error("ugniježđen prikaz počeo je čekati iznova")
+	}
+
 	// greška skupnih oznaka -> neprovjereno kad mjerila nemaju kvar
 	pErr := NovaProvjeraKvara(&probnaMjerila{}, nil, nil).UzPopise(func(context.Context) (map[string][]models.KvarUredjaja, error) {
 		return nil, errors.New("baza")

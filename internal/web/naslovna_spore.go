@@ -203,6 +203,7 @@ func glavaKartice(id string) KarticaNaslovne {
 // dežurnog i rukovoditelja obrane izvođača samo letve njegova sektora, za
 // rukovoditelja područja sve letve područja
 func (h *DashboardHandler) vodostaji(ctx context.Context, perms *models.UserPermissions, sad time.Time) KarticaNaslovne {
+	ctx = service.SJednimRokom(ctx) // i dopuna kvara ispod praga čeka u istom roku
 	letve, err := h.letveUzKvar(ctx)
 	if err != nil {
 		return nedostupna(kVodostaji, "Vodostaji trenutačno nisu dostupni.")

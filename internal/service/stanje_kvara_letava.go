@@ -160,8 +160,12 @@ type kljucJednogRoka struct{}
 // čeka barem najmanjeCekanje. Stanje označenih letava čita se jednom, a
 // sljedeći poziv uzme pročitano; stanje uređaja koje nije stiglo do kraja
 // sljedeći poziv čita ponovno. Za stranicu koja stanje kvara čita više puta
-// (popis Očitanja).
+// (popis Očitanja). Kad ctx već ima svoj rok, vrijedi taj: dio prikaza koji
+// se zove i sam ne počinje čekati iznova.
 func SJednimRokom(ctx context.Context) context.Context {
+	if jedanRokIz(ctx) != nil {
+		return ctx
+	}
 	return context.WithValue(ctx, kljucJednogRoka{}, &jedanRok{razdoblja: map[string]UredjajLetve{}, uredjaji: map[string]UredjajLetve{}})
 }
 
@@ -658,7 +662,7 @@ func (p *ProvjeraKvara) StanjaOcitanja(ctx context.Context, lista []ProvjeraOcit
 		return out
 	}
 	oznake, greska := p.oznakeZaListu(ctx, lista, kandidati)
-	sifre, ostali := oznaciPodOznakom(lista, kandidati, oznake, out)
+	sifre, ostali := oznaciPodOznakom(lista, kandidati, oznake, out, p.sada())
 	uredjaji := stanjaURoku(ctx, sifre, p.uredjajSada)
 	for _, i := range ostali {
 		x := lista[i]
@@ -721,15 +725,16 @@ func (p *ProvjeraKvara) pojedinacneOznakeZaListu(ctx context.Context, lista []Pr
 	return oznake, greska
 }
 
-// oznaciPodOznakom upisuje ručnu oznaku kvara za očitanja koja ona već
-// pokriva i vraća jedinstvene šifre te indekse preostalih kandidata.
-func oznaciPodOznakom(lista []ProvjeraOcitanja, kandidati []int, oznake map[string][]models.KvarUredjaja, out []StanjeOcitanja) (sifre []string, ostali []int) {
+// oznaciPodOznakom upisuje ručnu oznaku kvara za letve čiji je uređaj pod
+// njom (KvarLetve.UredjajOznacen), i kad uređaj od oznake šuti, i vraća
+// jedinstvene šifre te indekse preostalih kandidata.
+func oznaciPodOznakom(lista []ProvjeraOcitanja, kandidati []int, oznake map[string][]models.KvarUredjaja, out []StanjeOcitanja, sada time.Time) (sifre []string, ostali []int) {
 	vidjeno := map[string]bool{}
 	for _, i := range kandidati {
 		x := lista[i]
 		k := KvarIz(oznake[x.Sifra], false, UredjajLetve{}).UzUmjerenje(x.Umjerenje)
-		if s := k.Za(x.Ocitanje); s.Slucaj == KvarOznacen {
-			out[i] = s
+		if k.UredjajOznacen(x.Ocitanje, sada) {
+			out[i] = StanjeOcitanja{Slucaj: KvarOznacen, Razlog: RazlogKvaraOperatera}
 			continue
 		}
 		ostali = append(ostali, i)
