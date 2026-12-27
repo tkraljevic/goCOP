@@ -372,15 +372,11 @@ func (c *CitacPrognoza) Izbor(izdano time.Time) map[string]prognoza.Izbor {
 }
 
 // Izdanja vraća sve izdane vrijednosti u razdoblju, za izvoz podataka.
-func (c *CitacPrognoza) Izdanja(od, do time.Time) []prognoza.Izdana {
+func (c *CitacPrognoza) Izdanja(od, do time.Time) ([]prognoza.Izdana, error) {
 	if c == nil || c.db == nil {
-		return nil
+		return nil, nil
 	}
-	out, err := prognoza.IzdaneURazdoblju(c.db, od.Unix()/3600, do.Unix()/3600)
-	if err != nil {
-		return nil
-	}
-	return out
+	return prognoza.IzdaneURazdoblju(c.db, od.Unix()/3600, do.Unix()/3600)
 }
 
 // Brojke kaže koliko vrijednosti prognoza baza čuva i iz koliko izdanja:

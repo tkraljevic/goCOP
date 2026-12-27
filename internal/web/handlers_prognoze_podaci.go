@@ -190,20 +190,11 @@ func (h *PrognozeHandler) PosluziMjereR(w http.ResponseWriter, r *http.Request) 
 	w.Write(webassets.MjereR)
 }
 
-// IzvoziIzdanja šalje izdane prognoze iz žive baze kao CSV, spojene s
-// izmjerenim vrijednostima. Razdoblje se odnosi na sat izdanja; zadano je
-// zadnjih mjesec dana, a najviše se daje godina odjednom.
-func (h *PrognozeHandler) IzvoziIzdanja(w http.ResponseWriter, r *http.Request) {
-	var c *CitacPrognoza
-	if h.citac != nil {
-		c = h.citac()
-	}
-	if c == nil {
-		http.Error(w, "baza prognoza nije otvorena", http.StatusNotFound)
-		return
-	}
-	do := time.Now().In(models.Zagreb)
-	od := do.AddDate(0, -1, 0)
+// razdobljeIzdanja čita datume od i do iz upita za izdanja.csv (zadano zadnji
+// mjesec, najviše godina odjednom).
+func razdobljeIzdanja(r *http.Request) (od, do time.Time) {
+	do = time.Now().In(models.Zagreb)
+	od = do.AddDate(0, -1, 0)
 	if v := r.URL.Query().Get("od"); v != "" {
 		if t, err := time.ParseInLocation("2006-01-02", v, models.Zagreb); err == nil {
 			od = t
@@ -217,7 +208,28 @@ func (h *PrognozeHandler) IzvoziIzdanja(w http.ResponseWriter, r *http.Request) 
 	if do.Sub(od) > 366*24*time.Hour {
 		od = do.AddDate(-1, 0, 0)
 	}
-	izdane := c.Izdanja(od, do)
+	return od, do
+}
+
+// IzvoziIzdanja šalje izdane prognoze iz žive baze kao CSV, spojene s
+// izmjerenim vrijednostima. Razdoblje se odnosi na sat izdanja; zadano je
+// zadnjih mjesec dana, a najviše se daje godina odjednom.
+func (h *PrognozeHandler) IzvoziIzdanja(w http.ResponseWriter, r *http.Request) {
+	var c *CitacPrognoza
+	if h.citac != nil {
+		c = h.citac()
+	}
+	if c == nil {
+		http.Error(w, "baza prognoza nije otvorena", http.StatusNotFound)
+		return
+	}
+	od, do := razdobljeIzdanja(r)
+	izdane, err := c.Izdanja(od, do)
+	if err != nil {
+		log.Printf("izvoz izdanja: čitanje izdanih prognoza: %v", err)
+		redirectWith(w, r, "/prognoze/o-prognozi#suradnja", "error", "Izdanja prognoza trenutačno se ne daju pročitati. Pokušaj ponovno.")
+		return
+	}
 	postaje := h.postaje(r.Context())
 	mjereno, razlozi := h.mjerenoZaIzvoz(r.Context(), postaje, izdane)
 	// Vrijeme izvoza je u svakom retku: kad se preuzimanja preklapaju, skripta

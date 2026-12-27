@@ -52,7 +52,7 @@ func TestRucnoIKvarUIstomTrenutku(t *testing.T) {
 				r.rucnoNaSrednju(sedam, 125)
 			}
 			st := r.postaje["srednja"]
-			if m, _, _ := r.h.mjerenoSatno(ctx, st, sedam, 3); m[0] != 125 {
+			if m, _, _, err := r.h.mjerenoSatno(ctx, st, sedam, 3); err != nil || m[0] != 125 {
 				t.Errorf("%s: graf %v u 7 h, želim 125", ime, m[0])
 			}
 			if z := r.h.zadnjeMjerenje(ctx, st, sedam); !strings.HasPrefix(z, "Zadnje mjerenje: 125 cm") {
@@ -324,7 +324,7 @@ func TestOznacenKvarBliziOdNajvecegIspravka(t *testing.T) {
 				t.Errorf("ručno u 11:%02.0f: u satu ostaje uređaj pod oznakom", rucno.Minutes())
 			}
 		}
-		if m, _, _ := r.h.mjerenoSatno(ctx, st, jedanaest, 3); m[0] != 125 {
+		if m, _, _, err := r.h.mjerenoSatno(ctx, st, jedanaest, 3); err != nil || m[0] != 125 {
 			t.Errorf("ručno u 11:%02.0f: graf %v u 11 h, želim 125", rucno.Minutes(), m[0])
 		}
 		if z := r.h.zadnjeMjerenje(ctx, st, jedanaest.Add(20*time.Minute)); !strings.HasPrefix(z, "Zadnje mjerenje: 125 cm") {
@@ -375,7 +375,10 @@ func TestIstiTrenutakSadaIGrafJednako(t *testing.T) {
 		}
 		letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": zelim}}}
 		r.h.sadaMjerenjem(ctx, r.postaje, letve, jedanaest, time.Time{})
-		m, _, _ := r.h.mjerenoSatno(ctx, r.postaje["srednja"], jedanaest, 3)
+		m, _, _, err := r.h.mjerenoSatno(ctx, r.postaje["srednja"], jedanaest, 3)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if letve[0].Sada["vodostaj"] != zelim || m[0] != zelim {
 			t.Errorf("ručno upisano prvo %v: sada %v, graf %v, želim %v", rucnoPrvo, letve[0].Sada["vodostaj"], m[0], zelim)
 		}
@@ -407,7 +410,7 @@ func TestGrafBezIzbacenogUSatuRucnog(t *testing.T) {
 	if err != nil || p == nil || !p.Izbaceno(sat) || p.UKvaru(sat) || p.Rucni(sat) {
 		t.Fatalf("proba sita: %v", err)
 	}
-	if m, _, _ := r.h.mjerenoSatno(ctx, st, sat, 3); m[0] != 420 {
+	if m, _, _, err := r.h.mjerenoSatno(ctx, st, sat, 3); err != nil || m[0] != 420 {
 		t.Errorf("graf %v u 11 h, želim ručno 420", m[0])
 	}
 	if z := r.h.zadnjeMjerenje(ctx, st, sat.Add(30*time.Minute)); !strings.HasPrefix(z, "Zadnje mjerenje: 420 cm") {

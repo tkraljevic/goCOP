@@ -709,6 +709,7 @@ func (h *PrognozeHandler) metoda(r *http.Request) PrognozeMetodaData {
 	}
 	m := PrognozeMetodaData{
 		CurrentUser: data.CurrentUser, Permissions: data.Permissions,
+		SuccessMessage: data.SuccessMessage, ErrorMessage: data.ErrorMessage,
 		ActiveNav: "prognoze", ViewAsBanner: data.ViewAsBanner,
 		Izdaje: izdaje, Izdano: data.Izdano,
 		Odjeljci: OpisMetode(int(math.Round(prognoza.UdioURasponu*100)), izdaje),

@@ -136,7 +136,10 @@ func TestSadaIGrafKadRucnoStigneRazmjenom(t *testing.T) {
 	}
 	letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 999}}}
 	r.h.sadaMjerenjem(ctx, r.postaje, letve, jedanaest, time.Time{})
-	m, _, _ := r.h.mjerenoSatno(ctx, r.postaje["srednja"], jedanaest, 3)
+	m, _, _, err := r.h.mjerenoSatno(ctx, r.postaje["srednja"], jedanaest, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if letve[0].Sada["vodostaj"] != 131 || m[0] != 131 {
 		t.Errorf("sada %v, graf %v, želim ručno 131", letve[0].Sada["vodostaj"], m[0])
 	}
