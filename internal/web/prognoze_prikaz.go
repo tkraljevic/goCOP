@@ -362,7 +362,7 @@ func celijeLetveIzNiza(x *LetvaPrognoze, n nizPrikaza, ciljevi []int64, izdanoH 
 
 // upisiIzNiza stavlja u dan vrijednost niza, s oznakom po tome iz čega je.
 func upisiIzNiza(c *CelijaDana, cm, q tockaPrikaza, st models.Station) {
-	c.Cm, c.CmV, c.Raspon = brojHRf(cm.Vrijednost, 0), ptr(cm.Vrijednost, true), rasponUz(cm.Vrijednost, cm.Dolje, cm.Gore)
+	c.Cm, c.CmV, c.Raspon = cmPrognoze(cm.Vrijednost), ptr(cm.Vrijednost, true), rasponUz(cm.Vrijednost, cm.Dolje, cm.Gore)
 	c.Q, c.QV, c.QRaspon = "", nil, ""
 	if q.Ima {
 		c.Q, c.QV, c.QRaspon = brojProtoka(q.Vrijednost), ptr(q.Vrijednost, true), rasponProtoka(q.Vrijednost, q.Dolje, q.Gore)
@@ -558,7 +558,7 @@ func satniStupci(letve []LetvaPrognoze, prikaz map[string]nizPrikaza) {
 			}
 			*v = VrijednostPrognoze{DosegH: d}
 			if cm := n.Cm[d]; cm.Ima {
-				v.Ima, v.Cm, v.CmRaspon, v.CmV = true, brojHRf(cm.Vrijednost, 0), granice(cm.PregledVrijednost), ptr(cm.Vrijednost, true)
+				v.Ima, v.Cm, v.CmRaspon, v.CmV = true, cmPrognoze(cm.Vrijednost), granice(cm.PregledVrijednost), ptr(cm.Vrijednost, true)
 				v.Slabija, v.Oznaka = !cm.BoljaOdPostojanosti, oznakaTocke(cm)
 			}
 			if q := n.Q[d]; q.Ima {

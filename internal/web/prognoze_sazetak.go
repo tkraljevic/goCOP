@@ -236,8 +236,9 @@ func tudaVrijednost(d CelijaDana, oznaka string) *float64 {
 	return out
 }
 
-// stanjeObrane vraća naziv najvišeg praga koji vodostaj doseže
+// stanjeObrane vraća naziv najvišeg praga koji zaokruženi vodostaj doseže
 func stanjeObrane(st models.Station, v float64) (string, bool) {
+	cm := math.Round(v)
 	for _, p := range []struct {
 		naziv string
 		prag  models.Threshold
@@ -247,7 +248,7 @@ func stanjeObrane(st models.Station, v float64) (string, bool) {
 		{"redovna obrana", st.Regular},
 		{"pripremno stanje", st.Prep},
 	} {
-		if p.prag.IsUsable() && v >= float64(*p.prag.Cm) {
+		if p.prag.IsUsable() && cm >= float64(*p.prag.Cm) {
 			return p.naziv, true
 		}
 	}

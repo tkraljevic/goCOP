@@ -524,14 +524,14 @@ func (p prognozaLetve) naZaslonu(naslov string, h int) TerminJa {
 	return t
 }
 
-// pragPrognoze je prag letve koji vrijednost doseže („prag redovne obrane”,
-// isto pravilo kao boja ćelije na stranici); razini akumulacije pragovi ne
-// pripadaju. Nije proglašena obrana: nju daje get_defense_status.
+// pragPrognoze je prag letve koji zaokružena vrijednost doseže („prag redovne
+// obrane”, isto pravilo kao boja ćelije na stranici); razini akumulacije
+// pragovi ne pripadaju. Nije proglašena obrana: nju daje get_defense_status.
 func pragPrognoze(st *models.Station, cm float64) string {
 	if st.KotaNM {
 		return ""
 	}
-	return pragStadija(st.CalculateDefensePhase(int(math.Floor(cm))))
+	return pragStadija(st.CalculateDefensePhase(int(math.Round(cm))))
 }
 
 // zaslon su vrijednosti na zaslonu za 24, 48, 72 i 96 h

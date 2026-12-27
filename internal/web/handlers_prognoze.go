@@ -1062,7 +1062,7 @@ func (h *PrognozeHandler) opisiLetve(popis map[string]models.Station, letve []Pr
 			q, imaQ := l.Po["protok"][d]
 			v := VrijednostPrognoze{DosegH: d, Ima: imaCm || imaQ}
 			if imaCm {
-				v.Cm, v.CmRaspon = brojHRf(cm.Vrijednost, 0), granice(cm)
+				v.Cm, v.CmRaspon = cmPrognoze(cm.Vrijednost), granice(cm)
 				v.CmV = ptr(cm.Vrijednost, true)
 				v.Slabija = !cm.BoljaOdPostojanosti
 			}
@@ -1106,6 +1106,10 @@ func granice(v PregledVrijednost) string {
 	return rasponUz(v.Vrijednost, v.Dolje, v.Gore)
 }
 
+// cmPrognoze piše prognozirani vodostaj u cijelim centimetrima istim
+// zaokruživanjem (math.Round) po kojem se računaju stadij, Excel i alati pomoćnika.
+func cmPrognoze(v float64) string { return brojHRf(math.Round(v), 0) }
+
 // rasponUz piše raspon kao ±, kao i mađarska prognoza, kad je simetričan;
 // kad nije — a nije ondje gdje je vrijednost prošla kroz krivulju protoka, pa
 // je Botovu u centimetrima raspon ispod vrijednosti kraći nego iznad — piše
@@ -1118,7 +1122,7 @@ func rasponUz(v, dolje, gore float64) string {
 	if math.Abs(d-g) <= 1 {
 		return "±" + brojHRf(math.Max(d, g), 0)
 	}
-	return rasponHR(dolje, gore, 0)
+	return rasponHR(math.Round(dolje), math.Round(gore), 0)
 }
 
 // uVelicini piše sadašnju vrijednost.
@@ -1856,14 +1860,15 @@ func (h *PrognozeHandler) mjerenoUnatrag(ctx context.Context, postaje map[string
 	return out
 }
 
-// razinaObrane je najviša faza obrane čiji je prag dosegnut.
+// razinaObrane je najviša faza obrane čiji je prag dosegnut zaokruženim vodostajem.
 func razinaObrane(st models.Station, cm float64) string {
+	v := math.Round(cm)
 	razina := ""
 	for _, p := range []struct {
 		ime  string
 		prag models.Threshold
 	}{{"prep", st.Prep}, {"regular", st.Regular}, {"emerg", st.Emergency}, {"crit", st.State}} {
-		if p.prag.IsUsable() && cm >= float64(*p.prag.Cm) {
+		if p.prag.IsUsable() && v >= float64(*p.prag.Cm) {
 			razina = p.ime
 		}
 	}
@@ -1929,7 +1934,7 @@ func celijeDana(letva string, odDana int, l PregledLetve, ciljevi []int64, dnevn
 			c.QRaspon = rasponProtoka(q.Vrijednost, q.Dolje, q.Gore)
 		}
 		if ima {
-			c.Cm = brojHRf(v, 0)
+			c.Cm = cmPrognoze(v)
 			c.CmV = ptr(v, true)
 			c.Raspon = rasponUz(v, dolje, gore)
 			c.Razina = razinaObrane(st, v)
