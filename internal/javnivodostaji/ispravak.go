@@ -3,7 +3,7 @@ package javnivodostaji
 // Ispravak telemetrije po ručnom očitanju (Odluke (21. 11. 2026.)).
 //
 // Mjerni uređaj zna odlutati, pa pokazuje i nekoliko desetaka centimetara više
-// ili manje nego što motritelj očita na letvi. Ručno očitanje je mjerodavno, pa
+// ili manje nego što mjeritelj očita na letvi. Ručno očitanje je mjerodavno, pa
 // se preuzeta očitanja ispravljaju za razliku između ručnog očitanja i
 // vrijednosti mjernog uređaja u istom trenutku.
 //
@@ -19,7 +19,7 @@ package javnivodostaji
 //     (Odluke (9. 12. 2026.)). Do tog ručnog vrijedi ispravak od prije
 //     ispada, a novi vrijedi i za očitanja od kraja ispada do ručnog, najviše
 //     rasponIspravka unatrag: uređaj se poslije ispada ne mijenja dok ga
-//     motritelj ne očita (Odluke (19. 12. 2026.)). Kad je od prethodnog
+//     mjeritelj ne očita (Odluke (19. 12. 2026.)). Kad je od prethodnog
 //     ručnog bilo više rupa, novi vrijedi od prve, pa i za sate između
 //     rupa, bez obzira na to za koju rupu računalo ima dokaz. Ispad se broji samo kad
 //     je ovo računalo za vrijeme rupe uspješno preuzimalo letvu, a izvor
