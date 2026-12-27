@@ -169,6 +169,20 @@ func (h *UvozHandler) smijeSveLetve(perms *models.UserPermissions, f izvori.Form
 	return letve, nil
 }
 
+// pripremiZadatakIzvora provjerava pravo uvoza i za izvoz HIS-2000 dopunjava
+// kote nule letve radi prepoznavanja visinskog sustava snimki korita.
+func (h *UvozHandler) pripremiZadatakIzvora(d *UvozPageData, f izvori.Format, z *izvori.Zadatak) error {
+	if err := h.smijeUvesti(d, f, *z); err != nil {
+		return err
+	}
+	if f.Kod != "his2000" {
+		return nil
+	}
+	var err error
+	z.KotaStara, z.KotaNova, err = h.koteZaLetvu(z.Letva)
+	return err
+}
+
 // PregledIzvora čita odabrane datoteke i pokazuje što bi se zapisalo. Ništa
 // se ne upisuje: datoteke čekaju potvrdu pola sata.
 func (h *UvozHandler) PregledIzvora(w http.ResponseWriter, r *http.Request) {
@@ -189,7 +203,7 @@ func (h *UvozHandler) PregledIzvora(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	z := zadatakIzObrasca(r, d.PodaciDir, d.SlivZa)
-	if err := h.smijeUvesti(&d, f, z); err != nil {
+	if err := h.pripremiZadatakIzvora(&d, f, &z); err != nil {
 		d.ErrorMessage = err.Error()
 		h.pisi(w, d)
 		return
@@ -263,7 +277,7 @@ func (h *UvozHandler) UpisiIzvor(w http.ResponseWriter, r *http.Request) {
 	// upisuje se u svoj sliv, a ne u onaj iz obrasca.
 	c.zadatak.Sliv = slivLetve(c.zadatak.Letva, c.zadatak.Sliv, d.SlivZa)
 	f, _ := izvori.Nadji(c.format)
-	if err := h.smijeUvesti(&d, f, c.zadatak); err != nil {
+	if err := h.pripremiZadatakIzvora(&d, f, &c.zadatak); err != nil {
 		d.ErrorMessage = err.Error()
 		h.pisi(w, d)
 		return

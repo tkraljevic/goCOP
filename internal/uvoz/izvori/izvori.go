@@ -46,6 +46,9 @@ type Zadatak struct {
 	// razlikuju. Kod formata sa Zamjena baci zatečeni niz, pa ostane samo ono
 	// iz datoteke; bez toga uvoz niz dopuni.
 	Zamijeni bool
+	// KotaStara i KotaNova su kote nule letve (TRST i HVRS71) za prepoznavanje
+	// visinskog sustava snimki korita u izvozu HIS-2000.
+	KotaStara, KotaNova float64
 
 	ctx context.Context // samo za ovaj poziv (UveziUz); ne sprema se uz zadatak
 }
@@ -325,7 +328,7 @@ func uveziHIS(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
 		return Ishod{}, err
 	}
 	p := &his2000.Posao{Cilj: cilj, Letva: z.Letva, Izvor: z.Izvor,
-		Probno: z.Probno, Zamijeni: z.Zamijeni, Dnevnik: w}
+		Probno: z.Probno, Zamijeni: z.Zamijeni, KotaStara: z.KotaStara, KotaNova: z.KotaNova, Dnevnik: w}
 	preskoceno, err := p.Uvezi(dat)
 	if err != nil {
 		return Ishod{}, err

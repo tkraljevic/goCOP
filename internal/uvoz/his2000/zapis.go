@@ -6,6 +6,9 @@ package his2000
 import (
 	"bytes"
 	"fmt"
+	"math"
+	"strconv"
+	"strings"
 
 	"gocop/internal/models"
 )
@@ -53,4 +56,28 @@ func ProfilCSV(p *Profil) []byte {
 // imenu jer snimka i jest jedan dan: dvije snimke istog dana su ista snimka.
 func ImeProfila(letva string, p *Profil) string {
 	return fmt.Sprintf("%s_profil_%s.csv", letva, p.Datum.Format("2006-01-02"))
+}
+
+// PrepoznajSustav kaže u kojem su sustavu kote snimke (TRST ili HVRS71),
+// usporedbom njezine kote nule s onima koje letva vodi uz dopuštenje od pola
+// centimetra; prazno znači da se sustav ne da prepoznati.
+func PrepoznajSustav(kotaSnimke string, stara, nova float64) string {
+	k, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSpace(kotaSnimke), ",", "."), 64)
+	if err != nil || k == 0 {
+		return ""
+	}
+	switch {
+	case blizuKote(k, stara):
+		return models.ZeroDatumSystemOld
+	case blizuKote(k, nova):
+		return models.ZeroDatumSystemNew
+	}
+	return ""
+}
+
+// blizuKote javlja poklapa li se kota nule snimke s upisanom kotom letve unutar
+// pola centimetra.
+func blizuKote(k, kota float64) bool {
+	const dopusteno = 0.005 // pola centimetra
+	return kota != 0 && math.Abs(k-kota) <= dopusteno
 }

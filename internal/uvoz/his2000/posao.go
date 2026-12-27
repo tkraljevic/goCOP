@@ -27,7 +27,10 @@ type Datoteka struct {
 type Posao struct {
 	Cilj, Letva, Izvor string
 	Probno, Zamijeni   bool
-	Dnevnik            io.Writer
+	// KotaStara i KotaNova su kote nule letve (TRST i HVRS71) za prepoznavanje
+	// visinskog sustava snimki korita.
+	KotaStara, KotaNova float64
+	Dnevnik             io.Writer
 
 	Zapisano, Ostavljeno, Sporno int
 	// Napomene su rečenice uz završnu poruku: što je posao odlučio umjesto
@@ -124,10 +127,10 @@ func (p *Posao) Uvezi(datoteke []Datoteka) ([]string, error) {
 	if err != nil {
 		return preskoceno, err
 	}
-	for _, s := range profili {
-		if err := p.Profil(s); err != nil {
-			return preskoceno, err
-		}
+	razlozi, err = p.upisiProfile(profili)
+	preskoceno = append(preskoceno, razlozi...)
+	if err != nil {
+		return preskoceno, err
 	}
 	if len(mjerenja) > 0 {
 		if err := p.Mjerenja(mjerenja); err != nil {
@@ -337,24 +340,94 @@ func (p *Posao) pisiSpajanje(sp SpojeneKrivulje) {
 	p.pisi("              nakon spajanja: %d %s\n", sp.Krivulja, models.UzBrojHR(sp.Krivulja, "krivulja", "krivulje", "krivulja"))
 }
 
-// Profil zapisuje jednu snimku korita pod datumom mjerenja.
+// Profil zapisuje jednu snimku korita pod datumom mjerenja ako sustav visina
+// odgovara letvi i snimka istog dana još ne postoji.
 func (p *Posao) Profil(s *Sadrzaj) error {
-	pr := s.Profil
-	ime := fmt.Sprintf("profil/%s_profil_%s.csv", p.Letva, pr.Datum.Format("2006-01-02"))
-	p.pisi("%-12s %-9s %7d  %s, vodostaj %d cm\n              → %s\n",
-		"profil", "korito", len(pr.Tocke), pr.Datum.Format("2006-01-02"), pr.Vodostaj, ime)
+	razlog, err := p.upisiProfil(s)
+	if razlog != "" {
+		p.pisi("  preskočeno: %s\n", razlog)
+	}
+	return err
+}
+
+// upisiProfile zapisuje snimke korita iz izvoza i vraća razloge za preskočene.
+func (p *Posao) upisiProfile(profili []*Sadrzaj) ([]string, error) {
+	var preskoceno []string
+	for _, s := range profili {
+		razlog, err := p.upisiProfil(s)
+		if err != nil {
+			return preskoceno, err
+		}
+		if razlog != "" {
+			preskoceno = append(preskoceno, razlog)
+		}
+	}
+	return preskoceno, nil
+}
+
+// upisiProfil zapisuje jednu snimku korita ili vraća razlog zašto je
+// preskočena bez izmjene postojećih datoteka.
+func (p *Posao) upisiProfil(s *Sadrzaj) (string, error) {
+	ime := filepath.Join("profil", ImeProfila(p.Letva, s.Profil))
+	zaUpis, razlog := p.pripremiProfil(s, ime)
+	if razlog != "" {
+		return razlog, nil
+	}
+	p.pisi("%-12s %-9s %7d  %s, vodostaj %d cm (%s)\n              → %s\n",
+		"profil", "korito", len(zaUpis.Tocke), zaUpis.Datum.Format("2006-01-02"), zaUpis.Vodostaj, zaUpis.Sustav, ime)
 	if p.Probno {
 		p.Zapisano++
-		return nil
+		return "", nil
 	}
 	if err := os.MkdirAll(filepath.Join(p.Cilj, "profil"), 0o755); err != nil {
-		return err
+		return "", err
 	}
-	if err := trajno.Zapisi(filepath.Join(p.Cilj, ime), ProfilCSV(pr), 0o644); err != nil {
-		return err
+	if err := trajno.Zapisi(filepath.Join(p.Cilj, ime), ProfilCSV(&zaUpis), 0o644); err != nil {
+		return "", err
 	}
 	p.Zapisano++
-	return nil
+	return "", nil
+}
+
+// pripremiProfil provjerava postoji li već snimka istog dana i prepoznaje
+// visinski sustav po kotama letve, vraćajući profil za upis ili razlog preskoka.
+func (p *Posao) pripremiProfil(s *Sadrzaj, ime string) (Profil, string) {
+	pr := *s.Profil
+	naziv := imeSnimke(s, ime)
+	if postojiDatoteka(filepath.Join(p.Cilj, ime)) {
+		return pr, fmt.Sprintf("%s — snimka korita od %s već postoji; možeš je zamijeniti na stranici Unos u arhivu → Snimke poprečnog profila korita",
+			naziv, pr.Datum.Format("2006-01-02"))
+	}
+	if pr.Sustav == "" {
+		pr.Sustav = PrepoznajSustav(pr.KotaNule, p.KotaStara, p.KotaNova)
+	}
+	if pr.Sustav == "" {
+		return pr, razlogSustava(naziv, pr.KotaNule)
+	}
+	return pr, ""
+}
+
+// postojiDatoteka javlja stoji li na putu postojeća datoteka, a ne mapa.
+func postojiDatoteka(put string) bool {
+	info, err := os.Stat(put)
+	return err == nil && !info.IsDir()
+}
+
+// imeSnimke vraća naziv datoteke snimke za ispis u izvještaju uvoza.
+func imeSnimke(s *Sadrzaj, ime string) string {
+	if s.Ime != "" {
+		return s.Ime
+	}
+	return filepath.Base(ime)
+}
+
+// razlogSustava objašnjava da se visinski sustav snimke nije dao prepoznati i
+// upućuje na stranicu gdje se može odabrati.
+func razlogSustava(ime, kota string) string {
+	if k := strings.TrimSpace(kota); k != "" {
+		return fmt.Sprintf("%s — visinski sustav snimke korita (kota nule %s) ne da se prepoznati; uvezi je na stranici Unos u arhivu → Snimke poprečnog profila korita", ime, k)
+	}
+	return fmt.Sprintf("%s — visinski sustav snimke korita ne da se prepoznati; uvezi je na stranici Unos u arhivu → Snimke poprečnog profila korita", ime)
 }
 
 // Mjerenja zapisuje vodomjerenja uz krivulje, jer im ondje i služe. Nova se
