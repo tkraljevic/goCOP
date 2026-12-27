@@ -34,7 +34,7 @@ func (h *DashboardHandler) karticaNalogaDavatelja(r *http.Request, perms *models
 // karticaNalogaKojeSamDao: najprije primljeni nalozi koji čekaju potvrdu,
 // pa otvoreni nalozi, najstariji prvi
 func karticaNalogaKojeSamDao(nalozi []models.NalogIzvodjacu, sad time.Time) KarticaNaslovne {
-	k := KarticaNaslovne{ID: kNaloziDao, Naslov: glaveKartica[kNaloziDao].Naslov, HitnoNaziv: "čeka potvrdu"}
+	k := KarticaNaslovne{ID: kNaloziDao, Naslov: glaveKartica[kNaloziDao].Naslov, HitnoNaziv: "čeka potvrdu|čekaju potvrdu|čeka potvrdu"}
 	slices.SortStableFunc(nalozi, func(a, b models.NalogIzvodjacu) int {
 		return cmp.Or(-cmp.Compare(bool01(a.CekaOdgovor()), bool01(b.CekaOdgovor())), a.Date.Compare(b.Date), a.Number-b.Number)
 	})

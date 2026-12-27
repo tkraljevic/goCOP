@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"html/template"
 	"strings"
+
+	"gocop/internal/models"
 )
 
 // Naslovna se slaže iz kartica po ulozi (Odluke (31. 10. 2026.)): ista
@@ -42,7 +44,7 @@ type KarticaNaslovne struct {
 	Redovi    []RedakKartice
 	// Hitno broji redove koji su iznad praga ili im je istekao rok; redak
 	// „Više” kaže koliko ih je među skrivenima
-	HitnoNaziv string // „iznad praga”, „s rokom danas”
+	HitnoNaziv string // „iznad praga”, „s rokom danas”; s tri oblika „važan|važna|važnih”
 	Prazno     *PraznaKartica
 	// Lijeno: adresa s koje se tijelo kartice učita nakon stranice, kad je
 	// računanje sporo (vrijeme, vodostaji); kartica tada najprije ima samo glavu
@@ -205,7 +207,17 @@ func (k KarticaNaslovne) viseOd(n int) string {
 		}
 	}
 	if hitnih > 0 && k.HitnoNaziv != "" {
-		return fmt.Sprintf("Više: još %d, od toga %d %s", len(skriveno), hitnih, k.HitnoNaziv)
+		return fmt.Sprintf("Više: još %d, od toga %d %s", len(skriveno), hitnih, oblikHitnog(hitnih, k.HitnoNaziv))
 	}
 	return fmt.Sprintf("Više: još %d", len(skriveno))
+}
+
+// oblikHitnog bira oblik uz broj kad se riječ mijenja (1 važan, 2 važna, 5
+// važnih); naziv bez tri oblika uz svaki je broj isti
+func oblikHitnog(n int, naziv string) string {
+	o := strings.Split(naziv, "|")
+	if len(o) != 3 {
+		return naziv
+	}
+	return models.UzBrojHR(n, o[0], o[1], o[2])
 }
