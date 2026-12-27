@@ -575,14 +575,18 @@ func satniStupci(letve []LetvaPrognoze, prikaz map[string]nizPrikaza, postaje ma
 const porukaGrafaBezPrognoze = "Prognoza se trenutačno ne da pročitati."
 
 // ucitajPregledZaLetvu čita zadnje izdanje za graf letve; pri grešci čitanja
-// bilježi uzrok u dnevnik i vraća poruku bez točaka prognoze.
-func (h *PrognozeHandler) ucitajPregledZaLetvu(c *CitacPrognoza) (time.Time, []PregledLetve, *PrognozaNiza) {
+// bilježi uzrok u dnevnik i vraća poruku bez točaka prognoze. Letva koju
+// prognoza ne čita poruku ne dobiva: prognoze za nju ionako nema.
+func (h *PrognozeHandler) ucitajPregledZaLetvu(c *CitacPrognoza, letva string) (time.Time, []PregledLetve, *PrognozaNiza) {
 	izdano, letve, err := c.Pregled()
-	if err != nil {
-		h.greske.zapisi(time.Now(), "izdanje", "prognoze: čitanje izdanja: %v", err)
-		return time.Time{}, nil, &PrognozaNiza{NeProcitano: porukaGrafaBezPrognoze}
+	if err == nil {
+		return izdano, letve, nil
 	}
-	return izdano, letve, nil
+	h.greske.zapisi(time.Now(), "izdanje", "prognoze: čitanje izdanja: %v", err)
+	if !prognoza.LetvaUlaziUPrognozu(letva) {
+		return time.Time{}, nil, nil
+	}
+	return time.Time{}, nil, &PrognozaNiza{NeProcitano: porukaGrafaBezPrognoze}
 }
 
 // PrikazZaLetvu je prognoza letve za graf na stranici letve, iz najnovijeg
@@ -593,7 +597,7 @@ func (h *PrognozeHandler) PrikazZaLetvu(ctx context.Context, letva, velicina str
 	if c == nil || letva == "" {
 		return nil
 	}
-	izdano, letve, greska := h.ucitajPregledZaLetvu(c)
+	izdano, letve, greska := h.ucitajPregledZaLetvu(c, letva)
 	if greska != nil || len(letve) == 0 {
 		return greska
 	}
