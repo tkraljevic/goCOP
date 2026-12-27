@@ -79,18 +79,6 @@ func podmetniDnevneModele(t *testing.T, modeli map[string][]*DnevniModel) {
 	})
 }
 
-// praznaArhiva je arhiva bez ijedne tablice: dnevni model ima što pokušati,
-// a krivulja nema.
-func praznaArhiva(t *testing.T) *sql.DB {
-	t.Helper()
-	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "arhiva.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	return db
-}
-
 // lanacUpozorenja je lanac gornja → srednja (2 h) → donja (9 h) → cetvrta (5 h).
 func lanacUpozorenja() map[string][]Pojas {
 	pojas := func(letva, ulaz string, pomak int) []Pojas {
@@ -130,7 +118,7 @@ func TestDnevnaKojaPadneUpozoravaAIspravnaNe(t *testing.T) {
 		"donja":  {{Cilj: donja}},
 	})
 	o := probniOsvjezivac(t, ocitanja)
-	o.Arhiva, o.Najdalje = praznaArhiva(t), 96
+	o.Arhiva, o.Najdalje = arhivaKrivulja(t), 96
 
 	ishod, err := o.Osvjezi(context.Background())
 	if err != nil {
@@ -195,7 +183,7 @@ func TestDnevniBezGlavnogIRezerveImenujeOba(t *testing.T) {
 		"donja":  {{Cilj: donja}, {Cilj: DnevniCilj{Letva: "donja", Ulazi: []string{"pricuvni"}}}},
 	})
 	o := probniOsvjezivac(t, ocitanja)
-	o.Arhiva, o.Najdalje = praznaArhiva(t), 96
+	o.Arhiva, o.Najdalje = arhivaKrivulja(t), 96
 
 	ishod, err := o.Osvjezi(context.Background())
 	if err != nil {

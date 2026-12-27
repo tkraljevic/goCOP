@@ -64,7 +64,7 @@ func TestKnjigeVodocuvaraPoCrtezu(t *testing.T) {
 		"Otvoreni zadaci, pojavit će se na sljedećem listu:", "obiđi nasip (zadao Ana Anić, " + danas.Format("2. 1. 2006.") + ")",
 		`action="/vodocuvar/upis"`, "<span>Dan lista</span>", "<span>Upis u dnevnik</span>", `name="datum"`,
 		`<a class="moj-list ceka"`, `<a class="moj-list ovjeren"`, "List 41 · ", dan.AddDate(0, 0, -1).Format("2. 1.") + " · 8 h",
-		"ovjerio Ana Anić · parafa: Iva Ivić", "Preneseno · ", `<span class="oznaka-stanja pozor">ovjereno prijenosom</span>`,
+		"ovjerio Ana Anić · paraf: Iva Ivić", "Preneseno · ", `<span class="oznaka-stanja pozor">ovjereno prijenosom</span>`,
 		"iz ranije evidencije, bez potpisa vodočuvara",
 	} {
 		if !strings.Contains(s, x) {

@@ -3,6 +3,9 @@ package prognoza
 import (
 	"math"
 	"testing"
+	"time"
+
+	"gocop/internal/models"
 )
 
 // lanac slaže dvije letve: gornja je ulaz, donja se računa iz nje s kašnjenjem.
@@ -237,7 +240,7 @@ func TestVrhKojiKasniNeVuceIzdanje(t *testing.T) {
 	druga := Izvor{Letva: "druga", Velicina: "vodostaj"}
 	vrhovi := map[Izvor]bool{gornja: true, druga: true}
 	nizovi := map[Izvor]Niz{gornja: ravanNiz(900, 998, 100, 1), druga: ravanNiz(900, 1000, 50, 0)}
-	sada, ok := ZadnjiZajednicki(nizovi, vrhovi)
+	sada, ok := ZadnjiZajednicki(nizovi, vrhovi, time.Unix(1000*3600, 0))
 	if !ok || sada != 1000 {
 		t.Fatalf("izdano za %d umjesto 1000", sada)
 	}
@@ -252,9 +255,97 @@ func TestVrhKojiKasniNeVuceIzdanje(t *testing.T) {
 	}
 
 	nizovi[gornja] = ravanNiz(900, 990, 100, 1)
-	if sada, _ := ZadnjiZajednicki(nizovi, vrhovi); sada != 990+ZaostatakVrha {
+	if sada, _ := ZadnjiZajednicki(nizovi, vrhovi, time.Unix(1000*3600, 0)); sada != 990+ZaostatakVrha {
 		t.Errorf("s vrhom deset sati iza izdano za %d umjesto %d", sada, 990+ZaostatakVrha)
 	}
+}
+
+// ZadnjiZajednicki uzima zadnji sat do sadašnjeg (zaokruženog na puni sat
+// kao očitanja): očitanja iz prošlosti daju isti rezultat kao dosad, jedno
+// sutrašnje ne pomiče sat izdanja, sva u budućnosti ne daju izdanje, očitanje
+// u 9:40 pripada satu 10 i u 9:45 je prihvaćeno, a pomak sata ne smeta.
+func TestZadnjiZajednickiDoSadasnjegSata(t *testing.T) {
+	gornja := Izvor{Letva: "gornja", Velicina: "vodostaj"}
+	druga := Izvor{Letva: "druga", Velicina: "vodostaj"}
+	oba := map[Izvor]bool{gornja: true, druga: true}
+	jedan := map[Izvor]bool{gornja: true}
+
+	t.Run("sva u prošlosti", func(t *testing.T) {
+		sat := time.Date(2026, 10, 14, 10, 0, 0, 0, time.UTC)
+		h := sat.Unix() / 3600
+		nizovi := map[Izvor]Niz{gornja: ravanNiz(h-10, h-2, 100, 0), druga: ravanNiz(h-10, h, 80, 0)}
+		if got, ok := ZadnjiZajednicki(nizovi, oba, sat.Add(15*time.Minute)); !ok || got != h {
+			t.Errorf("got=(%d, %v), želim (%d, true)", got, ok, h)
+		}
+	})
+
+	t.Run("jedno sutrašnje očitanje", func(t *testing.T) {
+		sat := time.Date(2026, 10, 14, 10, 5, 0, 0, time.UTC)
+		h := sat.Truncate(time.Hour).Unix() / 3600
+		nGornja := NoviNiz(map[int64]float64{h - 1: 100, h: 102, h + 24: 150})
+		nDruga := ravanNiz(h-10, h, 80, 0)
+		if got, ok := ZadnjiZajednicki(map[Izvor]Niz{gornja: nGornja, druga: nDruga}, oba, sat); !ok || got != h {
+			t.Errorf("dva vrha: got=(%d, %v), želim (%d, true)", got, ok, h)
+		}
+		if got, ok := ZadnjiZajednicki(map[Izvor]Niz{gornja: nGornja}, jedan, sat); !ok || got != h {
+			t.Errorf("jedan vrh: got=(%d, %v), želim (%d, true)", got, ok, h)
+		}
+	})
+
+	t.Run("sva u budućnosti", func(t *testing.T) {
+		sat := time.Date(2026, 10, 14, 10, 5, 0, 0, time.UTC)
+		h := sat.Truncate(time.Hour).Unix() / 3600
+		nizovi := map[Izvor]Niz{gornja: NoviNiz(map[int64]float64{h + 1: 100, h + 24: 110})}
+		if got, ok := ZadnjiZajednicki(nizovi, jedan, sat); ok || got != 0 {
+			t.Errorf("sva u budućnosti: got=(%d, %v), želim (0, false)", got, ok)
+		}
+	})
+
+	t.Run("9:40 pripada satu 10 u 9:45, ali ne u 9:25", func(t *testing.T) {
+		dan := time.Date(2026, 10, 14, 0, 0, 0, 0, models.Zagreb)
+		t0900 := dan.Add(9 * time.Hour)
+		t0940 := dan.Add(9*time.Hour + 40*time.Minute)
+		sat9 := satOcitanja(t0900.Unix())
+		sat10 := satOcitanja(t0940.Unix())
+		if sat10 != sat9+1 {
+			t.Fatalf("satOcitanja(9:40) = %d, želim %d", sat10, sat9+1)
+		}
+		nizovi := map[Izvor]Niz{gornja: NoviNiz(map[int64]float64{sat9: 100, sat10: 104})}
+		if got, ok := ZadnjiZajednicki(nizovi, jedan, dan.Add(9*time.Hour+45*time.Minute)); !ok || got != sat10 {
+			t.Errorf("u 9:45: got=(%d, %v), želim (%d, true)", got, ok, sat10)
+		}
+		if got, ok := ZadnjiZajednicki(nizovi, jedan, dan.Add(9*time.Hour+25*time.Minute)); !ok || got != sat9 {
+			t.Errorf("u 9:25: got=(%d, %v), želim (%d, true)", got, ok, sat9)
+		}
+	})
+
+	t.Run("pomak sata proljeće i jesen", func(t *testing.T) {
+		// Proljetni pomak 29. 3. 2026.: 01:40 CET = 00:40 UTC → sat 01:00 UTC;
+		// 04:00 CEST = 02:00 UTC (sat u budućnosti u 01:45 CET).
+		pr0140 := time.Date(2026, 3, 29, 0, 40, 0, 0, time.UTC).In(models.Zagreb)
+		pr0145 := time.Date(2026, 3, 29, 0, 45, 0, 0, time.UTC).In(models.Zagreb)
+		pr0400 := time.Date(2026, 3, 29, 2, 0, 0, 0, time.UTC).In(models.Zagreb)
+		h1, h2 := satOcitanja(pr0140.Unix()), satOcitanja(pr0400.Unix())
+		nizProljece := map[Izvor]Niz{gornja: NoviNiz(map[int64]float64{h1: 100, h2: 110})}
+		if got, ok := ZadnjiZajednicki(nizProljece, jedan, pr0145); !ok || got != h1 {
+			t.Errorf("proljeće 01:45 CET: got=(%d, %v), želim (%d, true)", got, ok, h1)
+		}
+
+		// Jesenski pomak 25. 10. 2026.: 02:40 CEST (00:40 UTC) i sat kasnije
+		// 02:40 CET (01:40 UTC) dva su različita UTC sata.
+		jePrvi0240 := time.Date(2026, 10, 25, 0, 40, 0, 0, time.UTC).In(models.Zagreb)
+		jePrvi0245 := time.Date(2026, 10, 25, 0, 45, 0, 0, time.UTC).In(models.Zagreb)
+		jeDrugi0240 := time.Date(2026, 10, 25, 1, 40, 0, 0, time.UTC).In(models.Zagreb)
+		jeDrugi0245 := time.Date(2026, 10, 25, 1, 45, 0, 0, time.UTC).In(models.Zagreb)
+		sA, sB := satOcitanja(jePrvi0240.Unix()), satOcitanja(jeDrugi0240.Unix())
+		nizJesen := map[Izvor]Niz{gornja: NoviNiz(map[int64]float64{sA: 100, sB: 105})}
+		if got, ok := ZadnjiZajednicki(nizJesen, jedan, jePrvi0245); !ok || got != sA {
+			t.Errorf("jesen 02:45 CEST: got=(%d, %v), želim (%d, true)", got, ok, sA)
+		}
+		if got, ok := ZadnjiZajednicki(nizJesen, jedan, jeDrugi0245); !ok || got != sB {
+			t.Errorf("jesen 02:45 CET: got=(%d, %v), želim (%d, true)", got, ok, sB)
+		}
+	})
 }
 
 // Vrh s tuđom prognozom ne stoji na zadnjem mjerenju: zadnjem mjerenju dodaje

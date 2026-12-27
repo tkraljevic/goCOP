@@ -159,7 +159,7 @@
       </ol>{{else}}<span title="Nije upisano">—</span>{{end}}</dd>{{end}}
     {{if or (not $prenesen) $l.Predan}}<dt>Potpis vodočuvara</dt><dd>{{if $l.Predan}}{{$l.Ime}}, {{vrijemeLista (derefTime $l.PredanoAt)}}{{else}}list još nije predan{{end}}</dd>{{end}}
     {{if or (not $prenesen) $l.Potvrden}}<dt>Ovjera rukovoditelja</dt><dd>{{if $l.Potvrden}}{{$l.Potvrdio}}, {{vrijemeLista (derefTime $l.PotvrdenoAt)}}{{else}}čeka ovjeru{{end}}</dd>{{end}}
-    {{if $l.Parafe}}<dt>Parafe</dt><dd>{{range $i, $p := $l.Parafe}}{{if $i}}; {{end}}{{$p.Ime}}{{with $p.Funkcija}} ({{.}}){{end}}, {{vrijemeLista $p.Kad}}{{end}}</dd>{{end}}
+    {{if $l.Parafe}}<dt>Parafi</dt><dd>{{range $i, $p := $l.Parafe}}{{if $i}}; {{end}}{{$p.Ime}}{{with $p.Funkcija}} ({{.}}){{end}}, {{vrijemeLista $p.Kad}}{{end}}</dd>{{end}}
     {{/* PDF je gore u glavi. Razlog i izdavatelj crtež ne pokazuje, a ostaju kao sitniji tekst. */}}
     {{if .Izvornik.NijeOvdje}}<dt>Izvornik</dt><dd>Izvornik lista, PDF kakav je predan, nije na ovom računalu, pa se ovdje ne mogu provjeriti potpisi ni otvoriti PDF lista.{{if .OvjeraCekaIzvornik}} Ovjera se upisuje u izvornik: list ovjeri na računalu na kojem je predan ili koje prati PDF-ove vodočuvarskog dnevnika.{{end}}</dd>
     {{else if .Izvornik.Ima}}<dt>Izvornik</dt><dd>{{if .Izvornik.Potpisi}}<ul class="list-potpisi">{{range .Izvornik.Potpisi}}
@@ -192,7 +192,7 @@
   {{end}}
   {{if or $ovjera $parafa}}
   <section class="list-kartica">
-    <h2>{{if $ovjera}}Ovjera lista{{else}}Parafa{{end}}</h2>
+    <h2>{{if $ovjera}}Ovjera lista{{else}}Paraf{{end}}</h2>
     {{if $ovjera}}
     {{$predano := localTime (derefTime $l.PredanoAt)}}
     <p class="list-ploca-tekst">List je predao {{$l.Ime}}{{if not $predano.IsZero}} {{$predano.Format "2. 1. 2006."}} u {{$predano.Format "15:04"}}{{end}}.</p>
@@ -208,7 +208,7 @@
     {{end}}
     {{if $parafa}}
     <div class="list-parafa{{if $ovjera}} list-parafa-odvojena{{end}}">
-      <p class="list-ploca-tekst">{{if $ovjera}}Parafa je zasebna i ne traži lozinku.{{else}}{{with $l.Potvrdio}}Ovjerio {{.}}. {{end}}Parafom potvrđuješ da je list pregledan.{{end}}</p>
+      <p class="list-ploca-tekst">{{if $ovjera}}Paraf je zaseban i ne traži lozinku.{{else}}{{with $l.Potvrdio}}Ovjerio {{.}}. {{end}}Parafom potvrđuješ da je list pregledan.{{end}}</p>
       <form method="POST" action="/vodocuvar/{{$l.ID}}/radnja"><input type="hidden" name="radnja" value="parafiraj"><button type="submit" class="btn {{if $ovjera}}btn-secondary{{else}}btn-primary{{end}}">Parafiraj</button></form>
     </div>
     {{end}}

@@ -402,6 +402,18 @@ func (s *IzvjescaService) otvoreniDnevnik(ctx context.Context, sektor string) st
 	return ""
 }
 
+// DopuniDnevnikSektorskog nacrtu izvješća sektora bez dnevnika traži
+// otvoren dnevnik COP-a, samo za prikaz obrasca. Predano izvješće i
+// postojeću vezu ne mijenja, a nađena se veza ni pri spremanju ne upisuje:
+// po njoj se određuje kojim kanalom izvješće ide na druga računala, pa bi
+// spremljeno izvješće prešlo u drugi kanal, a starija verzija ostala u prvom.
+func (s *IzvjescaService) DopuniDnevnikSektorskog(ctx context.Context, iz *models.SektorskoIzvjesce) {
+	if iz == nil || iz.JournalID != "" || iz.Predano() {
+		return
+	}
+	iz.JournalID = s.otvoreniDnevnik(ctx, iz.Sektor)
+}
+
 // PredlozakSektora vraća postojeće izvješće sektora za dan, ili novo s
 // predloženim tekstom iz predanih izvješća dionica i svim zapisima dana
 func (s *IzvjescaService) PredlozakSektora(ctx context.Context, sektor string, dan time.Time) (*models.SektorskoIzvjesce, error) {
@@ -412,6 +424,7 @@ func (s *IzvjescaService) PredlozakSektora(ctx context.Context, sektor string, d
 	if postojece, err := s.sektorska.ZaDan(ctx, sektor, dan); err != nil {
 		return nil, err
 	} else if postojece != nil {
+		s.DopuniDnevnikSektorskog(ctx, postojece)
 		return postojece, nil
 	}
 	iz := &models.SektorskoIzvjesce{Sektor: sektor, Dan: dan, JournalID: s.otvoreniDnevnik(ctx, sektor)}

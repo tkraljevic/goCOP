@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"slices"
 	"sync"
@@ -29,8 +30,8 @@ var (
 // neprovjereno je jedna stvar koja se za letvu nije dala pročitati, kako
 // stoji uz izdanje.
 type neprovjereno struct {
-	letva, opis string
-	tezina      int
+	vrsta, letva, opis string
+	tezina             int
 }
 
 // neprovjereneKruga skuplja što se u jednom izdanju nije dalo provjeriti.
@@ -60,6 +61,12 @@ func neprovjerenKvar(ctx context.Context, letva string, sati map[int64]sirovoOci
 			}
 		}
 	}
+	zapamtiNeprovjereno(ctx, sto)
+}
+
+// zapamtiNeprovjereno sprema stavku neuspjelog čitanja u bilježnik kruga,
+// kad ga kontekst ima.
+func zapamtiNeprovjereno(ctx context.Context, sto neprovjereno) {
 	b, ima := ctx.Value(kljucNeprovjerenih{}).(*neprovjereneKruga)
 	if !ima {
 		return
@@ -69,19 +76,35 @@ func neprovjerenKvar(ctx context.Context, letva string, sati map[int64]sirovoOci
 	b.po[sto] = true
 }
 
+// zabiljeziGreskuKrivulje zapisuje grešku čitanja krivulje protoka u dnevnik
+// programa i u upozorenja izdanja običnim riječima, bez teksta greške baze.
+func zabiljeziGreskuKrivulje(ctx context.Context, letva, ciljna string, err error) {
+	log.Printf("prognoza: krivulja protoka letve %s se ne da pročitati: %v", letva, err)
+	opis := "krivulja protoka se nije dala pročitati, pa prognoze protoka nema"
+	if ciljna == "vodostaj" {
+		opis = "krivulja protoka se nije dala pročitati, pa prognoze vodostaja nema"
+	}
+	zapamtiNeprovjereno(ctx, neprovjereno{
+		vrsta:  VrstaCitanjeKrivulje,
+		letva:  letva,
+		opis:   opis,
+		tezina: TezinaNapomena,
+	})
+}
+
 // stoNijeProvjereno je opis greške provjere za korisnika.
 func stoNijeProvjereno(letva string, greska error) neprovjereno {
 	switch {
 	case errors.Is(greska, errOznake):
-		return neprovjereno{letva, "oznake kvara mjernog uređaja nisu se dale pročitati, pa prognoza nije uzela nijednu vrijednost uređaja", TezinaUpozorenje}
+		return neprovjereno{VrstaKvarMjerila, letva, "oznake kvara mjernog uređaja nisu se dale pročitati, pa prognoza nije uzela nijednu vrijednost uređaja", TezinaUpozorenje}
 	case errors.Is(greska, errCekanje):
-		return neprovjereno{letva, "nije se dalo provjeriti čeka li mjerni uređaj ručno očitanje, pa je prognoza možda uzela i vrijednosti koje ga čekaju", TezinaNapomena}
+		return neprovjereno{VrstaKvarMjerila, letva, "nije se dalo provjeriti čeka li mjerni uređaj ručno očitanje, pa je prognoza možda uzela i vrijednosti koje ga čekaju", TezinaNapomena}
 	}
-	return neprovjereno{letva, "nije se dalo provjeriti je li mjerni uređaj u kvaru, pa je prognoza možda uzela i krive vrijednosti", TezinaNapomena}
+	return neprovjereno{VrstaKvarMjerila, letva, "nije se dalo provjeriti je li mjerni uređaj u kvaru, pa je prognoza možda uzela i krive vrijednosti", TezinaNapomena}
 }
 
-// upozorenjaNeprovjerenih su upozorenja o letvama kojima se kvar nije dao
-// provjeriti.
+// upozorenjaNeprovjerenih su upozorenja o letvama kojima se kvar ili
+// krivulja protoka nisu dali pročitati.
 func upozorenjaNeprovjerenih(ctx context.Context) []Upozorenje {
 	b, ima := ctx.Value(kljucNeprovjerenih{}).(*neprovjereneKruga)
 	if !ima {
@@ -91,7 +114,7 @@ func upozorenjaNeprovjerenih(ctx context.Context) []Upozorenje {
 	defer b.mu.Unlock()
 	out := make([]Upozorenje, 0, len(b.po))
 	for n := range b.po {
-		out = append(out, Upozorenje{Vrsta: VrstaKvarMjerila, Tezina: n.tezina, Letva: n.letva, Opis: n.opis})
+		out = append(out, Upozorenje{Vrsta: n.vrsta, Tezina: n.tezina, Letva: n.letva, Opis: n.opis})
 	}
 	poredajUpozorenja(out)
 	return out

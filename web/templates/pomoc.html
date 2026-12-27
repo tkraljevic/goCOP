@@ -24,6 +24,25 @@
 </figure>
 {{end}}
 
+{{/* Naslovna jedne uloge, zatvorena dok je osoba ne otvori: ime, opis za čitač
+     zaslona, uloga i širina. Uloge koje rade i na računalu imaju i sliku za
+     mobitel (-mobitel), jer je široka na malom zaslonu presitna. */}}
+{{define "pomocUloga"}}
+<details class="pomoc-animacija">
+  <summary>{{index . 2}}</summary>
+  <figure class="pomoc-slika">
+    <picture>
+      {{if eq (index . 3) "892"}}<source media="(max-width: 767px)" width="367" srcset="{{statika (printf "img/pomoc/%s-mobitel-svijetla.webp" (index . 0))}}">{{end}}
+      <img class="pomoc-slika-svijetla" src="{{statika (printf "img/pomoc/%s-svijetla.webp" (index . 0))}}" alt="{{index . 1}}" width="{{index . 3}}" loading="lazy">
+    </picture>
+    <picture>
+      {{if eq (index . 3) "892"}}<source media="(max-width: 767px)" width="367" srcset="{{statika (printf "img/pomoc/%s-mobitel-tamna.webp" (index . 0))}}">{{end}}
+      <img class="pomoc-slika-tamna" src="{{statika (printf "img/pomoc/%s-tamna.webp" (index . 0))}}" alt="{{index . 1}}" width="{{index . 3}}" loading="lazy">
+    </picture>
+  </figure>
+</details>
+{{end}}
+
 {{/* Ikona alata iz trake za crtanje na Karti, ista kao na gumbu. Naziv alata stoji
      uz nju u tekstu, pa je čitač zaslona preskače. */}}
 {{define "pomocAlat"}}<img class="pomoc-alat" src="{{statika (printf "img/pomoc/alati/%s.svg" .)}}" alt="" width="20" height="20">{{end}}
@@ -489,17 +508,32 @@
     </nav>
   </details>
   <div class="reg-card pomoc-tekst">
-    <p>Naslovna je složena od kartica prema tvojoj dužnosti. Vodočuvar na njoj ima dnevni list,
-      zadatke i svoje letve. Rukovoditelj branjenog područja ima stanje područja i ono što čeka
-      njega, a dežurni svoje dežurstvo i dnevnik COP-a.</p>
+    <p>Naslovna je složena od kartica prema tvojoj dužnosti. Na njoj:</p>
+    <ul>
+      <li><strong>vodočuvar</strong> ima dnevni list, zadatke i svoje vodomjerne letve;</li>
+      <li><strong>rukovoditelj dionice</strong> ima stanje svojih dionica i svoje zadatke, npr. dnevne
+        listove koji čekaju paraf;</li>
+      <li><strong>rukovoditelj branjenog područja</strong> ima stanje područja i svoje zadatke, npr.
+        prijave s terena i dnevne listove koji čekaju ovjeru;</li>
+      <li><strong>dežurni operater</strong> ima svoje dežurstvo i dnevnik COP-a.</li>
+    </ul>
     <p>Kartica pokazuje samo ono najvažnije. Poveznica desno od naslova ili redak vode na stranicu
-      na kojoj se radi.</p>
+      na koju se to odnosi.</p>
 
     <h3 id="dashboard-kartice">Kako se slažu kartice</h3>
     <p>Svaka kartica na Naslovnoj ima naslov, a mnoge desno i poveznicu na cijeli popis, npr.
       <em>Prognoze</em> ili <em>Akti</em>. Na računalu i tabletu kartica pokazuje najviše 5
       redaka, a na mobitelu 3. Kartica s poveznicom ostalo nabraja u zadnjem retku <em>Više: još
       N</em>. Kartica <em>Čeka tebe</em> uz naslov piše koliko stavki ima.</p>
+    {{template "pomocSlika" (list "naslovna-kartica" "Kartica Nalozi s pet označenih dijelova: naslov, broj stavki, poveznica Dnevnik, redak s nalogom i zadnji redak „Više: još 3”." "375")}}
+    <ol>
+      <li>Naslov kartice.</li>
+      <li>Koliko stavki ima. Broj nemaju sve kartice.</li>
+      <li>Poveznica na cijeli popis ili na dio programa iz kojeg su podaci.</li>
+      <li>Redak: gore što treba, ispod tko je zadao i do kada. Pritisak na redak otvara tu
+        stavku.</li>
+      <li>Koliko stavki nije stalo na karticu. Pritisak otvara cijeli popis.</li>
+    </ol>
     <p>Prazna kartica to kaže jednom rečenicom, npr. „Ništa te ne čeka.” ili „Nijedna letva
       nije iznad praga.”</p>
     <p>Neke kartice podatke dohvaćaju nakon što se stranica otvori, pa dotad pišu
@@ -529,9 +563,8 @@
       <li><strong>Rukovoditelj sektora, voditelj COP-a i zamjenici</strong>: Stanje obrane · Sektor,
         Čeka tebe, Dnevnik COP-a, Nalozi koje sam dao, Vodostaji, Vrijeme, Jača kiša.</li>
       <li><strong>Glavni rukovoditelj, voditelj Glavnog centra i zamjenici</strong>: Stanje obrane,
-        Čeka tebe, Vodostaji, Vrijeme, Jača kiša, Događanja.</li>
-      <li><strong>Globalni administrator</strong>: iste kartice kao glavni rukovoditelj, a uz njih
-        i Sustav.</li>
+        Čeka tebe, Vodostaji, Vrijeme, Jača kiša, Događanja, Sustav.</li>
+      <li><strong>Globalni administrator</strong>: iste kartice kao glavni rukovoditelj.</li>
       <li><strong>Ovlaštenik za praćenje ugovora A.2 i A.3</strong>: Ugovor, Čeka tebe, Nalozi,
         Vodostaji, Vrijeme, Jača kiša.</li>
       <li><strong>Izvođač</strong>: voditelj usluga ima Dnevnik radova, Nalozi, Na terenu danas i
@@ -543,13 +576,27 @@
       <li><strong>Račun bez uloge</strong>: Vodostaji, Vrijeme, Jača kiša
         (vidi <a href="#dashboard-bez-uloge">Račun bez uloge</a>).</li>
     </ul>
+    <p>Pritisni ulogu da vidiš kako izgleda njezina Naslovna. Podaci na slikama su izmišljeni.</p>
+    {{template "pomocUloga" (list "naslovna-uloga-vodocuvar" "Naslovna vodočuvara na mobitelu. Na vrhu su stanje obrane i gumbi Nova prijava i Nazovi, a ispod kartice Dnevni list, Zadaci rukovoditelja, Moje letve i Vrijeme." "Vodočuvar" "367")}}
+    {{template "pomocUloga" (list "naslovna-uloga-bp" "Naslovna rukovoditelja branjenog područja. Prva je kartica područja s pripremnim stanjem, a slijede Čeka tebe, Zadaci vodočuvarima, Crpne stanice, Ustave, Nalozi koje sam dao, Vodostaji, Vrijeme i Jača kiša." "Rukovoditelj branjenog područja i zamjenik" "892")}}
+    {{template "pomocUloga" (list "naslovna-uloga-dionica" "Naslovna rukovoditelja dionice. Prva je kartica Moje dionice sa stadijem svake dionice, a slijede Čeka tebe, Objekti na dionicama, Nalozi koje sam dao, Vodostaji, Vrijeme i Jača kiša." "Rukovoditelj dionice i zamjenik" "892")}}
+    {{template "pomocUloga" (list "naslovna-uloga-dezurni" "Naslovna dežurnog operatera. Prva je kartica Moje dežurstvo, a slijede Čeka tebe, Stanje obrane sektora, Dnevnik COP-a, Vodostaji, Vrijeme i Jača kiša." "Dežurni operater" "892")}}
+    {{template "pomocUloga" (list "naslovna-uloga-sektor" "Naslovna rukovoditelja sektora i voditelja COP-a. Prva je kartica Stanje obrane sektora po branjenim područjima, a slijede Čeka tebe, Dnevnik COP-a, Nalozi koje sam dao, Vodostaji, Vrijeme i Jača kiša." "Rukovoditelj sektora, voditelj COP-a i zamjenici" "892")}}
+    {{template "pomocUloga" (list "naslovna-uloga-glavni" "Naslovna glavnog rukovoditelja. Prva je kartica Stanje obrane po sektorima, a slijede Čeka tebe, Vodostaji, Vrijeme, Jača kiša, Događanja i Sustav." "Glavni rukovoditelj, voditelj Glavnog centra, zamjenici i globalni administrator" "892")}}
+    {{template "pomocUloga" (list "naslovna-uloga-ugovor" "Naslovna ovlaštenika za praćenje ugovora. Prva je kartica ugovora s izvođačem, a slijede Čeka tebe, Nalozi, Vodostaji, Vrijeme i Jača kiša." "Ovlaštenik za praćenje ugovora" "892")}}
+    {{template "pomocUloga" (list "naslovna-uloga-izvodjac" "Naslovna voditelja usluga izvođača. Na vrhu je stanje obrane, a ispod kartice Dnevnik radova, Nalozi, Na terenu danas i Vrijeme." "Izvođač: voditelj usluga" "892")}}
+    {{template "pomocUloga" (list "naslovna-uloga-izvodjac-obrana" "Naslovna rukovoditelja obrane izvođača. Na vrhu je stanje obrane područja, a ispod kartice Stanje obrane, Dnevnik radova, Nalozi, Na terenu danas, Vodostaji, Vrijeme i Jača kiša." "Izvođač: rukovoditelj obrane i zamjenik" "892")}}
+    {{template "pomocUloga" (list "naslovna-uloga-strojar" "Naslovna strojara na mobitelu. Na vrhu je stanje obrane, a ispod kartice Moji objekti, Nalozi i Vrijeme." "Strojar, rukovatelj i voditelj posade" "367")}}
+    {{template "pomocUloga" (list "naslovna-uloga-skladistar" "Naslovna skladištara na mobitelu. Na vrhu je stanje obrane, a ispod kartice Čeka tebe, Skladišta, Na terenu i Zadnji promet." "Skladištar" "367")}}
+    {{template "pomocUloga" (list "naslovna-uloga-preglednik" "Naslovna preglednika. Na vrhu piše da račun služi samo za pregled, a ispod su kartice Stanje obrane, Događanja, Vodostaji, Vrijeme i Jača kiša." "Preglednik" "892")}}
+    {{template "pomocUloga" (list "naslovna-uloga-bez-uloge" "Naslovna računa bez uloge. Na vrhu piše da račun čeka ulogu, a ispod su kartice Vodostaji, Vrijeme i Jača kiša." "Račun bez uloge" "892")}}
     <p>Dok u Alpama ima puno snijega, većina uloga uz Jaču kišu ima i karticu <em>Snijeg u
       Alpama</em>. U sezoni leda, dok se zbrajaju hladni dani ili prognoza najavljuje hladnoću,
       iste uloge imaju i karticu <em>Led na rijekama</em> (vidi <a href="#prognoze-led">Led</a>).
       Ima je i vodočuvar.</p>
     <p><strong>Više dužnosti.</strong> Tko ima više dužnosti, vidi kartice svih svojih uloga,
       svaku samo jednom. Najprije idu kartice uloge koja je prva po redu prednosti, a zatim nove
-      kartice ostalih uloga. Uprava ide prije sektora, sektor prije dežurnog, područje prije
+      kartice ostalih uloga. Uprava ide prije sektora, sektor prije dežurnog operatera, područje prije
       dionice, a dionica prije vodočuvara.</p>
     <p>Kartica <em>Čeka tebe</em> tada spaja posao svih uloga. Ako je prva uloga nema, ta
       kartica ide na vrh.</p>
@@ -561,9 +608,9 @@
     <p>Ispod trake su gumbi <em>Nova prijava</em> (vidi <a href="#prijave">Prijave
       i obavijesti s terena</a>) i <em>Nazovi</em>. <em>Nazovi</em> nudi:</p>
     <ul>
-      <li>dežurnog u COP-u, dok dežurstvo traje,</li>
+      <li>dežurnog operatera u COP-u, dok dežurstvo traje,</li>
       <li>rukovoditelja područja i zamjenika,</li>
-      <li>rukovoditelja tvoje dionice i zamjenika,</li>
+      <li>rukovoditelja dionice na kojoj vodočuvar radi i njegova zamjenika,</li>
       <li>voditelja COP-a.</li>
     </ul>
     <p>Na mobitelu pritisak na ime zove broj.</p>
@@ -601,32 +648,32 @@
     <h3 id="dashboard-za-rijesiti">Čeka tebe</h3>
     <p>Kartica <em>Čeka tebe</em> na Naslovnoj skuplja posao koji čeka baš tebe. Broj uz naslov je
       broj redaka. Redak vodi ravno na posao.</p>
-    <p>Rukovoditelj branjenog područja u njoj vidi dnevne listove koji čekaju ovjeru, listove koji
+    <p><strong>Rukovoditelj branjenog područja</strong> u njoj vidi dnevne listove koji čekaju ovjeru, listove koji
       nisu predani i objavljene prijave s terena koje još nisu riješene.
       Prijave iz zadnjih 7 dana stoje svaka u svom retku, a starije u jednom retku s brojem.</p>
-    <p>Rukovoditelj dionice vidi listove koji čekaju parafu i prijave svojih dionica. Ovlaštenik
+    <p><strong>Rukovoditelj dionice</strong> vidi listove koji čekaju paraf i prijave svojih dionica. <strong>Ovlaštenik za praćenje ugovora</strong>
       vidi listove koji čekaju potvrdu nadzora i naloge preko roka.</p>
-    <p>Rukovoditelj sektora, voditelj COP-a i njihovi zamjenici vide dnevne listove u sektoru koji
+    <p><strong>Rukovoditelj sektora</strong>, <strong>voditelj COP-a</strong> i njihovi zamjenici vide dnevne listove u sektoru koji
       nisu predani i objavljene prijave s terena iz cijelog sektora koje još nisu riješene.
       Rukovoditelj sektora i njegovi zamjenici vide i akte koji čekaju njihov potpis. Voditelj
       COP-a akata u kartici nema, jer akte ne ovjerava.</p>
     <p>Dok je sektor u obrani, rukovoditelj sektora i voditelj COP-a vide i sektorsko izvješće
       koje još nije sastavljeno (rok 10:00).</p>
-    <p>Voditelj COP-a, njegovi zamjenici i dežurni operater vide i letvu na kojoj je upisan ledostaj
+    <p><strong>Voditelj COP-a</strong>, njegovi zamjenici i <strong>dežurni operater</strong> vide i letvu na kojoj je upisan ledostaj
       ili ledohod, s gumbom <em>Sastavi akt</em> (vidi <a href="#akti-led">Obrana od leda</a>).</p>
     <p><strong>Globalni administrator.</strong> Globalni administrator u kartici vidi promjene
-      prava koje čekaju potvrdu, nove djelatnike koji su se prijavili a čekaju ulogu i djelatnike
+      prava koje čekaju potvrdu, nove djelatnike koji su se prijavili, a čekaju ulogu i djelatnike
       koji su ostali bez zaduženja. Vidi i upozorenje kad tjedna priprema modela prognoze tri puta
       zaredom ne prođe probu ili kad je prognoza lošija nego kad je lanac primijenjen.</p>
-    <p>Dežurni i Glavni centar vide sektorska izvješća koja nedostaju u sektorima u obrani i
+    <p><strong>Dežurni operater</strong> i <strong>Glavni centar</strong> vide sektorska izvješća koja nedostaju u sektorima u obrani i
       nepredane dnevne listove po sektorima.</p>
-    <p>Rukovoditelj područja i rukovoditelj dionice vide robu koja stiže na teren. Uprava sektora i
-      dežurni vide pošiljke na putu dulje od 24 sata. Skladištar vidi pošiljke koje stižu u
+    <p><strong>Rukovoditelj branjenog područja</strong> i <strong>rukovoditelj dionice</strong> vide robu koja stiže na teren. Uprava sektora i
+      <strong>dežurni operater</strong> vide pošiljke na putu dulje od 24 sata. <strong>Skladištar</strong> vidi pošiljke koje stižu u
       njegova skladišta, a u prosincu i godišnji popis koji još nije zaključen.</p>
     {{template "pomocSlika" (list "naslovna-za-rijesiti" "Kartica Čeka tebe rukovoditelja BP 34 na mobitelu: broj 2 uz naslov i dvije objavljene prijave s terena, o otpadu kod CS Primjer na Dunavu i o rupi od divljači i razrovanoj zemlji kod Ustave Primjer na Dravi, s dionicom, vodočuvarom i vremenom objave." "359")}}
 
     <h3 id="dashboard-stanje">COP, sektor i stanje obrane</h3>
-    <p>Kartica <em>Stanje obrane · Sektor</em> na Naslovnoj dežurnog i uprave sektora pokazuje
+    <p>Kartica <em>Stanje obrane · Sektor</em> na Naslovnoj dežurnog operatera i uprave sektora pokazuje
       svako branjeno područje sektora s rukovoditeljem i brojem ljudi na terenu. Područja u
       obrani idu na vrh, s bojom i stadijem obrane.</p>
     <p><em>Moje dežurstvo</em> kaže do kada dežuraš i tko preuzima smjenu, ili tko dežura sada.
@@ -635,9 +682,9 @@
     {{template "pomocSlika" (list "naslovna-dezurni" "Prve tri kartice dežurnog operatera: Moje dežurstvo kaže da je Sektor B u preventivnoj obrani pa dežurstva nema, kartica Čeka tebe je prazna, a Stanje obrane · Sektor B pokazuje BP 34 u preventivnoj obrani s rukovoditeljem i jednom osobom na terenu." "359")}}
     <p>Kartica <em>Stanje obrane</em> daje sve sektore koje smiješ vidjeti. Imaju je uprava,
       preglednik, gost te rukovoditelj obrane izvođača i zamjenik. Sektor u obrani je u svom
-      retku, s dežurnim i brojem dionica u obrani. Sektori bez obrane su zajedno u jednom
+      retku, s dežurnim operaterom i brojem dionica u obrani. Sektori bez obrane su zajedno u jednom
       retku.</p>
-    <p><strong>Izvođač i gost.</strong> Izvođač i gost ne vide ime dežurnog. Redak vodi u dnevnik
+    <p><strong>Izvođač i gost.</strong> Izvođač i gost ne vide ime dežurnog operatera. Redak vodi u dnevnik
       COP-a samo onoga tko ima Dokumente, a izvođača ni tada.</p>
     <p>Kartica <em>Događanja</em> pokazuje zadnje zapise sa zida događanja. Cijeli zid je pod
       <em>Dokumenti → Događanja</em>, a na njemu su samo događaji modula koje vidiš.</p>
@@ -649,9 +696,10 @@
       promjenom u 24 sata. Letve iznad praga su na vrhu.</p>
     {{template "pomocSlika" (list "naslovna-vodostaji" "Kartica Vodostaji na Naslovnoj voditelja COP-a: na vrhu je Batina sa 524 cm i oznakom Pripremno stanje, a ispod Aljmaš, Belišće, Osijek i Donji Miholjac. Uz svaku letvu su sat očitanja, promjena u 24 sata i strelica rasta ili pada." "371")}}
     <p>Uprava, preglednik, gost i račun bez uloge vide letve iznad praga u cijeloj državi.
-      Dežurni i rukovoditelj obrane izvođača vide letve iznad praga u svom sektoru. Uprava
-      sektora vidi sve letve sektora, rukovoditelj područja i ovlaštenik sve letve svog područja,
-      a rukovoditelj dionice letve svojih dionica.</p>
+      <strong>Dežurni operater</strong> i <strong>rukovoditelj obrane izvođača</strong> vide letve iznad praga u svom sektoru. Uprava
+      sektora vidi sve letve sektora, <strong>rukovoditelj branjenog
+      područja</strong> i <strong>ovlaštenik za praćenje ugovora</strong> sve letve svog područja,
+      a <strong>rukovoditelj dionice</strong> letve svojih dionica.</p>
     <p><strong>Stara očitanja.</strong> Očitanje starije od 36 sati je sivo. Letva koja se tri dana
       nije očitala ne stoji na kartici kao da je danas iznad praga.</p>
     <p><em>Vrijeme</em> je za mjesto tvog branjenog područja, a bez njega za Osijek. Kartica
@@ -679,7 +727,7 @@
       jer se prognoza kiše za njega iz dana u dan jako mijenja.</p>
 
     <h3 id="dashboard-razmjena">Razmjena s računalima</h3>
-    <p>Globalni administrator na kartici <em>Sustav</em> na Naslovnoj vidi koliko je računala
+    <p>Globalni administrator i glavni rukovoditelj na kartici <em>Sustav</em> na Naslovnoj vide koliko je računala
       usklađeno i kad je izdana prognoza. Kartica upozorava kad je izdanje starije od tri sata i
       pokazuje koliko podataka program ima. Pojedinosti razmjene su pod <a href="#sync">Stanje
       razmjene</a>.</p>
@@ -3608,7 +3656,7 @@
       mjesec, + stoji i na prvim danima sljedećeg mjeseca u zadnjem tjednu mreže, a ostali se vide
       kad otvoriš sljedeći mjesec.</p>
 
-    <h4 id="vodocuvar-ovjera">Ovjera i parafa lista</h4>
+    <h4 id="vodocuvar-ovjera">Ovjera i paraf lista</h4>
     <p>Predan dnevni list vodočuvara ovjerava rukovoditelj branjenog područja ili njegov zamjenik,
       gumbom <em>Ovjeri list</em>. Ovjera dolazi nakon predaje, kad dan lista počne.</p>
     <p>Ako onaj tko ovjerava ima potpisni ključ, ovjera se elektronički potpisuje njegovim ključem,
@@ -3622,7 +3670,7 @@
     <p><strong>Tko samo parafira.</strong> Voditelj COP-a i voditelj centra list ne ovjeravaju, osim
       kad je na njemu njihov zadatak. Isto vrijedi za ostale koji smiju parafirati list, npr.
       rukovoditelja dionice ili ovlaštenika za praćenje ugovora: inače list samo parafiraju.
-      Parafa nije ovjera.</p>
+      Paraf nije ovjera.</p>
     <p><strong>Svoj list.</strong> Nitko ne ovjerava svoj list: tko je uz vodočuvara i rukovoditelj
       ili zamjenik, svoj list ostavlja drugome.</p>
     <p><strong>Izvornik.</strong> Izvornik lista je PDF, a potpisani PDF nosi i elektroničke

@@ -31,6 +31,16 @@ func TestSlikeUPomociPostojeIImajuOpis(t *testing.T) {
 	for _, a := range animacije {
 		slike = append(slike, a, []string{"", a[1] + "-mirna", a[2], a[3]})
 	}
+	uloge := regexp.MustCompile(`\{\{template "pomocUloga" \(list "([a-z-]+)" "([^"]*)" "[^"]+" "([0-9]+)"\)\}\}`).FindAllStringSubmatch(h, -1)
+	if len(uloge) == 0 {
+		t.Error("u Pomoći nema Naslovne po ulogama")
+	}
+	for _, u := range uloge {
+		slike = append(slike, u)
+		if u[3] == "892" { // široka slika ima i inačicu za mobitel
+			slike = append(slike, []string{"", u[1] + "-mobitel", u[2], "367"})
+		}
+	}
 	for _, s := range slike {
 		ime, opis, sirina := s[1], s[2], s[3]
 		if len([]rune(opis)) < 30 {

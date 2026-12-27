@@ -19,24 +19,25 @@ import (
 
 // Vrste upozorenja.
 const (
-	VrstaUlaz           = "ulaz"           // letva bez mjerenja: karika lanca ili ulaz dnevnog modela
-	VrstaDnevni         = "dnevni"         // dnevni model nije računao iz drugog razloga
-	VrstaRezerva        = "rezerva"        // satni račun iz rezerve
-	VrstaDrzi           = "drzi"           // bez svježeg ulaza, drži se zadnje mjerenje
-	VrstaVrh            = "vrh"            // vrh lanca bez budućnosti koju inače dobiva
-	VrstaKisa           = "kisa"           // dnevni model računa bez kiše
-	VrstaDnevnaRezerva  = "dnevna-rezerva" // dnevni model iz rezerve
-	VrstaZamjena        = "zamjena"        // kraj niza s druge obale
-	VrstaRekonstrukcija = "rekonstrukcija" // rupu su popunili susjedi
-	VrstaBezPrognoze    = "bez-prognoze"   // letva bez ijednog sata prognoze
-	VrstaCeka           = "ceka"           // sat izdavanja drži vrh lanca koji kasni
-	VrstaKrivulja       = "krivulja"       // vrijednost izvan krivulje protoka
-	VrstaTudaDatumi     = "tuda-datumi"    // tuđa prognoza s neurednim datumima (NeuredniDatumi)
-	VrstaUzvodno        = "uzvodno"        // uzvodni ispravak bez letve ili digao prognozu (upozorenjaUzvodnog)
-	VrstaSkok           = "skok"           // lažni skok letve nije ušao u prognozu (upozorenjaSkokova)
-	VrstaKvarMjerila    = "kvar-mjerila"   // zaglavljen ili odskočen uređaj (upozorenjaKvarova)
-	VrstaOdvojeni       = "odvojeni"       // letva s modelom iz zapisa (upozorenjaOdvojenih)
-	VrstaUnatrag        = "unatrag"        // prognoza unatrag nije računata, ide samo do dosega lanca (UnatragLetve)
+	VrstaUlaz            = "ulaz"             // letva bez mjerenja: karika lanca ili ulaz dnevnog modela
+	VrstaDnevni          = "dnevni"           // dnevni model nije računao iz drugog razloga
+	VrstaRezerva         = "rezerva"          // satni račun iz rezerve
+	VrstaDrzi            = "drzi"             // bez svježeg ulaza, drži se zadnje mjerenje
+	VrstaVrh             = "vrh"              // vrh lanca bez budućnosti koju inače dobiva
+	VrstaKisa            = "kisa"             // dnevni model računa bez kiše
+	VrstaDnevnaRezerva   = "dnevna-rezerva"   // dnevni model iz rezerve
+	VrstaZamjena         = "zamjena"          // kraj niza s druge obale
+	VrstaRekonstrukcija  = "rekonstrukcija"   // rupu su popunili susjedi
+	VrstaBezPrognoze     = "bez-prognoze"     // letva bez ijednog sata prognoze
+	VrstaCeka            = "ceka"             // sat izdavanja drži vrh lanca koji kasni
+	VrstaKrivulja        = "krivulja"         // vrijednost izvan krivulje protoka
+	VrstaCitanjeKrivulje = "citanje-krivulje" // krivulja protoka nije se dala pročitati
+	VrstaTudaDatumi      = "tuda-datumi"      // tuđa prognoza s neurednim datumima (NeuredniDatumi)
+	VrstaUzvodno         = "uzvodno"          // uzvodni ispravak bez letve ili digao prognozu (upozorenjaUzvodnog)
+	VrstaSkok            = "skok"             // lažni skok letve nije ušao u prognozu (upozorenjaSkokova)
+	VrstaKvarMjerila     = "kvar-mjerila"     // zaglavljen ili odskočen uređaj (upozorenjaKvarova)
+	VrstaOdvojeni        = "odvojeni"         // letva s modelom iz zapisa (upozorenjaOdvojenih)
+	VrstaUnatrag         = "unatrag"          // prognoza unatrag nije računata, ide samo do dosega lanca (UnatragLetve)
 )
 
 // Težine: upozorenje stoji otvoreno, napomena je sklopljena.

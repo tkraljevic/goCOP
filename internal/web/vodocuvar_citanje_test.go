@@ -97,7 +97,7 @@ func TestOvjerenListZaCitanje(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := o.zovi(t, o.vodocuvar, "GET", "/vodocuvar/"+l.ID, nil).Body.String()
-	for _, x := range []string{"list-glava-ovjeren", `<span class="oznaka-stanja">ovjeren</span>`, "<dt>Ovjera rukovoditelja</dt><dd>Ana Anić, ", "<dt>Parafe</dt><dd>Zoran Primjer (ovlaštenik), ", "Prilozi (1)", "IMG_1.jpg · 1000×750", "mobitel Primjer", "onerror=", "Fotografija nije na ovom računalu"} {
+	for _, x := range []string{"list-glava-ovjeren", `<span class="oznaka-stanja">ovjeren</span>`, "<dt>Ovjera rukovoditelja</dt><dd>Ana Anić, ", "<dt>Parafi</dt><dd>Zoran Primjer (ovlaštenik), ", "Prilozi (1)", "IMG_1.jpg · 1000×750", "mobitel Primjer", "onerror=", "Fotografija nije na ovom računalu"} {
 		if !strings.Contains(s, x) {
 			t.Errorf("na listu nema %q", x)
 		}

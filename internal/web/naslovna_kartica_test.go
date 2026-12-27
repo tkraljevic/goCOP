@@ -24,6 +24,8 @@ func TestKarticaNaslovnePetITriRetka(t *testing.T) {
 		{"dvanaest redaka", KarticaNaslovne{Redovi: redovi(12)}, 5, "Više: još 7", "Više: još 9"},
 		{"hitni među skrivenima", KarticaNaslovne{Redovi: redovi(12, 1, 4, 9), HitnoNaziv: "iznad praga"}, 5,
 			"Više: još 7, od toga 1 iznad praga", "Više: još 9, od toga 2 iznad praga"},
+		{"oblik riječi uz broj", KarticaNaslovne{Redovi: redovi(12, 4, 9), HitnoNaziv: "važan|važna|važnih"}, 5,
+			"Više: još 7, od toga 1 važan", "Više: još 9, od toga 2 važna"},
 		{"hitno bez naziva se ne broji", KarticaNaslovne{Redovi: redovi(7, 6)}, 5, "Više: još 2", "Više: još 4"},
 	} {
 		k := s.k

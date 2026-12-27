@@ -192,7 +192,7 @@ func TestNaslovnaRukovoditeljaDionice(t *testing.T) {
 	})
 	for id, zeli := range map[string][]string{
 		"moje-dionice":    {"B.16.2 · potok Karašica", "B.16.4", "1 crpna stanica"},
-		"za-rijesiti":     {"2 dnevna lista čekaju parafu", "Prijava: zarastao propust", "dionica B.16.4"},
+		"za-rijesiti":     {"2 dnevna lista čekaju paraf", "Prijava: zarastao propust", "dionica B.16.4"},
 		"objekti-dionica": {"B.16.2 · kvar"},
 		"vodostaji":       {"Batina", "10 cm u 24 h · za B.16.2"},
 	} {

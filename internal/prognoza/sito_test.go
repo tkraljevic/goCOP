@@ -208,6 +208,26 @@ func TestSitoPotvrdjeniKvaroviPrijeUcenja(t *testing.T) {
 	}
 }
 
+// OznacenKvar javlja pokriva li neka ručna oznaka kvara zadani trenutak,
+// razlikujući otvorenu oznaku, zatvorenu oznaku i vrijeme izvan nje.
+func TestProsijanoOznacenKvar(t *testing.T) {
+	ctx := context.Background()
+	zatvorena := plato.Oznaka{ID: "z1", Od: satDB(10), Do: satDB(12)}
+	otvorena := plato.Oznaka{ID: "o1", Od: satDB(18)}
+	k := &kvaroviZadani{kvarovi: []plato.Kvar{
+		{Vrsta: plato.Zaglavljen, Od: satDB(10), Do: satDB(12), Oznaka: &zatvorena},
+		{Vrsta: plato.Zaglavljen, Od: satDB(18), Do: satDB(23), Traje: true, Oznaka: &otvorena},
+	}}
+	p, err := donjiBrodUKvaru(t, k).Prosij(ctx, "donji-brod", satDB(0), satDB(23))
+	if err != nil {
+		t.Fatalf("Prosij: %v", err)
+	}
+	if p.OznacenKvar(satDB(8)) || !p.OznacenKvar(satDB(11)) || p.OznacenKvar(satDB(14)) || !p.OznacenKvar(satDB(20)) {
+		t.Errorf("OznacenKvar: 8=%v 11=%v 14=%v 20=%v",
+			p.OznacenKvar(satDB(8)), p.OznacenKvar(satDB(11)), p.OznacenKvar(satDB(14)), p.OznacenKvar(satDB(20)))
+	}
+}
+
 // ocitanjaDonjegBroda su očitanja Donjeg Broda iz donjiBrodUKvaru kao popis
 // kakav vraća ReadingRepository.List.
 func ocitanjaDonjegBroda() []models.Reading {

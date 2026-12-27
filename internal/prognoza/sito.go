@@ -93,11 +93,16 @@ func (p Prosijano) Izbaceno(t time.Time) bool {
 	return p.izbaceni[satOcitanja(t.Unix())] || p.podOznakom(t)
 }
 
+// OznacenKvar javlja pokriva li neka ručna oznaka kvara očitanje iz
+// trenutka t (plato.Oznaka.Pokriva), i u satu s ručnim očitanjem.
+func (p Prosijano) OznacenKvar(t time.Time) bool {
+	return slices.ContainsFunc(p.oznake, func(o plato.Oznaka) bool { return o.Pokriva(t) })
+}
+
 // podOznakom javlja je li automatsko očitanje iz trenutka t, koje je sito
 // gledalo, pod ručnom oznakom kvara.
 func (p Prosijano) podOznakom(t time.Time) bool {
-	return p.Gledano(t) && !p.Rucni(t) &&
-		slices.ContainsFunc(p.oznake, func(o plato.Oznaka) bool { return o.Pokriva(t) })
+	return p.Gledano(t) && !p.Rucni(t) && p.OznacenKvar(t)
 }
 
 // Gledano javlja je li sito vidjelo očitanje iz sata trenutka t. Očitanje

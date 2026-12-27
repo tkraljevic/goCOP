@@ -5204,6 +5204,7 @@ table.akt-poveznice { margin-top: 0.75rem; }
 .prog-sad-cm { font-size: 1.75rem; font-weight: 400; line-height: 34px; }
 .prog-sad-cm .prog-jed { font-size: inherit; }
 .prog-sad > .prog-druga { font-size: 1rem; color: var(--text-muted); }
+.prog-sad > .prog-bez-mjerenja { max-width: 14rem; white-space: normal; }
 /* „prognoza polazi od …, mjerni uređaj je u kvaru” i dulji natpis uz zadnje
    mjerenje lome se u retke, da broj iznad i ime letve ostanu na zaslonu */
 .prog-sad > .prog-polazi,
@@ -5270,7 +5271,7 @@ table.akt-poveznice { margin-top: 0.75rem; }
   .prog-pragovi .threshold-pill { padding: 2px 6px; }
   .prog-sad { grid-column: 2; grid-row: 1 / 3; }
   .prog-sad-cm { font-size: 1.375rem; line-height: 27px; }
-  .prog-sad > .prog-bez-mjerenja { font-size: 0.75rem; line-height: 1.3; }
+  .prog-sad > .prog-bez-mjerenja { max-width: 9.5rem; font-size: 0.75rem; line-height: 1.3; }
   .prog-sad > .prog-polazi,
   .prog-sad > .prog-zadnje { max-width: 9.5rem; font-size: 0.75rem; }
   .prog-termini {

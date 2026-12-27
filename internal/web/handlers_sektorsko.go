@@ -186,6 +186,7 @@ func (h *IzvjescaHandler) ShowSektorskoUredi(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "Izvješće sektora slaže voditelj centra ili rukovoditelj sektora", http.StatusForbidden)
 		return
 	}
+	h.svc().DopuniDnevnikSektorskog(r.Context(), iz)
 	ukljucena := map[string]bool{}
 	for _, pod := range iz.Sadrzaj.Pregled.Podrucja {
 		for _, d := range pod.Dionice {
