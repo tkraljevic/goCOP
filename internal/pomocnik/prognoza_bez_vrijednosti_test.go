@@ -2,9 +2,11 @@ package pomocnik
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"gocop/internal/models"
 )
@@ -174,14 +176,27 @@ func TestPregledBezUpitnogZaLetvuBezPrognoze(t *testing.T) {
 
 // Kad se dnevne prognoze ili upozorenja izdanja ne daju pročitati, izdanje to
 // kaže, a razlog bez prognoze ne tvrdi da dnevni model nije dao vrijednost.
-// Letvi koja dnevni model nema razlog ostaje isti.
+// Letvi koja dnevni model nema razlog ostaje isti. Isto vrijedi za kišu
+// izdanja: alat kaže da se ne da pročitati, a ne da međusliva nema.
 func TestIzdanjeBezProcitanogDijela(t *testing.T) {
 	if s := izdanjeJa(Izdanje{}).UnreadNote; s != "" {
 		t.Errorf("sve je pročitano: %q", s)
 	}
-	s := izdanjeJa(Izdanje{DnevneNeprocitane: true, UpozorenjaNeprocitana: true}).UnreadNote
-	if !strings.Contains(s, "Dnevne prognoze") || !strings.Contains(s, "Upozorenja") || strings.Count(s, "ne daju pročitati") != 2 {
+	s := izdanjeJa(Izdanje{DnevneNeprocitane: true, UpozorenjaNeprocitana: true, IzborNeprocitan: true}).UnreadNote
+	if !strings.Contains(s, "Dnevne prognoze") || !strings.Contains(s, "Upozorenja") || !strings.Contains(s, "rezervama i kiši") || strings.Count(s, "ne daju pročitati") != 3 {
 		t.Errorf("napomena izdanja: %q", s)
+	}
+	k := KisaSlivova{Izdano: time.Date(2026, 11, 4, 8, 0, 0, 0, time.UTC)}
+	if n := kisaIzdanjaJa(k, k.Izdano).UnreadNote; n != "" {
+		t.Errorf("kiša je pročitana: %q", n)
+	}
+	k.IzdanjeNeprocitano = true
+	if n := kisaIzdanjaJa(k, k.Izdano).UnreadNote; n != kisaIzdanjaNeprocitana {
+		t.Errorf("napomena kiše izdanja: %q", n)
+	}
+	var upit *GreskaUpita
+	if err := nemaSliva(k, "Z"); err == nil || errors.As(err, &upit) || !strings.Contains(err.Error(), "ne da pročitati") {
+		t.Errorf("međusliv uz nepročitanu kišu: %v", err)
 	}
 	for vrsta, neZnaSe := range map[string]bool{BezRacunaDnevni: true, BezRacunaVrhModela: true, "": true,
 		BezRacunaVrh: false, BezRacunaUlaz: false, BezRacunaPregledna: false} {

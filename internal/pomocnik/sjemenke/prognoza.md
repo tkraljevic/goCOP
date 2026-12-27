@@ -55,9 +55,9 @@ rijeci, uputi ga na javni izvor mjerenja letve (adresa je uz letvu u
 stiglo s drugog računala), kad je izračunato i kad je namješten model
 (`model_fitted_at`, `model_age_days`). Reci tko je izdao i koliko je model
 star. `display_mode` kaže koji model daje dane na zaslonu (način prikaza
-iz postavki prognoze). Kad stoji `unread_note`, dio izdanja (dnevne prognoze
-ili upozorenja) trenutačno se ne da pročitati: prenesi to korisniku i ne
-govori da toga u izdanju nema.
+iz postavki prognoze). Kad stoji `unread_note`, dio izdanja (dnevne prognoze,
+upozorenja, ili podaci o rezervama i kiši) trenutačno se ne da pročitati:
+prenesi to korisniku i ne govori da toga u izdanju nema.
 
 ## Danas, sutra, prekosutra
 
@@ -224,7 +224,9 @@ vremenu dolaska vala, jer se dan kasnije opet slažu.
 
 - `get_rain` u `issue` daje kišu s kojom je izdanje računalo (pala u
   zadnjih 7 dana, prognozirana za 6, po danima; dan 0 su 24 sata do
-  izdanja) i je li dnevni model računao bez kiše. `card` je kartica Jače
+  izdanja) i je li dnevni model računao bez kiše. Kad u `issue` stoji
+  `unread_note`, kiša izdanja sad se ne da pročitati: reci to, a ne da kiše
+  nema. `card` je kartica Jače
   oborine sada: palo u 24 i 72 sata, očekuje se u 48, razina prema
   pragovima i koliko je rijetko. Uz međusliv su letve nizvodno
   (`stations_below`), a porast svake letve je jednom, u `card.stations_rise`:

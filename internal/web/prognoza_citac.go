@@ -273,16 +273,16 @@ func (c *CitacPrognoza) Tude(izvor string, sada time.Time) (map[string]map[int64
 
 // TudaLetve je zadnje izdanje tuđe prognoze letve izdano od sata od do sata
 // do (sati od epohe), istim pravilom kao Tude: sat izdanja i vrijednosti iza
-// njega. ok je false kad takvog izdanja nema.
-func (c *CitacPrognoza) TudaLetve(izvor, letva string, od, do int64) (int64, map[int64]TudaVrijednost, bool) {
+// njega. Bez takvog izdanja vrijednosti su prazne.
+func (c *CitacPrognoza) TudaLetve(izvor, letva string, od, do int64) (int64, map[int64]TudaVrijednost, error) {
 	if c == nil || c.db == nil {
-		return 0, nil, false
+		return 0, nil, nil
 	}
 	r, err := c.db.Query(`SELECT t.izdano, t.ciljni, t.vrijednost, t.raspon FROM tude t
 		WHERE t.izvor = ?1 AND t.letva = ?2 AND t.ciljni > t.izdano AND t.izdano = (SELECT max(izdano) FROM tude
 			WHERE izvor = ?1 AND letva = ?2 AND izdano BETWEEN ?3 AND ?4)`, izvor, letva, od, do)
 	if err != nil {
-		return 0, nil, false
+		return 0, nil, err
 	}
 	defer r.Close()
 	var izdano int64
@@ -294,7 +294,7 @@ func (c *CitacPrognoza) TudaLetve(izvor, letva string, od, do int64) (int64, map
 			out[t] = v
 		}
 	}
-	return izdano, out, len(out) > 0
+	return izdano, out, r.Err()
 }
 
 // Namjesteno vraća namještene pojase satnog lanca i izmjerene promašaje po

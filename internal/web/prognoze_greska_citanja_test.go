@@ -479,12 +479,15 @@ func TestPrikazZaLetvuGreskaCitanjaIzdanja(t *testing.T) {
 
 	dnevnik := hvatajDnevnik(t)
 	h := NewPrognozeHandler(nil, func() *CitacPrognoza { return c }, nil)
-	p := h.PrikazZaLetvu(context.Background(), "s-donja", "vodostaj")
+	p := h.PrikazZaLetvu(context.Background(), "osijek", "vodostaj")
 	if p == nil || len(p.Tocke) != 0 {
 		t.Fatalf("očekivan odgovor s porukom bez točaka prognoze, dobiveno: %+v", p)
 	}
 	if !strings.Contains(dnevnik.String(), "no such table: izdane") {
 		t.Errorf("greška čitanja izdanja nije u dnevniku: %q", dnevnik.String())
+	}
+	if bez := h.PrikazZaLetvu(context.Background(), "s-bez-prognoze", "vodostaj"); bez != nil {
+		t.Errorf("letva koju prognoza ne čita ne smije dobiti poruku: %+v", bez)
 	}
 
 	g := crtajNizSPrognozom(nizOcitanja(izdano, 24), "vodostaj", nil, nil, p)
@@ -594,8 +597,8 @@ func TestPrognozeGreskaCitanjaTudihIRezervi(t *testing.T) {
 	if _, err := s.PrognozePomocnika().Kisa(context.Background(), time.Time{}); err != nil {
 		t.Errorf("pomoćnik Kisa: %v", err)
 	}
-	if _, err := s.PrognozePomocnika().Skupine(context.Background(), satOdEpohe(izdano)); err != nil {
-		t.Errorf("pomoćnik Skupine: %v", err)
+	if _, err := s.PrognozePomocnika().Skupine(context.Background(), satOdEpohe(izdano)); err == nil || !strings.Contains(err.Error(), "no such table: tude") {
+		t.Errorf("pomoćnik Skupine mora javiti da se tuđe prognoze ne daju pročitati: %v", err)
 	}
 	if !strings.Contains(dnevnik.String(), "no such table: izbor") || !strings.Contains(dnevnik.String(), "no such table: tude") {
 		t.Errorf("greške pomoćnika nisu u dnevniku: %q", dnevnik.String())

@@ -6,7 +6,7 @@ package web
 
 import (
 	"context"
-	"log"
+	"fmt"
 	"slices"
 	"time"
 
@@ -70,20 +70,20 @@ func (s *slaganjeSkupina) uzIzvor(l string, izvori []string) {
 	s.gdje[l] = g
 }
 
-// tudeZaSkupine skuplja letve koje imaju tuđu prognozu uz zadano izdanje;
-// grešku čitanja pojedinog izvora zapisuje u dnevnik programa i nastavlja.
-func tudeZaSkupine(pin *CitacPrognoza, izdano time.Time) map[string]bool {
+// tudeZaSkupine skuplja letve koje imaju tuđu prognozu uz zadano izdanje.
+// Grešku čitanja vraća: bez toga bi izgledalo da tuđe prognoze nema.
+func tudeZaSkupine(pin *CitacPrognoza, izdano time.Time) (map[string]bool, error) {
 	imaTudu := map[string]bool{}
 	for _, t := range tudiIzvori {
 		m, err := pin.Tude(t.izvor, izdano)
 		if err != nil {
-			log.Printf("pomoćnik, tuđe prognoze (%s): %v", t.oznaka, err)
+			return nil, fmt.Errorf("tuđe prognoze (%s): %w", t.oznaka, err)
 		}
 		for l := range m {
 			imaTudu[l] = true
 		}
 	}
-	return imaTudu
+	return imaTudu, nil
 }
 
 // Skupine su skupine letava s tuđim prognozama uz izdanje sata izdano
@@ -92,7 +92,10 @@ func (p PrognozePomocnika) Skupine(ctx context.Context, izdano time.Time) ([]pom
 	if c == nil || p.s.prognozeH == nil {
 		return nil, errBezBazePrognoza
 	}
-	imaTudu := tudeZaSkupine(c.Na(izdano.Unix()/3600), izdano)
+	imaTudu, err := tudeZaSkupine(c.Na(izdano.Unix()/3600), izdano)
+	if err != nil {
+		return nil, err
+	}
 	h := p.s.prognozeH
 	postaje := h.postaje(ctx)
 	prenesene := map[string][]string{}

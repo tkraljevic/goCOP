@@ -1,6 +1,7 @@
 package pomocnik
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -22,6 +23,9 @@ type KisaSlivova struct {
 	Racun   string    // s kakvom je kišom računao dnevni model
 	BezKise bool      // dnevni model je računao bez kiše
 	Izdanja []KisaIzdanjaSliva
+	// IzdanjeNeprocitano: kiša izdanja ili podatak je li s njom računato
+	// trenutačno se ne da pročitati
+	IzdanjeNeprocitano bool
 	// Kartica je stanje međuslivova sada; Greska kad se kiša ne čita, a
 	// PorastIzdano izdanje prognoze iz koje je porast letava
 	Kartica      []KisaKartice
@@ -115,6 +119,7 @@ type KisaIzdanjaJa struct {
 	DaysFell       int             `json:"days_fell"`
 	DaysAhead      int             `json:"days_ahead"`
 	Basins         []SlivIzdanjaJa `json:"basins"`
+	UnreadNote     string          `json:"unread_note,omitempty"` // kad se kiša izdanja ne da pročitati
 }
 
 // SlivIzdanjaJa je međusliv u izdanju. MmByDay je kiša po danu, ključ je
@@ -263,8 +268,8 @@ func nemaSliva(k KisaSlivova, sliv string) error {
 	case len(imena) > 0:
 		return upita("Međusliva „%s” nema. Međuslivovi su: %s. Za cijelu rijeku zadaj Drava, Mura ili Dunav. "+
 			"Pozovi ponovno s oznakom ili imenom jednoga od njih.", sliv, strings.Join(imena, ", "))
-	case k.Greska != "":
-		return fmt.Errorf("kiša po međuslivovima: %s", k.Greska)
+	case k.Greska != "" || k.IzdanjeNeprocitano:
+		return fmt.Errorf("kiša po međuslivovima: %s", cmp.Or(k.Greska, kisaIzdanjaNeprocitana))
 	}
 	return NemaPodataka("Kiše po međuslivovima sad nema: na ovom računalu još nema prognoze kiše.")
 }
@@ -298,6 +303,9 @@ func bezKisePoDanima(iz *KisaIzdanjaJa) {
 		"jednog međusliva pozovi get_rain s basin."
 }
 
+// kisaIzdanjaNeprocitana je rečenica uz izdanje čija se kiša ne da pročitati
+const kisaIzdanjaNeprocitana = "Kiša ovog izdanja trenutačno se ne da pročitati do kraja; to ne znači da kiše nema ni da izdanje s njom nije računato."
+
 func kisaIzdanjaJa(k KisaSlivova, sad time.Time) *KisaIzdanjaJa {
 	if k.Izdano.IsZero() {
 		return nil
@@ -306,6 +314,9 @@ func kisaIzdanjaJa(k KisaSlivova, sad time.Time) *KisaIzdanjaJa {
 		ByDayMeans: "kiša u mm u 24 sata koja završavaju u " + k.Izdano.In(models.Zagreb).Format("15:04") +
 			" navedenoga dana; dani do danas su pali, poslije danas prognoza",
 		Basins: []SlivIzdanjaJa{}}
+	if k.IzdanjeNeprocitano {
+		out.UnreadNote = kisaIzdanjaNeprocitana
+	}
 	for _, s := range k.Izdanja {
 		out.Basins = append(out.Basins, slivIzdanjaJa(s, out.IssuedAt, sad))
 	}
