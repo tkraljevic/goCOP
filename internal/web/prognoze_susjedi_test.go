@@ -106,7 +106,7 @@ func TestDaniIzSusjedaPoKilometru(t *testing.T) {
 			continue
 		}
 		if !d.IzSusjeda || d.Dnevna || d.IzSatne || d.BezDnevne || d.Slabija || d.Raspon != "" || d.Q != "" || d.QV != nil ||
-			d.Cm != brojHRf(ocekivano(k), 0) || d.Razina != "prep" || d.Moguce != "" {
+			d.Cm != cmPrognoze(ocekivano(k)) || d.Razina != "prep" || d.Moguce != "" {
 			t.Errorf("%d. dan %+v: oznaka iz susjeda, bez raspona i protoka, pripremna obrana", k+1, d)
 		}
 	}
