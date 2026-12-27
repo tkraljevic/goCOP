@@ -56,8 +56,8 @@ type satnaSazetka struct {
 type postajaSazetka struct {
 	Kod, Ime    string
 	Sada, SadaQ *float64
-	// Polaziste je vodostaj od kojeg je prognoza krenula u satu izdanja kad
-	// je u izdanju zapisan drukčiji broj od Sada; nil kad nije.
+	// Polaziste je vodostaj od kojeg je prognoza krenula kad je očitanje iz
+	// sata izdanja poslije prepisano (LetvaPrognoze.SadaPolazisteV); inače nil.
 	Polaziste  *float64
 	Satni      []satnaSazetka // bliži termini (+6 h, +12 h) s kartice
 	Dani       []*float64     // 1.–6. dan u 07 h

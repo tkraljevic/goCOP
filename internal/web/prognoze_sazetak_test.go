@@ -302,6 +302,12 @@ func TestSazetakKretanjeOdPolazistaIzdanja(t *testing.T) {
 	if g := bezPol.kretanje(); g != "↑ raste 20 cm" {
 		t.Errorf("bez polazišta: %q, želim ↑ raste 20 cm", g)
 	}
+	// mjerenje iz ranijeg sata: „Sada” je 120, izračunato za sat izdanja 150, a kretanje se broji od 120
+	ranije := letve[0]
+	ranije.SadaKad = izdano.Add(-3 * time.Hour)
+	if v := polazisteVodostaja(ranije, izdano); v != nil {
+		t.Errorf("uz mjerenje iz ranijeg sata polazište je %v, želim da ga nema", *v)
+	}
 	pKvar := p
 	pKvar.PolaziOdKvara = BezMjerenjaKvar
 	if g := pKvar.kretanje(); g != "—" {

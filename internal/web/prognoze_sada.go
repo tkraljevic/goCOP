@@ -482,7 +482,7 @@ func opisiSada(opisane []LetvaPrognoze, letve []PregledLetve, izdano time.Time) 
 	for i := range opisane {
 		opisane[i].SadaIzmjereno = izmjerenoKad(letve[i], izdano)
 		opisane[i].SadaIzracunato = izracunatoZa(letve[i], izdano)
-		opisane[i].SadaPolazisteV = polazisteVodostaja(letve[i])
+		opisane[i].SadaPolazisteV = polazisteVodostaja(letve[i], izdano)
 		opisane[i].SadaIzracunatoOblacic = izracunatoOblacic(letve[i])
 		opisane[i].SadaOblacic = bezMjerenjaOblacic(letve[i].BezMjerenja)
 		opisane[i].SadaBezMjerenja, opisane[i].SadaRazlog = bezMjerenjaNatpis(letve[i])
@@ -493,13 +493,16 @@ func opisiSada(opisane []LetvaPrognoze, letve []PregledLetve, izdano time.Time) 
 	}
 }
 
-// polazisteVodostaja vraća polazni vodostaj prognoze kad je u izdanju zapisan
-// drukčiji broj od „sada” (Izracunato), ili nil inače.
-func polazisteVodostaja(l PregledLetve) *float64 {
-	if v, ima := l.Izracunato["vodostaj"]; ima {
-		return &v
+// polazisteVodostaja vraća vodostaj od kojeg je prognoza krenula kad je
+// letva u satu izdanja izmjerena, a očitanje je poslije prepisano (promijenjen
+// ispravak uređaja). Uz mjerenje iz drugog sata vraća nil: kretanje se tada
+// broji od mjerenja koje stoji u „sada”, da se slaže s brojevima u tablici.
+func polazisteVodostaja(l PregledLetve, izdano time.Time) *float64 {
+	v, ima := l.Izracunato["vodostaj"]
+	if !ima || izmjerenoKad(l, izdano) != "" {
+		return nil
 	}
-	return nil
+	return &v
 }
 
 // napomenaSada su rečenice za izvoz: kojim letvama je u retku „Sada” zadnje
