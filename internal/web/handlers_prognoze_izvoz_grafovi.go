@@ -328,7 +328,7 @@ func grafLetve(g letvaGrafa, x []float64, stupac int, redaka int) xlsxw.Graf {
 func naslovGrafa(g letvaGrafa, pragovi []pragGrafa, imaPrognozu bool) string {
 	naslov := g.ime
 	// Naslov nosi sve pragove letve, i one daleko od vode koji u graf ne
-	// ulaze: „Batina · P 300 · R 500 · I 650 · IS 800 · MAX 775".
+	// ulaze: „Gornji Brod · P 100 · R 200 · I 300 · IS 400 · MAX 350".
 	for _, p := range pragovi {
 		naslov += " · " + p.oznaka + " " + brojHRf(p.cm, 0)
 	}
