@@ -229,7 +229,7 @@ func kisaRegije() kisaSlivovaPodaci {
 }
 
 func kisaStanje(sliv string, palo, dolazi float64, razina int, ucestalost string) prognoza.StanjeSliva {
-	return prognoza.StanjeSliva{Sliv: sliv, Palo24: palo, Dolazi48: dolazi, Ima: true, Razina: razina, Ucestalost: ucestalost,
+	return prognoza.StanjeSliva{Sliv: sliv, Palo24: palo, Dolazi48: dolazi, Ima: true, ImaDolazi48: true, Razina: razina, Ucestalost: ucestalost,
 		Pragovi: prognoza.PragoviKise{Dan1: [3]float64{30, 50, 80}, Dan3: [3]float64{50, 80, 120}, Godina: 30}}
 }
 
