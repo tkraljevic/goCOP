@@ -133,7 +133,7 @@ func zaokruziZapis(s string) string {
 
 var reDecimalni = regexp.MustCompile(`-?\d+\.\d+(e[-+]\d+)?`)
 
-const sazetakDrave = "6459dcd16495f609ef3c962fee1c62fb3851591da59b8f7eba8fad36e3ca481f"
+const sazetakDrave = "5d62fbbe27bf25a304347cc6594920380278ffe4b2565a17b64be0e286f0e226"
 
 // letveDunava slaže Dunav od Bratislave do Bačke Palanke pri visokoj vodi, s
 // pragovima blizu vala: bez ušća i akumulacije, pa pragovi ulaze u crtež.
@@ -428,6 +428,31 @@ func TestUzduzniUscaUDrugomRedu(t *testing.T) {
 	p = crtajUzduzni("Drava", letve, []UsceUlaz{{Naziv: "dolje", Rkm: 100.1}, {Naziv: "gore", Rkm: 199.9}})
 	if p.Usca[0].Naziv != "gore" || p.Usca[0].Sidro != "start" || p.Usca[1].Sidro != "end" {
 		t.Errorf("ušća uz rub: %+v", p.Usca)
+	}
+}
+
+// Dulji natpis ušća (sa satom mjerenja) uz rub crteža sidri se prema unutra
+// da ne izađe izvan slike, a dva dulja susjedna natpisa idu u različite redove.
+func TestUzduzniDuljiNatpisUsca(t *testing.T) {
+	letve := []LetvaProfila{letvaProfila("Gornje", 200, 120, 50), letvaProfila("Donje", 100, 80, 50)}
+	dugi := "Donji Potočić 120 cm, izmjereno 9. 6. u 23:00"
+	p := crtajUzduzni("Bistra", letve, []UsceUlaz{
+		{Naziv: "ušće Brzaje", Rkm: 195, Tekst: dugi},
+		{Naziv: "ušće Mlaka", Rkm: 155, Tekst: dugi},
+		{Naziv: "ušće Jarka", Rkm: 142, Tekst: dugi},
+		{Naziv: "ušće Bistrice", Rkm: 105, Tekst: dugi},
+	})
+	if len(p.Usca) != 4 {
+		t.Fatalf("ušća %+v", p.Usca)
+	}
+	if p.Usca[0].Sidro != "start" {
+		t.Errorf("lijevi dulji natpis na x=%.1f ima sidro %q, očekivano start", p.Usca[0].X, p.Usca[0].Sidro)
+	}
+	if p.Usca[3].Sidro != "end" {
+		t.Errorf("desni dulji natpis na x=%.1f ima sidro %q, očekivano end", p.Usca[3].X, p.Usca[3].Sidro)
+	}
+	if p.Usca[1].Dolje == p.Usca[2].Dolje {
+		t.Errorf("dva dulja susjedna natpisa na x=%.1f i x=%.1f u istom su redu (dolje=%v)", p.Usca[1].X, p.Usca[2].X, p.Usca[1].Dolje)
 	}
 }
 
