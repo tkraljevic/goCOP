@@ -4,16 +4,19 @@ import (
 	"database/sql"
 	"fmt"
 	"html/template"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"gocop/internal/arhiva"
 	gocopdb "gocop/internal/db"
 	"gocop/internal/models"
+	"gocop/internal/repository"
 )
 
 // Izvori arhive: tko javlja, koliko mu se vjeruje i ulazi li u spojeni niz.
@@ -27,6 +30,7 @@ type IzvoriHandler struct {
 	svjeza    func() *SvjezaArhiva
 	postavi   func(arhiva.Izvor) ([]string, error)
 	tmpl      *template.Template
+	greske    dnevnikGresaka
 }
 
 func NewIzvoriHandler(arhivaPut, podaciDir func() string, postavi func(arhiva.Izvor) ([]string, error),
@@ -132,8 +136,9 @@ func (h *IzvoriHandler) ShowIzvori(w http.ResponseWriter, r *http.Request) {
 	}
 	if put := h.arhivaPut(); put == "" {
 		data.ErrorMessage = "Nije poznato gdje arhiva stoji."
-	} else if izvori, zanemareno, err := citajIzvoreZaStranicu(put, h.podaciDir()); err != nil {
-		data.ErrorMessage = "Arhiva se ne čita: " + err.Error()
+	} else if izvori, zanemareno, err := citajIzvoreStranice(put, h.podaciDir()); err != nil {
+		h.greske.zapisi(time.Now(), "izvori", "izvori arhive: %v", err)
+		data.ErrorMessage = "Arhiva vodostaja se trenutačno ne da pročitati."
 	} else {
 		data.Izvori, data.Zanemareno = izvori, zanemareno
 		data.PodaciDir = h.podaciDir()
@@ -141,6 +146,22 @@ func (h *IzvoriHandler) ShowIzvori(w http.ResponseWriter, r *http.Request) {
 	if err := h.tmpl.ExecuteTemplate(w, "izvori.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// citajIzvoreStranice čita izvore za stranicu Izvori arhive: kad arhive još
+// nema ili je prazna, vraća prazan popis bez greške; kad postoji a ne da se
+// pročitati, vraća grešku.
+func citajIzvoreStranice(put, podaciDir string) ([]IzvorURedu, int, error) {
+	arh, err := repository.OpenArhiva(put)
+	if err != nil || arh == nil {
+		return nil, 0, err
+	}
+	defer func() {
+		if cerr := arh.Close(); cerr != nil {
+			log.Printf("izvori arhive: zatvaranje arhive: %v", cerr)
+		}
+	}()
+	return citajIzvoreZaStranicu(put, podaciDir)
 }
 
 // citajIzvoreZaStranicu spaja popis izvora s onim što o njima piše u nizovima.
@@ -246,18 +267,18 @@ func stanjeNaDisku(stablo, izvor string) (dostupno bool, datoteka int, greska st
 	return true, len(puts), ""
 }
 
-// mapaPostoji pušta praznu mapu (zajedničko stablo) i mapu koja postoji, a
-// za ostalo vraća korisnika na stranicu s porukom
-func mapaPostoji(w http.ResponseWriter, r *http.Request, mapa string) bool {
-	if mapa == "" {
-		return true
+// provjeriIzvorObrasca provjerava mapu i dopuštenost uključivanja izvora prije
+// upisa u arhivu; prazno znači da je unos u redu.
+func provjeriIzvorObrasca(i arhiva.Izvor) string {
+	if i.Mapa != "" {
+		if st, err := os.Stat(i.Mapa); err != nil || !st.IsDir() {
+			return "Mape " + i.Mapa + " nema, ili nije mapa. Ostavi prazno za zajedničko stablo arhive."
+		}
 	}
-	if st, err := os.Stat(mapa); err != nil || !st.IsDir() {
-		redirectWith(w, r, "/administracija/izvori", "error",
-			"Mape "+mapa+" nema, ili nije mapa. Ostavi prazno za zajedničko stablo arhive.")
-		return false
+	if arhiva.JeKvar(i.Naziv) && i.Ukljucen {
+		return fmt.Sprintf("Izvor %q čuva sate mjernog uređaja u kvaru i ne može se uključiti u spojeni niz.", i.Naziv)
 	}
-	return true
+	return ""
 }
 
 func sadrzi(s []string, x string) bool {
@@ -301,19 +322,20 @@ func (h *IzvoriHandler) SpremiIzvor(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, "/administracija/izvori", "error", "Red povjerenja mora biti cijeli broj veći od nule.")
 		return
 	}
-	mapa := strings.TrimSpace(r.FormValue("mapa"))
-	if !mapaPostoji(w, r, mapa) {
-		return
-	}
 	i := arhiva.Izvor{
 		Naziv: naziv, Tocnost: tocnost, Red: red,
 		Ukljucen: r.FormValue("ukljucen") == "1",
-		Mapa:     mapa,
+		Mapa:     strings.TrimSpace(r.FormValue("mapa")),
 		Napomena: strings.TrimSpace(r.FormValue("napomena")),
+	}
+	if poruka := provjeriIzvorObrasca(i); poruka != "" {
+		redirectWith(w, r, "/administracija/izvori", "error", poruka)
+		return
 	}
 	letve, err := h.postavi(i)
 	if err != nil {
-		redirectWith(w, r, "/administracija/izvori", "error", "Izvor se nije dao promijeniti: "+err.Error())
+		log.Printf("izvori arhive: spremanje %s: %v", naziv, err)
+		redirectWith(w, r, "/administracija/izvori", "error", "Izvor se trenutačno ne da promijeniti.")
 		return
 	}
 	poruka := fmt.Sprintf("Izvor %s je spremljen.", naziv)

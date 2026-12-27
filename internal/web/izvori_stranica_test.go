@@ -1,7 +1,12 @@
 package web
 
 import (
+	"bytes"
 	"database/sql"
+	"errors"
+	"html/template"
+	"io/fs"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,6 +19,7 @@ import (
 
 	"gocop/internal/arhiva"
 	"gocop/internal/models"
+	webassets "gocop/web"
 	_ "modernc.org/sqlite"
 )
 
@@ -361,5 +367,161 @@ func TestIzvorKvaraNaStraniciIzvora(t *testing.T) {
 	}
 	if w2.Code != http.StatusSeeOther || !strings.Contains(loc2, "success=") {
 		t.Errorf("spremanje napomene bez kvačice mora uspjeti, lokacija: %q", loc2)
+	}
+}
+
+// Na računalu bez arhive (ili s praznom datotekom) stranica Izvori arhive ne
+// javlja grešku nego pokazuje rečenicu da će se popis pojaviti kad stigne paket.
+// Kad je arhiva oštećena ili spremanje padne na bazi, osoba vidi običnu
+// rečenicu bez tehničkog teksta baze, a uzrok ide u dnevnik programa.
+func TestStranicaIzvoraBezArhiveIOstecenaArhiva(t *testing.T) {
+	predlosci, err := fs.Sub(webassets.Files, "templates")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl, err := template.New("base.html").Funcs(templateFuncs()).ParseFS(predlosci, DijeloviPredloska("izvori.html")...)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	otvori := func(put string) (string, string) {
+		t.Helper()
+		var dnevnik bytes.Buffer
+		stari := log.Writer()
+		log.SetOutput(&dnevnik)
+		defer log.SetOutput(stari)
+
+		h := NewIzvoriHandler(func() string { return put }, func() string { return "" }, nil, tmpl)
+		r := zahtjevPostavki(http.MethodGet, "/administracija/izvori", nil, kaoAdmin)
+		w := httptest.NewRecorder()
+		h.ShowIzvori(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET /administracija/izvori (%s): status %d", put, w.Code)
+		}
+		return w.Body.String(), dnevnik.String()
+	}
+
+	// 1. Datoteke arhive još nema
+	nemaPut := filepath.Join(t.TempDir(), "vodostaji.db")
+	html, logTxt := otvori(nemaPut)
+	if !strings.Contains(html, "Pojavit će se čim se arhiva izgradi ili ugradi paket.") {
+		t.Errorf("bez arhive nedostaje postojeća rečenica")
+	}
+	if strings.Contains(html, "Arhiva se ne čita") || strings.Contains(html, "unable to open") || strings.Contains(html, `class="alert alert-danger">`) {
+		t.Errorf("bez arhive ne smije biti crvene greške: %s", logTxt)
+	}
+
+	// 2. Prazna datoteka (0 bajtova)
+	praznaPut := filepath.Join(t.TempDir(), "prazna.db")
+	if err := os.WriteFile(praznaPut, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	htmlPrazna, _ := otvori(praznaPut)
+	if !strings.Contains(htmlPrazna, "Pojavit će se čim se arhiva izgradi ili ugradi paket.") || strings.Contains(htmlPrazna, `class="alert alert-danger">`) {
+		t.Errorf("prazna datoteka arhive ne smije javiti grešku")
+	}
+
+	// 3. Oštećena datoteka arhive: kratka poruka bez tehničkog teksta, uzrok u dnevniku
+	ostecenaPut := filepath.Join(t.TempDir(), "ostecena.db")
+	if err := os.WriteFile(ostecenaPut, []byte("nije sqlite baza"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	htmlOst, logOst := otvori(ostecenaPut)
+	if !strings.Contains(htmlOst, "Arhiva vodostaja se trenutačno ne da pročitati.") {
+		t.Errorf("oštećena arhiva mora pokazati običnu poruku")
+	}
+	for _, tehnicki := range []string{"file is not a database", "unable to open", "SQL logic error", ostecenaPut} {
+		if strings.Contains(htmlOst, tehnicki) {
+			t.Errorf("oštećena arhiva otkriva tehnički tekst %q na stranici", tehnicki)
+		}
+	}
+	if !strings.Contains(logOst, "izvori arhive:") {
+		t.Errorf("uzrok oštećene arhive nije zapisan u dnevnik: %q", logOst)
+	}
+
+	// 4. Ispravna arhiva i dalje radi
+	htmlIspravna, _ := otvori(arhivaZaStranicu(t))
+	if !strings.Contains(htmlIspravna, "his2000") || strings.Contains(htmlIspravna, `class="alert alert-danger">`) {
+		t.Errorf("ispravna arhiva nije prikazala izvore")
+	}
+
+	// 5. SpremiIzvor pri kvaru baze ne prikazuje tehnički tekst baze
+	var dnevnikSpremi bytes.Buffer
+	stari := log.Writer()
+	log.SetOutput(&dnevnikSpremi)
+	defer log.SetOutput(stari)
+
+	lokacija := func(w *httptest.ResponseRecorder) string {
+		t.Helper()
+		s, err := url.QueryUnescape(w.Header().Get("Location"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+
+	hKvar := NewIzvoriHandler(nil, nil, func(arhiva.Izvor) ([]string, error) {
+		return nil, errors.New("unable to open database file (14)")
+	}, tmpl)
+	rKvar := zahtjevPostavki(http.MethodPost, "/administracija/izvori", url.Values{
+		"naziv": {"his2000"}, "tocnost": {"1"}, "red": {"1"}, "ukljucen": {"1"},
+	}, kaoAdmin)
+	wKvar := httptest.NewRecorder()
+	hKvar.SpremiIzvor(wKvar, rKvar)
+	loc := lokacija(wKvar)
+	if wKvar.Code != http.StatusSeeOther || !strings.Contains(loc, "Izvor se trenutačno ne da promijeniti.") || strings.Contains(loc, "unable to open") {
+		t.Errorf("SpremiIzvor pri kvaru baze: %q", loc)
+	}
+	if !strings.Contains(dnevnikSpremi.String(), "unable to open database file (14)") {
+		t.Errorf("uzrok greške spremanja nije u dnevniku: %q", dnevnikSpremi.String())
+	}
+
+	// 6. Nepostojeća mapa i dalje odbija unos jasnom porukom
+	rMapa := zahtjevPostavki(http.MethodPost, "/administracija/izvori", url.Values{
+		"naziv": {"his2000"}, "tocnost": {"1"}, "red": {"1"}, "mapa": {filepath.Join(t.TempDir(), "nema-mape")},
+	}, kaoAdmin)
+	wMapa := httptest.NewRecorder()
+	hKvar.SpremiIzvor(wMapa, rMapa)
+	if locMapa := lokacija(wMapa); !strings.Contains(locMapa, "nema, ili nije mapa") {
+		t.Errorf("nepostojeća mapa: %q", locMapa)
+	}
+
+	// 7. Prazan put arhive i zabrana za ne-administratora (ShowIzvori i SpremiIzvor)
+	htmlPrazanPut, _ := otvori("")
+	if !strings.Contains(htmlPrazanPut, "Nije poznato gdje arhiva stoji.") {
+		t.Errorf("prazan put arhive nema očekivanu poruku")
+	}
+	w403 := httptest.NewRecorder()
+	hKvar.ShowIzvori(w403, httptest.NewRequest(http.MethodGet, "/administracija/izvori", nil))
+	if w403.Code != http.StatusForbidden {
+		t.Errorf("ShowIzvori bez admina: %d", w403.Code)
+	}
+	w403Post := httptest.NewRecorder()
+	hKvar.SpremiIzvor(w403Post, httptest.NewRequest(http.MethodPost, "/administracija/izvori", nil))
+	if w403Post.Code != http.StatusForbidden {
+		t.Errorf("SpremiIzvor bez admina: %d", w403Post.Code)
+	}
+
+	// 8. Neispravni unosi u SpremiIzvor i uspjeh s ponovno spojenim letvama
+	for _, polja := range []url.Values{
+		{"naziv": {""}, "tocnost": {"1"}, "red": {"1"}},
+		{"naziv": {"his2000"}, "tocnost": {"-1"}, "red": {"1"}},
+		{"naziv": {"his2000"}, "tocnost": {"1"}, "red": {"0"}},
+	} {
+		rr := httptest.NewRecorder()
+		hKvar.SpremiIzvor(rr, zahtjevPostavki(http.MethodPost, "/administracija/izvori", polja, kaoAdmin))
+		if rr.Code != http.StatusSeeOther || !strings.Contains(rr.Header().Get("Location"), "error=") {
+			t.Errorf("neispravan unos %v: %d %q", polja, rr.Code, rr.Header().Get("Location"))
+		}
+	}
+	hSpoj := NewIzvoriHandler(nil, nil, func(arhiva.Izvor) ([]string, error) {
+		return []string{"primjerovo"}, nil
+	}, tmpl)
+	wSpoj := httptest.NewRecorder()
+	hSpoj.SpremiIzvor(wSpoj, zahtjevPostavki(http.MethodPost, "/administracija/izvori", url.Values{
+		"naziv": {"his2000"}, "tocnost": {"1"}, "red": {"1"}, "ukljucen": {"1"},
+	}, kaoAdmin))
+	if locSpoj := lokacija(wSpoj); !strings.Contains(locSpoj, "ponovno spojena 1 letva: primjerovo") {
+		t.Errorf("uspjeh sa spajanjem: %q", locSpoj)
 	}
 }
