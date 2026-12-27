@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -64,7 +65,7 @@ func TestPostavkePrognozeNeprocitaneOpcije(t *testing.T) {
 
 	// 1. Prije kvara: vide se spremljene opcije i gumb Spremi.
 	prije := prikazSekcija(otvori())
-	if strings.Contains(prije, "nisu pročitane") {
+	if strings.Contains(prije, "ne da pročitati") {
 		t.Error("prije kvara ne smije pisati da opcije nisu pročitane")
 	}
 	if !strings.Contains(prije, `value="dnevni" checked`) || !strings.Contains(prije, "Spremi</button>") {
@@ -77,7 +78,7 @@ func TestPostavkePrognozeNeprocitaneOpcije(t *testing.T) {
 	}
 	dnevnik := hvatajDnevnik(t)
 	kvar := prikazSekcija(otvori())
-	if !strings.Contains(kvar, "nisu pročitane") {
+	if !strings.Contains(kvar, "ne da pročitati") {
 		t.Error("za vrijeme kvara stranica ne javlja da opcije nisu pročitane")
 	}
 	if strings.Contains(kvar, "Spremi</button>") || !strings.Contains(kvar, `<fieldset class="prog-segment" disabled>`) {
@@ -86,8 +87,9 @@ func TestPostavkePrognozeNeprocitaneOpcije(t *testing.T) {
 	if strings.Contains(kvar, "Način prikaza mijenja globalni administrator.") {
 		t.Error("za vrijeme kvara globalnom administratoru ne smije pisati da nema ovlast")
 	}
-	if !strings.Contains(kvar, "Učitaj ponovno") {
-		t.Error("za vrijeme kvara nedostaje uputa/poveznica za ponovno učitavanje")
+	// sa sidrom preglednik samo pomakne već otvorenu stranicu, a ne učita je
+	if !strings.Contains(kvar, `<a href="/prognoze/postavke" class="btn prog-obrub">Učitaj ponovno</a>`) || strings.Contains(kvar, "/prognoze/postavke#") {
+		t.Error("za vrijeme kvara nedostaje poveznica koja stvarno ponovno učitava stranicu")
 	}
 	if !strings.Contains(dnevnik.String(), "Postavke prognoze: opcije nisu pročitane") {
 		t.Errorf("greška čitanja opcija nije zapisana u dnevnik: %q", dnevnik.String())
@@ -103,8 +105,8 @@ func TestPostavkePrognozeNeprocitaneOpcije(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if msg := u.Query().Get("error"); !strings.Contains(msg, "ne daju pročitati") || strings.Contains(msg, "no such table") {
-		t.Errorf("POST za vrijeme kvara, poruka = %q", msg)
+	if msg := u.Query().Get("error"); !strings.Contains(msg, "nije spremljen jer se postavke trenutačno ne daju pročitati") || u.Fragment != "" {
+		t.Errorf("POST za vrijeme kvara, poruka = %q, sidro %q", msg, u.Fragment)
 	}
 	// nacini za vrijeme kvara bilježi grešku i vraća zadano.
 	if o := p.s.prognozeH.nacini(ctx); o != (models.Opcije{}) {
@@ -123,7 +125,7 @@ func TestPostavkePrognozeNeprocitaneOpcije(t *testing.T) {
 		t.Errorf("nakon kvara spremljene opcije promijenjene: %+v %v", got, err)
 	}
 	htmlPoslije := otvori()
-	if strings.Contains(htmlPoslije, "nisu pročitane") || !strings.Contains(htmlPoslije, `value="dnevni" checked`) || !strings.Contains(htmlPoslije, "Spremi</button>") {
+	if strings.Contains(prikazSekcija(htmlPoslije), "ne da pročitati") || !strings.Contains(htmlPoslije, `value="dnevni" checked`) || !strings.Contains(htmlPoslije, "Spremi</button>") {
 		t.Error("nakon oporavka baze ponovno učitavanje nije vratilo spremljene opcije i gumb Spremi")
 	}
 	if o := p.s.prognozeH.nacini(ctx); o.PrognozaPrikaz != models.PrognozaDnevni {
@@ -131,5 +133,33 @@ func TestPostavkePrognozeNeprocitaneOpcije(t *testing.T) {
 	}
 	if o := (&PrognozeHandler{}).nacini(ctx); o != (models.Opcije{}) {
 		t.Errorf("nacini bez izvora opcija: %+v", o)
+	}
+
+	// 5. Čita se, ali se ne može zapisati: osoba ne vidi tekst baze.
+	h := &PrognozeHandler{}
+	h.SetOpcije(p.akti.ProcitajOpcije, func(context.Context, *models.UserPermissions, func(*models.Opcije)) error {
+		return errors.New("izmišljeno: disk je pun")
+	})
+	wPost = httptest.NewRecorder()
+	h.SpremiPostavke(wPost, zahtjevOsobe(http.MethodPost, "/prognoze/postavke", "prognoza_prikaz=satni", uprava))
+	if u, err = url.Parse(wPost.Header().Get("Location")); err != nil || u.Query().Get("error") != "Način prikaza nije spremljen. Pokušaj ponovno." {
+		t.Errorf("spremanje koje ne uspije: %v %v", u, err)
+	}
+	if !strings.Contains(dnevnik.String(), "disk je pun") {
+		t.Errorf("razlog nije u dnevniku: %q", dnevnik.String())
+	}
+}
+
+// Napola pročitan zapis opcija ne smije se pokazati kao spremljen izbor.
+func TestPostavkePrognozeOstecenZapisPokazujeZadano(t *testing.T) {
+	h := &PrognozeHandler{}
+	h.SetOpcije(func(context.Context) (models.Opcije, error) {
+		return models.Opcije{PrognozaPrikaz: models.PrognozaSatni}, errors.New("oštećen zapis")
+	}, nil)
+	hvatajDnevnik(t)
+	var data PrognozePageData
+	h.ucitajOpcijePostavki(context.Background(), &data)
+	if !data.OpcijeNeprocitane || data.SmijeMijenjati || data.Opcije != (models.Opcije{}) {
+		t.Errorf("neprocitane=%v smije=%v opcije=%+v", data.OpcijeNeprocitane, data.SmijeMijenjati, data.Opcije)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"log"
@@ -647,9 +648,10 @@ func (h *PrognozeHandler) ucitajOpcijePostavki(ctx context.Context, data *Progno
 	if err != nil {
 		log.Printf("Postavke prognoze: opcije nisu pročitane: %v", err)
 		data.OpcijeNeprocitane = true
+		return // obrazac pokazuje zadano, ne napola pročitan zapis
 	}
 	data.Opcije = o
-	data.SmijeMijenjati = !data.OpcijeNeprocitane && h.izmijeniOpcije != nil && data.Permissions != nil && data.Permissions.IsGlobalAdmin
+	data.SmijeMijenjati = h.izmijeniOpcije != nil && data.Permissions != nil && data.Permissions.IsGlobalAdmin
 }
 
 // nacini vraća način prikaza za graf, tablicu i Excel; pri grešci čitanja
@@ -843,12 +845,7 @@ func valjanNacinPrognoze(s string) string {
 func (h *PrognozeHandler) SpremiPostavke(w http.ResponseWriter, r *http.Request) {
 	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
 	if h.izmijeniOpcije == nil || perms == nil || !perms.IsGlobalAdmin {
-		redirectWith(w, r, "/prognoze/postavke#prikaz", "error", "Način prikaza mijenja globalni administrator.")
-		return
-	}
-	if _, err := h.citajOpcije(r.Context()); err != nil {
-		log.Printf("Postavke prognoze: opcije nisu pročitane pri spremanju: %v", err)
-		redirectWith(w, r, "/prognoze/postavke#prikaz", "error", "Način prikaza prognoze nije spremljen: "+service.ErrOpcijeNeprocitane.Error()+".")
+		redirectWith(w, r, "/prognoze/postavke", "error", "Način prikaza mijenja globalni administrator.")
 		return
 	}
 	err := h.izmijeniOpcije(r.Context(), perms, func(o *models.Opcije) {
@@ -856,10 +853,20 @@ func (h *PrognozeHandler) SpremiPostavke(w http.ResponseWriter, r *http.Request)
 		o.PrognozaBezSusjeda = r.FormValue("prognoza_susjedi") != "1" // „samo satni lanac” šalje prazno
 	})
 	if err != nil {
-		redirectWith(w, r, "/prognoze/postavke#prikaz", "error", "Način prikaza prognoze nije spremljen: "+err.Error()+".")
+		redirectWith(w, r, "/prognoze/postavke", "error", porukaNespremljenogPrikaza(err)) // poruka je na vrhu stranice, pa bez sidra
 		return
 	}
 	redirectWith(w, r, "/prognoze/postavke#prikaz", "success", "Način prikaza prognoze je spremljen.")
+}
+
+// porukaNespremljenogPrikaza kaže zašto način prikaza nije spremljen, bez
+// teksta baze: on ide u dnevnik programa.
+func porukaNespremljenogPrikaza(err error) string {
+	if errors.Is(err, service.ErrOpcijeNeprocitane) { // razlog je već u dnevniku
+		return "Način prikaza nije spremljen jer se postavke trenutačno ne daju pročitati. Pokušaj ponovno malo kasnije."
+	}
+	log.Printf("Postavke prognoze: način prikaza nije spremljen: %v", err)
+	return "Način prikaza nije spremljen. Pokušaj ponovno."
 }
 
 // SetPostavke daje predložak stranice „Postavke prognoze”.

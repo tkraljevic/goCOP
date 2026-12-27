@@ -227,7 +227,7 @@ func (h *PrognozeHandler) IzvoziIzdanja(w http.ResponseWriter, r *http.Request) 
 	izdane, err := c.Izdanja(od, do)
 	if err != nil {
 		log.Printf("izvoz izdanja: čitanje izdanih prognoza: %v", err)
-		redirectWith(w, r, "/prognoze/o-prognozi#suradnja", "error", "Izdanja prognoza trenutačno se ne daju pročitati. Pokušaj ponovno.")
+		redirectWith(w, r, "/prognoze/o-prognozi", "error", "Izdanja prognoza trenutačno se ne daju pročitati. Pokušaj ponovno.")
 		return
 	}
 	postaje := h.postaje(r.Context())

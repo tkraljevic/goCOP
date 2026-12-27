@@ -141,7 +141,7 @@ func TestIzvozIzdanjaCSVGreskaIDoSlova(t *testing.T) {
 		t.Errorf("pri grešci ne smije slati Content-Disposition: %q", cd)
 	}
 	loc := recErr.Header().Get("Location")
-	if !strings.HasPrefix(loc, "/prognoze/o-prognozi?") || !strings.Contains(loc, "error=") {
+	if !strings.HasPrefix(loc, "/prognoze/o-prognozi?") || !strings.Contains(loc, "error=") || strings.Contains(loc, "#") {
 		t.Errorf("preusmjeravanje bez poruke na stranici: %q", loc)
 	}
 	if strings.Contains(loc, "database") {
