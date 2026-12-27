@@ -43,14 +43,15 @@ type Izvor struct {
 	// Sad je sada; prazno znači pravo vrijeme
 	Sad func() time.Time
 
-	mu         sync.Mutex
-	pragovi    map[string]Pragovi
-	povijest   map[string]map[int64]float64 // SNOWGRID sliva od 1961., za „za ovo doba”
-	pragoviDan int64
-	razine     map[string]RazineVode // po rijeci; nil dok nisu izračunate
-	razineDan  int64
-	slivovi    []StanjeSliva
-	izracunato time.Time
+	mu                 sync.Mutex
+	pragovi            map[string]Pragovi
+	povijest           map[string]map[int64]float64 // SNOWGRID sliva od 1961., za „za ovo doba”
+	pragoviDan         int64
+	razine             map[string]RazineVode // po rijeci; nil dok nisu izračunate
+	razineDan          int64
+	slivovi            []StanjeSliva
+	izracunato         time.Time
+	zadnjaGreskaAlarma string // zadnja greška provjere upozorenja zapisana u dnevnik
 }
 
 // TockaKrivulje je jedan dan krivulje snijega na tlu.
@@ -80,6 +81,9 @@ type StanjeSliva struct {
 	// Alarm je upozorenje „Kiša i topljenje na puno snijega!” za rijeku
 	// sliva, isto za sve njezine slivove; nil kad ga nema.
 	Alarm *AlarmRijeke
+	// AlarmNeprovjeren kaže zašto upozorenje na topljenje nije provjereno uz
+	// sliv s neobično puno snijega; prazno kad je provjereno ili snijega nije puno.
+	AlarmNeprovjeren string
 }
 
 // Kasni kaže je li zadnji dan SNOWGRID-a stariji od tri dana.
@@ -202,33 +206,80 @@ func (i *Izvor) pragoviSlivova(po map[string][]prognoza.OborinskaTocka, kodovi [
 	return out, nil
 }
 
+const (
+	alarmNeprovjerenCitanje = "Upozorenje na topljenje nije provjereno. Podaci se trenutačno ne daju pročitati."
+	alarmNeprovjerenNiz     = "Upozorenje na topljenje nije provjereno. Na ovom računalu nema dovoljno dugog niza kiše."
+)
+
 // dodajAlarme upiše upozorenje rijeke u njezine slivove: kad je u nekom
 // slivu snijega neobično puno za ovo doba, a SNOWGRID ne kasni, i kiša s
-// otopljenim snijegom u idućih pet dana doseže razinu za 2 godine. Greška
-// vode ili povijesti samo se zabilježi: kartica ostaje, bez upozorenja.
+// otopljenim snijegom u idućih pet dana doseže razinu za 2 godine. Kad se
+// podaci ne daju pročitati ili povijesti kiše nema dovoljno, uz sliv s puno
+// snijega upiše da upozorenje nije provjereno i zašto.
 func (i *Izvor) dodajAlarme(slivovi []StanjeSliva, sad time.Time) {
 	puno := rijekePunogSnijega(slivovi, sad)
 	if len(puno) == 0 || i.Voda == nil || i.PovijestVode == nil {
 		return
 	}
-	razine, err := i.razineVode(sad.UTC())
-	if err != nil {
-		log.Printf("snijeg: razine vode iz arhive: %v", err)
-		return
-	}
-	voda, kisa, err := i.Voda(sad.Unix() / 3600)
-	if err != nil {
-		log.Printf("snijeg: voda idućih 5 dana: %v", err)
+	razine, voda, kisa, ok := i.podaciAlarma(sad)
+	if !ok {
+		upisiNeprovjereno(slivovi, sad, "", alarmNeprovjerenCitanje)
 		return
 	}
 	alarmi := map[string]*AlarmRijeke{}
 	for rijeka := range puno {
-		if r, ima := razine[rijeka]; ima {
-			alarmi[rijeka] = AlarmIz(rijeka, voda, kisa, r)
+		r, ima := razine[rijeka]
+		if !ima {
+			upisiNeprovjereno(slivovi, sad, rijeka, alarmNeprovjerenNiz)
+			continue
 		}
+		alarmi[rijeka] = AlarmIz(rijeka, voda, kisa, r)
 	}
 	for k := range slivovi {
 		slivovi[k].Alarm = alarmi[slivovi[k].Rijeka]
+	}
+}
+
+// podaciAlarma čita razine vode iz arhive i vodu idućih pet dana; grešku
+// bilježi u dnevnik bez ponavljanja iste poruke i vraća false.
+func (i *Izvor) podaciAlarma(sad time.Time) (map[string]RazineVode, map[string]prognoza.DnevniNiz, map[string]prognoza.DnevniNiz, bool) {
+	razine, err := i.razineVode(sad.UTC())
+	if err != nil {
+		i.javiGreskuAlarma("razine vode iz arhive", err)
+		return nil, nil, nil, false
+	}
+	voda, kisa, err := i.Voda(sad.Unix() / 3600)
+	if err != nil {
+		i.javiGreskuAlarma("voda idućih 5 dana", err)
+		return nil, nil, nil, false
+	}
+	i.zadnjaGreskaAlarma = ""
+	return razine, voda, kisa, true
+}
+
+// javiGreskuAlarma upisuje grešku provjere upozorenja u dnevnik programa samo
+// kad se poruka promijeni, pa otvaranje stranice ne ponavlja isti redak.
+func (i *Izvor) javiGreskuAlarma(opis string, err error) {
+	tekst := opis + ": " + err.Error()
+	if i.zadnjaGreskaAlarma == tekst {
+		return
+	}
+	i.zadnjaGreskaAlarma = tekst
+	log.Printf("snijeg: %s", tekst)
+}
+
+// upisiNeprovjereno upisuje obavijest da upozorenje nije provjereno samo uz
+// slivove s neobično puno snijega (i svježim SNOWGRID-om), po potrebi samo za
+// jednu rijeku.
+func upisiNeprovjereno(slivovi []StanjeSliva, sad time.Time, rijeka, tekst string) {
+	for k := range slivovi {
+		s := &slivovi[k]
+		if !s.PunoZaDoba || s.Kasni(sad) {
+			continue
+		}
+		if rijeka == "" || s.Rijeka == rijeka {
+			s.AlarmNeprovjeren = tekst
+		}
 	}
 }
 
