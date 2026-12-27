@@ -78,16 +78,19 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
   Skupni unos i ispravci iz datoteke i dalje rade za novija očitanja.
 - **Održavanje baze.** „Sažmi” odbija krivo upisan broj dana. Prije je tada uzimao
   90 dana.
-- **Karta letava uz kvar uređaja.** U oblačiću letve uz zadnji vodostaj piše kad je
-  mjerni uređaj u kvaru, kad se čeka ručno očitanje ili kad kvar nije provjeren.
-- **Promjena u 24 h na Naslovnoj.** Kad je mjerni uređaj u kvaru, umjesto porasta ili
-  pada piše razlog. Prije je i vrijednost iz kvara ulazila u promjenu.
+- **Karta na kartici letve.** U oblačiću uz zadnji vodostaj piše kad je mjerni
+  uređaj u kvaru, kad se čeka ručno očitanje ili kad kvar nije provjeren.
+- **Promjena u 24 h na Naslovnoj.** Kad je mjerni uređaj u kvaru ili kvar još nije
+  provjeren, umjesto porasta ili pada piše razlog. Prije je i vrijednost iz kvara
+  ulazila u promjenu.
 - **Pomoćnik i kvar uređaja.** Najviši i najniži vodostaj razdoblja računa bez sati u
   kvaru i kaže koliko ih je izostavio. Javlja i česte lažne skokove uređaja.
 - **Valovi u historijatu.** Rupa u podacima dulja od tri dana više ne produlji val.
   Trajanje tada ide do zadnjeg mjerenja, uz znak +.
-- **Vraćanje ispravka očitanja.** Uz stari broj vrati se i način mjerenja i napomena
-  protoka te protok izračunat iz krivulje.
+- **Vraćanje ispravka očitanja.** Uz stari broj vrate se i način mjerenja i napomena
+  protoka te protok izračunat iz krivulje, ako su još u povijesti izmjena. Prije
+  potvrde piše koliko je očitanja netko mijenjao poslije ispravka, jer vraćanje
+  poništava i to.
 - **Snimke korita iz HIS-2000.** Uvoz izvoza postaje više ne prepiše snimku koja već
   postoji i ne upiše snimku kojoj ne zna visinski sustav. Za svaku kaže zašto.
 - **Upis i popis očitanja u Pomoći.** Koraci pokazuju gumbe kakvi su u programu, a
