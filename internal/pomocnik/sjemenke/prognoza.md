@@ -251,7 +251,9 @@ vremenu dolaska vala, jer se dan kasnije opet slažu.
   `snow_water_mm` s `thresholds_mm`. Kad je
   `alarm` upaljen („Kiša i topljenje na puno snijega!”), to stavi na
   početak odgovora s razlogom (koliko vode stiže idućih 5 dana i koliko
-  je od toga otopljeni snijeg).
+  je od toga otopljeni snijeg). Kad uz sliv stoji `melt_alarm_not_checked`,
+  reci da upozorenje na topljenje nije provjereno i zašto; ne reci da
+  opasnosti nema.
 - Nakon kiše dnevni model zna pretjerati s porastom; tada ga čitaj kao
   gornju granicu i reci to.
 

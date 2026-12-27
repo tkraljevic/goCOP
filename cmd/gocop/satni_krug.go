@@ -137,8 +137,9 @@ type satniKrug struct {
 	posluzitelj arhivaKisomjera
 	razmjenaArh *razmjenaArhive // nil bez arhive
 	podaci      string          // stablo izvornih datoteka arhive; prazno bez njega
-	objavi      func(context.Context, *prognoza.Ishod)
+	objavi      func(context.Context, *prognoza.Ishod) error
 	svjeza      *svjezaArhiva // dnevno ulaganje svježih podataka; nil bez njega
+	rokStrane   time.Duration // rok jedne strane prognoze; prazno znači podjelu minute na sve izvore
 
 	kisUlozeno  string          // dan zadnjeg ulaganja mjerenja u arhivu
 	kisCekaju   []string        // letve tog dana koje još nisu izgrađene i izdane
@@ -175,10 +176,13 @@ func (k *satniKrug) bezIzdanja(sat time.Time) bool {
 	return !ima || zadnje < sat.Unix()/3600
 }
 
+// rokStranihPrognoza je najveće ukupno vrijeme za sve strane prognoze u jednom krugu
+const rokStranihPrognoza = time.Minute
+
 // vrti je jedan krug. Tijelo je premješteno iz main bez izmjena, pa
 // ovisnosti nose ista imena kao ondje.
 func (k *satniKrug) vrti(ctx context.Context) {
-	javniUvoznik, peersService, pb := k.uvoznik, k.mreza, k.prognoze
+	javniUvoznik, peersService := k.uvoznik, k.mreza
 	oborineUvoznik, kisUvoznik := k.oborine, k.kisomjeri
 	if k.svjeza != nil {
 		// Svježa arhiva ide u pozadini: gradnja i izdavanje letvi traju, a
@@ -192,16 +196,9 @@ func (k *satniKrug) vrti(ctx context.Context) {
 		javniUvoznik.Redak("prognozu izdaje drugo računalo; izdanje stiže razmjenom")
 		return
 	}
-	// Tuđe prognoze: svaka se čita svaki krug, a zapisuje samo novo; greška
-	// jedne ne zaustavlja ostale
-	potrosnja.Korak(ctx, potrosnja.KorakTudePrognoze, func(ctx context.Context) {
-		hu, otkazi := context.WithTimeout(ctx, time.Minute)
-		defer otkazi()
-		for _, iz := range stranePrognoze() {
-			javniUvoznik.Korak(iz.korak, iz.postotak)
-			preuzmiStranuPrognozu(hu, javniUvoznik, pb, iz)
-		}
-	})
+	// Tuđe prognoze: svaka se čita svaki krug s vlastitim rokom, a zapisuje
+	// samo novo; spor ili pokvaren izvor ne zaustavlja ostale
+	potrosnja.Korak(ctx, potrosnja.KorakTudePrognoze, k.preuzmiStranePrognoze)
 	if oborineUvoznik != nil {
 		potrosnja.Korak(ctx, potrosnja.KorakOborine, k.preuzmiOborine)
 	}
@@ -210,6 +207,22 @@ func (k *satniKrug) vrti(ctx context.Context) {
 		potrosnja.Korak(ctx, potrosnja.KorakKisomjeri, k.preuzmiKisomjere)
 	}
 	potrosnja.Korak(ctx, potrosnja.KorakIzracun, k.izracunajIIzdaj)
+}
+
+// preuzmiStranePrognoze čita svaku tuđu prognozu s vlastitim rokom i zatvara
+// ga odmah poslije izvora, tako da spor izvor ne potroši vrijeme ostalima.
+func (k *satniKrug) preuzmiStranePrognoze(ctx context.Context) {
+	izvori := stranePrognoze()
+	rok := k.rokStrane
+	if rok <= 0 {
+		rok = rokStranihPrognoza / time.Duration(len(izvori))
+	}
+	for _, iz := range izvori {
+		k.uvoznik.Korak(iz.korak, iz.postotak)
+		c, otkazi := context.WithTimeout(ctx, rok)
+		preuzmiStranuPrognozu(c, k.uvoznik, k.prognoze, iz)
+		otkazi()
+	}
 }
 
 // preuzmiOborine preuzme satne oborine za kišomjere (Open-Meteo)
@@ -454,8 +467,7 @@ func (k *satniKrug) izracunajIIzdaj(ctx context.Context) {
 		javniUvoznik.Redak("prognoza: zapis: %v", err)
 		return
 	}
-	objaviIzdanje(ctx, ishod)
-	javiIzdanje(javniUvoznik, ishod)
+	javiIzdanje(javniUvoznik, ishod, objaviIzdanje(ctx, ishod))
 }
 
 // javiPreskoceno kaže zašto krug nije izdao novu prognozu. Kad stoji jer
@@ -476,14 +488,22 @@ func javiPreskoceno(uvoznik *javnivodostaji.Uvoznik, ishod *prognoza.Ishod) {
 	uvoznik.Redak("%s", poruka)
 }
 
-// javiIzdanje upisuje u dnevnik kruga za koji je sat prognoza izdana, s
-// koliko letvi i vrijednosti, letve bez prognoze i upozorenja izdanja
-func javiIzdanje(uvoznik *javnivodostaji.Uvoznik, ishod *prognoza.Ishod) {
+// javiIzdanje upisuje u dnevnik kruga za koji je sat prognoza izdana (ili da
+// je izračunata ali nije zapisana za razmjenu), s koliko letvi i vrijednosti,
+// letve bez prognoze i upozorenja izdanja
+func javiIzdanje(uvoznik *javnivodostaji.Uvoznik, ishod *prognoza.Ishod, objaviErr error) {
 	koliko := letveIVrijednosti(ishod.Letvi(), len(ishod.Izdane))
-	log.Printf("prognoza: izdana za %s UTC (%.0f h unatrag), %s",
-		time.Unix(ishod.Sada*3600, 0).UTC().Format("2006-01-02 15:04"), ishod.Zaostatak(time.Now()).Hours(), koliko)
-	uvoznik.Redak("prognoza izdana za %s, %s",
-		time.Unix(ishod.Sada*3600, 0).In(models.Zagreb).Format("2.1. u 15:04"), koliko)
+	satUTC := time.Unix(ishod.Sada*3600, 0).UTC().Format("2006-01-02 15:04")
+	satHR := time.Unix(ishod.Sada*3600, 0).In(models.Zagreb).Format("2.1. u 15:04")
+	if objaviErr != nil {
+		log.Printf("prognoza: izračunata za %s UTC (%.0f h unatrag), %s, ali nije zapisana za razmjenu",
+			satUTC, ishod.Zaostatak(time.Now()).Hours(), koliko)
+		uvoznik.Redak("prognoza je izračunata za %s (%s), ali nije zapisana za razmjenu; ostala je na ovom računalu", satHR, koliko)
+	} else {
+		log.Printf("prognoza: izdana za %s UTC (%.0f h unatrag), %s",
+			satUTC, ishod.Zaostatak(time.Now()).Hours(), koliko)
+		uvoznik.Redak("prognoza izdana za %s, %s", satHR, koliko)
+	}
 	for letva, zasto := range ishod.BezPrognoze {
 		uvoznik.Redak("bez prognoze %s: %v", letva, zasto)
 	}

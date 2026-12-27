@@ -269,3 +269,54 @@ func TestZnanjeSjemenke(t *testing.T) {
 		t.Error("Sjemenke bez baze")
 	}
 }
+
+// Alati koji brišu ili zamjenjuju postojeće podatke imaju DestructiveHint=true,
+// a alat koji samo dodaje nove zapise ima false; alat čiji ponovljen isti
+// poziv opet mijenja tekst ima IdempotentHint=false.
+func TestMCPAlatiUpisaOznake(t *testing.T) {
+	zelim := map[string]struct {
+		brise      bool
+		idempotent bool
+	}{
+		"update_station":           {brise: true, idempotent: true},
+		"set_watercourse_line":     {brise: true, idempotent: true},
+		"correct_journal_entries":  {brise: true, idempotent: false},
+		"record_manual_readings":   {brise: false, idempotent: true},
+		"correct_station_readings": {brise: true, idempotent: true},
+	}
+	alati := AlatiUpisa(IzvoriUpisa{})
+	if len(alati) != len(zelim) {
+		t.Fatalf("broj alata za upis %d, u provjeri %d", len(alati), len(zelim))
+	}
+	for _, a := range alati {
+		o, ima := zelim[a.Ime]
+		if !ima {
+			t.Fatalf("novi alat za upis %q nije naveden u provjeri oznaka", a.Ime)
+		}
+		mt := alatMCP(a)
+		if mt.Annotations == nil || mt.Annotations.DestructiveHint == nil {
+			t.Fatalf("alat %s nema MCP oznake", a.Ime)
+		}
+		if mt.Annotations.ReadOnlyHint {
+			t.Errorf("alat za upis %s ima ReadOnlyHint=true", a.Ime)
+		}
+		if *mt.Annotations.DestructiveHint != o.brise {
+			t.Errorf("alat %s: DestructiveHint=%v, želim %v", a.Ime, *mt.Annotations.DestructiveHint, o.brise)
+		}
+		if mt.Annotations.IdempotentHint != o.idempotent {
+			t.Errorf("alat %s: IdempotentHint=%v, želim %v", a.Ime, mt.Annotations.IdempotentHint, o.idempotent)
+		}
+	}
+	// Alat za upis bez zadanog učinka ne smije proći registraciju servisa.
+	izvedba := func(context.Context, Korisnik, json.RawMessage) (any, error) { return nil, nil }
+	bezUcinka := Alat{Ime: "novi_upis", Opis: "probni", Modul: Uvijek, Upis: true, Ulaz: json.RawMessage(`{}`), Izvedi: izvedba}
+	if _, err := Novi(Postavke{Alati: []Alat{bezUcinka}, Moduli: lazneVidljivosti{}, Zapis: &lazniZapis{}}); err == nil {
+		t.Error("novi alat za upis bez Ucinak prošao je Novi")
+	}
+	// Alat koji samo čita i SamoMCP ostaje ne-destruktivan i idempotentan.
+	cita := Alat{Ime: "get_proba", Opis: "probni", Modul: Uvijek, SamoCita: true, SamoMCP: true, Ulaz: json.RawMessage(`{}`), Izvedi: izvedba}
+	mc := alatMCP(cita)
+	if !mc.Annotations.ReadOnlyHint || *mc.Annotations.DestructiveHint || !mc.Annotations.IdempotentHint || mc.Meta[OznakaSamoMCP] != true {
+		t.Errorf("alat koji samo čita: %+v %+v", mc.Annotations, mc.Meta)
+	}
+}

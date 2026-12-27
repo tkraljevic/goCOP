@@ -1,8 +1,11 @@
 package snijeg
 
 import (
+	"bytes"
 	"errors"
+	"log"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -241,6 +244,103 @@ func TestSlivoviUpozorenjeBez(t *testing.T) {
 	p = noviProbniIzvor()
 	if sl, err := p.izvor().Slivovi(); err != nil || sl[0].Alarm != nil || !sl[0].PunoZaDoba {
 		t.Errorf("bez izvora vode: %v", err)
+	}
+}
+
+// Kad se razine iz arhive ili voda za 5 dana ne daju pročitati, ili povijesti
+// kiše nema dovoljno, sliv s neobično puno snijega dobije obavijest da
+// upozorenje na topljenje nije provjereno i zašto; slivovi bez puno snijega
+// ostaju prazni, a ista greška baze ne puni dnevnik pri svakom čitanju.
+func TestSlivoviUpozorenjeNeprovjereno(t *testing.T) {
+	var dnevnik bytes.Buffer
+	stariIzlaz := log.Writer()
+	log.SetOutput(&dnevnik)
+	t.Cleanup(func() { log.SetOutput(stariIzlaz) })
+
+	// 1. Greška arhive: tekst greške ide samo u dnevnik, jednom dok je ista.
+	p := noviProbniIzvor()
+	iz := p.izvor()
+	v := &probnaVoda{voda: vodaDana(32, "A", "B"), kisa: vodaDana(20, "A", "B"), greskaPovijesti: errors.New("sqlite zaključan")}
+	v.dodaj(iz)
+	sl, err := iz.Slivovi()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const ocekivanoCitanje = "Upozorenje na topljenje nije provjereno. Podaci se trenutačno ne daju pročitati."
+	if sl[0].AlarmNeprovjeren != ocekivanoCitanje {
+		t.Errorf("A uz grešku arhive: %q", sl[0].AlarmNeprovjeren)
+	}
+	if strings.Contains(sl[0].AlarmNeprovjeren, "sqlite") {
+		t.Errorf("greška baze ne smije u korisničku poruku: %q", sl[0].AlarmNeprovjeren)
+	}
+	if sl[1].AlarmNeprovjeren != "" || sl[2].AlarmNeprovjeren != "" || sl[3].AlarmNeprovjeren != "" {
+		t.Errorf("sliv bez puno snijega ne smije dobiti obavijest: %q %q %q", sl[1].AlarmNeprovjeren, sl[2].AlarmNeprovjeren, sl[3].AlarmNeprovjeren)
+	}
+	// Ponovno otvaranje stranice i novo računanje uz istu grešku ne smiju ponavljati redak u dnevniku.
+	if _, err := iz.Slivovi(); err != nil {
+		t.Fatal(err)
+	}
+	iz.Zaboravi()
+	if _, err := iz.Slivovi(); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(dnevnik.String(), "sqlite zaključan"); n != 1 {
+		t.Errorf("greška arhive u dnevniku %d puta, želim 1:\n%s", n, dnevnik.String())
+	}
+
+	// 2. Greška vode za idućih pet dana: isto objašnjenje, bez ponavljanja u dnevniku.
+	v.greskaPovijesti = nil
+	v.greskaVode = errors.New("baza oborina ne odgovara")
+	iz.Zaboravi()
+	sl, err = iz.Slivovi()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sl[0].AlarmNeprovjeren != ocekivanoCitanje || sl[1].AlarmNeprovjeren != "" {
+		t.Errorf("greška vode: A=%q B=%q", sl[0].AlarmNeprovjeren, sl[1].AlarmNeprovjeren)
+	}
+	iz.Zaboravi()
+	if _, err := iz.Slivovi(); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(dnevnik.String(), "baza oborina ne odgovara"); n != 1 {
+		t.Errorf("greška vode u dnevniku %d puta, želim 1:\n%s", n, dnevnik.String())
+	}
+
+	// 3. Kad podaci opet rade, pravo upozorenje radi kao prije i obavijest nestaje.
+	v.greskaVode = nil
+	iz.Zaboravi()
+	sl, err = iz.Slivovi()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sl[0].Alarm == nil || sl[0].AlarmNeprovjeren != "" {
+		t.Errorf("nakon oporavka: alarm=%+v neprovjeren=%q", sl[0].Alarm, sl[0].AlarmNeprovjeren)
+	}
+
+	// 4. Premalo godina povijesti kiše na ovom računalu.
+	p2 := noviProbniIzvor()
+	iz2 := p2.izvor()
+	iz2.Voda = func(int64) (map[string]prognoza.DnevniNiz, map[string]prognoza.DnevniNiz, error) {
+		return vodaDana(32, "A", "B"), vodaDana(20, "A", "B"), nil
+	}
+	iz2.PovijestVode = func() (map[string]prognoza.DnevniNiz, error) {
+		out := map[string]prognoza.DnevniNiz{}
+		for _, s := range Oznake() {
+			out[prognoza.OborinaKljuc(s)] = nizGodina(2020, 2024) // samo 4 pune godine (< 20)
+		}
+		return out, nil
+	}
+	sl2, err := iz2.Slivovi()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const ocekivanoNiz = "Upozorenje na topljenje nije provjereno. Na ovom računalu nema dovoljno dugog niza kiše."
+	if sl2[0].Alarm != nil || sl2[0].AlarmNeprovjeren != ocekivanoNiz {
+		t.Errorf("kratak niz: alarm=%+v neprovjeren=%q", sl2[0].Alarm, sl2[0].AlarmNeprovjeren)
+	}
+	if sl2[1].AlarmNeprovjeren != "" {
+		t.Errorf("sliv bez puno snijega dobio obavijest: %q", sl2[1].AlarmNeprovjeren)
 	}
 }
 

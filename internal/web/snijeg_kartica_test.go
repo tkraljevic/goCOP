@@ -163,6 +163,47 @@ func TestKarticaSnijegaZaOvoDoba(t *testing.T) {
 	}
 }
 
+// Kad upozorenje na topljenje nije provjereno, obavijest se vidi uz sliv na
+// kartici na Naslovnoj i na stranici Slivovi, bez okvira prave opasnosti.
+func TestKarticaSnijegaNeprovjereno(t *testing.T) {
+	sad := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
+	sa := stanjaSnijega(sad.Unix()/86400 - 1)
+	const tekst = "Upozorenje na topljenje nije provjereno. Na ovom računalu nema dovoljno dugog niza kiše."
+	sa[0].PunoZaDoba = true
+	sa[0].AlarmNeprovjeren = tekst
+
+	k := karticaSnijega(sa, sad, "")
+	o := novaOkolinaNaslovne(t)
+	var b bytes.Buffer
+	if err := o.h.tmpl.ExecuteTemplate(&b, "karticaNaslovne", k); err != nil {
+		t.Fatal(err)
+	}
+	html := b.String()
+	if strings.Count(html, tekst) != 1 {
+		t.Errorf("Naslovna: obavijest se pojavljuje %d puta, želim 1", strings.Count(html, tekst))
+	}
+	if strings.Contains(html, "snijeg-alarm") {
+		t.Error("neprovjereno ne smije paliti okvir prave opasnosti")
+	}
+
+	sk := SkupinaKisomjera{
+		Sliv:   models.Sliv{Oznaka: "A", Naziv: "Drava iznad Borla"},
+		Snijeg: snijegSliva(sa[0], "Drava iznad Borla", sad),
+	}
+	skB := SkupinaKisomjera{
+		Sliv:   models.Sliv{Oznaka: "B", Naziv: "Mura"},
+		Snijeg: snijegSliva(sa[1], "Mura", sad),
+	}
+	htmlSlivovi := iscrtaj(t, "slivovi.html", SlivoviPageData{
+		CurrentUser: &models.User{FullName: "P"},
+		Permissions: &models.UserPermissions{},
+		Skupine:     []SkupinaKisomjera{sk, skB},
+	})
+	if strings.Count(htmlSlivovi, tekst) != 1 {
+		t.Errorf("Slivovi: obavijest se pojavljuje %d puta, želim 1", strings.Count(htmlSlivovi, tekst))
+	}
+}
+
 // Redak bez podataka, bez pragova i bez snijega; SNOWGRID koji kasni.
 func TestRedakSnijegaRubovi(t *testing.T) {
 	s, _ := snijeg.AlpskiSliv("B")

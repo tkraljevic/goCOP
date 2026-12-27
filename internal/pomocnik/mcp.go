@@ -167,12 +167,13 @@ func (m *MCP) posluzitelj(ctx context.Context, k Korisnik) (*mcp.Server, error) 
 	return srv, nil
 }
 
-// alatMCP je alat kako ga vidi program s modelom. Alat za upis ništa ne
-// briše, a ponovljen upis istih podataka ništa ne udvostruči.
+// alatMCP je alat kako ga vidi program s modelom. DestructiveHint prati briše
+// li ili zamjenjuje alat postojeće podatke (Alat.Ucinak), a IdempotentHint je
+// isključen kad ponovljen isti poziv može još jednom promijeniti stanje.
 func alatMCP(a Alat) *mcp.Tool {
-	nista := false
+	brise := a.Upis && a.Ucinak == UpisMijenja
 	t := &mcp.Tool{Name: a.Ime, Description: a.Opis, InputSchema: a.Ulaz,
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: a.SamoCita, IdempotentHint: true, DestructiveHint: &nista}}
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: a.SamoCita, IdempotentHint: !a.Neidempotentan, DestructiveHint: &brise}}
 	if a.SamoMCP {
 		t.Meta = mcp.Meta{OznakaSamoMCP: true}
 	}

@@ -62,6 +62,17 @@ func (k Korisnik) provjeri() error {
 // pravima. Ulaz je JSON prema shemi alata.
 type Izvedba func(ctx context.Context, k Korisnik, ulaz json.RawMessage) (any, error)
 
+// UcinakUpisa opisuje mijenja li alat za upis postojeće podatke ili samo
+// dodaje nove zapise; za alate koji upisuju mora biti izričito zadan i
+// određuje MCP oznaku DestructiveHint.
+type UcinakUpisa uint8
+
+const (
+	UpisNeodredjen UcinakUpisa = iota // nulta vrijednost: nije rečeno briše li ili zamjenjuje
+	UpisSamoDodaje                    // samo dodaje nove zapise (DestructiveHint: false)
+	UpisMijenja                       // briše ili zamjenjuje postojeće podatke (DestructiveHint: true)
+)
+
 // Alat je jedan alat sloja: ime na engleskom (kao u planu treninga), opis
 // na hrvatskom, modul iz models.Modules ili Uvijek, JSON shema ulaza. Alat
 // ili samo čita (SamoCita) ili upisuje (Upis), nikad oboje ni nijedno.
@@ -70,14 +81,16 @@ type Izvedba func(ctx context.Context, k Korisnik, ulaz json.RawMessage) (any, e
 // ga ne dobiva, i kad samo čita (npr. velik izlaz koji mali model lako
 // krivo pročita). Da ga dobije i Letvica, dovoljno je maknuti SamoMCP.
 type Alat struct {
-	Ime      string
-	Opis     string
-	Modul    string
-	SamoCita bool
-	Upis     bool
-	SamoMCP  bool
-	Ulaz     json.RawMessage
-	Izvedi   Izvedba
+	Ime            string
+	Opis           string
+	Modul          string
+	SamoCita       bool
+	Upis           bool
+	Ucinak         UcinakUpisa // obavezan za alate s Upis == true
+	Neidempotentan bool        // ponovljen isti poziv može opet promijeniti stanje (IdempotentHint: false)
+	SamoMCP        bool
+	Ulaz           json.RawMessage
+	Izvedi         Izvedba
 }
 
 // Vidljivost je isto pravilo vidljivosti modula kao izbornik na webu
@@ -159,7 +172,22 @@ func provjeriAlat(a *Alat) error {
 	if !json.Valid(a.Ulaz) {
 		return fmt.Errorf("alat %s: shema ulaza nije valjan JSON", a.Ime)
 	}
+	if err := provjeriUpis(a); err != nil {
+		return err
+	}
 	return provjeriModul(a)
+}
+
+// provjeriUpis osigurava da svaki alat za upis izričito kaže briše li ili
+// zamjenjuje postojeće podatke, a da alat koji samo čita to polje ne postavlja.
+func provjeriUpis(a *Alat) error {
+	if a.Upis && a.Ucinak != UpisSamoDodaje && a.Ucinak != UpisMijenja {
+		return fmt.Errorf("alat %s: alat za upis mora navesti Ucinak (UpisSamoDodaje ili UpisMijenja)", a.Ime)
+	}
+	if a.SamoCita && a.Ucinak != UpisNeodredjen {
+		return fmt.Errorf("alat %s: alat koji samo čita ne postavlja Ucinak", a.Ime)
+	}
+	return nil
 }
 
 // provjeriModul: modul alata je Uvijek ili jedan iz models.Modules

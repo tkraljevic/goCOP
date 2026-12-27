@@ -53,6 +53,7 @@ func TestIzvozPitanja(t *testing.T) {
 		t.Fatalf("%d redaka, želi 2:\n%s", len(retci), sadrzaj)
 	}
 	brojke := map[string]bool{}
+	oznake := map[string]bool{}
 	for _, r := range retci {
 		var x map[string]any
 		if err := json.Unmarshal([]byte(r), &x); err != nil {
@@ -61,10 +62,27 @@ func TestIzvozPitanja(t *testing.T) {
 		if len(x) != 11 || x["autor_pitanja"] != "korisnik" || x["stranica"] != "/prognoze" || x["skup"] != "" || !strings.HasPrefix(x["id"].(string), "korisnik-") {
 			t.Errorf("redak %s", r)
 		}
+		oznake[x["id"].(string)] = true
 		brojke[x["pitanje"].(string)] = x["brojke"].(bool)
+	}
+	if len(oznake) != 2 {
+		t.Errorf("dva pitanja dobila su istu oznaku: %v", oznake)
 	}
 	if brojke["Što znači ljubičasta crta?"] || !brojke["Koliko je bilo jutros?"] {
 		t.Errorf("oznaka brojki: %v", brojke)
+	}
+}
+
+// Dva pitanja nastala u istoj minuti dijele prvih osam znakova UUIDv7 oznake,
+// pa izvoz mora nositi cijelu oznaku prijave kako ne bi dobila isti id.
+func TestIzvozPitanjaCijelaOznaka(t *testing.T) {
+	a := redakZaUcenje(&models.PrijavaGreske{ID: "019a2b3c-0001-7000-8000-000000000001"})
+	b := redakZaUcenje(&models.PrijavaGreske{ID: "019a2b3c-0001-7000-8000-000000000002"})
+	if a.ID != "korisnik-019a2b3c-0001-7000-8000-000000000001" || b.ID != "korisnik-019a2b3c-0001-7000-8000-000000000002" {
+		t.Errorf("oznake: %q i %q", a.ID, b.ID)
+	}
+	if a.ID == b.ID {
+		t.Errorf("različita pitanja dobila su istu oznaku %q", a.ID)
 	}
 }
 

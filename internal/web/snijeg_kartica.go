@@ -61,6 +61,7 @@ type RedakSnijega struct {
 	Popuna               float64 // traka, % širine
 	Crtice               []CrticaTrake
 	Opis                 string // traka riječima, za čitač zaslona
+	AlarmNeprovjeren     string // obavijest kad upozorenje na topljenje nije provjereno
 }
 
 // rijetkoSnijega: „jednom u 3 zime”, „jednom u 5 zima”, „jednom u 10 zima”
@@ -177,7 +178,8 @@ func mmVode(v float64) string { return brojHRf(math.Round(v), 0) + " mm vode" }
 
 // redakSnijega slaže redak međusliva
 func redakSnijega(s snijeg.StanjeSliva) RedakSnijega {
-	r := RedakSnijega{Naziv: s.Naziv, Podrucje: s.Podrucje, URL: "/slivovi#sliv-" + s.Oznaka, Mm: "—", Trend: s.Trend}
+	r := RedakSnijega{Naziv: s.Naziv, Podrucje: s.Podrucje, URL: "/slivovi#sliv-" + s.Oznaka, Mm: "—", Trend: s.Trend,
+		AlarmNeprovjeren: s.AlarmNeprovjeren}
 	if !s.Ima {
 		r.Opis = "nema podataka o snijegu"
 		return r
