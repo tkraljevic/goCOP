@@ -61,6 +61,12 @@ drugog ispravka istog razdoblja.
 Stariji zapis bez spremljene vrijednosti ne može se vratiti; alat ga broji
 u `not_restorable`.
 
+`later_edits` je broj očitanja koja je netko mijenjao rukom ili poslije
+ispravka, ili ih je obrisao. Vraćanje poništava i tu izmjenu. Prije potvrde to
+reci korisniku i pokaži primjere s `later_edit`: `old` je broj koji je sada na
+očitanju, a `new` onaj koji se vraća. Kad ta izmjena treba ostati, suzi
+razdoblje.
+
 ## Odbijenice
 
 - Korisnik nije globalni administrator: reci mu da ispravak radi samo

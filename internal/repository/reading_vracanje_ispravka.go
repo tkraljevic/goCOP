@@ -3,8 +3,10 @@ package repository
 // Vraćanje ispravka preuzetih očitanja (Odluke (10. 12. 2026.)): stara
 // vrijednost iz traga ispravka (models.TragIspravka) vraća se na očitanje,
 // zajedno s podrijetlom protoka i protokom izračunatim krivuljom iz povijesti
-// izmjena, dok ostala polja očitanja (i naknadno upisani protok druge osobe)
-// ostaju netaknuta. Očitanje koje je ispravak obrisao upisuje se ponovno iz
+// izmjena; druga polja očitanja ostaju. Vraća se i kad je istu vrijednost
+// poslije ispravka netko promijenio ili očitanje obrisao: ta se izmjena tada
+// gubi, pa je plan broji posebno (Mijenjano), da se vidi prije potvrde.
+// Očitanje koje je ispravak obrisao upisuje se ponovno iz
 // zadnje verzije u knjizi, s vraćenom vrijednošću. Uz vodostaj se vraća i
 // vrijednost mjernog uređaja, pa očitanje opet vrijedi kao preuzeto. Trag
 // ostaje, s oznakom da je vodostaj vraćen. Trag bez broja (stariji zapis) ne
@@ -19,6 +21,7 @@ import (
 	"errors"
 	"log"
 	"math"
+	"slices"
 	"time"
 
 	"gocop/internal/ledger"
@@ -34,7 +37,9 @@ type StavkaVracanja struct {
 	Kad        time.Time
 	Protok     bool
 	Vrijednost float64
-	SirovoCm   *int // vrijednost mjernog uređaja, kad je trag ima
+	Sadasnja   *float64 // što je na očitanju sada; nil kad vrijednosti ili očitanja nema
+	Mijenjano  bool     // sadašnje stanje nije od tog ispravka, nego od kasnije ili ručne izmjene
+	SirovoCm   *int     // vrijednost mjernog uređaja, kad je trag ima
 	Obrisano   *models.Reading
 }
 
@@ -43,6 +48,7 @@ type BrojVracanja struct {
 	Letva          string
 	Vraca          int // vrijednost se vraća na očitanje
 	Ponovno        int // od toga očitanja koja se upisuju ponovno
+	Mijenjano      int // od toga ona kojima se gubi kasnija ili ručna izmjena
 	VecVraceno     int // očitanje već ima staru vrijednost
 	BezVrijednosti int // trag bez broja ili bez očitanja: ne može se vratiti
 }
@@ -56,6 +62,7 @@ type tragVracanja struct {
 	ocitanje   string
 	sirovo     sql.NullInt64
 	vraceno    bool
+	ispravak   string // oznaka potvrde ili models.RucnaIzmjena
 }
 
 // PlanVracanja nalazi tragove ispravka odabrane veličine (protok ili
@@ -95,7 +102,7 @@ func poljeTraga(protok bool) string {
 
 // tragoviIspravka čita tragove ispravka letve u razdoblju, redom vremena.
 func (r *ReadingRepository) tragoviIspravka(ctx context.Context, letva, polje string, od, do time.Time, oznaka string) ([]tragVracanja, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT id, kad, polje, vrijednost, ocitanje, sirovo_cm, vraceno FROM odbacena_ocitanja
+	rows, err := r.db.QueryContext(ctx, `SELECT id, kad, polje, vrijednost, ocitanje, sirovo_cm, vraceno, ispravak FROM odbacena_ocitanja
 		WHERE letva = ? AND polje = ? AND kad BETWEEN ? AND ? AND (? = '' OR ispravak = ?)
 		ORDER BY kad`, models.Reading{StationID: letva}.GaugeKey(), polje, od.UTC(), do.UTC(), oznaka, oznaka)
 	if err != nil {
@@ -105,7 +112,7 @@ func (r *ReadingRepository) tragoviIspravka(ctx context.Context, letva, polje st
 	var out []tragVracanja
 	for err == nil && rows.Next() {
 		var t tragVracanja
-		err = rows.Scan(&t.id, &t.kad, &t.polje, &t.vrijednost, &t.ocitanje, &t.sirovo, &t.vraceno)
+		err = rows.Scan(&t.id, &t.kad, &t.polje, &t.vrijednost, &t.ocitanje, &t.sirovo, &t.vraceno, &t.ispravak)
 		out = append(out, t)
 	}
 	return procitano(out, rows, err)
@@ -113,11 +120,11 @@ func (r *ReadingRepository) tragoviIspravka(ctx context.Context, letva, polje st
 
 // stavkaVracanja odlučuje o jednom tragu i broji ga u b.
 func (r *ReadingRepository) stavkaVracanja(ctx context.Context, t tragVracanja, sifra string, b *BrojVracanja) (StavkaVracanja, bool, error) {
-	if !t.vrijednost.Valid || t.ocitanje == "" {
+	switch {
+	case !t.vrijednost.Valid || t.ocitanje == "":
 		b.BezVrijednosti++
 		return StavkaVracanja{}, false, nil
-	}
-	if t.vraceno {
+	case t.vraceno:
 		b.VecVraceno++
 		return StavkaVracanja{}, false, nil
 	}
@@ -128,19 +135,62 @@ func (r *ReadingRepository) stavkaVracanja(ctx context.Context, t tragVracanja, 
 		return s, false, err
 	}
 	if rd == nil {
-		return r.ponovniUpis(ctx, s, b)
+		return r.ponovniUpis(ctx, s, t, b)
 	}
 	if s.ima(*rd) {
 		b.VecVraceno++
 		return s, false, nil
 	}
+	return r.zaVracanje(ctx, s, rd, t, b)
+}
+
+// zaVracanje dopisuje stavci što je na očitanju sada (rd, nil kad ga nema) i
+// je li to od kasnije ili ručne izmjene, koju bi vraćanje poništilo, i broji
+// je u b. Kad je na očitanju već broj koji se vraća, ništa se ne gubi.
+func (r *ReadingRepository) zaVracanje(ctx context.Context, s StavkaVracanja, rd *models.Reading, t tragVracanja, b *BrojVracanja) (StavkaVracanja, bool, error) {
+	povijest, err := r.povijestOcitanja(ctx, s.Ocitanje)
+	if err != nil {
+		return s, false, err
+	}
+	if rd != nil {
+		s.Sadasnja = s.velicina(*rd)
+	}
+	gubiSe := !istiBroj(s.Sadasnja, &s.Vrijednost)
+	s.Mijenjano = gubiSe && (t.ispravak == models.RucnaIzmjena || s.mijenjanoPoslije(rd, povijest))
 	b.Vraca++
+	if s.Mijenjano {
+		b.Mijenjano++
+	}
 	return s, true, nil
 }
 
-// ponovniUpis: očitanja koje je ispravak obrisao više nema, pa se vraća
-// iz zadnje verzije u knjizi; bez nje se ne može vratiti
-func (r *ReadingRepository) ponovniUpis(ctx context.Context, s StavkaVracanja, b *BrojVracanja) (StavkaVracanja, bool, error) {
+// mijenjanoPoslije javlja da na očitanju nije ono što je ispravak ostavio:
+// u povijesti (od najnovije) ispravak je prva verzija poslije zadnje sa
+// starom vrijednošću. Kad stare vrijednosti u povijesti nema, ne zna se, pa
+// se ne tvrdi da je mijenjano.
+func (s StavkaVracanja) mijenjanoPoslije(rd *models.Reading, povijest []models.Reading) bool {
+	i := slices.IndexFunc(povijest, s.odgovaraPrije)
+	if i <= 0 {
+		return false
+	}
+	return rd == nil || !istiBroj(s.velicina(*rd), s.velicina(povijest[i-1]))
+}
+
+// velicina je protok ili vodostaj očitanja, prema tome što se vraća.
+func (s StavkaVracanja) velicina(rd models.Reading) *float64 {
+	switch {
+	case s.Protok:
+		return rd.FlowM3s
+	case rd.LevelCm == nil:
+		return nil
+	}
+	cm := float64(*rd.LevelCm)
+	return &cm
+}
+
+// ponovniUpis: očitanja više nema (obrisao ga je ispravak ili kasnije neka
+// osoba), pa se vraća iz zadnje verzije u knjizi; bez nje se ne može vratiti
+func (r *ReadingRepository) ponovniUpis(ctx context.Context, s StavkaVracanja, t tragVracanja, b *BrojVracanja) (StavkaVracanja, bool, error) {
 	obrisano, err := r.zadnjaVerzijaOcitanja(ctx, s.Ocitanje)
 	if err != nil {
 		return s, false, err
@@ -150,9 +200,8 @@ func (r *ReadingRepository) ponovniUpis(ctx context.Context, s StavkaVracanja, b
 		return s, false, nil
 	}
 	s.Obrisano = obrisano
-	b.Vraca++
 	b.Ponovno++
-	return s, true, nil
+	return r.zaVracanje(ctx, s, nil, t, b)
 }
 
 // ima: očitanje već nosi vrijednost koja se vraća. Vodostaj uz trag s
@@ -241,25 +290,36 @@ func (r *ReadingRepository) vratiNaOcitanje(ctx context.Context, tx *sql.Tx, s S
 }
 
 // prijeIspravka nalazi u povijesti izmjena zadnju verziju očitanja sa starom
-// vrijednošću prije ispravka; nil kad je u knjizi nema. Nečitljiva verzija se
-// preskače: stara vrijednost stoji u tragu, pa zbog nje ne staje vraćanje
-// cijelog niza.
+// vrijednošću prije ispravka; nil kad je u knjizi nema.
 func (r *ReadingRepository) prijeIspravka(ctx context.Context, s StavkaVracanja) (*models.Reading, error) {
-	verzije, err := r.rec.History(ctx, EntityReadings, s.Ocitanje)
+	povijest, err := r.povijestOcitanja(ctx, s.Ocitanje)
 	if err != nil {
 		return nil, err
 	}
+	if i := slices.IndexFunc(povijest, s.odgovaraPrije); i >= 0 {
+		return &povijest[i], nil
+	}
+	return nil, nil
+}
+
+// povijestOcitanja su verzije očitanja iz knjige, od najnovije. Nečitljiva se
+// preskače: stara vrijednost stoji u tragu, pa zbog nje ne staje vraćanje
+// cijelog niza.
+func (r *ReadingRepository) povijestOcitanja(ctx context.Context, id string) ([]models.Reading, error) {
+	verzije, err := r.rec.History(ctx, EntityReadings, id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]models.Reading, 0, len(verzije))
 	for _, v := range verzije {
 		var rd models.Reading
 		if err := json.Unmarshal(v.Payload, &rd); err != nil {
-			log.Printf("vraćanje ispravka: verzija očitanja %s se ne da pročitati: %v", s.Ocitanje, err)
+			log.Printf("vraćanje ispravka: verzija očitanja %s se ne da pročitati: %v", id, err)
 			continue
 		}
-		if s.odgovaraPrije(rd) {
-			return &rd, nil
-		}
+		out = append(out, rd)
 	}
-	return nil, nil
+	return out, nil
 }
 
 // odgovaraPrije javlja nosi li verzija očitanja vrijednost od prije ispravka.
