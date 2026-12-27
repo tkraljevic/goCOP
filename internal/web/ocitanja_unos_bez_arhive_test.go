@@ -50,9 +50,10 @@ func TestSkupniUnosUzZatvorenuArhivu(t *testing.T) {
 	if _, p := pregled(strings.ReplaceAll(ispisLetve, "07.09.2026.", "07.08.2026.")).poruka(t, "error"); p != porukaUnosBezArhive {
 		t.Errorf("poruka za dane iz arhive = %q", p)
 	}
-	// samo neispravni redci: nema se što usporediti, pa se baza i ne čita
-	if m, err := o.h.postojecaOcitanjaZaPregled(context.Background(), o.st, zagreb(2026, 9, 7, 0).AddDate(-3000, 0, 0), zagreb(2026, 7, 1, 0)); err != nil || len(m) != 0 {
-		t.Errorf("razdoblje prije arhive: %d %v", len(m), err)
+	// samo neispravan redak: nema se što usporediti, pa zatvorena arhiva ne smeta
+	odg := pregled("07.08.2026. 03 h    x119\n")
+	if odg.status != http.StatusOK || !strings.Contains(odg.html, "<strong>1</strong><span>ne upisuje se</span>") {
+		t.Errorf("pregled samo s neispravnim retkom: %d %s", odg.status, odg.location)
 	}
 }
 
