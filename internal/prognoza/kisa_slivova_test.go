@@ -158,6 +158,55 @@ func TestKisaSlivaPoslije48(t *testing.T) {
 	}
 }
 
+// Nepotpun zbroj za 72 h ili 48 h nije 0 mm niti djelomični zbroj: zastavice
+// ImaPalo72 i ImaDolazi48 su false, razina se računa samo iz potpunih zbrojeva,
+// a NepotpunaOcjena javlja kad rupa ne dopušta isključiti višu razinu.
+func TestKisaSlivaNepotpuniZbrojevi(t *testing.T) {
+	p := PragoviKise{Dan1: [3]float64{30, 50, 80}, Dan3: [3]float64{40, 60, 100}, Godina: 30}
+	sliv := func(n DnevniNiz, prag PragoviKise) StanjeSliva {
+		for _, st := range StanjeSlivova(map[string]DnevniNiz{OborinaKljuc("A"): n}, map[string]PragoviKise{"A": prag}) {
+			if st.Sliv == "A" {
+				return st
+			}
+		}
+		t.Fatal("nema međusliva A")
+		return StanjeSliva{}
+	}
+
+	// Pravih 0 mm: oba zbroja su poznata, razina 0, ocjena potpuna
+	nula := sliv(DnevniNiz{-2: 0, -1: 0, 0: 0, 1: 0, 2: 0}, p)
+	if !nula.Ima || !nula.ImaPalo72 || !nula.ImaDolazi48 || nula.Palo72 != 0 || nula.Dolazi48 != 0 || nula.Razina != 0 || nula.NepotpunaOcjena() {
+		t.Errorf("pravih 0 mm: %+v", nula)
+	}
+
+	// Nedostaje prekjučer (-2) i prekosutra (2): nepotpuni 72 h i 48 h ne smiju dignuti razinu
+	// iako bi 0 + 1 (20 + 25 = 45 >= 40) prešlo žuto za 3 dana
+	rupa := sliv(DnevniNiz{-1: 25, 0: 20, 1: 25}, p)
+	if rupa.ImaPalo72 || rupa.ImaDolazi48 || rupa.Palo72 != 0 || rupa.Dolazi48 != 0 {
+		t.Errorf("nepotpuni zbrojevi: %+v", rupa)
+	}
+	if rupa.Razina != 0 || !rupa.NepotpunaOcjena() {
+		t.Errorf("razina iz nepotpunih zbrojeva ili NepotpunaOcjena: razina=%d nepotpuna=%v", rupa.Razina, rupa.NepotpunaOcjena())
+	}
+
+	// 24 h diže na crveno (najviša razina): unatoč rupi u -2 viša razina ne postoji
+	crveno := sliv(DnevniNiz{-1: 5, 0: 90, 1: 5, 2: 5}, p)
+	if crveno.Razina != 3 || crveno.ImaPalo72 || !crveno.ImaDolazi48 || crveno.NepotpunaOcjena() {
+		t.Errorf("crveno s rupom u -2: %+v", crveno)
+	}
+
+	// Samo pragovi za 1 dan (Dan3 su 0): rupa u 72 h ne utječe na razinu
+	samoDan1 := sliv(DnevniNiz{0: 10}, PragoviKise{Dan1: [3]float64{30, 50, 80}, Godina: 30})
+	if samoDan1.NepotpunaOcjena() {
+		t.Errorf("bez Dan3 pragova ne treba označiti nepotpunu ocjenu: %+v", samoDan1)
+	}
+
+	// Bez podataka uživo (!Ima): nije nepotpuna ocjena nego nema podataka
+	if sliv(DnevniNiz{}, p).NepotpunaOcjena() {
+		t.Error("bez podataka uživo NepotpunaOcjena mora biti false")
+	}
+}
+
 // Kiša sljedeća 72 sata daje razinu pragovima triju dana. Boja međusliva je
 // i dalje od 48 h, a rečenica za karticu piše se samo kad bi 72 h dalo
 // višu razinu od boje. Brojke su izmišljene.

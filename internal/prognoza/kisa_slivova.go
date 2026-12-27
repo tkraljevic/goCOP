@@ -47,7 +47,9 @@ func (p PragoviKise) Ima() bool {
 type StanjeSliva struct {
 	Sliv                     string
 	Palo24, Palo72, Dolazi48 float64
-	Ima                      bool // ima li uopće podataka uživo
+	Ima                      bool // ima li uopće podataka uživo (zadnja 24 h)
+	ImaPalo72                bool // zna li se potpun zbroj zadnja 72 h (dani -2, -1, 0)
+	ImaDolazi48              bool // zna li se potpun zbroj sljedećih 48 h (dani 1, 2)
 	Razina                   int  // 0 ništa neuobičajeno, 1 žuto, 2 narančasto, 3 crveno
 	Zasto                    string
 	Ucestalost               string // koliko je to rijetko, riječima
@@ -70,6 +72,20 @@ type StanjeSliva struct {
 	// Zadrzano: kiša je sad ispod praga razine, ali razina se drži jer je
 	// bila iznad u nekom od zadnjih IzdanjaZadrzavanja izdanja
 	Zadrzano bool
+}
+
+// NepotpunaOcjena javlja nedostaje li međuslivu dan kiše u 72 h ili 48 h zbog
+// kojeg se na temelju poznatih pragova ne može isključiti viša razina kiše.
+func (s StanjeSliva) NepotpunaOcjena() bool {
+	if !s.Ima || (s.ImaPalo72 && s.ImaDolazi48) {
+		return false
+	}
+	for i := s.Razina; i < len(s.Pragovi.Dan3); i++ {
+		if s.Pragovi.Dan3[i] > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // DaniKiseUnaprijed je koliko dana prognozirane kiše model zbraja za porast
@@ -250,7 +266,7 @@ func StanjeSlivova(oborine map[string]DnevniNiz, pragovi map[string]PragoviKise)
 		st := kisaSliva(oborine[OborinaKljuc(s)])
 		st.Sliv, st.Letve, st.Pragovi = s, letve[s], p
 		if imaP && st.Ima {
-			st.Razina, st.Zasto, st.Ucestalost = razinaKise(p, st.Palo24, st.Palo72, st.Palo24+st.Dolazi48)
+			st.Razina, st.Zasto, st.Ucestalost = razinaKiseStanja(p, st)
 		}
 		out = append(out, st)
 	}
@@ -337,17 +353,28 @@ func kisaSliva(n DnevniNiz) StanjeSliva {
 	}
 	if ok0 && ok1 && ok2 {
 		st.Palo72 = math.Round((v0+v1+v2)*10) / 10
+		st.ImaPalo72 = true
 	}
 	st.Poslije48, st.ImaPoslije48 = naDesetinku(n, 3)
 	st.Dolazi6, st.ImaDolazi6 = zbrojUnaprijed(n, DaniKiseUnaprijed)
-	if okf1 {
-		st.Dolazi48 = f1
-		if okf2 {
-			st.Dolazi48 += f2
-		}
-		st.Dolazi48 = math.Round(st.Dolazi48*10) / 10
+	if okf1 && okf2 {
+		st.Dolazi48 = math.Round((f1+f2)*10) / 10
+		st.ImaDolazi48 = true
 	}
 	return st
+}
+
+// razinaKiseStanja računa razinu kiše samo iz potpunih zbrojeva: nepotpun
+// zbroj za 72 h ili 48 h nikad ne diže razinu.
+func razinaKiseStanja(p PragoviKise, st StanjeSliva) (int, string, string) {
+	palo72, ukupno := 0.0, 0.0
+	if st.ImaPalo72 {
+		palo72 = st.Palo72
+	}
+	if st.ImaDolazi48 {
+		ukupno = st.Palo24 + st.Dolazi48
+	}
+	return razinaKise(p, st.Palo24, palo72, ukupno)
 }
 
 // zbrojUnaprijed je kiša idućih dana dana na desetinku milimetra; nema je

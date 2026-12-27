@@ -570,11 +570,11 @@ func redakKarticeKise(s SlivUKisi, sporedno string, hitno bool) RedakKartice {
 // kojeg od njih, a uz učestalost kaže kojeg.
 func opisKise(s SlivUKisi) string {
 	palo := brojHRf(s.Palo24, 0) + " mm u zadnja 24 h"
-	if s.Palo72 > 0 {
+	if s.ImaPalo72 && s.Palo72 > 0 {
 		palo = brojHRf(s.Palo72, 0) + " mm u 3 dana (" + brojHRf(s.Palo24, 0) + " mm u zadnja 24 h)"
 	}
 	dijelovi := []string{palo}
-	if s.Dolazi48 > 0 {
+	if s.ImaDolazi48 && s.Dolazi48 > 0 {
 		dijelovi = append(dijelovi, "još "+brojHRf(s.Dolazi48, 0)+" mm u 2 dana")
 	}
 	if s.Ucestalost != "" {

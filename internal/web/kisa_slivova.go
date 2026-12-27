@@ -324,7 +324,7 @@ var kisaSlivovaTmpl = template.Must(template.New("kisa").Funcs(template.FuncMap{
       <strong>{{.Sliv}} · {{.Naziv}}</strong>
       <span class="reg-card-sub">{{.Zasto}} — {{.Ucestalost}}{{if .Zadrzano}} · ` + prognoza.TekstZadrzano + `{{end}}</span>
     </div>
-    <div class="kisa-brojke">palo 24 h <strong>{{mm .Palo24}} mm</strong> · 72 h <strong>{{mm .Palo72}} mm</strong> · očekuje se 48 h <strong>{{mm .Dolazi48}} mm</strong></div>
+    <div class="kisa-brojke">palo 24 h <strong>{{mm .Palo24}} mm</strong> · 72 h <strong>{{if .ImaPalo72}}{{mm .Palo72}} mm{{else}}—{{end}}</strong> · očekuje se 48 h <strong>{{if .ImaDolazi48}}{{mm .Dolazi48}} mm{{else}}—{{end}}</strong></div>
     <div class="kisa-letve">{{icon "trending-up"}} Voda će rasti na:
       {{range $i, $l := .Letve}}{{if $i}}, {{end}}<strong>{{$l.Naziv}}</strong>{{if $l.Ima}}{{if ge $l.Cm 5.0}} <span class="kisa-porast">+{{cm $l.Cm}} cm {{$l.Kada}}</span>{{end}}{{end}}{{end}}
       {{with .BezPrognoze}}<span class="reg-card-sub">({{.}})</span>{{end}}
@@ -353,8 +353,8 @@ var kisaSlivovaTmpl = template.Must(template.New("kisa").Funcs(template.FuncMap{
       {{range .Slivovi}}<tr{{if .Klasa}} class="{{.Klasa}}"{{end}}>
         <td><strong>{{.Sliv}}</strong> <span class="reg-card-sub">{{.Naziv}}</span></td>
         <td class="mono" style="text-align:right;">{{if .Ima}}{{mm .Palo24}}{{else}}—{{end}}</td>
-        <td class="mono" style="text-align:right;">{{if .Ima}}{{mm .Palo72}}{{else}}—{{end}}</td>
-        <td class="mono" style="text-align:right;">{{if .Ima}}{{mm .Dolazi48}}{{else}}—{{end}}</td>
+        <td class="mono" style="text-align:right;">{{if .ImaPalo72}}{{mm .Palo72}}{{else}}—{{end}}</td>
+        <td class="mono" style="text-align:right;">{{if .ImaDolazi48}}{{mm .Dolazi48}}{{else}}—{{end}}</td>
         <td class="mono reg-card-sub" style="text-align:right;">{{with index .Pragovi.Dan3 0}}{{mm .}}{{else}}—{{end}}</td>
       </tr>{{end}}
       </tbody>

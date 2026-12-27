@@ -399,7 +399,7 @@ func TestKisaZaPomocnika(t *testing.T) {
 	s := posluziteljPomocnika(t, bazaPomocnika(t))
 	kraj, vrh := izdanoPomocnika.Add(48*time.Hour), izdanoPomocnika.Add(96*time.Hour)
 	s.kisaSlivova = func(context.Context) ([]prognoza.StanjeSliva, map[string][]prognoza.DnevnaIzdana, error) {
-		return []prognoza.StanjeSliva{{Sliv: "P1", Ima: true, Palo24: 12, Palo72: 30, Dolazi48: 20, Razina: 1, Zasto: "palo",
+		return []prognoza.StanjeSliva{{Sliv: "P1", Ima: true, ImaPalo72: true, ImaDolazi48: true, Palo24: 12, Palo72: 30, Dolazi48: 20, Razina: 1, Zasto: "palo",
 				Ucestalost: "tri puta godišnje", Letve: []string{"p-donja"}, Poslije48: 3, ImaPoslije48: true,
 				Pragovi: prognoza.PragoviKise{Dan1: [3]float64{10, 20, 30}, Dan3: [3]float64{25, 40, 60}, Godina: 30}},
 				{Sliv: "P2"}},

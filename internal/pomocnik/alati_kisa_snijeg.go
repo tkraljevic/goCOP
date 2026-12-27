@@ -45,6 +45,8 @@ type KisaIzdanjaSliva struct {
 type KisaKartice struct {
 	Sliv, Naziv               string
 	Ima                       bool
+	ImaPalo72, ImaDolazi48    bool
+	Nepotpuna                 bool // nedostaje dan kiše, pa se viša razina ne može isključiti
 	Palo24, Palo72, Dolazi48  float64
 	Poslije48                 *float64
 	Razina                    int
@@ -147,21 +149,22 @@ type KarticaKiseJa struct {
 
 // SlivKarticeJa je međusliv na kartici
 type SlivKarticeJa struct {
-	Basin        string   `json:"basin"`
-	Name         string   `json:"name,omitempty"`
-	NoData       bool     `json:"no_data,omitempty"`
-	Fell24hMm    float64  `json:"fell_24h_mm"`
-	Fell72hMm    float64  `json:"fell_72h_mm"`
-	Next48hMm    float64  `json:"next_48h_mm"`
-	After48hMm   *float64 `json:"from_48_to_72h_mm,omitempty"`
-	Level        int      `json:"level"`
-	LevelColor   string   `json:"level_color"` // razina riječima: „bez upozorenja” ili „narančasto (jaka kiša)”
-	Why          string   `json:"why,omitempty"`
-	HowRare      string   `json:"how_rare,omitempty"`
-	Thresholds24 string   `json:"thresholds_24h_mm,omitempty"` // „10 / 20 / 30”: žuto / narančasto / crveno
-	Thresholds72 string   `json:"thresholds_72h_mm,omitempty"`
-	Years        int      `json:"threshold_years,omitempty"` // samo kad se razlikuje od card.threshold_years
-	Below        []string `json:"stations_below,omitempty"`  // imena letvi nizvodno; porast je u card.stations_rise
+	Basin          string   `json:"basin"`
+	Name           string   `json:"name,omitempty"`
+	NoData         bool     `json:"no_data,omitempty"`
+	Fell24hMm      float64  `json:"fell_24h_mm"`
+	Fell72hMm      *float64 `json:"fell_72h_mm,omitempty"`
+	Next48hMm      *float64 `json:"next_48h_mm,omitempty"`
+	After48hMm     *float64 `json:"from_48_to_72h_mm,omitempty"`
+	IncompleteNote string   `json:"incomplete_note,omitempty"`
+	Level          int      `json:"level"`
+	LevelColor     string   `json:"level_color"` // razina riječima: „bez upozorenja” ili „narančasto (jaka kiša)”
+	Why            string   `json:"why,omitempty"`
+	HowRare        string   `json:"how_rare,omitempty"`
+	Thresholds24   string   `json:"thresholds_24h_mm,omitempty"` // „10 / 20 / 30”: žuto / narančasto / crveno
+	Thresholds72   string   `json:"thresholds_72h_mm,omitempty"`
+	Years          int      `json:"threshold_years,omitempty"` // samo kad se razlikuje od card.threshold_years
+	Below          []string `json:"stations_below,omitempty"`  // imena letvi nizvodno; porast je u card.stations_rise
 }
 
 // PorastJa je porast letve uz kišu međusliva: najveći porast u prognozi i kad
@@ -396,15 +399,28 @@ func karticaKiseJa(k KisaSlivova, sad time.Time) KarticaKiseJa {
 	return out
 }
 
+// desetinkaPtr vraća pokazivač na zaokruženu desetinku kad je zbroj potpun,
+// inače nil da se polje izostavi iz JSON odgovora.
+func desetinkaPtr(v float64, ima bool) *float64 {
+	if !ima {
+		return nil
+	}
+	x := desetinka(v)
+	return &x
+}
+
 func slivKarticeJa(s KisaKartice) SlivKarticeJa {
 	out := SlivKarticeJa{Basin: s.Sliv, Name: s.Naziv, NoData: !s.Ima, Fell24hMm: desetinka(s.Palo24),
-		Fell72hMm: desetinka(s.Palo72), Next48hMm: desetinka(s.Dolazi48), Level: s.Razina,
+		Fell72hMm: desetinkaPtr(s.Palo72, s.ImaPalo72), Next48hMm: desetinkaPtr(s.Dolazi48, s.ImaDolazi48), Level: s.Razina,
 		LevelColor: bojaRazine(s.Razina, s.Oznaka),
 		Why:        s.Zasto, HowRare: strings.TrimPrefix(s.Ucestalost, PocetakUcestalosti), Thresholds24: pragoviJa(s.Prag24, s.Godina),
 		Thresholds72: pragoviJa(s.Prag72, s.Godina), Years: s.Godina}
 	if s.Poslije48 != nil {
 		v := desetinka(*s.Poslije48)
 		out.After48hMm = &v
+	}
+	if s.Nepotpuna {
+		out.IncompleteNote = "kiša nije potpuna (nedostaje dan podataka), pa se viša razina ne može isključiti"
 	}
 	for _, l := range s.Porast {
 		out.Below = append(out.Below, l.Naziv)

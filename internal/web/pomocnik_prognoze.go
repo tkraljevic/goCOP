@@ -485,9 +485,11 @@ func slivoviIzdanja(kisa map[string]prognoza.DnevniNiz, nazivi map[string]string
 
 // slivKartice je međusliv kartice Jače oborine
 func slivKartice(s SlivUKisi) pomocnik.KisaKartice {
-	out := pomocnik.KisaKartice{Sliv: s.Sliv, Naziv: s.Naziv, Ima: s.Ima, Palo24: s.Palo24, Palo72: s.Palo72,
-		Dolazi48: s.Dolazi48, Poslije48: ptr(s.Poslije48, s.ImaPoslije48), Razina: s.Razina, Oznaka: s.Oznaka,
-		Zasto: s.Zasto, Ucestalost: s.Ucestalost, Prag24: s.Pragovi.Dan1, Prag72: s.Pragovi.Dan3, Godina: s.Pragovi.Godina}
+	out := pomocnik.KisaKartice{Sliv: s.Sliv, Naziv: s.Naziv, Ima: s.Ima,
+		ImaPalo72: s.ImaPalo72, ImaDolazi48: s.ImaDolazi48, Nepotpuna: s.NepotpunaOcjena(),
+		Palo24: s.Palo24, Palo72: s.Palo72, Dolazi48: s.Dolazi48, Poslije48: ptr(s.Poslije48, s.ImaPoslije48),
+		Razina: s.Razina, Oznaka: s.Oznaka, Zasto: s.Zasto, Ucestalost: s.Ucestalost,
+		Prag24: s.Pragovi.Dan1, Prag72: s.Pragovi.Dan3, Godina: s.Pragovi.Godina}
 	for _, l := range s.Letve {
 		out.Porast = append(out.Porast, pomocnik.PorastSliva{Letva: l.Letva, Naziv: l.Naziv, Ima: l.Ima, Cm: l.Cm,
 			Dan: l.Dan, Kad: l.Kad})

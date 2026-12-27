@@ -461,15 +461,23 @@ func recenicaKise(stanja []prognoza.StanjeSliva, err error) string {
 	return spojiNapomenuKise(opisJaceKiseSlivova(stanja), o.napomena())
 }
 
+// mmIliCrtica vraća zaokružene milimetre s „mm”, ili „—” kad zbroj nije potpun.
+func mmIliCrtica(v float64, ima bool) string {
+	if !ima {
+		return "—"
+	}
+	return brojHRf(v, 0) + " mm"
+}
+
 func opisJaceKiseSlivova(stanja []prognoza.StanjeSliva) string {
 	var u []string
 	for _, st := range stanja {
 		if st.Razina == 0 {
 			continue
 		}
-		u = append(u, fmt.Sprintf("međusliv %s, %s: u zadnja tri dana palo je %s mm, a u sljedeća dva očekuje se još %s mm",
+		u = append(u, fmt.Sprintf("međusliv %s, %s: u zadnja tri dana palo je %s, a u sljedeća dva očekuje se još %s",
 			st.Sliv, map[int]string{1: "pojačana kiša", 2: "jaka kiša", 3: "izvanredna kiša"}[st.Razina],
-			brojHRf(st.Palo72, 0), brojHRf(st.Dolazi48, 0)))
+			mmIliCrtica(st.Palo72, st.ImaPalo72), mmIliCrtica(st.Dolazi48, st.ImaDolazi48)))
 	}
 	if len(u) == 0 {
 		return "Na slivovima nema jače kiše, ni u zadnja tri dana ni u prognozi za sljedeća dva."
