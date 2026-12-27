@@ -4,7 +4,11 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
-## 0.0.98-alfa — u pripremi
+## 0.0.98-alfa — 27. 12. 2026.
+
+Na Karti se opet vide gumbi uz alate za crtanje, pa se crtež može izvesti. U aktu uz
+vodostaj piše i datum kad nije od dana s kojeg akt vrijedi. Popis Očitanja otvara se
+brže, a Pomoć za crtanje na karti ima slike i animacije.
 
 - **Akti: datum uz vodostaj.** Kad vodostaj u aktu nije od dana s kojeg akt vrijedi, uz
   sat piše i datum, npr. „dana 09.03.2026. u 19:00 sati”. Prije je pisao samo sat.
