@@ -124,3 +124,101 @@ func TestNepotpunaKisaNePiseNula(t *testing.T) {
 		t.Errorf("kombinirana napomena: %q", nap)
 	}
 }
+
+// Kad poznati dani već prelaze prag unatoč danu koji nedostaje (sutra 60 mm
+// bez prekosutra, ili danas i prekjučer bez jučer), razina se diže, a
+// kartica, Naslovna, Vrijeme, Sažetak i pomoćnik ne pišu broj kojeg nema ni
+// prazan razlog te i dalje navode da kiša nije potpuna.
+func TestNepotpunaKisaPodignutaRazina(t *testing.T) {
+	pragovi := map[string]prognoza.PragoviKise{
+		"A": {Dan1: [3]float64{30, 50, 80}, Dan3: [3]float64{40, 60, 100}, Godina: 30},
+		"B": {Dan1: [3]float64{30, 50, 80}, Dan3: [3]float64{40, 60, 100}, Godina: 30},
+	}
+	oborine := map[string]prognoza.DnevniNiz{
+		// A: sutra 60 mm, prekosutra nedostaje -> narančasto (razina 2)
+		prognoza.OborinaKljuc("A"): {-2: 0, -1: 0, 0: 5, 1: 60},
+		// B: jučer nedostaje, prekjučer 35 + danas 25 = 60 -> narančasto (razina 2)
+		prognoza.OborinaKljuc("B"): {-2: 35, 0: 25, 1: 0, 2: 0},
+	}
+	po := map[string]prognoza.StanjeSliva{}
+	for _, st := range prognoza.StanjeSlivova(oborine, pragovi) {
+		po[st.Sliv] = st
+	}
+	stA, stB := po["A"], po["B"]
+	if stA.Razina != 2 || stB.Razina != 2 {
+		t.Fatalf("očekivana razina 2 za oba sliva: A=%+v B=%+v", stA, stB)
+	}
+
+	sA := SlivUKisi{StanjeSliva: stA, Naziv: "Sliv Prvi", Klasa: "kisa-narancasto", Oznaka: "jaka kiša"}
+	sB := SlivUKisi{StanjeSliva: stB, Naziv: "Sliv Drugi", Klasa: "kisa-narancasto", Oznaka: "jaka kiša"}
+	p := kisaSlivovaPodaci{Slivovi: []SlivUKisi{sA, sB}, Upozorenja: []SlivUKisi{sA, sB}}
+	postaviOcjenuKise(&p)
+
+	// 1. Pločica kiše (HTML)
+	var b bytes.Buffer
+	if err := kisaSlivovaTmpl.Execute(&b, p); err != nil {
+		t.Fatal(err)
+	}
+	html := b.String()
+	if !strings.Contains(html, "palo i očekuje se u 72 sata") || !strings.Contains(html, "očekuje se 48 h <strong>—</strong>") {
+		t.Errorf("pločica za sutra 60 mm bez prekosutra:\n%s", html)
+	}
+	if !strings.Contains(html, "palo u zadnja 72 sata") || !strings.Contains(html, "72 h <strong>—</strong>") {
+		t.Errorf("pločica za bez jučer:\n%s", html)
+	}
+	if !strings.Contains(html, "Kiša nije potpuna") {
+		t.Errorf("pločica bez napomene nepotpune kiše:\n%s", html)
+	}
+
+	// 2. Kartica Naslovne i opisKise
+	sad := time.Date(2026, 11, 10, 12, 0, 0, 0, models.Zagreb)
+	k := karticaJacihOborina(p, sad)
+	kn := k.Podaci.(KisaNaslovne)
+	if !strings.Contains(k.Napomena, "Kiša nije potpuna") {
+		t.Errorf("kartica bez napomene nepotpune kiše: %q", k.Napomena)
+	}
+	poljeA := kn.Lanac[0].Polja[0]
+	if poljeA.Klasa != "kisa-narancasto" || poljeA.Ocekivano != "" || !strings.Contains(poljeA.Naslov, "nije potpuna") {
+		t.Errorf("polje lanca za sliv A (nepotpuno 48 h): %+v", poljeA)
+	}
+	poljeB := kn.Lanac[1].Polja[0]
+	if poljeB.Klasa != "kisa-narancasto" || poljeB.Mm != "—" {
+		t.Errorf("polje lanca za sliv B (nepotpuno 72 h): %+v", poljeB)
+	}
+	if len(kn.Retci) != 2 || kn.Retci[0].Rijetko == "" || !strings.Contains(kn.Retci[0].Ocekivano, "očekivano u 48 h: —") ||
+		kn.Retci[1].Rijetko == "" || !strings.Contains(kn.Retci[1].Palo, "palo u 72 h: —") {
+		t.Errorf("retci kartice: %+v", kn.Retci)
+	}
+	if opA := opisKise(sA); !strings.Contains(opA, "u 3 dana s prognozom") || strings.Contains(opA, "u 2 dana") {
+		t.Errorf("opisKise A: %q", opA)
+	}
+	if opB := opisKise(sB); !strings.Contains(opB, "u 3 dana") || strings.Contains(opB, "0 mm u 3 dana") {
+		t.Errorf("opisKise B: %q", opB)
+	}
+
+	// 3. Stranica Vrijeme / Slivovi
+	rA, rB := redakSliva(sA), redakSliva(sB)
+	if rA.Dolazi48 != "—" || !strings.Contains(rA.Rijetko, "palo i očekivano u 72 h") || !strings.Contains(rA.Rijetko, "kiša nije potpuna") {
+		t.Errorf("Vrijeme redak A: %+v", rA)
+	}
+	if rB.Palo72 != "—" || !strings.Contains(rB.Rijetko, "palo u 72 h") || !strings.Contains(rB.Rijetko, "kiša nije potpuna") {
+		t.Errorf("Vrijeme redak B: %+v", rB)
+	}
+
+	// 4. Sažetak u Excelu
+	saz := recenicaKise([]prognoza.StanjeSliva{stA, stB}, nil)
+	if !strings.Contains(saz, "međusliv A, jaka kiša: u zadnja tri dana palo je 5 mm, a u sljedeća dva očekuje se još —") ||
+		!strings.Contains(saz, "međusliv B, jaka kiša: u zadnja tri dana palo je —, a u sljedeća dva očekuje se još 0 mm") ||
+		!strings.Contains(saz, "Kiša nije potpuna") {
+		t.Errorf("sažetak: %q", saz)
+	}
+
+	// 5. Pomoćnik (slivKartice)
+	pkA, pkB := slivKartice(sA), slivKartice(sB)
+	if pkA.Razina != 2 || pkA.Zasto == "" || pkA.ImaDolazi48 || !pkA.Nepotpuna {
+		t.Errorf("pomoćnik sliv A: %+v", pkA)
+	}
+	if pkB.Razina != 2 || pkB.Zasto == "" || pkB.ImaPalo72 || !pkB.Nepotpuna {
+		t.Errorf("pomoćnik sliv B: %+v", pkB)
+	}
+}

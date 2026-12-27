@@ -364,17 +364,32 @@ func kisaSliva(n DnevniNiz) StanjeSliva {
 	return st
 }
 
-// razinaKiseStanja računa razinu kiše samo iz potpunih zbrojeva: nepotpun
-// zbroj za 72 h ili 48 h nikad ne diže razinu.
+// razinaKiseStanja računa razinu kiše iz zbroja poznatih dana (za 72 h
+// unatrag i za 48 h unaprijed, uvijek uz današnji dan), gdje dan koji
+// nedostaje vrijedi kao 0: poznati dani su donja granica stvarnog zbroja, pa
+// već poznata jaka kiša diže upozorenje i kad jedan dan nedostaje.
 func razinaKiseStanja(p PragoviKise, st StanjeSliva) (int, string, string) {
-	palo72, ukupno := 0.0, 0.0
-	if st.ImaPalo72 {
-		palo72 = st.Palo72
+	palo72 := st.Palo72
+	if !st.ImaPalo72 {
+		palo72 = poznatiZbrojDana(st, 0, 2)
 	}
-	if st.ImaDolazi48 {
-		ukupno = st.Palo24 + st.Dolazi48
+	dolazi48 := st.Dolazi48
+	if !st.ImaDolazi48 {
+		dolazi48 = poznatiZbrojDana(st, 3, 4)
 	}
-	return razinaKise(p, st.Palo24, palo72, ukupno)
+	return razinaKise(p, st.Palo24, palo72, st.Palo24+dolazi48)
+}
+
+// poznatiZbrojDana zbraja poznate dane u st.Dani[od..do], brojeći dan koji
+// nedostaje kao 0, zaokruženo na desetinku milimetra.
+func poznatiZbrojDana(st StanjeSliva, od, do int) float64 {
+	var z float64
+	for i := od; i <= do; i++ {
+		if st.ImaDan[i] {
+			z += st.Dani[i]
+		}
+	}
+	return math.Round(z*10) / 10
 }
 
 // zbrojUnaprijed je kiša idućih dana dana na desetinku milimetra; nema je
