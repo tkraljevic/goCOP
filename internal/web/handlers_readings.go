@@ -357,6 +357,12 @@ type ReadingHistoryData struct {
 	Korito     *KoritoCrtez
 	KoritoUzak *KoritoCrtez // isti presjek u obliku za telefon
 	KoritoOpis string       // po kojem je vodostaju voda ucrtana
+	// KoritoBezVode je zašto voda nije ucrtana u presjek: u prikazanom
+	// razdoblju nema dobrog očitanja (koritoBezVode); prazno kad je ucrtana
+	KoritoBezVode string
+	// kvarLetve su kvarovi uređaja letve u razdoblju stranice
+	// (kvarNaStranici), da presjek vodu uzme iz zadnjeg dobrog očitanja
+	kvarLetve service.KvarLetve
 
 	// Snimke iz kojih je presjek spojen, da se pod crtežom vidi od čega je.
 	Profili   []models.ProfilKorita
@@ -1028,10 +1034,11 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 	return data, station, true
 }
 
-// koritoUzGraf priprema presjek korita ispod grafa: voda po zadnjem očitanju
-// razdoblja, pojas kroz koji je u tom razdoblju išla, i stupnjevi obrane
-// ucrtani na korito. Gledaju se samo očitanja koja smiju dići stadij
-// (models.Reading.VodostajZaStadij), pa procjena ne crta vodu. Tek s pragovima na crtežu vidi se ono zbog čega se i
+// koritoUzGraf priprema presjek korita ispod grafa: voda po zadnjem dobrom
+// očitanju razdoblja (zadnjeDobroZaKorito), pojas kroz koji je u tom
+// razdoblju išla, i stupnjevi obrane ucrtani na korito. Gledaju se samo
+// očitanja koja smiju dići stadij (models.Reading.VodostajZaStadij), pa
+// procjena ne crta vodu. Tek s pragovima na crtežu vidi se ono zbog čega se i
 // gleda — koliko korita ostaje iznad zadnjeg stupnja obrane.
 func (h *ReadingsHandler) koritoUzGraf(ctx context.Context, data *ReadingHistoryData,
 	station *models.Station, prikazano []models.Reading) {
@@ -1043,20 +1050,20 @@ func (h *ReadingsHandler) koritoUzGraf(ctx context.Context, data *ReadingHistory
 	if err != nil || len(profili) == 0 {
 		return
 	}
-	var zadnji *models.Reading
+	imaVodostaja := false
 	najn, najv := 0, 0
 	for i := range prikazano {
 		rd := &prikazano[i]
 		if !rd.VodostajZaStadij() {
 			continue
 		}
-		if zadnji == nil {
-			zadnji, najn, najv = rd, *rd.LevelCm, *rd.LevelCm
+		if !imaVodostaja {
+			imaVodostaja, najn, najv = true, *rd.LevelCm, *rd.LevelCm
 		}
 		najn = min(najn, *rd.LevelCm)
 		najv = max(najv, *rd.LevelCm)
 	}
-	if zadnji == nil {
+	if !imaVodostaja {
 		return
 	}
 	var pragovi []PragKorita
@@ -1081,8 +1088,21 @@ func (h *ReadingsHandler) koritoUzGraf(ctx context.Context, data *ReadingHistory
 	profil := models.SpojiProfile(profili)
 	data.Profili = profili
 	data.Profil = &profil
-	data.Korito = crtajKoritoP(profil, *zadnji.LevelCm, sirokoKorito.sKoritom(pragovi, najn, najv).uSustavu(*data.Station))
-	data.KoritoUzak = crtajKoritoP(profil, *zadnji.LevelCm, uskoKorito.sKoritom(pragovi, najn, najv).uSustavu(*data.Station))
+	zadnji := zadnjeDobroZaKorito(prikazano, data.kvarLetve)
+	vodostaj := vodostajKorita(profil, zadnji)
+	data.Korito = crtajKoritoP(profil, vodostaj, sirokoKorito.sKoritom(pragovi, najn, najv).uSustavu(*data.Station))
+	data.KoritoUzak = crtajKoritoP(profil, vodostaj, uskoKorito.sKoritom(pragovi, najn, najv).uSustavu(*data.Station))
+	if zadnji == nil {
+		data.koritoBezVode(prikazano)
+		return
+	}
+	data.vodaUKoritu(zadnji)
+}
+
+// vodaUKoritu dopisuje presjeku protok na slici i opis ispod nje, po
+// zadnjem dobrom očitanju zadnji. Kad se kvar uređaja ne da provjeriti
+// (slučaj C), uz opis to piše, isto kao u tablici.
+func (data *ReadingHistoryData) vodaUKoritu(zadnji *models.Reading) {
 	// Protok na samoj slici: kako ga očitanje nosi (izmjeren ili izveden iz
 	// krivulje na izvoru), inače iz naše krivulje
 	natpis := ""
@@ -1101,6 +1121,56 @@ func (h *ReadingsHandler) koritoUzGraf(ctx context.Context, data *ReadingHistory
 	}
 	data.KoritoOpis = fmt.Sprintf("%d cm, %s", *zadnji.LevelCm,
 		zadnji.LocalTime().Format("2.1.2006. 15:04"))
+	if s := data.KvarOcitanja[zadnji.ID]; s.Slucaj == service.KvarNeprovjeren {
+		data.KoritoOpis += " · " + s.Razlog
+	}
+}
+
+// zadnjeDobroZaKorito je najnovije prikazano očitanje čiji vodostaj diže
+// stadij, a nije ni A ni B (service.KvarLetve.Dobro): isto pravilo kojim vrh
+// stranice bira zadnje dobro (zadnjeDobroNaStranici), samo bez
+// service.ProzorDobrog, jer presjek crta vodu prikazanog razdoblja, i kad je
+// to godina od prije. Ručno očitanje je dobro i usred kvara. nil kad ga nema.
+func zadnjeDobroZaKorito(prikazano []models.Reading, k service.KvarLetve) *models.Reading {
+	for i := range prikazano {
+		if prikazano[i].VodostajZaStadij() && k.Dobro(prikazano[i]) {
+			return &prikazano[i]
+		}
+	}
+	return nil
+}
+
+// vodostajKorita je vodostaj po kojem se presjek crta: zadnje dobro
+// očitanje, a bez njega dno korita, da raspon crteža ostane isti, a voda se
+// potom makne (koritoBezVode).
+func vodostajKorita(p models.ProfilKorita, zadnji *models.Reading) int {
+	if zadnji != nil {
+		return *zadnji.LevelCm
+	}
+	return int(math.Ceil((p.Dno() - p.KotaNule) * 100))
+}
+
+// koritoBezVode miče vodu s presjeka kad u prikazanom razdoblju nema dobrog
+// očitanja, a ispod presjeka piše zašto: razlog najnovijeg očitanja koje
+// nije uzeto, i da kvar nije provjeren kad se ne da provjeriti, jer se tada
+// ne zna ima li dobrog (isto kao vrh stranice, vrhUA).
+func (data *ReadingHistoryData) koritoBezVode(prikazano []models.Reading) {
+	for _, k := range []*KoritoCrtez{data.Korito, data.KoritoUzak} {
+		if k != nil {
+			k.ImaVode, k.Voda, k.VodaNatpis, k.SirinaVodeM, k.OdrezanSnimak = false, "", "", 0, false
+		}
+	}
+	razlog := service.RazlogKvaraOperatera
+	for i := range prikazano {
+		if s, ima := data.KvarOcitanja[prikazano[i].ID]; ima && prikazano[i].VodostajZaStadij() {
+			razlog = s.Razlog
+			break
+		}
+	}
+	data.KoritoBezVode = razlog + ", a dobrog očitanja u prikazanom razdoblju nema"
+	if data.kvarLetve.Neprovjeren() {
+		data.KoritoBezVode += " · " + service.RazlogProvjeraNeRadi
+	}
 }
 
 // buildChart crta zadnjih 120 očitanja (ili cijelu godinu) s vodostajem
