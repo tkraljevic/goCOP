@@ -56,16 +56,17 @@ type LetvaJa struct {
 	Page                string           `json:"page"`
 }
 
-// SadaLetveJa je zadnji vodostaj letve s protokom (latest: ime ne tvrdi da
-// je sada, jer zadnje očitanje zna biti od jučer). FlowHow kaže je li
-// protok izmjeren, iz krivulje (naše ili izvora, i je li izvan njezina
-// raspona) ili procijenjen; krivulja sama nije u odgovoru.
+// SadaLetveJa je zadnje očitanje letve: vodostaj s protokom ili samo protok
+// kad letva ne javlja vodostaj (latest: ime ne tvrdi da je sada, jer zadnje
+// očitanje zna biti od jučer). FlowHow kaže je li protok izmjeren, iz krivulje
+// (naše ili izvora, i je li izvan njezina raspona) ili procijenjen; krivulja
+// sama nije u odgovoru.
 //
 // AgeHours i Stale su starost zadnjeg očitanja i kasni li, kao u
 // get_latest_readings: na ispitu je model očitanje od jučer davao kao
 // sadašnje.
 type SadaLetveJa struct {
-	LevelCm  int       `json:"level_cm"`
+	LevelCm  *int      `json:"level_cm,omitempty"`
 	At       time.Time `json:"at"`
 	AgeHours float64   `json:"age_hours"`
 	Stale    bool      `json:"stale"`
@@ -285,7 +286,7 @@ func (iz IzvoriOcitanja) sadaLetve(ctx context.Context, st models.Station, sada 
 	}
 	rd := *sada.rd
 	sati, kasni, upitno := starostOcitanja(rd.MeasuredAt, iz.Sat())
-	out := &SadaLetveJa{LevelCm: *rd.LevelCm, At: rd.LocalTime(), AgeHours: sati, Stale: kasni, TimeNote: upitno,
+	out := &SadaLetveJa{LevelCm: new(*rd.LevelCm), At: rd.LocalTime(), AgeHours: sati, Stale: kasni, TimeNote: upitno,
 		Source: vrstaIzvora(rd)}
 	if sada.oznacen {
 		return out, nil
@@ -304,8 +305,8 @@ func (iz IzvoriOcitanja) sadaLetve(ctx context.Context, st models.Station, sada 
 	return out, nil
 }
 
-// sadaIKrajnosti dodaje zadnji vodostaj s protokom i krajnosti letve, kao
-// pločice stranice letve
+// sadaIKrajnosti dodaje zadnji vodostaj s protokom (ili zadnji protok kad
+// vodostaja nema) i krajnosti letve, kao pločice stranice letve
 func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, out *LetvaJa) error {
 	rd, err := iz.Ocitanja.ZadnjeZaStadij(ctx, models.Reading{StationID: st.ID.String()})
 	if err != nil {
@@ -313,13 +314,10 @@ func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, 
 	}
 	sada := iz.stanjeSada(ctx, st, rd)
 	out.VsThresholds = sada.pragovi
-	if out.Latest, err = iz.sadaLetve(ctx, st, sada); err != nil {
+	if out.Latest, err = iz.zadnjeOcitanjeLetve(ctx, st, sada); err != nil {
 		return err
 	}
-	zadnjiDan := ""
-	if rd != nil {
-		zadnjiDan = rd.LocalTime().Format(time.DateOnly)
-	}
+	zadnjiDan := zadnjiDanOcitanja(rd, out.Latest)
 	if iz.Krajnosti == nil {
 		out.ExtremesNote = napomenaBezKrajnosti
 		return nil
@@ -337,6 +335,75 @@ func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, 
 		out.ExtremesNote = napomenaBezKrajnosti
 	}
 	return nil
+}
+
+// zadnjeOcitanjeLetve vraća zadnji vodostaj s protokom, a za letvu bez
+// vodostaja (koja nije pod ručnom oznakom kvara) zadnji protok letve.
+func (iz IzvoriOcitanja) zadnjeOcitanjeLetve(ctx context.Context, st models.Station, sada sadaUzKvar) (*SadaLetveJa, error) {
+	if sada.rd == nil && !sada.oznacen {
+		return iz.sadaSamoProtok(ctx, st)
+	}
+	return iz.sadaLetve(ctx, st, sada)
+}
+
+// sadaSamoProtok slaže zadnji protok letve koja ne javlja vodostaj, istim
+// nazivima polja kao alat za zadnja očitanja.
+func (iz IzvoriOcitanja) sadaSamoProtok(ctx context.Context, st models.Station) (*SadaLetveJa, error) {
+	rd, err := iz.zadnjiProtok(ctx, st)
+	if err != nil || rd == nil {
+		return nil, err
+	}
+	sati, kasni, upitno := starostOcitanja(rd.MeasuredAt, iz.Sat())
+	q := models.ZaokruziProtok(*rd.FlowM3s)
+	return &SadaLetveJa{
+		At:       rd.LocalTime(),
+		AgeHours: sati,
+		Stale:    kasni,
+		TimeNote: upitno,
+		Source:   vrstaIzvora(*rd),
+		FlowM3s:  &q,
+		FlowHow:  opisProtokaOcitanja(*rd),
+		protok:   rd.FlowM3s,
+	}, nil
+}
+
+// zadnjiProtok nalazi najnovije očitanje letve s upisanim protokom.
+func (iz IzvoriOcitanja) zadnjiProtok(ctx context.Context, st models.Station) (*models.Reading, error) {
+	sva, err := iz.Ocitanja.List(ctx, repository.ReadingFilter{StationID: st.ID.String()})
+	if err != nil {
+		return nil, err
+	}
+	for i := range sva {
+		if sva[i].FlowM3s != nil {
+			return &sva[i], nil
+		}
+	}
+	return nil, nil
+}
+
+// opisProtokaOcitanja opisuje kako je dobiven protok očitanja bez vodostaja;
+// procijenjen ili nepouzdan protok ne zove izmjerenim ni bez upisane metode.
+func opisProtokaOcitanja(rd models.Reading) string {
+	if rd.FlowMethod == "" {
+		switch {
+		case rd.VrstaBiljeske == models.BiljeskaProcjena:
+			return models.OpisProtoka(models.FlowMethodProcjena, rd.FlowNote)
+		case !rd.IsMeasured():
+			return models.QualityLabel(rd.Quality)
+		}
+	}
+	return models.OpisProtoka(rd.FlowMethod, rd.FlowNote)
+}
+
+// zadnjiDanOcitanja je dan zadnjeg očitanja (YYYY-MM-DD) za razdoblje krajnosti.
+func zadnjiDanOcitanja(rd *models.Reading, latest *SadaLetveJa) string {
+	if rd != nil {
+		return rd.LocalTime().Format(time.DateOnly)
+	}
+	if latest != nil {
+		return latest.At.Format(time.DateOnly)
+	}
+	return ""
 }
 
 // preracunatoJa dodaje krajnosti preračunatog dijela niza, kad ga ima
