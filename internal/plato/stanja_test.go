@@ -363,6 +363,24 @@ func TestStanjaGreskaJedneLetve(t *testing.T) {
 	}
 	provjeri(t, novi(baza), "nečitljiv redak")
 
+	// nečitljiva ručna oznaka jedne letve
+	losaOznaka := probnaBaza(t)
+	upisi(t, losaOznaka, "d", models.ReadingSourceImport, 0, od(300, 2, 24)...)
+	if _, err := losaOznaka.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, razlog, oznacio, oznacio_id, zatvorio, zatvorio_id, created_at, updated_at)
+		VALUES ('kriv', 'gornji-brod', 'nije vrijeme', '', '', '', '', '', 'x', 'x')`); err != nil {
+		t.Fatal(err)
+	}
+	got, err := skupljenaStanja(ctx, novi(losaOznaka), "donji-brod", "gornji-brod", "ustava-brod")
+	if !errors.Is(err, ErrOznake) || !strings.Contains(err.Error(), "gornji-brod") {
+		t.Errorf("nečitljiva oznaka: %v", err)
+	}
+	if _, ima := got["gornji-brod"]; ima || len(got) != 2 {
+		t.Errorf("nečitljiva oznaka jedne letve: javljeno %v", got)
+	}
+	if got, err := skupljenaStanja(ctx, novi(losaOznaka), "gornji-brod"); !errors.Is(err, ErrOznake) || len(got) != 0 {
+		t.Errorf("samo letva s nečitljivom oznakom: %v %v", got, err)
+	}
+
 	// čitanje jedne letve zapne: ostale se jave prije nego što ono završi
 	zapelo := novi(probnaBaza(t))
 	pusti := make(chan struct{})

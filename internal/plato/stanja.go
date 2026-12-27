@@ -42,14 +42,11 @@ func (p *Procjenitelj) Stanja(ctx context.Context, sifre []string, javi func(sif
 	if len(unikatne) == 0 {
 		return nil
 	}
-	sveOznake, err := p.oznakeZaSifre(ctx, unikatne)
-	if err != nil {
-		return err
-	}
+	sveOznake, greskeOznaka := p.oznakeSvih(ctx, unikatne)
 	sada := p.sada()
 	letve := p.zaIzracun(unikatne, sveOznake, sada, javi)
 	if len(letve) == 0 {
-		return nil
+		return errors.Join(greskeOznaka...)
 	}
 	citaj := p.citacStanja(ctx, letve, sada)
 	greske := make([]error, len(letve))
@@ -64,7 +61,7 @@ func (p *Procjenitelj) Stanja(ctx context.Context, sifre []string, javi func(sif
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return errors.Join(greske...)
+	return errors.Join(append(greske, greskeOznaka...)...)
 }
 
 // istodobno zove posao za 0…n-1, najviše najvise odjednom, i čeka sve.
@@ -103,6 +100,28 @@ func upitnici(n int) string {
 	return strings.Repeat("?,", n-1) + "?"
 }
 
+// oznakeSvih su ručne oznake kvara svake zadane letve; letva bez oznaka ima
+// prazan popis. Kad se jednim upitom ne daju pročitati (npr. jedan nečitljiv
+// zapis), čita se letva po letva: letve kojoj se ne daju pročitati nema u
+// mapi, a njezina je greška u drugoj vrijednosti.
+func (p *Procjenitelj) oznakeSvih(ctx context.Context, sifre []string) (map[string][]Oznaka, []error) {
+	sve, err := p.oznakeZaSifre(ctx, sifre)
+	if err == nil {
+		return sve, nil
+	}
+	sve = map[string][]Oznaka{}
+	var greske []error
+	for _, s := range sifre {
+		o, err := p.oznake(ctx, s)
+		if err != nil {
+			greske = append(greske, err)
+			continue
+		}
+		sve[s] = o
+	}
+	return sve, greske
+}
+
 // oznakeZaSifre čita ručne oznake kvara za sve zadane letve jednim upitom.
 func (p *Procjenitelj) oznakeZaSifre(ctx context.Context, sifre []string) (map[string][]Oznaka, error) {
 	args := make([]any, len(sifre))
@@ -117,6 +136,9 @@ func (p *Procjenitelj) oznakeZaSifre(ctx context.Context, sifre []string) (map[s
 	}
 	defer rows.Close()
 	out := map[string][]Oznaka{}
+	for _, s := range sifre {
+		out[s] = nil
+	}
 	for rows.Next() {
 		var letva string
 		var o Oznaka
@@ -146,11 +168,16 @@ func (p *Procjenitelj) zapamcenoStanje(sifra string, sada time.Time, oznake []Oz
 
 // zaIzracun javlja stanja koja se već znaju (zapamćena, i nenaučena letva
 // bez otvorene ručne oznake) i vraća letve kojima ga tek treba izračunati.
-// Nenaučena letva se počne učiti u pozadini.
+// Nenaučena letva se počne učiti u pozadini. Letva kojoj se oznake ne daju
+// pročitati (nema je u sveOznake) preskače se: stanje joj se ne zna.
 func (p *Procjenitelj) zaIzracun(sifre []string, sveOznake map[string][]Oznaka, sada time.Time, javi func(string, *Kvar)) []letvaStanja {
 	var out []letvaStanja
 	for _, s := range sifre {
-		l := letvaStanja{sifra: s, oznake: sveOznake[s]}
+		oznake, procitane := sveOznake[s]
+		if !procitane {
+			continue
+		}
+		l := letvaStanja{sifra: s, oznake: oznake}
 		if l.svojstva, l.naucena = p.zapamcena(p.svojstva, s); !l.naucena {
 			p.uciUPozadini(s)
 			if !slices.ContainsFunc(l.oznake, Oznaka.Otvorena) {
