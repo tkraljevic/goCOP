@@ -93,6 +93,27 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
   poništava i to.
 - **Snimke korita iz HIS-2000.** Uvoz izvoza postaje više ne prepiše snimku koja već
   postoji i ne upiše snimku kojoj ne zna visinski sustav. Za svaku kaže zašto.
+- **Prognoze kad se baza ne da pročitati.** Kad se ne daju pročitati samo dnevne
+  prognoze, stranica i Excel pokazuju satne i kažu što nedostaje. Kad se ne da
+  pročitati cijelo izdanje, to piše i možeš pokušati ponovno. Prije je pisalo da
+  nijedna prognoza još nije izdana.
+- **Ranija prognoza.** Izvozi se i kad se dio izdanja ne da pročitati, a u datoteci
+  piše što nedostaje.
+- **Stadij uz prognozu.** Boja i stadij prate broj koji piše. Prognoza koja se
+  zaokruži na prag ima isti stadij na kartici, u Excelu i u odgovoru pomoćnika.
+  Obojena su i polja +6 h i +12 h.
+- **Uzdužni profil.** Oblačić pokazuje isti broj kao kartica letve.
+- **Izvoz prognoze.** Kad se mjerenja ili arhiva ne daju pročitati, to piše u
+  datoteci. Kad se ne daju pročitati izdanja, umjesto prazne datoteke dobiješ poruku.
+- **Postavke prognoze.** Kad se spremljeni način prikaza ne da pročitati, stranica to
+  kaže i ne dopušta spremanje, da se tvoj izbor ne izgubi.
+- **Letva izvan prognoze.** Kartica razlikuje čekanje ručnog očitanja, kvar koji je
+  prepoznao program i kvar koji je označio operater.
+- **Pomoćnik i protok.** Za letvu koja javlja samo protok daje zadnji protok i kaže je
+  li izmjeren ili procijenjen. Kad se podatak ne da pročitati, kaže to, a ne da ga
+  nema.
+- **Pomoćnik i obrana.** Za zadanu dionicu daje povijest obrane i kad dionica
+  trenutačno nije u obrani.
 - **Upis i popis očitanja u Pomoći.** Koraci pokazuju gumbe kakvi su u programu, a
   nazivi polja pisani su kao u obrascu.
 
