@@ -6,6 +6,10 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,7 +17,46 @@ import (
 	"gocop/internal/models"
 )
 
-// Stanja vraća točno isto stanje kao pojedinačno Stanje letvu po letvu za
+// skupljenaStanja su stanja koja Stanja javi, po šifri.
+func skupljenaStanja(ctx context.Context, p *Procjenitelj, sifre ...string) (map[string]*Kvar, error) {
+	var mu sync.Mutex
+	out := map[string]*Kvar{}
+	err := p.Stanja(ctx, sifre, func(s string, k *Kvar) {
+		mu.Lock()
+		defer mu.Unlock()
+		out[s] = k
+	})
+	return out, err
+}
+
+// stanjeBezSkupa računa stanje letve bez skupnog čitanja: očitanja letve i
+// svakog susjeda zasebnim upitom (Ocitanja, Kvarovi), a nenaučenoj letvi
+// samo ručna oznaka.
+func stanjeBezSkupa(t *testing.T, p *Procjenitelj, sifra string, naucena bool) *Kvar {
+	t.Helper()
+	ctx, sada := context.Background(), p.sada()
+	tocke, err := p.Ocitanja(ctx, sifra, sada.Add(-ProzorStanja), sada)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if naucena {
+		kvarovi, err := p.Kvarovi(ctx, sifra, tocke)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return kvarKojiTraje(kvarovi)
+	}
+	oznake, err := p.oznake(ctx, sifra)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(oznake, Oznaka.Otvorena) {
+		return nil
+	}
+	return kvarKojiTraje(sOznakama(nil, oznake, tocke, sada))
+}
+
+// Stanja javlja isto stanje kao čitanje letvu po letvu (stanjeBezSkupa) za
 // sve vrste slučajeva: bez kvara, s kvarom uz susjeda, s otvorenom i sa
 // zatvorenom ručnom oznakom, izuzeta letva, nenaučena letva (sa i bez
 // oznake), letva sa susjedima te kvar dulji od prozora ProzorStanja.
@@ -119,17 +162,17 @@ func TestStanjaJednakoKaoStanjePoLetvama(t *testing.T) {
 	for _, l := range letve {
 		sveSifre = append(sveSifre, l.sifra)
 	}
-	got, err := skup.Stanja(ctx, append(append([]string{""}, sveSifre...), "sa-susjedom"))
+	got, err := skupljenaStanja(ctx, skup, append(append([]string{""}, sveSifre...), "sa-susjedom")...)
 	if err != nil {
 		t.Fatalf("Stanja: %v", err)
 	}
 	for _, s := range sveSifre {
-		want, err := pojed.Stanje(ctx, s)
-		if err != nil {
-			t.Fatalf("Stanje %s: %v", s, err)
-		}
+		want := stanjeBezSkupa(t, pojed, s, slices.Contains(naucene, s))
 		if !reflect.DeepEqual(got[s], want) {
-			t.Errorf("%s: Stanja=%+v, Stanje=%+v", s, got[s], want)
+			t.Errorf("%s: skupno %+v, letva po letva %+v", s, got[s], want)
+		}
+		if jedno, err := pojed.Stanje(ctx, s); err != nil || !reflect.DeepEqual(jedno, want) {
+			t.Errorf("%s: Stanje %+v (%v), letva po letva %+v", s, jedno, err, want)
 		}
 	}
 
@@ -155,15 +198,15 @@ func TestStanjaJednakoKaoStanjePoLetvama(t *testing.T) {
 	}
 
 	// Drugi poziv Stanja vraća iz predmemorije iste pokazivače
-	gotToplo, err := skup.Stanja(ctx, naucene)
+	gotToplo, err := skupljenaStanja(ctx, skup, naucene...)
 	if err != nil || gotToplo["sa-susjedom"] != got["sa-susjedom"] {
 		t.Fatalf("toplo Stanja nije uzelo predmemoriju: %+v %v", gotToplo["sa-susjedom"], err)
 	}
 	// Prazan skup i samo prazne šifre
-	if prazan, err := skup.Stanja(ctx, nil); err != nil || len(prazan) != 0 {
+	if prazan, err := skupljenaStanja(ctx, skup); err != nil || len(prazan) != 0 {
 		t.Fatalf("prazan skup: %+v %v", prazan, err)
 	}
-	if prazan, err := skup.Stanja(ctx, []string{"", ""}); err != nil || len(prazan) != 0 {
+	if prazan, err := skupljenaStanja(ctx, skup, "", ""); err != nil || len(prazan) != 0 {
 		t.Fatalf("prazne šifre: %+v %v", prazan, err)
 	}
 }
@@ -186,10 +229,10 @@ func TestProcjeniteljStanjaGreskeIOtkaz(t *testing.T) {
 	if _, err := pStara.Svojstva(ctx, "donji-brod"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pStara.Stanja(ctx, []string{"ustava-brod"}); err == nil {
+	if _, err := skupljenaStanja(ctx, pStara, "ustava-brod"); err == nil {
 		t.Error("očekivana greška p.stara za označenu letvu")
 	}
-	if _, err := pStara.Stanja(ctx, []string{"donji-brod"}); err == nil {
+	if _, err := skupljenaStanja(ctx, pStara, "donji-brod"); err == nil {
 		t.Error("očekivana greška p.stara za naučenu letvu")
 	}
 
@@ -205,24 +248,24 @@ func TestProcjeniteljStanjaGreskeIOtkaz(t *testing.T) {
 		}
 		return nil, nil
 	})
-	if _, err := pSusjedErr.Stanja(ctx, []string{"donji-brod"}); err == nil {
+	if _, err := skupljenaStanja(ctx, pSusjedErr, "donji-brod"); err == nil {
 		t.Error("greška čitanja susjeda mora vratiti grešku u Stanja")
 	}
 
-	// Otkazivanje konteksta u popuniOznacene i popuniIzracunate
+	// Otkazan kontekst ne javlja nijedno stanje
 	pOtkaz := Novi(baza, nil, nil, nil)
 	pOtkaz.sada = func() time.Time { return sad }
-	citaj := pOtkaz.citacIzSkupa(map[string][]Tocka{}, sad.Add(-ProzorStanja), sad)
 	otkazan, odustani := context.WithCancel(ctx)
 	odustani()
-	if err := pOtkaz.popuniOznacene(otkazan, map[string]*Kvar{}, []string{"ustava-brod"}, map[string][]Oznaka{}, citaj, sad); !errors.Is(err, context.Canceled) {
-		t.Errorf("popuniOznacene uz otkazan ctx: %v", err)
+	citaj := pOtkaz.citacIzSkupa(map[string][]Tocka{}, sad.Add(-ProzorStanja), sad)
+	if _, err := pOtkaz.izracunajStanje(otkazan, letvaStanja{sifra: "donji-brod", naucena: true}, citaj, sad); !errors.Is(err, context.Canceled) {
+		t.Errorf("izracunajStanje uz otkazan ctx: %v", err)
 	}
-	if err := pOtkaz.popuniIzracunate(otkazan, map[string]*Kvar{}, []string{"donji-brod"}, map[string][]Oznaka{}, citaj, sad); !errors.Is(err, context.Canceled) {
-		t.Errorf("popuniIzracunate uz otkazan ctx: %v", err)
+	if got, err := skupljenaStanja(otkazan, pOtkaz, "donji-brod"); !errors.Is(err, context.Canceled) || len(got) != 0 {
+		t.Errorf("Stanja uz otkazan ctx: %v %v", got, err)
 	}
 
-	// Greška baze u oznakeZaSifre, ocitanjaZaStanja i sifreZaOcitanja
+	// Greška baze u oznakeZaSifre
 	zatvorena := probnaBaza(t)
 	pZatv := Novi(zatvorena, nil, nil, nil)
 	pZatv.sada = func() time.Time { return sad }
@@ -230,15 +273,8 @@ func TestProcjeniteljStanjaGreskeIOtkaz(t *testing.T) {
 		t.Fatal(err)
 	}
 	zatvorena.Close()
-	if _, err := pZatv.Stanja(ctx, []string{"donji-brod"}); !errors.Is(err, ErrOznake) {
+	if _, err := skupljenaStanja(ctx, pZatv, "donji-brod"); !errors.Is(err, ErrOznake) {
 		t.Errorf("zatvorena baza oznakeZaSifre: %v", err)
-	}
-	if _, _, err := pZatv.ocitanjaZaStanja(ctx, nil, []string{"donji-brod"}, map[string]Svojstva{"donji-brod": {}}, sad); err == nil {
-		t.Error("zatvorena baza ocitanjaZaStanja morala je javiti grešku")
-	}
-	pBezReg := Novi(zatvorena, nil, nil, nil)
-	if _, _, err := pBezReg.ocitanjaZaStanja(ctx, nil, []string{"donji-brod"}, map[string]Svojstva{}, sad); err == nil {
-		t.Error("zatvorena baza ocitanjaZaStanja bez registra morala je javiti grešku")
 	}
 
 	// Greška čitanja očitanja nakon uspješnih oznaka (bez tablice readings)
@@ -251,7 +287,7 @@ func TestProcjeniteljStanjaGreskeIOtkaz(t *testing.T) {
 	if _, err := bezOcitanja.Exec(`DROP TABLE readings`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pBezOc.Stanja(ctx, []string{"donji-brod"}); err == nil {
+	if _, err := skupljenaStanja(ctx, pBezOc, "donji-brod"); err == nil {
 		t.Error("nedostajuća tablica readings mora vratiti grešku u Stanja")
 	}
 
@@ -270,13 +306,6 @@ func TestProcjeniteljStanjaGreskeIOtkaz(t *testing.T) {
 		t.Error("nečitljiv redak mora javiti grešku u citajOcitanjaSkupa")
 	}
 
-	// oznakaKojaTraje uz otvorenu ručnu oznaku i očitanja
-	pOzn := Novi(baza, nil, nil, nil)
-	pOzn.sada = func() time.Time { return sad }
-	if k, err := pOzn.oznakaKojaTraje(ctx, "ustava-brod"); err != nil || k == nil || k.Oznaka == nil {
-		t.Errorf("oznakaKojaTraje uz otvorenu oznaku: %+v %v", k, err)
-	}
-
 	// Greška u sPocetkom unutar automatski na zatvorenoj bazi
 	zaglavljene := make([]Tocka, 20)
 	for i := range zaglavljene {
@@ -286,5 +315,118 @@ func TestProcjeniteljStanjaGreskeIOtkaz(t *testing.T) {
 		return Svojstva{Trajanje: ZadanoTrajanje}, nil
 	}, pZatv.Ocitanja); err == nil {
 		t.Error("sPocetkom na zatvorenoj bazi mora vratiti grešku")
+	}
+}
+
+// Letva koja se ne da izračunati ne smeta drugima: greška arhive jedne letve
+// i nečitljiv redak u očitanjima ostave bez stanja samo nju i letvu kojoj je
+// susjed. Letva kojoj čitanje zapne ne zadržava ostale.
+func TestStanjaGreskaJedneLetve(t *testing.T) {
+	ctx := context.Background()
+	sad := sat(23).Add(10 * time.Minute)
+	novi := func(baza *sql.DB) *Procjenitelj {
+		p := Novi(baza, nil, nil, nil)
+		p.sada = func() time.Time { return sad }
+		for _, s := range []string{"donji-brod", "gornji-brod", "ustava-brod"} {
+			p.svojstva[s], p.vlastita[s] = Svojstva{Trajanje: ZadanoTrajanje}, Svojstva{Trajanje: ZadanoTrajanje}
+		}
+		s := p.svojstva["donji-brod"]
+		s.Susjedi = []Susjed{{Letva: "gornji-brod"}}
+		p.svojstva["donji-brod"] = s
+		return p
+	}
+	provjeri := func(t *testing.T, p *Procjenitelj, dio string) {
+		t.Helper()
+		got, err := skupljenaStanja(ctx, p, "donji-brod", "gornji-brod", "ustava-brod")
+		if err == nil || !strings.Contains(err.Error(), "gornji-brod") {
+			t.Errorf("%s: greška ne kaže koja letva: %v", dio, err)
+		}
+		if _, ima := got["ustava-brod"]; !ima || len(got) != 1 {
+			t.Errorf("%s: stanje letve bez greške nije javljeno, ili je javljeno krivo: %v", dio, got)
+		}
+	}
+	baza := probnaBaza(t)
+	upisi(t, baza, "d", models.ReadingSourceImport, 0, od(300, 2, 24)...)
+	upisi(t, baza, "g", models.ReadingSourceImport, 0, od(300, 2, 24)...)
+	p := novi(baza)
+	p.PostaviStaraOcitanja(func(_ context.Context, stanicaID string, _, _ time.Time) ([]models.Reading, error) {
+		if stanicaID == "g" {
+			return nil, errors.New("arhiva te letve se ne čita")
+		}
+		return nil, nil
+	})
+	provjeri(t, p, "arhiva")
+
+	if _, err := baza.Exec(`INSERT INTO readings (id, station_id, measured_at, level_cm, source, created_at, updated_at)
+		VALUES ('r-kriv', 'g', ?, 'nije-broj', 'IMPORT', ?, ?)`, sat(20).Add(20*time.Minute).UTC(), sad.UTC(), sad.UTC()); err != nil {
+		t.Fatal(err)
+	}
+	provjeri(t, novi(baza), "nečitljiv redak")
+
+	// čitanje jedne letve zapne: ostale se jave prije nego što ono završi
+	zapelo := novi(probnaBaza(t))
+	pusti := make(chan struct{})
+	zapelo.PostaviStaraOcitanja(func(_ context.Context, stanicaID string, _, _ time.Time) ([]models.Reading, error) {
+		if stanicaID == "g" {
+			<-pusti
+		}
+		return nil, nil
+	})
+	stiglo, kraj := make(chan string, 3), make(chan error, 1)
+	go func() {
+		kraj <- zapelo.Stanja(ctx, []string{"gornji-brod", "ustava-brod"}, func(s string, _ *Kvar) { stiglo <- s })
+	}()
+	select {
+	case s := <-stiglo:
+		if s != "ustava-brod" {
+			t.Errorf("prva javljena letva: %s", s)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("letva koja zapne zadržala je drugu")
+	}
+	close(pusti)
+	if err := <-kraj; err != nil || <-stiglo != "gornji-brod" {
+		t.Errorf("zapela letva nije dovršena: %v", err)
+	}
+}
+
+// Desetminutna očitanja svode se na puni sat, pa razdoblje susjeda počinje i
+// završava do pola sata izvan prozora: i tada se očitanja uzimaju iz skupa,
+// bez posebnog upita.
+func TestStanjaDesetminutnaIzSkupa(t *testing.T) {
+	ctx := context.Background()
+	baza := probnaBaza(t)
+	for i := range 24 * 6 {
+		kad := sat(0).Add(time.Duration(i*10) * time.Minute)
+		for id, cm := range map[string]float64{"d": 412, "g": 300 + float64(i/3)} {
+			if _, err := baza.Exec(`INSERT INTO readings (id, station_id, measured_at, level_cm, source, created_at, updated_at)
+				VALUES (?, ?, ?, ?, 'IMPORT', ?, ?)`, id+strconv.Itoa(i), id, kad.UTC(), int(cm), kad.UTC(), kad.UTC()); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	p := Novi(baza, nil, nil, nil)
+	p.sada = func() time.Time { return sat(23).Add(55 * time.Minute) }
+	if _, err := p.Svojstva(ctx, "donji-brod"); err != nil {
+		t.Fatal(err)
+	}
+	letve := []letvaStanja{{sifra: "donji-brod", naucena: true, svojstva: Svojstva{Susjedi: []Susjed{{Letva: "gornji-brod"}}}}}
+	citaj := p.citacStanja(ctx, letve, p.sada())
+	// odavde se iz baze više ne da čitati: sve mora doći iz skupa
+	tocke, err := citaj(ctx, "donji-brod", p.sada().Add(-ProzorStanja), p.sada())
+	if err != nil || len(tocke) == 0 {
+		t.Fatalf("točke iz skupa: %d %v", len(tocke), err)
+	}
+	if _, err := baza.Exec(`DROP TABLE readings`); err != nil {
+		t.Fatal(err)
+	}
+	prva, zadnja := tocke[0].Kad, tocke[len(tocke)-1].Kad
+	if !zadnja.After(p.sada()) {
+		t.Fatalf("zadnja točka %v nije iza sadašnjeg trenutka, test ne provjerava rub", zadnja)
+	}
+	for _, sifra := range []string{"donji-brod", "gornji-brod"} {
+		if niz, err := citaj(ctx, sifra, prva.Add(-PrijeKvara), zadnja); err != nil || len(niz) == 0 {
+			t.Errorf("%s izvan prozora do pola sata nije uzet iz skupa: %d %v", sifra, len(niz), err)
+		}
 	}
 }

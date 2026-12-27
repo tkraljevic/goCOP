@@ -3,44 +3,86 @@ package plato
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"gocop/internal/models"
 )
 
-// Stanja vraća kvar mjerila koji traje za svaku zadanu šifru letve (nil kad
-// uređaj nema kvara koji traje). Ručne oznake i automatska očitanja svih
-// potrebnih letava i njihovih susjeda čitaju se skupnim upitima, a samo
-// prepoznavanje kvara ide istim pravilom (automatski, ocistiOcitanja) kao
-// pojedinačno čitanje. Kad kontekst istekne ili čitanje padne usred posla,
-// mapa sadrži samo letve čije je stanje dovršeno uz grešku.
-func (p *Procjenitelj) Stanja(ctx context.Context, sifre []string) (map[string]*Kvar, error) {
+// istodobnihStanja je koliko se letava računa u isto vrijeme: letva kojoj
+// čitanje zapne ne zadržava ostale.
+const istodobnihStanja = 4
+
+// rubSata: točke su svedene na najbliži puni sat, pa razdoblje susjeda može
+// početi i završiti do pola sata izvan prozora (satTocke).
+const rubSata = 30 * time.Minute
+
+// letvaStanja je letva kojoj tek treba izračunati stanje. Nenaučenoj se
+// gleda samo ručna oznaka.
+type letvaStanja struct {
+	sifra    string
+	naucena  bool
+	svojstva Svojstva
+	oznake   []Oznaka
+}
+
+// Stanja javlja kvar mjerila koji traje za svaku zadanu šifru letve (nil kad
+// uređaj nema kvara koji traje), čim ga zna: prvo ono što već pamti, a zatim
+// letvu po letvu kako koja bude gotova. javi se zove i iz više gorutina
+// odjednom. Ručne oznake i očitanja svih letava i njihovih susjeda čitaju se
+// skupnim upitom, a kvar se prepoznaje istim pravilom kao svugdje
+// (automatski, ocistiOcitanja). Letva koja se ne da izračunati ne zaustavlja
+// ostale; njezina je greška u povratnoj vrijednosti.
+func (p *Procjenitelj) Stanja(ctx context.Context, sifre []string, javi func(sifra string, k *Kvar)) error {
 	unikatne := jedinstveneSifre(sifre)
 	if len(unikatne) == 0 {
-		return map[string]*Kvar{}, nil
+		return nil
 	}
 	sveOznake, err := p.oznakeZaSifre(ctx, unikatne)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	sada := p.sada()
-	gotova, oznacene, zaIzracun, sv := p.razvrstajStanja(unikatne, sveOznake, sada)
-	if len(oznacene)+len(zaIzracun) == 0 {
-		return gotova, nil
+	letve := p.zaIzracun(unikatne, sveOznake, sada, javi)
+	if len(letve) == 0 {
+		return nil
 	}
-	sirovo, batchOd, err := p.ocitanjaZaStanja(ctx, oznacene, zaIzracun, sv, sada)
-	if err != nil {
-		return gotova, err
+	citaj := p.citacStanja(ctx, letve, sada)
+	greske := make([]error, len(letve))
+	istodobno(len(letve), istodobnihStanja, func(i int) {
+		k, err := p.izracunajStanje(ctx, letve[i], citaj, sada)
+		if err != nil {
+			greske[i] = fmt.Errorf("stanje uređaja %s: %w", letve[i].sifra, err)
+			return
+		}
+		javi(letve[i].sifra, k)
+	})
+	if err := ctx.Err(); err != nil {
+		return err
 	}
-	citaj := p.citacIzSkupa(sirovo, batchOd, sada)
-	if err := p.popuniOznacene(ctx, gotova, oznacene, sveOznake, citaj, sada); err != nil {
-		return gotova, err
+	return errors.Join(greske...)
+}
+
+// istodobno zove posao za 0…n-1, najviše najvise odjednom, i čeka sve.
+func istodobno(n, najvise int, posao func(i int)) {
+	red := make(chan int)
+	var wg sync.WaitGroup
+	for range min(n, najvise) {
+		wg.Go(func() {
+			for i := range red {
+				posao(i)
+			}
+		})
 	}
-	err = p.popuniIzracunate(ctx, gotova, zaIzracun, sveOznake, citaj, sada)
-	return gotova, err
+	for i := range n {
+		red <- i
+	}
+	close(red)
+	wg.Wait()
 }
 
 // jedinstveneSifre izbacuje prazne šifre i ponavljanja, čuvajući redoslijed.
@@ -102,71 +144,60 @@ func (p *Procjenitelj) zapamcenoStanje(sifra string, sada time.Time, oznake []Oz
 	return nil, false
 }
 
-// razvrstajStanja dijeli letve na gotove iz predmemorije, nenaučene s
-// otvorenom ručnom oznakom i naučene kojima tek treba izračunati stanje.
-func (p *Procjenitelj) razvrstajStanja(sifre []string, sveOznake map[string][]Oznaka, sada time.Time) (
-	gotova map[string]*Kvar, oznacene, zaIzracun []string, sv map[string]Svojstva,
-) {
-	gotova = map[string]*Kvar{}
-	sv = map[string]Svojstva{}
+// zaIzracun javlja stanja koja se već znaju (zapamćena, i nenaučena letva
+// bez otvorene ručne oznake) i vraća letve kojima ga tek treba izračunati.
+// Nenaučena letva se počne učiti u pozadini.
+func (p *Procjenitelj) zaIzracun(sifre []string, sveOznake map[string][]Oznaka, sada time.Time, javi func(string, *Kvar)) []letvaStanja {
+	var out []letvaStanja
 	for _, s := range sifre {
-		x, naucena := p.zapamcena(p.svojstva, s)
-		if !naucena {
+		l := letvaStanja{sifra: s, oznake: sveOznake[s]}
+		if l.svojstva, l.naucena = p.zapamcena(p.svojstva, s); !l.naucena {
 			p.uciUPozadini(s)
-			if slices.ContainsFunc(sveOznake[s], Oznaka.Otvorena) {
-				oznacene = append(oznacene, s)
-			} else {
-				gotova[s] = nil
+			if !slices.ContainsFunc(l.oznake, Oznaka.Otvorena) {
+				javi(s, nil)
+				continue
 			}
+		} else if k, ima := p.zapamcenoStanje(s, sada, l.oznake); ima {
+			javi(s, k)
 			continue
 		}
-		if k, ima := p.zapamcenoStanje(s, sada, sveOznake[s]); ima {
-			gotova[s] = k
-			continue
-		}
-		zaIzracun = append(zaIzracun, s)
-		sv[s] = x
+		out = append(out, l)
 	}
-	return gotova, oznacene, zaIzracun, sv
+	return out
 }
 
-// ocitanjaZaStanja čita jednim upitom automatska očitanja svih letava koje
-// trebaju izračun i susjeda njihovih naučenih svojstava.
-func (p *Procjenitelj) ocitanjaZaStanja(ctx context.Context, oznacene, zaIzracun []string, sv map[string]Svojstva, sada time.Time) (map[string][]Tocka, time.Time, error) {
-	sifre, imaSusjeda, err := p.sifreZaOcitanja(ctx, oznacene, zaIzracun, sv)
-	if err != nil {
-		return nil, time.Time{}, err
-	}
-	od := sada.Add(-ProzorStanja)
+// citacStanja jednim upitom pročita očitanja letava i njihovih susjeda u
+// prozoru stanja i daje čitač koji ih odatle uzima. Kad se skup ne da
+// pročitati (npr. jedan nečitljiv redak), čita se letva po letva, pa grešku
+// dobije samo ona koja je ima.
+func (p *Procjenitelj) citacStanja(ctx context.Context, letve []letvaStanja, sada time.Time) citacOcitanja {
+	sifre, imaSusjeda := p.sifreZaOcitanja(ctx, letve)
+	od, do := sada.Add(-ProzorStanja-rubSata), sada.Add(rubSata)
 	if imaSusjeda {
 		od = od.Add(-PrijeKvara)
 	}
-	sirovo, err := p.citajOcitanjaSkupa(ctx, sifre, od, sada)
-	return sirovo, od, err
+	sirovo, err := p.citajOcitanjaSkupa(ctx, sifre, od, do)
+	if err != nil {
+		return p.Ocitanja
+	}
+	return p.citacIzSkupa(sirovo, od, do)
 }
 
-// sifreZaOcitanja skuplja jedinstvene šifre letava i susjeda kojima treba
-// pročitati očitanja, te javlja ima li susjeda (radi proširenja prozora za
-// PrijeKvara).
-func (p *Procjenitelj) sifreZaOcitanja(ctx context.Context, oznacene, zaIzracun []string, sv map[string]Svojstva) ([]string, bool, error) {
-	sve := make([]string, 0, len(oznacene)+len(zaIzracun))
-	sve = append(sve, oznacene...)
-	sve = append(sve, zaIzracun...)
-	imaSusjeda := false
-	for _, s := range zaIzracun {
-		st, err := p.stanica(ctx, s)
-		if err != nil {
-			return nil, false, err
-		}
-		if st.Izuzeta() {
+// sifreZaOcitanja su šifre letava i njihovih susjeda, svaka jednom, i ima li
+// susjeda (tada prozor počinje PrijeKvara ranije). Izuzetoj letvi susjedi ne
+// trebaju.
+func (p *Procjenitelj) sifreZaOcitanja(ctx context.Context, letve []letvaStanja) ([]string, bool) {
+	var letava, susjeda []string
+	for _, l := range letve {
+		letava = append(letava, l.sifra)
+		if p.Izuzeta(ctx, l.sifra) {
 			continue
 		}
-		for _, n := range sv[s].Susjedi {
-			sve = append(sve, n.Letva)
-			imaSusjeda = true
+		for _, n := range l.svojstva.Susjedi {
+			susjeda = append(susjeda, n.Letva)
 		}
 	}
-	return jedinstveneSifre(sve), imaSusjeda, nil
+	return jedinstveneSifre(slices.Concat(letava, susjeda)), len(susjeda) > 0
 }
 
 // citajOcitanjaSkupa jednim SQL upitom čita automatska očitanja za skup
@@ -200,18 +231,17 @@ func (p *Procjenitelj) citajOcitanjaSkupa(ctx context.Context, sifre []string, o
 	return out, rows.Err()
 }
 
-// citacIzSkupa daje čitač očitanja koji za razdoblje unutar [batchOd, sada]
+// citacIzSkupa daje čitač očitanja koji za razdoblje unutar [skupOd, skupDo]
 // uzima sirova očitanja iz već učitanog skupa i čisti ih preko
-// ocistiOcitanja, a za starije razdoblje zove p.Ocitanja.
-func (p *Procjenitelj) citacIzSkupa(sirovo map[string][]Tocka, batchOd, sada time.Time) citacOcitanja {
+// ocistiOcitanja, a za ostala zove Ocitanja.
+func (p *Procjenitelj) citacIzSkupa(sirovo map[string][]Tocka, skupOd, skupDo time.Time) citacOcitanja {
 	return func(ctx context.Context, sifra string, od, do time.Time) ([]Tocka, error) {
-		if od.Before(batchOd) || do.After(sada) {
+		if od.Before(skupOd) || do.After(skupDo) {
 			return p.Ocitanja(ctx, sifra, od, do)
 		}
-		odUTC, doUTC := od.UTC(), do.UTC()
 		var iz []Tocka
 		for _, t := range sirovo[sifra] {
-			if !t.Kad.Before(odUTC) && !t.Kad.After(doUTC) {
+			if !t.Kad.Before(od) && !t.Kad.After(do) {
 				iz = append(iz, t)
 			}
 		}
@@ -219,46 +249,25 @@ func (p *Procjenitelj) citacIzSkupa(sirovo map[string][]Tocka, batchOd, sada tim
 	}
 }
 
-// popuniOznacene izračunava stanje nenaučenih letava koje imaju otvorenu
-// ručnu oznaku kvara preko zajedničkog čitača očitanja.
-func (p *Procjenitelj) popuniOznacene(ctx context.Context, gotova map[string]*Kvar, oznacene []string, sveOznake map[string][]Oznaka, citaj citacOcitanja, sada time.Time) error {
-	od := sada.Add(-ProzorStanja)
-	for _, s := range oznacene {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		tocke, err := citaj(ctx, s, od, sada)
-		if err != nil {
-			return err
-		}
-		gotova[s] = kvarKojiTraje(sOznakama(nil, sveOznake[s], tocke, sada))
+// izracunajStanje je kvar letve koji traje; za naučenu letvu ga i pamti.
+func (p *Procjenitelj) izracunajStanje(ctx context.Context, l letvaStanja, citaj citacOcitanja, sada time.Time) (*Kvar, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
-	return nil
-}
-
-// popuniIzracunate izračunava i pamti stanje naučenih letava koristeći isto
-// automatski pravilo i skupni čitač očitanja.
-func (p *Procjenitelj) popuniIzracunate(ctx context.Context, gotova map[string]*Kvar, zaIzracun []string,
-	sveOznake map[string][]Oznaka, citaj citacOcitanja, sada time.Time,
-) error {
-	od := sada.Add(-ProzorStanja)
-	for _, s := range zaIzracun {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		tocke, err := citaj(ctx, s, od, sada)
-		if err != nil {
-			return err
-		}
-		kvarovi, err := p.automatski(ctx, s, tocke, p.Svojstva, citaj)
-		if err != nil {
-			return err
-		}
-		k := kvarKojiTraje(sOznakama(kvarovi, sveOznake[s], tocke, sada))
-		p.mu.Lock()
-		p.stanja[s] = zapamceno{kvar: k, kad: sada, oznake: sveOznake[s]}
-		p.mu.Unlock()
-		gotova[s] = k
+	tocke, err := citaj(ctx, l.sifra, sada.Add(-ProzorStanja), sada)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	if !l.naucena {
+		return kvarKojiTraje(sOznakama(nil, l.oznake, tocke, sada)), nil
+	}
+	kvarovi, err := p.automatski(ctx, l.sifra, tocke, p.Svojstva, citaj)
+	if err != nil {
+		return nil, err
+	}
+	k := kvarKojiTraje(sOznakama(kvarovi, l.oznake, tocke, sada))
+	p.mu.Lock()
+	p.stanja[l.sifra] = zapamceno{kvar: k, kad: sada, oznake: l.oznake}
+	p.mu.Unlock()
+	return k, nil
 }

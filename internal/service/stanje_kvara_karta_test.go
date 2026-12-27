@@ -104,36 +104,52 @@ func TestStanjaOcitanja(t *testing.T) {
 	}
 }
 
-// URokuUredjaja vraća true kad posao završi u roku, a false kad rok istekne
-// ili je kontekst već otkazan, uz bilježenje potrošenog vremena u SJednimRokom.
+// URokuUredjaja vraća true kad posao završi u roku. Posao koji ne stigne
+// nastavlja se u pozadini, a otkazan kontekst posao ne pokreće.
 func TestURokuUredjaja(t *testing.T) {
 	stari := RokUredjaja
 	RokUredjaja = 80 * time.Millisecond
 	t.Cleanup(func() { RokUredjaja = stari })
 
-	ctx := SJednimRokom(context.Background())
+	zahtjev, zatvori := context.WithCancel(context.Background())
+	defer zatvori()
+	ctx := SJednimRokom(zahtjev)
 	pozvan := false
 	if !URokuUredjaja(ctx, func(context.Context) { pozvan = true }) || !pozvan {
 		t.Fatal("brz posao mora završiti u roku")
 	}
 
-	otkazan := make(chan struct{})
-	if URokuUredjaja(ctx, func(c context.Context) {
-		<-c.Done()
-		close(otkazan)
-	}) {
+	pusti, gotov := make(chan struct{}), make(chan error, 2)
+	spor := func(c context.Context) {
+		<-pusti
+		gotov <- c.Err()
+	}
+	if URokuUredjaja(ctx, spor) {
 		t.Fatal("spor posao ne smije proći kao dovršen u roku")
 	}
-	select {
-	case <-otkazan:
-	case <-time.After(time.Second):
-		t.Fatal("kontekst sporog posla nije otkazan po isteku roka")
+	if r := jedanRokIz(ctx); r.cekao < 80*time.Millisecond {
+		t.Errorf("čekanje nije zabilježeno: %v", r.cekao)
+	}
+	// korisnik zatvori stranicu dok posao traje: ne čeka se do roka, a posao
+	// se svejedno dovrši
+	time.AfterFunc(10*time.Millisecond, zatvori)
+	if URokuUredjaja(ctx, spor) {
+		t.Fatal("prekinuto čekanje ne smije proći kao dovršeno")
+	}
+	close(pusti)
+	for range 2 {
+		select {
+		case err := <-gotov:
+			if err != nil {
+				t.Errorf("posao je prekinut: %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("posao se nije nastavio u pozadini")
+		}
 	}
 
-	prekinut, odustani := context.WithCancel(context.Background())
-	odustani()
 	usao := false
-	if URokuUredjaja(prekinut, func(context.Context) { usao = true }) || usao {
+	if URokuUredjaja(ctx, func(context.Context) { usao = true }) || usao {
 		t.Fatal("otkazan kontekst ne smije pokrenuti posao")
 	}
 }

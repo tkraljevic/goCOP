@@ -735,13 +735,13 @@ func nejasanPocetak(t []Tocka, s Svojstva) bool {
 // stigne razmjenom i Zaboravi za nju nitko ne zove. Dok svojstva
 // letve nisu naučena (učenje iz arhive traje oko sekunde po letvi), stranica
 // ne čeka: stanje je samo ručna oznaka, a učenje ide u pozadini.
-// Poziva isti put kao Stanja, za jednu šifru.
+// Ide istim putem kao Stanja, za jednu šifru.
 func (p *Procjenitelj) Stanje(ctx context.Context, sifra string) (*Kvar, error) {
-	stanja, err := p.Stanja(ctx, []string{sifra})
-	if err != nil {
+	var traje *Kvar
+	if err := p.Stanja(ctx, []string{sifra}, func(_ string, k *Kvar) { traje = k }); err != nil {
 		return nil, err
 	}
-	return stanja[sifra], nil
+	return traje, nil
 }
 
 // UcenjeZaDokument je koliko dokument najviše čeka učenje svojstava letve
@@ -811,21 +811,6 @@ func (p *Procjenitelj) naucenaZaDokument(ctx context.Context, sifra string) erro
 func bezArhive(err error) bool {
 	var s interface{ Code() int }
 	return errors.As(err, &s) && s.Code()&0xff == 14
-}
-
-// oznakaKojaTraje je kvar po ručnoj oznaci koja traje, bez automatskog
-// prepoznavanja; nil kad uređaj nije označen.
-func (p *Procjenitelj) oznakaKojaTraje(ctx context.Context, sifra string) (*Kvar, error) {
-	oznake, err := p.oznake(ctx, sifra)
-	if err != nil || !slices.ContainsFunc(oznake, Oznaka.Otvorena) {
-		return nil, err
-	}
-	sada := p.sada()
-	tocke, err := p.Ocitanja(ctx, sifra, sada.Add(-ProzorStanja), sada)
-	if err != nil {
-		return nil, err
-	}
-	return kvarKojiTraje(sOznakama(nil, oznake, tocke, sada)), nil
 }
 
 // Zaboravi briše zapamćeno stanje letve, da se nova ručna oznaka vidi

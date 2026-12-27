@@ -45,6 +45,24 @@ func (k kvaroviZadani) Stanje(_ context.Context, sifra string) (*plato.Kvar, err
 	return k.stanje[sifra], k.greska
 }
 
+func (k kvaroviZadani) Stanja(ctx context.Context, sifre []string, javi func(string, *plato.Kvar)) error {
+	return stanjaPoRedu(ctx, k.Stanje, sifre, javi)
+}
+
+// stanjaPoRedu javlja stanje šifru po šifru, a greške skupi za kraj.
+func stanjaPoRedu(ctx context.Context, stanje func(context.Context, string) (*plato.Kvar, error), sifre []string, javi func(string, *plato.Kvar)) error {
+	var greske []error
+	for _, s := range sifre {
+		k, err := stanje(ctx, s)
+		if err != nil {
+			greske = append(greske, err)
+			continue
+		}
+		javi(s, k)
+	}
+	return errors.Join(greske...)
+}
+
 func (k kvaroviZadani) KvaroviRazdoblja(_ context.Context, sifra string, _, _ time.Time) ([]plato.Kvar, error) {
 	out := append([]plato.Kvar(nil), k.prestali[sifra]...)
 	if kv := k.stanje[sifra]; kv != nil {

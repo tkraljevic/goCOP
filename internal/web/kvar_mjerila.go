@@ -25,6 +25,9 @@ import (
 // KvaroviMjerila daje stanje kvara mjerila letve (plato.Procjenitelj).
 type KvaroviMjerila interface {
 	Stanje(ctx context.Context, sifra string) (*plato.Kvar, error)
+	// Stanja javlja stanje više letava, svako čim je gotovo; javi se zove i
+	// iz više gorutina odjednom.
+	Stanja(ctx context.Context, sifre []string, javi func(sifra string, k *plato.Kvar)) error
 	Ime(ctx context.Context, sifra string) string
 	Sifra(ctx context.Context, id string) string
 	Izuzeta(ctx context.Context, sifra string) bool
@@ -281,12 +284,6 @@ func (h *ReadingsHandler) cestiSkokovi(ctx context.Context, kljuc string, sada t
 	return c
 }
 
-// skupnaMjerila je KvaroviMjerila koje zna pročitati stanje više letava
-// odjednom, bez posebnog upita za svaku letvu (plato.Procjenitelj).
-type skupnaMjerila interface {
-	Stanja(ctx context.Context, sifre []string) (map[string]*plato.Kvar, error)
-}
-
 // znakoviMjerila su znakovi uz letve u popisu, po ključu letve; letva bez
 // kvara, čestih skokova i neprovjerenog stanja nije u mapi. Stanja svih
 // letava popisa čitaju se odjednom, unutar jednog roka za stranicu.
@@ -344,8 +341,9 @@ func jeObjektBezZnaka(g models.GaugeSummary) bool {
 }
 
 // citajStanjaMjerila čita stanje kvara svih zadanih letava unutar jednog
-// roka za stranicu (service.URokuUredjaja); mapa gotovo javlja za koje je
-// šifre stanje stiglo bez greške.
+// roka za stranicu (service.URokuUredjaja). Mapa gotovo javlja za koje je
+// šifre stanje stiglo; ostale se dovrše u pozadini, pa ih sljedeći prikaz
+// nađe zapamćene.
 func citajStanjaMjerila(ctx context.Context, m KvaroviMjerila, sifre []string) (map[string]*plato.Kvar, map[string]bool) {
 	if m == nil || len(sifre) == 0 {
 		return nil, nil
@@ -353,54 +351,21 @@ func citajStanjaMjerila(ctx context.Context, m KvaroviMjerila, sifre []string) (
 	var mu sync.Mutex
 	stanja := map[string]*plato.Kvar{}
 	gotovo := map[string]bool{}
-	upisi := func(s string, k *plato.Kvar) {
-		mu.Lock()
-		stanja[s], gotovo[s] = k, true
-		mu.Unlock()
-	}
-	if !service.URokuUredjaja(ctx, func(rokCtx context.Context) {
-		if sm, ok := m.(skupnaMjerila); ok {
-			citajSkupnaStanja(rokCtx, sm, sifre, upisi)
-			return
+	stiglo := service.URokuUredjaja(ctx, func(ctx context.Context) {
+		if err := m.Stanja(ctx, sifre, func(s string, k *plato.Kvar) {
+			mu.Lock()
+			defer mu.Unlock()
+			stanja[s], gotovo[s] = k, true
+		}); err != nil {
+			log.Printf("stanje kvara mjerila u popisu se ne da provjeriti: %v", err)
 		}
-		citajPojedinacnaStanja(rokCtx, m, sifre, upisi)
-	}) {
-		log.Printf("stanje kvara mjerila u popisu nije stiglo u roku")
+	})
+	if !stiglo && ctx.Err() == nil {
+		log.Printf("stanje kvara mjerila u popisu nije stiglo u roku; dovršava se u pozadini")
 	}
 	mu.Lock()
 	defer mu.Unlock()
 	return maps.Clone(stanja), maps.Clone(gotovo)
-}
-
-// citajSkupnaStanja čita stanje svih letava jednim pozivom skupnaMjerila i
-// bilježi svaku letvu koja je dovršena.
-func citajSkupnaStanja(ctx context.Context, sm skupnaMjerila, sifre []string, upisi func(string, *plato.Kvar)) {
-	rez, err := sm.Stanja(ctx, sifre)
-	if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
-		log.Printf("stanje kvara mjerila u popisu se ne da provjeriti: %v", err)
-	}
-	for s, k := range rez {
-		upisi(s, k)
-	}
-}
-
-// citajPojedinacnaStanja čita stanje mjerila šifru po šifru kad mjerila ne
-// podržavaju skupno čitanje, stajući čim istekne rok.
-func citajPojedinacnaStanja(ctx context.Context, m KvaroviMjerila, sifre []string, upisi func(string, *plato.Kvar)) {
-	for _, s := range sifre {
-		if ctx.Err() != nil {
-			return
-		}
-		k, err := m.Stanje(ctx, s)
-		if ctx.Err() != nil {
-			return
-		}
-		if err != nil {
-			log.Printf("kvar mjerila %s se ne da provjeriti: %v", s, err)
-			continue
-		}
-		upisi(s, k)
-	}
 }
 
 // znakIspravka su rečenice znaka uz letvu o ispravku po ručnom očitanju:

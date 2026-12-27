@@ -73,15 +73,8 @@ func (s sporiKvarovi) Stanje(ctx context.Context, sifra string) (*plato.Kvar, er
 	}
 }
 
-// skupniSGreskom glumi skupnaMjerila čije čitanje vraća grešku (ili dio rezultata).
-type skupniSGreskom struct {
-	kvaroviZadani
-	rez map[string]*plato.Kvar
-	err error
-}
-
-func (s skupniSGreskom) Stanja(context.Context, []string) (map[string]*plato.Kvar, error) {
-	return s.rez, s.err
+func (s sporiKvarovi) Stanja(ctx context.Context, sifre []string, javi func(string, *plato.Kvar)) error {
+	return stanjaPoRedu(ctx, s.Stanje, sifre, javi)
 }
 
 // Popis Očitanja čita stanje uređaja svih letava popisa skupno, umjesto
@@ -257,7 +250,7 @@ func TestZnakoviMjerilaSkupnoIRok(t *testing.T) {
 		}
 	})
 
-	t.Run("greške skupnog i pojedinačnog čitanja daju neprovjereno", func(t *testing.T) {
+	t.Run("greška čitanja daje neprovjereno", func(t *testing.T) {
 		p := novaPostavaKvara(t, nil)
 		idA, idB := p.donji.ID.String(), p.srednji.ID.String()
 		letve := []models.GaugeSummary{
@@ -266,39 +259,75 @@ func TestZnakoviMjerilaSkupnoIRok(t *testing.T) {
 			{Key: "structure:u1", Kind: models.StructureKindSluice},
 			{Key: "structure:b1", Kind: "BRANA"},
 		}
-		// Skupno čitanje pada s greškom: i obična i izuzeta letva dobiju Neprovjereno
-		kvSkup := skupniSGreskom{
-			kvaroviZadani: kvaroviZadani{
-				sifre:   map[string]string{idA: p.donji.Code, idB: p.srednji.Code},
-				izuzete: map[string]bool{p.srednji.Code: true},
-			},
-			err: errors.New("baza zaključana"),
+		// i obična i izuzeta letva dobiju Neprovjereno, a ustava nema znaka
+		kv := kvaroviZadani{
+			sifre:   map[string]string{idA: p.donji.Code, idB: p.srednji.Code},
+			izuzete: map[string]bool{p.srednji.Code: true},
+			greska:  errors.New("baza zaključana"),
 		}
-		p.h.SetKvaroviMjerila(func() KvaroviMjerila { return kvSkup })
+		p.h.SetKvaroviMjerila(func() KvaroviMjerila { return kv })
 		z := p.h.znakoviMjerila(context.Background(), letve, time.Now())
 		if !z[letve[0].Key].Neprovjereno || !z[letve[1].Key].Neprovjereno {
-			t.Errorf("greška skupnog čitanja mora dati Neprovjereno za obje letve: %+v", z)
+			t.Errorf("greška čitanja mora dati Neprovjereno za obje letve: %+v", z)
 		}
 		if _, ima := z[letve[2].Key]; ima {
 			t.Errorf("ustava ne smije imati znak: %+v", z[letve[2].Key])
 		}
-
-		// Pojedinačno čitanje s greškom
-		kvPojed := kvaroviZadani{
-			sifre:  map[string]string{idA: p.donji.Code},
-			greska: errors.New("baza zaključana"),
-		}
-		p.h.SetKvaroviMjerila(func() KvaroviMjerila { return kvPojed })
-		z = p.h.znakoviMjerila(context.Background(), letve[:1], time.Now())
-		if !z[letve[0].Key].Neprovjereno {
-			t.Errorf("greška pojedinačnog čitanja mora dati Neprovjereno: %+v", z)
-		}
-
-		// Već otkazan kontekst u pojedinačnom čitanju
-		prekinut, odustani := context.WithCancel(context.Background())
-		odustani()
-		citajPojedinacnaStanja(prekinut, kvPojed, []string{p.donji.Code}, func(string, *plato.Kvar) {
-			t.Error("otkazan kontekst ne smije upisati rezultat")
-		})
 	})
+
+	t.Run("letva koja ne stigne ne sakrije gotove, a dovrši se u pozadini", func(t *testing.T) {
+		p := novaPostavaKvara(t, nil)
+		idA, idB := p.donji.ID.String(), p.srednji.ID.String()
+		letve := []models.GaugeSummary{
+			{Key: "station:" + idA, StationID: idA, Sifra: p.donji.Code, Kind: "POSTAJA"},
+			{Key: "station:" + idB, StationID: idB, Sifra: p.srednji.Code, Kind: "POSTAJA"},
+		}
+		stariRok := service.RokUredjaja
+		service.RokUredjaja = 100 * time.Millisecond
+		t.Cleanup(func() { service.RokUredjaja = stariRok })
+		pusti, gotova := make(chan struct{}), make(chan error, 1)
+		kv := zapelaLetva{
+			kvaroviZadani: kvaroviZadani{
+				sifre:  map[string]string{idA: p.donji.Code, idB: p.srednji.Code},
+				stanje: map[string]*plato.Kvar{p.donji.Code: {Vrsta: plato.Zaglavljen, Cm: 412, Od: time.Now().Add(-30 * time.Hour), Do: time.Now()}},
+			},
+			zapela: p.srednji.Code, pusti: pusti, gotova: gotova,
+		}
+		p.h.SetKvaroviMjerila(func() KvaroviMjerila { return kv })
+		z := p.h.znakoviMjerila(context.Background(), letve, time.Now())
+		if x := z[letve[0].Key]; x.Kvar == "" || x.Neprovjereno {
+			t.Errorf("letva kojoj je stanje stiglo nema svoj znak: %+v", x)
+		}
+		if x := z[letve[1].Key]; !x.Neprovjereno {
+			t.Errorf("letva kojoj stanje nije stiglo izgleda ispravno: %+v", x)
+		}
+		close(pusti)
+		select {
+		case err := <-gotova:
+			if err != nil {
+				t.Errorf("čitanje je prekinuto kad je rok istekao: %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("čitanje se nije nastavilo u pozadini")
+		}
+	})
+}
+
+// zapelaLetva su mjerila kojima čitanje jedne letve zapne dok ga test ne
+// pusti; gotova dobije stanje konteksta tog čitanja na kraju.
+type zapelaLetva struct {
+	kvaroviZadani
+	zapela string
+	pusti  <-chan struct{}
+	gotova chan<- error
+}
+
+func (z zapelaLetva) Stanja(ctx context.Context, sifre []string, javi func(string, *plato.Kvar)) error {
+	return stanjaPoRedu(ctx, func(ctx context.Context, sifra string) (*plato.Kvar, error) {
+		if sifra == z.zapela {
+			<-z.pusti
+			z.gotova <- ctx.Err()
+		}
+		return z.Stanje(ctx, sifra)
+	}, sifre, javi)
 }

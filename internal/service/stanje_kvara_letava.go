@@ -196,29 +196,31 @@ func cekao(ctx context.Context, d time.Duration) {
 	}
 }
 
-// URokuUredjaja pokreće rad s jednim rokom za stanje uređaja (RokUredjaja,
-// odnosno preostalim dijelom uz SJednimRokom) i bilježi trajanje čekanja.
-// Vraća true kad rad završi prije isteka roka, a false kad rok istekne ili
-// je kontekst već otkazan.
+// URokuUredjaja pokreće rad i čeka ga najviše koliko smije uRoku
+// (cekanjeUredjaja), pa javlja je li stigao. Rad koji ne stigne nastavlja se
+// u pozadini, najviše rokPozadine, i kad korisnik zatvori stranicu.
 func URokuUredjaja(ctx context.Context, rad func(context.Context)) bool {
 	if ctx.Err() != nil {
 		return false
 	}
-	pocetak := time.Now()
-	defer func() { cekao(ctx, time.Since(pocetak)) }()
-	rokCtx, odustani := context.WithTimeout(ctx, cekanjeUredjaja(ctx))
-	defer odustani()
+	pozadina, odustani := context.WithTimeout(context.WithoutCancel(ctx), rokPozadine)
 	kraj := make(chan struct{})
 	go func() {
+		defer odustani()
 		defer close(kraj)
-		rad(rokCtx)
+		rad(pozadina)
 	}()
+	pocetak := time.Now()
+	defer func() { cekao(ctx, time.Since(pocetak)) }()
+	rok := time.NewTimer(cekanjeUredjaja(ctx))
+	defer rok.Stop()
 	select {
 	case <-kraj:
-		return rokCtx.Err() == nil
-	case <-rokCtx.Done():
-		return false
+		return true
+	case <-rok.C:
+	case <-ctx.Done():
 	}
+	return false
 }
 
 // vecProcitano je stanje letava sifre koje je raniji poziv istog prikaza već

@@ -256,7 +256,7 @@ func TestProcjeniteljSOznakom(t *testing.T) {
 	if ima {
 		t.Error("stanje nije zaboravljeno")
 	}
-	if k, err := p.oznakaKojaTraje(ctx, "donji-brod"); err != nil || k != nil {
+	if k, err := p.Stanje(ctx, "donji-brod"); err != nil || k != nil {
 		t.Errorf("zatvorena oznaka traje %+v %v", k, err)
 	}
 }
@@ -321,7 +321,7 @@ func TestOznakeBezTablice(t *testing.T) {
 	if _, err := kriva.Exec(`DROP TABLE readings`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Novi(kriva, nil, nil, nil).oznakaKojaTraje(ctx, "donji-brod"); err == nil {
+	if _, err := Novi(kriva, nil, nil, nil).Stanje(ctx, "donji-brod"); err == nil {
 		t.Error("oznaka bez očitanja")
 	}
 	if _, err := kriva.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, razlog, oznacio, oznacio_id, zatvorio, zatvorio_id, created_at, updated_at)
