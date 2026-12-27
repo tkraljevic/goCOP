@@ -485,3 +485,179 @@ func TestDrugiIspravakIstogTrenutka(t *testing.T) {
 		t.Errorf("vraćeno: %+v", got)
 	}
 }
+
+// Vraćanje ispravka vraća i podrijetlo protoka (metodu i bilješku), vrijednost
+// mjernog uređaja i protok izračunat iz vodostaja iz povijesti izmjena, a čuva
+// polja koja je u međuvremenu upisala druga osoba (bilješku, temperaturu,
+// vodostaj ili ručno izmjeren protok).
+func TestVracanjeVracaCijeloOcitanjeICuvaTudjeIzmjene(t *testing.T) {
+	ctx := context.Background()
+	c := noviCvorZaRazmjenu(t, "laptop")
+	letva := letvaUPodrucju(t, c, "letva-cijelost")
+	repo := NewReadingRepository(c.db, c.rec)
+	letve := []LetvaIspravka{{ID: letva.ID.String(), Sifra: "letva-cijelost"}}
+	sat := func(h int) time.Time { return time.Date(2026, 4, 3, h, 0, 0, 0, models.Zagreb) }
+
+	// 1. Ispravak protoka (zamjena i brisanje) + tuđa izmjena bilješke, temperature i vodostaja
+	qZam, qBris := 1.0, 3.0
+	rdZam := &models.Reading{StationID: letva.ID.String(), MeasuredAt: sat(8), LevelCm: cmProbe(400),
+		FlowM3s: &qZam, FlowMethod: models.FlowMethodDrugo, FlowNote: "izvor mjerenje",
+		Source: models.ReadingSourceImport, Origin: "hdv.voda.hr"}
+	rdBris := &models.Reading{StationID: letva.ID.String(), MeasuredAt: sat(9), LevelCm: cmProbe(410),
+		FlowM3s: &qBris, FlowMethod: models.FlowMethodKrivulja, FlowNote: models.BiljeskaNaseKrivulje,
+		Source: models.ReadingSourceImport, Origin: "hdv.voda.hr"}
+	for _, r := range []*models.Reading{rdZam, rdBris} {
+		if err := repo.Create(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ispZam := IspravakOcitanja{Letve: letve, Od: sat(8), Do: sat(8), Protok: true, Radnja: RadnjaZamijeni,
+		Uvjet: UvjetSve, Izvor: map[int64]float64{sat(8).UTC().Unix(): 1001.2}}
+	stZam, _, err := repo.PlanIspravka(ctx, ispZam, podrijetlaProbe)
+	if err != nil || len(stZam) != 1 {
+		t.Fatalf("plan zamjene protoka: %+v %v", stZam, err)
+	}
+	if err := repo.IspraviPreuzeta(ctx, ispZam, stZam, "p-q1", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	ispBris := IspravakOcitanja{Letve: letve, Od: sat(9), Do: sat(9), Protok: true, Radnja: RadnjaIsprazni, Uvjet: UvjetSve}
+	stBris, _, err := repo.PlanIspravka(ctx, ispBris, podrijetlaProbe)
+	if err != nil || len(stBris) != 1 {
+		t.Fatalf("plan brisanja protoka: %+v %v", stBris, err)
+	}
+	if err := repo.IspraviPreuzeta(ctx, ispBris, stBris, "p-q2", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	// druga osoba u međuvremenu dopisuje temperaturu, bilješku i vodostaj
+	temp := 8.5
+	uredjeno := ocitanjeProbe(t, repo, rdZam.ID)
+	uredjeno.TempC, uredjeno.Note, uredjeno.LevelCm = &temp, "led uz obalu", cmProbe(405)
+	if err := repo.Update(ctx, uredjeno); err != nil {
+		t.Fatal(err)
+	}
+	vrQ, _, err := repo.PlanVracanja(ctx, letve, sat(8), sat(9), true, "")
+	if err != nil || len(vrQ) != 2 {
+		t.Fatalf("plan vraćanja protoka: %+v %v", vrQ, err)
+	}
+	if err := repo.Vrati(ctx, vrQ, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	gotZam := ocitanjeProbe(t, repo, rdZam.ID)
+	if gotZam.FlowM3s == nil || *gotZam.FlowM3s != 1.0 || gotZam.FlowMethod != models.FlowMethodDrugo || gotZam.FlowNote != "izvor mjerenje" {
+		t.Errorf("vraćen zamijenjeni protok: %+v", gotZam)
+	}
+	if gotZam.TempC == nil || *gotZam.TempC != 8.5 || gotZam.Note != "led uz obalu" || gotZam.LevelCm == nil || *gotZam.LevelCm != 405 {
+		t.Errorf("izgubljena tuđa izmjena uz protok: %+v", gotZam)
+	}
+	gotBris := ocitanjeProbe(t, repo, rdBris.ID)
+	if gotBris.FlowM3s == nil || *gotBris.FlowM3s != 3.0 || gotBris.FlowMethod != models.FlowMethodKrivulja || gotBris.FlowNote != models.BiljeskaNaseKrivulje {
+		t.Errorf("vraćen obrisani protok: %+v", gotBris)
+	}
+
+	// 2. Ispravak vodostaja + vraćanje uređaja i protoka iz krivulje + očuvanje tuđih izmjena
+	qKriv1, qKriv2 := 120.5, 130.5
+	rdV1 := &models.Reading{StationID: letva.ID.String(), MeasuredAt: sat(10), LevelCm: cmProbe(312), SirovoCm: cmProbe(355),
+		FlowM3s: &qKriv1, FlowMethod: models.FlowMethodKrivulja, FlowNote: models.BiljeskaNaseKrivulje,
+		Source: models.ReadingSourceImport, Origin: "hdv.voda.hr"}
+	rdV2 := &models.Reading{StationID: letva.ID.String(), MeasuredAt: sat(11), LevelCm: cmProbe(318), SirovoCm: cmProbe(360),
+		FlowM3s: &qKriv2, FlowMethod: models.FlowMethodKrivulja, FlowNote: models.BiljeskaNaseKrivulje,
+		Source: models.ReadingSourceImport, Origin: "hdv.voda.hr"}
+	for _, r := range []*models.Reading{rdV1, rdV2} {
+		if err := repo.Create(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ispV := IspravakOcitanja{Letve: letve, Od: sat(10), Do: sat(11), Radnja: RadnjaZamijeni, Uvjet: UvjetSve,
+		Izvor: map[int64]float64{sat(10).UTC().Unix(): 214, sat(11).UTC().Unix(): 218}}
+	stV, _, err := repo.PlanIspravka(ctx, ispV, podrijetlaProbe)
+	if err != nil || len(stV) != 2 {
+		t.Fatalf("plan zamjene vodostaja: %+v %v", stV, err)
+	}
+	if err := repo.IspraviPreuzeta(ctx, ispV, stV, "p-v1", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	// na prvom druga osoba dodaje bilješku i temperaturu; na drugom upisuje izmjeren protok
+	temp2 := 11.2
+	u1 := ocitanjeProbe(t, repo, rdV1.ID)
+	u1.TempC, u1.Note = &temp2, "nanos grana"
+	if err := repo.Update(ctx, u1); err != nil {
+		t.Fatal(err)
+	}
+	qADCP := 140.0
+	u2 := ocitanjeProbe(t, repo, rdV2.ID)
+	u2.FlowM3s, u2.FlowMethod, u2.FlowNote = &qADCP, models.FlowMethodADCP, "mjerenje čamcem"
+	if err := repo.Update(ctx, u2); err != nil {
+		t.Fatal(err)
+	}
+	vrV, _, err := repo.PlanVracanja(ctx, letve, sat(10), sat(11), false, "")
+	if err != nil || len(vrV) != 2 {
+		t.Fatalf("plan vraćanja vodostaja: %+v %v", vrV, err)
+	}
+	if err := repo.Vrati(ctx, vrV, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	gotV1 := ocitanjeProbe(t, repo, rdV1.ID)
+	if *gotV1.LevelCm != 312 || gotV1.SirovoCm == nil || *gotV1.SirovoCm != 355 {
+		t.Errorf("vraćen vodostaj/uređaj: %+v", gotV1)
+	}
+	if gotV1.FlowM3s == nil || *gotV1.FlowM3s != 120.5 || gotV1.FlowMethod != models.FlowMethodKrivulja || gotV1.FlowNote != models.BiljeskaNaseKrivulje {
+		t.Errorf("protok iz krivulje nije vraćen: %+v", gotV1)
+	}
+	if gotV1.TempC == nil || *gotV1.TempC != 11.2 || gotV1.Note != "nanos grana" {
+		t.Errorf("izgubljena tuđa bilješka/temperatura: %+v", gotV1)
+	}
+	gotV2 := ocitanjeProbe(t, repo, rdV2.ID)
+	if *gotV2.LevelCm != 318 || gotV2.SirovoCm == nil || *gotV2.SirovoCm != 360 {
+		t.Errorf("vraćen vodostaj uz izmjeren protok: %+v", gotV2)
+	}
+	if gotV2.FlowM3s == nil || *gotV2.FlowM3s != 140.0 || gotV2.FlowMethod != models.FlowMethodADCP || gotV2.FlowNote != "mjerenje čamcem" {
+		t.Errorf("tuđi izmjeren protok je pregažen: %+v", gotV2)
+	}
+
+	// 3. Prazna povijest u knjizi i greške čitanja knjige pri vraćanju
+	qPraz := 5.0
+	rdPraz := &models.Reading{StationID: letva.ID.String(), MeasuredAt: sat(12), LevelCm: cmProbe(300),
+		FlowM3s: &qPraz, FlowMethod: models.FlowMethodDrugo, Source: models.ReadingSourceImport, Origin: "hdv.voda.hr"}
+	if err := repo.Create(ctx, rdPraz); err != nil {
+		t.Fatal(err)
+	}
+	ispPraz := IspravakOcitanja{Letve: letve, Od: sat(12), Do: sat(12), Protok: true, Radnja: RadnjaIsprazni, Uvjet: UvjetSve}
+	stPraz, _, err := repo.PlanIspravka(ctx, ispPraz, podrijetlaProbe)
+	if err != nil || len(stPraz) != 1 {
+		t.Fatalf("plan bez knjige: %+v %v", stPraz, err)
+	}
+	if err := repo.IspraviPreuzeta(ctx, ispPraz, stPraz, "p-praz", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	vrPraz, _, err := repo.PlanVracanja(ctx, letve, sat(12), sat(12), true, "")
+	if err != nil || len(vrPraz) != 1 {
+		t.Fatalf("plan vraćanja bez knjige: %+v %v", vrPraz, err)
+	}
+	// nečitljiva verzija u knjizi javlja grešku i ne mijenja očitanje
+	if _, err := c.db.Exec(`UPDATE record_versions SET payload = '[]' WHERE entity = ? AND entity_id = ?`, EntityReadings, rdPraz.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Vrati(ctx, vrPraz, time.Now()); err == nil {
+		t.Error("očekivana greška za nečitljivu verziju očitanja")
+	}
+	// nestala tablica knjige javlja grešku
+	if _, err := c.db.Exec(`ALTER TABLE record_versions RENAME TO knjiga_priv`); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Vrati(ctx, vrPraz, time.Now()); err == nil {
+		t.Error("očekivana greška bez tablice knjige")
+	}
+	if _, err := c.db.Exec(`ALTER TABLE knjiga_priv RENAME TO record_versions`); err != nil {
+		t.Fatal(err)
+	}
+	// bez verzija u knjizi vraća barem vrijednost iz traga
+	if _, err := c.db.Exec(`DELETE FROM record_versions WHERE entity = ? AND entity_id = ?`, EntityReadings, rdPraz.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Vrati(ctx, vrPraz, time.Now()); err != nil {
+		t.Fatalf("vraćanje bez verzija u knjizi: %v", err)
+	}
+	if got := ocitanjeProbe(t, repo, rdPraz.ID); got.FlowM3s == nil || *got.FlowM3s != 5.0 {
+		t.Errorf("vrijednost bez knjige: %+v", got)
+	}
+}
