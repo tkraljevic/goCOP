@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"gocop/internal/models"
 	"gocop/internal/xlsxw"
 )
 
@@ -147,5 +148,93 @@ func TestListSazetkaNapomenaBezMjerenja(t *testing.T) {
 	}
 	if strings.Contains(txt, "raste 40") || !strings.Contains(txt, "raste 4 cm") {
 		t.Errorf("kretanje letve kojoj prognoza polazi od kvara računa se od mjerenja")
+	}
+}
+
+// Sažetak u najviši i najniži vodostaj uključuje i +6 h i +12 h, s istim
+// zaokruživanjem i oznakom sata (+6 h, +12 h) kao na kartici: provjerava
+// vrh na +6 h (i kad dana nema), vrh na danu, +6 h bez vrijednosti, letvu
+// samo s dnevnom prognozom te ranije izdanje.
+func TestSazetakBliziTerminiIStadij(t *testing.T) {
+	p301, p300, r500 := 301, 300, 500
+	stNepar := models.Station{Code: "x-samo-sat", Name: "Izmišljeni Sat", Prep: models.Threshold{Cm: &p301}}
+	stVrh := models.Station{Code: "x-vrh6", Name: "Izmišljeni Vrh", Prep: models.Threshold{Cm: &p300}, Regular: models.Threshold{Cm: &r500}}
+	stDan := models.Station{Code: "x-dan", Name: "Izmišljeni Dan", Prep: models.Threshold{Cm: &p300}}
+	stDnevna := models.Station{Code: "x-dnevna", Name: "Izmišljena Dnevna", Prep: models.Threshold{Cm: &p300}}
+
+	// 1. Vrh na +6 h (300.5 uz prag 301, bez dana) kroz satniStupci -> postajaIzLetve
+	letve := []LetvaPrognoze{{Kod: "x-samo-sat", Naziv: "Izmišljeni Sat", Racuna: "satni",
+		Vrijednosti: []VrijednostPrognoze{{DosegH: 6}, {DosegH: 12}}}}
+	nizCm := make([]tockaPrikaza, 13)
+	nizCm[6] = tockaPrikaza{Ima: true, PregledVrijednost: PregledVrijednost{Vrijednost: 300.5, BoljaOdPostojanosti: true}}
+	satniStupci(letve, map[string]nizPrikaza{"x-samo-sat": {Cm: nizCm, Q: make([]tockaPrikaza, 13)}}, map[string]models.Station{"x-samo-sat": stNepar})
+	if v := letve[0].Vrijednosti[0]; v.Cm != "301" || v.Razina != "prep" {
+		t.Fatalf("satniStupci za 300.5 uz prag 301: %+v", v)
+	}
+
+	// 2. Usporedba slučajeva u cijelom listu Sažetak (uključujući ranije izdanje)
+	stare := sazetakSkupine
+	t.Cleanup(func() { sazetakSkupine = stare })
+	sazetakSkupine = []struct {
+		Voda  string
+		Letve []string
+	}{{"Dunav", []string{"x-samo-sat", "x-vrh6", "x-dan", "x-dnevna"}}}
+
+	data := PrognozePageData{
+		Izdano: "24.9.2026. u 07:00",
+		Ranije: RanijiIzvoz{Napomena: "Ranije izdanje: 24. 9. 2026. u 07:00."},
+		Tablice: []TablicaPrognoza{{Naslov: "Dunav", Letve: []LetvaPrognoze{
+			letve[0],
+			// Vrh na +6 h (520 cm >= redovna 500, iznad rekorda 510), a najniži na +12 h (−50 < min −40)
+			{Kod: "x-vrh6", Naziv: "Izmišljeni Vrh", Racuna: "satni", SadaCmV: pf(400),
+				KrajMin: &Krajnost{Cm: -40, Godina: 2022}, KrajMax: &Krajnost{Cm: 510, Godina: 2013},
+				Vrijednosti: []VrijednostPrognoze{
+					{DosegH: 6, Ima: true, CmV: pf(520)},
+					{DosegH: 12, Ima: true, CmV: pf(-50)},
+				},
+				Dani: []CelijaDana{{CmV: pf(250), Naslov: "pet 25. 9."}, {CmV: pf(240), Naslov: "sub 26. 9."}}},
+			// +6 h bez vodostaja (samo protok), vrh na danu (sub 26. 9. = 320 >= pripremno 300)
+			{Kod: "x-dan", Naziv: "Izmišljeni Dan", Racuna: "satni", SadaCmV: pf(200),
+				Vrijednosti: []VrijednostPrognoze{
+					{DosegH: 6, Ima: true, QV: pf(120)},
+					{DosegH: 12, Ima: true, CmV: pf(260)},
+				},
+				Dani: []CelijaDana{{CmV: pf(280), Naslov: "pet 25. 9."}, {CmV: pf(320), Naslov: "sub 26. 9."}, {Naslov: "ned 27. 9."}}},
+			// Letva samo s dnevnom prognozom (bez Vrijednosti)
+			{Kod: "x-dnevna", Naziv: "Izmišljena Dnevna", DnevniOpis: "dnevni model: kiša", SadaCmV: pf(290),
+				Dani: []CelijaDana{{CmV: pf(310), Naslov: "pet 25. 9."}}},
+		}}},
+		postajeM: map[string]models.Station{
+			"x-samo-sat": stNepar, "x-vrh6": stVrh, "x-dan": stDan, "x-dnevna": stDnevna,
+		},
+	}
+
+	k := &xlsxw.Knjiga{}
+	(&PrognozeHandler{}).listSazetka(context.Background(), k, ZaglavljeIzvoza{Datum: time.Date(2026, 9, 24, 7, 0, 0, 0, time.UTC)}, data)
+	txt := tekstKnjige(t, k)
+
+	for _, want := range []string{
+		"Ranije izdanje: 24. 9. 2026. u 07:00.",
+		"Izmišljeni Sat pripremno stanje (301 cm +6 h)",
+		"Izmišljeni Vrh redovna obrana (520 cm +6 h)",
+		"Izmišljeni Dan pripremno stanje (320 cm 26. 9.)",
+		"Izmišljena Dnevna pripremno stanje (310 cm 25. 9.)",
+		"Izmišljeni Vrh (−50 cm +12 h, dosad najniže −40 cm, 2022.)",
+		"Izmišljeni Vrh (520 cm +6 h, dosad najviše 510 cm, 2013.)",
+		"najniži zabilježeni vodostaj: −50 cm +12 h (dosad −40 cm, 2022.)",
+		"iznad najvišeg zabilježenog (510 cm, 2013.)",
+	} {
+		if !strings.Contains(txt, want) {
+			t.Errorf("Sažetak nema %q\n---\n%s", want, txt)
+		}
+	}
+	// Redak letve samo sa +6 h u tablici mora imati stadij (ne „—”)
+	iSat := strings.Index(txt, ">Izmišljeni Sat<")
+	iVrh := strings.Index(txt, ">Izmišljeni Vrh<")
+	if iSat < 0 || iVrh <= iSat || !strings.Contains(txt[iSat:iVrh], ">pripremno stanje<") {
+		t.Errorf("tablica za letvu samo s +6 h nema stadij pripremno stanje")
+	}
+	if strings.Contains(txt, "cm cm") || strings.Contains(txt, "+6 h cm") {
+		t.Errorf("pogrešna jedinica u Sažetku: %s", txt)
 	}
 }

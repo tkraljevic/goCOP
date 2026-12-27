@@ -46,14 +46,21 @@ func pritoka(voda string) bool { return voda != "Dunav" && voda != "Drava" && vo
 // protoke 2001.–2025. i krivulju od −100 cm, pa ima svoj protok.
 var protokPrema = map[string]string{}
 
+// satnaSazetka je bliži termin prognoze (+6 h, +12 h) koji kartica prikazuje.
+type satnaSazetka struct {
+	Naslov string // „+6 h”, „+12 h”
+	Cm     *float64
+}
+
 // postajaSazetka je jedna postaja s brojkama koje sažetak treba
 type postajaSazetka struct {
 	Kod, Ime    string
 	Sada, SadaQ *float64
-	Dani        []*float64 // 1.–6. dan u 07 h
-	DaniQ       []*float64 // protok za iste termine, gdje letva ima krivulju
-	Naslovi     []string   // „pet 2.10."
-	HU          []*float64 // mađarska prognoza za iste termine
+	Satni       []satnaSazetka // bliži termini (+6 h, +12 h) s kartice
+	Dani        []*float64     // 1.–6. dan u 07 h
+	DaniQ       []*float64     // protok za iste termine, gdje letva ima krivulju
+	Naslovi     []string       // „pet 2.10."
+	HU          []*float64     // mađarska prognoza za iste termine
 	Min, Max    *Krajnost
 	QPrema      string // ime postaje čiji se protok uzima, kad nije vlastiti
 	Postaja     models.Station
@@ -126,17 +133,33 @@ func (p postajaSazetka) promjena() (float64, bool) {
 	return k - *p.Sada, true
 }
 
-// najniziNajvisi vraća najnižu i najvišu prognoziranu vrijednost i dan
-func (p postajaSazetka) najniziNajvisi() (mn, mx float64, imn, imx int, ok bool) {
+// terminiKrajnosti slaže sve prognozirane vodostaje postaje (+6 h, +12 h i
+// dane u 07 h) s oznakom termina istim oblikom kao na kartici i u sažetku.
+func (p postajaSazetka) terminiKrajnosti() []satnaSazetka {
+	out := make([]satnaSazetka, 0, len(p.Satni)+len(p.Dani))
+	out = append(out, p.Satni...)
 	for i, v := range p.Dani {
-		if v == nil {
+		naslov := ""
+		if i < len(p.Naslovi) {
+			naslov = danS(p.Naslovi[i])
+		}
+		out = append(out, satnaSazetka{Naslov: naslov, Cm: v})
+	}
+	return out
+}
+
+// najniziNajvisi vraća najnižu i najvišu prognoziranu vrijednost iz bližih
+// termina (+6 h, +12 h) i dana u 7 h te oznaku termina („+6 h”, „2. 10.”).
+func (p postajaSazetka) najniziNajvisi() (mn, mx float64, kadMn, kadMx string, ok bool) {
+	for _, t := range p.terminiKrajnosti() {
+		if t.Cm == nil {
 			continue
 		}
-		if !ok || *v < mn {
-			mn, imn = *v, i
+		if !ok || *t.Cm < mn {
+			mn, kadMn = *t.Cm, t.Naslov
 		}
-		if !ok || *v > mx {
-			mx, imx = *v, i
+		if !ok || *t.Cm > mx {
+			mx, kadMx = *t.Cm, t.Naslov
 		}
 		ok = true
 	}
@@ -208,13 +231,18 @@ func protokSaSusjednih(out map[string][]postajaSazetka, po map[string]LetvaProgn
 	}
 }
 
-// postajaIzLetve prepisuje letvu izdanja u postaju sažetka: sada, dani s
-// protokom i mađarska prognoza za iste termine.
+// postajaIzLetve prepisuje letvu izdanja u postaju sažetka: sada, bliže
+// termine (+6 h, +12 h), dane s protokom i mađarsku prognozu za iste termine.
 func postajaIzLetve(x LetvaPrognoze) postajaSazetka {
 	ime, _ := imeIDrzava(x.Naziv)
 	p := postajaSazetka{Kod: x.Kod, Ime: ime, Sada: x.SadaCmV, SadaQ: x.SadaQV, Min: x.KrajMin, Max: x.KrajMax,
 		Upozorenje: x.Upozorenje, BezMjerenja: x.SadaRazlogDugi, PolaziOdKvara: x.SadaPolaziOdKvara,
 		UredjajNeSlaze: x.SadaUredjaj}
+	for _, v := range x.Vrijednosti {
+		if v.CmV != nil {
+			p.Satni = append(p.Satni, satnaSazetka{Naslov: fmt.Sprintf("+%d h", v.DosegH), Cm: v.CmV})
+		}
+	}
 	for _, d := range x.Dani {
 		p.Dani = append(p.Dani, d.CmV)
 		p.DaniQ = append(p.DaniQ, d.QV)
@@ -329,19 +357,19 @@ func recenicaRijeke(voda string, postaje []postajaSazetka) string {
 	// rekordi i pragovi
 	var novo, prag []string
 	for _, p := range postaje {
-		mn, mx, imn, imx, ok := p.najniziNajvisi()
+		mn, mx, kadMn, kadMx, ok := p.najniziNajvisi()
 		if !ok {
 			continue
 		}
 		if p.Min != nil && math.Round(mn) < math.Round(p.Min.Cm) {
-			novo = append(novo, fmt.Sprintf("%s (%s cm %s, dosad najniže %s cm%s)", p.Ime, cmS(mn), danS(p.Naslovi[imn]), cmS(p.Min.Cm), godinaS(p.Min)))
+			novo = append(novo, fmt.Sprintf("%s (%s cm %s, dosad najniže %s cm%s)", p.Ime, cmS(mn), kadMn, cmS(p.Min.Cm), godinaS(p.Min)))
 		}
 		if p.Max != nil && math.Round(mx) > math.Round(p.Max.Cm) {
-			novo = append(novo, fmt.Sprintf("%s (%s cm %s, dosad najviše %s cm%s)", p.Ime, cmS(mx), danS(p.Naslovi[imx]), cmS(p.Max.Cm), godinaS(p.Max)))
+			novo = append(novo, fmt.Sprintf("%s (%s cm %s, dosad najviše %s cm%s)", p.Ime, cmS(mx), kadMx, cmS(p.Max.Cm), godinaS(p.Max)))
 		}
 		if p.ImaPostaju {
 			if s, ima := stanjeObrane(p.Postaja, mx); ima {
-				prag = append(prag, fmt.Sprintf("%s %s (%s cm)", p.Ime, s, danS(p.Naslovi[imx])))
+				prag = append(prag, fmt.Sprintf("%s %s (%s cm %s)", p.Ime, s, cmS(mx), kadMx))
 			}
 		}
 	}
@@ -600,7 +628,7 @@ func (h *PrognozeHandler) listSazetka(ctx context.Context, k *xlsxw.Knjiga, z Za
 		for _, p := range postaje {
 			kretanje := p.kretanje()
 			stanje, stilStanja := "—", xlsxw.TablicaTekst
-			mn, mx, imn, _, ok := p.najniziNajvisi()
+			mn, mx, kadMn, _, ok := p.najniziNajvisi()
 			if ok && p.ImaPostaju {
 				var dosize bool
 				stanje, dosize = stanjeObrane(p.Postaja, mx)
@@ -612,7 +640,7 @@ func (h *PrognozeHandler) listSazetka(ctx context.Context, k *xlsxw.Knjiga, z Za
 			stilNapomene := xlsxw.TablicaTekst
 			if ok && p.Min != nil && math.Round(mn) < math.Round(p.Min.Cm) {
 				napomena = append(napomena, fmt.Sprintf("najniži zabilježeni vodostaj: %s cm %s (dosad %s cm%s)",
-					cmS(mn), danS(p.Naslovi[imn]), cmS(p.Min.Cm), godinaS(p.Min)))
+					cmS(mn), kadMn, cmS(p.Min.Cm), godinaS(p.Min)))
 				stilNapomene = xlsxw.TekstNizak
 			} else if ok && p.Min != nil && mn-p.Min.Cm < 10 {
 				napomena = append(napomena, fmt.Sprintf("blizu najnižeg zabilježenog (%s cm%s)", cmS(p.Min.Cm), godinaS(p.Min)))
