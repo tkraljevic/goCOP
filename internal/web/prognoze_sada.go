@@ -98,17 +98,46 @@ func (h *PrognozeHandler) sadaLetve(ctx context.Context, st models.Station, l *P
 }
 
 // polazakOdKvara upisuje u l zašto lanac polazi od očitanja uređaja iz
-// kvara (lanacIzKvara) kad je u „sada” mjerenje, a uz njega izračunati
-// broj; inače ništa. Izdanje izdano napravljeno je u trenutku nastalo.
+// kvara (polazniKvar) kad je u „sada” mjerenje, a uz njega izračunati broj;
+// inače ništa. Izdanje izdano napravljeno je u trenutku nastalo.
 func (h *PrognozeHandler) polazakOdKvara(ctx context.Context, st models.Station, l *PregledLetve, sva []models.Reading,
 	p *prognoza.Prosijano, izdano, nastalo time.Time) {
 	r, racuna := l.Izracunato["vodostaj"]
 	if !racuna || p == nil {
 		return
 	}
-	if x := lanacIzKvara(bezKvaraPrijeZdravog(sva, *p, izdano, nastalo), *p, r, l.Sada["vodostaj"]); x != nil {
+	if x := polazniKvar(sva, *p, izdano, nastalo, r, l.Sada["vodostaj"]); x != nil {
 		l.PolaziOdKvara = h.razlogPolaska(ctx, st, *x, *p, izdano.Add(30*time.Minute))
 	}
+}
+
+// polazniKvar vraća očitanje uređaja iz kvara od kojeg je lanac krenuo, ili
+// nil kad polazni broj prognoze odgovara dobrom očitanju iz sata izdanja.
+func polazniKvar(sva []models.Reading, p prognoza.Prosijano, izdano, nastalo time.Time, racun, mjereno float64) *models.Reading {
+	if dobroUSatuIzdanja(sva, p, izdano, racun) {
+		return nil
+	}
+	return lanacIzKvara(bezKvaraPrijeZdravog(sva, p, izdano, nastalo), p, racun, mjereno)
+}
+
+// dobroUSatuIzdanja javlja postoji li u sva dobro očitanje koje pripada satu
+// izdanja (najviše pola sata od izdano) i na zaokruženi centimetar odgovara
+// polaznom broju prognoze racun.
+func dobroUSatuIzdanja(sva []models.Reading, p prognoza.Prosijano, izdano time.Time, racun float64) bool {
+	rucni := rucniPoSatu(sva)
+	cilj, sat := int(math.Round(racun)), satOcitanjaWeb(izdano)
+	return slices.ContainsFunc(sva, func(rd models.Reading) bool {
+		return jeDobroUSatuIzdanja(rd, p, rucni, sat, cilj)
+	})
+}
+
+// jeDobroUSatuIzdanja javlja je li rd dobro očitanje s vodostajem cilj,
+// najviše pola sata udaljeno od sata izdanja sat.
+func jeDobroUSatuIzdanja(rd models.Reading, p prognoza.Prosijano, rucni map[int64][]int, sat int64, cilj int) bool {
+	if rd.LevelCm == nil || *rd.LevelCm != cilj || odPunogSata(rd.MeasuredAt, sat) > 30*time.Minute {
+		return false
+	}
+	return rd.Source == models.ReadingSourceManual || (!p.Rucni(rd.MeasuredAt) && !izKvara(rd, p, rucni))
 }
 
 // lanacIzKvara je očitanje mjernog uređaja iz kvara od kojeg je lanac

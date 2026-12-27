@@ -386,3 +386,100 @@ func TestNatpisBezIzbacenogUredjaja(t *testing.T) {
 		t.Errorf("sada %v, uz ručno %q", l.Sada, l.UredjajNeSlaze)
 	}
 }
+
+// Uređaj koji se oporavio u satu izdanja (najviše pola sata od sata izdanja)
+// ne smije izgledati kao da prognoza polazi od ranijeg kvara kad se polazni
+// broj prognoze na zaokruženi centimetar slaže s dobrim očitanjem iz tog
+// sata. Kvar koji još traje i dalje daje „polazi od kvara”.
+func TestOporavakUSatuIzdanja(t *testing.T) {
+	ctx := context.Background()
+	izdano := time.Date(2026, 10, 14, 10, 0, 0, 0, time.UTC)
+	kvarOd, kvarDo := izdano.Add(-6*time.Hour), izdano.Add(-time.Hour)
+
+	postavi := func(otvorenKvar bool, dodaj func(r *rijekaSKvarom), racun float64) PregledLetve {
+		t.Helper()
+		r := novaRijekaSKvarom(t)
+		r.satno("srednja", izdano.Add(-71*time.Hour), kvarDo, func(kad time.Time) int {
+			if !kad.Before(kvarOd) {
+				return 150
+			}
+			return 120
+		})
+		var kraj *time.Time
+		if !otvorenKvar {
+			kraj = &kvarDo
+		}
+		if _, err := r.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, do_, razlog, oznacio, created_at, updated_at)
+			VALUES ('o1', 'srednja', ?, ?, 'plovak zapeo', 'Ana Anić', ?, ?)`, kvarOd, kraj, izdano, izdano); err != nil {
+			t.Fatal(err)
+		}
+		dodaj(r)
+		nastalo := time.Now().Add(time.Minute)
+		letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": racun}}}
+		r.h.sadaIzdanja(ctx, r.postaje, letve, izdanjeNastalo(t, izdano, nastalo), izdano)
+		return letve[0]
+	}
+
+	t.Run("dobro očitanje pola sata prije", func(t *testing.T) {
+		l := postavi(false, func(r *rijekaSKvarom) {
+			r.upisi("srednja", izdano.Add(-30*time.Minute), 150, models.ReadingSourceImport)
+			r.upisi("srednja", izdano.Add(20*time.Minute), 120, models.ReadingSourceImport)
+		}, 150.3)
+		if l.Sada["vodostaj"] != 120 || l.PolaziOdKvara != "" {
+			t.Errorf("sada=%v polazi=%q, želim bez polaska od kvara", l.Sada, l.PolaziOdKvara)
+		}
+	})
+
+	t.Run("dobro očitanje u punom satu uz desetminutna", func(t *testing.T) {
+		l := postavi(false, func(r *rijekaSKvarom) {
+			r.upisi("srednja", izdano, 150, models.ReadingSourceImport)
+			r.upisi("srednja", izdano.Add(10*time.Minute), 135, models.ReadingSourceImport)
+			r.upisi("srednja", izdano.Add(20*time.Minute), 120, models.ReadingSourceImport)
+		}, 150)
+		if l.Sada["vodostaj"] != 120 || l.PolaziOdKvara != "" {
+			t.Errorf("sada=%v polazi=%q, želim bez polaska od kvara", l.Sada, l.PolaziOdKvara)
+		}
+	})
+
+	t.Run("dobro očitanje pola sata poslije", func(t *testing.T) {
+		l := postavi(false, func(r *rijekaSKvarom) {
+			// U istom trenutku +30 min automatsko (120) ima prednost pred ručnim (150)
+			r.upisi("srednja", izdano.Add(30*time.Minute), 120, models.ReadingSourceImport)
+			r.rucno(izdano.Add(30*time.Minute), 150)
+		}, 150)
+		if l.Sada["vodostaj"] != 120 || l.PolaziOdKvara != "" {
+			t.Errorf("sada=%v polazi=%q, želim bez polaska od kvara", l.Sada, l.PolaziOdKvara)
+		}
+	})
+
+	t.Run("kvar koji još traje", func(t *testing.T) {
+		l := postavi(true, func(r *rijekaSKvarom) {
+			r.upisi("srednja", izdano, 150, models.ReadingSourceImport)
+			r.rucno(izdano.Add(5*time.Minute), 120)
+		}, 150)
+		if l.Sada["vodostaj"] != 120 || l.PolaziOdKvara != BezMjerenjaKvar {
+			t.Errorf("sada=%v polazi=%q, želim %q", l.Sada, l.PolaziOdKvara, BezMjerenjaKvar)
+		}
+	})
+
+	t.Run("ručno očitanje u satu izdanja", func(t *testing.T) {
+		l := postavi(false, func(r *rijekaSKvarom) {
+			r.rucno(izdano, 150)
+			r.upisi("srednja", izdano.Add(30*time.Minute), 120, models.ReadingSourceImport)
+		}, 150)
+		if l.Sada["vodostaj"] != 120 || l.PolaziOdKvara != "" {
+			t.Errorf("sada=%v polazi=%q, želim bez polaska od kvara", l.Sada, l.PolaziOdKvara)
+		}
+	})
+
+	t.Run("uređaj u kvaru u satu s ručnim ne vrijedi kao dobro očitanje", func(t *testing.T) {
+		l := postavi(true, func(r *rijekaSKvarom) {
+			// Ručno bliže punom satu pa sito sat vodi kao ručni; uređaj u +10 min nije dobar
+			r.rucno(izdano, 120)
+			r.upisi("srednja", izdano.Add(10*time.Minute), 150, models.ReadingSourceImport)
+		}, 150)
+		if l.Sada["vodostaj"] != 120 || l.PolaziOdKvara != BezMjerenjaKvar {
+			t.Errorf("sada=%v polazi=%q, želim %q", l.Sada, l.PolaziOdKvara, BezMjerenjaKvar)
+		}
+	})
+}
