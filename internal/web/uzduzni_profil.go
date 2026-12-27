@@ -594,7 +594,8 @@ func pragoviUSlici(korisne []LetvaProfila, r *rasponCrteza, valOd, valDo, sirina
 // pravaLetva traži krajnju pravu letvu od i-te prema sredini, bez točke ušća
 // i akumulacije.
 func pravaLetva(korisne []LetvaProfila, i int) LetvaProfila {
-	for ; i >= 0 && i < len(korisne); i += 1 - 2*boolInt(i == len(korisne)-1) {
+	korak := 1 - 2*boolInt(i == len(korisne)-1)
+	for ; i >= 0 && i < len(korisne); i += korak {
 		if !korisne[i].Usce && !korisne[i].Akumulacija {
 			return korisne[i]
 		}

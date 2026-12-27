@@ -522,6 +522,45 @@ func TestUzduzniPravaLetva(t *testing.T) {
 	}
 }
 
+// Kad su na kraju ili na početku dva ušća odnosno akumulacije, ili u popisu
+// nema nijedne prave letve, traženje krajnje prave letve ide u jednom smjeru
+// i završi.
+func TestUzduzniPravaLetvaDvaUscaNaKraju(t *testing.T) {
+	usce1 := LetvaProfila{Naziv: "ušće sjever", Usce: true}
+	usce2 := LetvaProfila{Naziv: "ušće jug", Usce: true}
+	akum := LetvaProfila{Naziv: "jezero", Akumulacija: true}
+	gornja := LetvaProfila{Naziv: "Gornji Most"}
+	donja := LetvaProfila{Naziv: "Donja Luka"}
+
+	provjeri := func(opis string, letve []LetvaProfila, pocetak int, ocekivano string) {
+		t.Helper()
+		gotovo := make(chan LetvaProfila, 1)
+		go func() {
+			gotovo <- pravaLetva(letve, pocetak)
+		}()
+		select {
+		case l := <-gotovo:
+			if l.Naziv != ocekivano {
+				t.Errorf("%s: dobiveno %q, očekivano %q", opis, l.Naziv, ocekivano)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("%s: pravaLetva nije završila u roku", opis)
+		}
+	}
+
+	dvaDesno := []LetvaProfila{gornja, donja, usce1, usce2}
+	provjeri("dva ušća desno (lijevi kraj)", dvaDesno, 0, "Gornji Most")
+	provjeri("dva ušća desno (desni kraj)", dvaDesno, len(dvaDesno)-1, "Donja Luka")
+
+	dvaLijevo := []LetvaProfila{akum, usce1, gornja, donja}
+	provjeri("akumulacija i ušće lijevo (lijevi kraj)", dvaLijevo, 0, "Gornji Most")
+	provjeri("akumulacija i ušće lijevo (desni kraj)", dvaLijevo, len(dvaLijevo)-1, "Donja Luka")
+
+	bezPravih := []LetvaProfila{akum, usce1, usce2}
+	provjeri("bez prave letve (lijevi kraj)", bezPravih, 0, "jezero")
+	provjeri("bez prave letve (desni kraj)", bezPravih, len(bezPravih)-1, "jezero")
+}
+
 // Mirna voda trideset centimetara iznad uobičajene: nula nije u valu, ali je
 // bliže od NulaUvijekDo, pa ulazi u visinu crteža i stoji u plohi.
 func TestUzduzniNulaBlizuMirneVode(t *testing.T) {
