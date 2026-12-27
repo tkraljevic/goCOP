@@ -150,7 +150,7 @@ func TestRazlogBezMjerenjaGreskaStanjaIspravka(t *testing.T) {
 		t.Fatal(err)
 	}
 	dnevnik := hvatajDnevnik(t)
-	if got := r.h.razlogBezMjerenja(context.Background(), st, []models.Reading{rd}, false, izdano); got != BezMjerenjaNeProvjereno {
+	if got := r.h.razlogBezMjerenja(context.Background(), st, []models.Reading{rd}, nil, false, izdano); got != BezMjerenjaNeProvjereno {
 		t.Errorf("razlogBezMjerenja pri greški baze: %q, očekivano %q", got, BezMjerenjaNeProvjereno)
 	}
 	if !strings.Contains(dnevnik.String(), "stanje ispravka") {
@@ -227,5 +227,88 @@ func TestSadaMjerenjemProcjena(t *testing.T) {
 	l = provjeri(rNista)
 	if l.Sada["vodostaj"] != 95 || l.BezMjerenja != BezMjerenja24h {
 		t.Errorf("ništa: sada=%v bez=%q", l.Sada, l.BezMjerenja)
+	}
+}
+
+// Kad je uređaj pod ručnom oznakom kvara, a letva istodobno čeka ručno
+// očitanje, razlog prvo navodi kvar, a čekanje dodaje iza njega. Samo oznaka
+// i samo čekanje ostaju kakvi jesu, a zatvorena oznaka vrijedi samo za sate
+// koje pokriva.
+func TestRazlogBezMjerenjaOznakaICekanje(t *testing.T) {
+	ctx := context.Background()
+	izdano := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
+	do := izdano.Add(30 * time.Minute)
+	postavi := func(ceka bool, oznakaOd, oznakaDo *time.Time) PregledLetve {
+		t.Helper()
+		r := novaRijekaSKvarom(t)
+		r.sito.SCekanjemRucnog(func(ctx context.Context, letva string) (models.CekanjeRucnog, error) {
+			return r.h.readings.CekanjeRucnog(ctx, letva, do)
+		})
+		// Ručno očitanje 30 h ranije (izvan prozora SadaUnatrag) daje novu
+		// razliku prema uređaju, pa sve vrijednosti poslije njega čekaju
+		// drugo ručno očitanje.
+		r.satno("srednja", izdano.Add(-32*time.Hour), izdano, mirno(140))
+		if ceka {
+			rucno := 100
+			if err := r.ocitanja.Create(ctx, &models.Reading{
+				StationID: r.postaje["srednja"].ID.String(), MeasuredAt: izdano.Add(-30 * time.Hour),
+				LevelCm: &rucno, Source: models.ReadingSourceManual,
+				Quality: models.PouzdaneKvalitete[0], VrstaBiljeske: models.PouzdaneVrsteRucnog[0],
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if oznakaOd != nil {
+			if _, err := r.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, do_, razlog, oznacio, created_at, updated_at)
+				VALUES ('o1', 'srednja', ?, ?, 'plovak ne radi', 'Ana Anić', ?, ?)`, *oznakaOd, oznakaDo, izdano, izdano); err != nil {
+				t.Fatal(err)
+			}
+		}
+		letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 215}}}
+		r.h.sadaMjerenjem(ctx, r.postaje, letve, izdano, time.Time{})
+		return letve[0]
+	}
+
+	prije26 := izdano.Add(-26 * time.Hour)
+	prije2 := izdano.Add(-2 * time.Hour)
+	poslije := izdano.Add(time.Hour)
+
+	slucaji := []struct {
+		ime      string
+		ceka     bool
+		od, kraj *time.Time
+		razlog   string
+		kratki   string
+	}{
+		{"samo oznaka", false, &prije26, nil, BezMjerenjaKvar, "mjerni uređaj u kvaru"},
+		{"samo čekanje", true, nil, nil, BezMjerenjaCekaRucno, "čeka ručno očitanje"},
+		{"oboje", true, &prije26, nil, BezMjerenjaKvarICekaRucno, "mjerni uređaj u kvaru, čeka ručno očitanje"},
+		{"zatvorena prije zadnjeg uz čekanje", true, &prije26, &prije2, BezMjerenjaCekaRucno, "čeka ručno očitanje"},
+		{"zatvorena pokriva zadnje uz čekanje", true, &prije26, &poslije, BezMjerenjaKvarICekaRucno, "mjerni uređaj u kvaru, čeka ručno očitanje"},
+		{"zatvorena pokriva zadnje bez čekanja", false, &prije26, &poslije, BezMjerenjaKvar, "mjerni uređaj u kvaru"},
+	}
+	for _, s := range slucaji {
+		t.Run(s.ime, func(t *testing.T) {
+			l := postavi(s.ceka, s.od, s.kraj)
+			if l.BezMjerenja != s.razlog {
+				t.Fatalf("BezMjerenja = %q, želim %q", l.BezMjerenja, s.razlog)
+			}
+			if naslov, kratki := bezMjerenjaNatpis(l); naslov != "nije izmjereno" || kratki != s.kratki {
+				t.Errorf("natpis = (%q, %q), želim (%q, %q)", naslov, kratki, "nije izmjereno", s.kratki)
+			}
+		})
+	}
+	// Oblačić, profil, Excel i pomoćnik prenose isti puni razlog.
+	if g := bezMjerenjaOblacic(BezMjerenjaKvarICekaRucno); g != "Ovo nije mjerenje vode, nego broj od kojeg prognoza polazi: "+BezMjerenjaKvarICekaRucno+"." {
+		t.Errorf("oblačić = %q", g)
+	}
+	if g := bezMjerenjaRecenica(BezMjerenjaKvarICekaRucno); g != "nije izmjereno: "+BezMjerenjaKvarICekaRucno {
+		t.Errorf("rečenica = %q", g)
+	}
+	if g := napomenaSada([]LetvaPrognoze{{Naziv: "Izmišljena Srednja", SadaRazlogDugi: BezMjerenjaKvarICekaRucno}}); !strings.Contains(g, "Izmišljena Srednja ("+BezMjerenjaKvarICekaRucno+")") {
+		t.Errorf("napomenaSada = %q", g)
+	}
+	if g := izracunatoZa(PregledLetve{Izracunato: map[string]float64{"vodostaj": 215}, PolaziOdKvara: BezMjerenjaKvarICekaRucno}, izdano); g != "prognoza polazi od 215 cm, "+BezMjerenjaKvarICekaRucno {
+		t.Errorf("izracunatoZa = %q", g)
 	}
 }
