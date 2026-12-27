@@ -230,7 +230,13 @@
       function brisiVrhove(da) {
         slojeviGrupe(function (l) { return l instanceof L.Polyline && l.pm; }).forEach(function (l) {
           if (da) l.pm.enable({ removeVertexOn: 'click' });
-          else { l.pm.disable(); l.pm.setOptions({ removeVertexOn: 'contextmenu' }); }
+          else {
+            l.pm.disable();
+            l.pm.setOptions({ removeVertexOn: 'contextmenu' });
+            // „Pomiči točke i vrhove” je već uključen kad ovaj način ugasi, pa
+            // mu vrhove treba vratiti
+            if (karta.pm.globalEditModeEnabled()) l.pm.enable(karta.pm.getGlobalOptions());
+          }
         });
         okvir.classList.toggle('karta-brise-vrhove', !!da);
       }

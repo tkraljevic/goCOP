@@ -7803,6 +7803,13 @@ button.karta-nedostaje-ucrtaj { padding: 0; border: 0; background: none; font-fa
   align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; padding: 2px 0; border: 0; background: none;
   color: #173e74; font: inherit; font-weight: 600; cursor: pointer;
 }
+/* radnje uz alat (Završi, Gotovo, GeoJSON) izlaze desno iz trake, pa ih ona ne
+   smije odrezati; kutove zato zaoble prvi i zadnji gumb */
+.leaflet-container .leaflet-pm-toolbar.leaflet-bar { overflow: visible; }
+/* na mobitelu dosegnu gumbe karte desno, pa moraju biti iznad njih */
+.karta-u-uredjivanju .leaflet-top.leaflet-left { z-index: 1001; }
+.leaflet-container .leaflet-pm-toolbar .button-container:first-child > a.leaflet-buttons-control-button { border-top-left-radius: calc(var(--r-kontrola) - 1px); border-top-right-radius: calc(var(--r-kontrola) - 1px); }
+.leaflet-container .leaflet-pm-toolbar .button-container:last-child > a.leaflet-buttons-control-button { border-bottom-left-radius: calc(var(--r-kontrola) - 1px); border-bottom-right-radius: calc(var(--r-kontrola) - 1px); }
 /* vlastiti alati među Geomanovima (karta-uredjivanje.js, alati) */
 .leaflet-pm-toolbar .gocop-pm-ucitaj { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2344474e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V3M7 8l5-5 5 5M4 15v5h16v-5'/%3E%3C/svg%3E"); }
 .leaflet-pm-toolbar .gocop-pm-izvezi { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2344474e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12M7 10l5 5 5-5M4 15v5h16v-5'/%3E%3C/svg%3E"); }
@@ -7869,6 +7876,13 @@ button.karta-nedostaje-ucrtaj { padding: 0; border: 0; background: none; font-fa
   .karta-slojevi-rucka, .karta-slojevi-glava { touch-action: none; }
   /* dok se crta, ploča je niža, da se vide karta i alati */
   .karta-u-uredjivanju .karta-slojevi { max-height: 42%; }
+}
+/* Poruka na Karti stoji lijevo od otvorene ploče, a ne ispod nje. Na mobitelu je
+   ploča dolje, pa je poruka na vrhu. Klik kroz poruku ide na kartu. */
+body:has(.karta-stranica) .toast-container { z-index: 10001; pointer-events: none; }
+body:has(.karta-stranica:not(.karta-slojevi-zatvoreno)) .toast-container { right: 396px; }
+@media (max-width: 839px) {
+  body:has(.karta-stranica:not(.karta-slojevi-zatvoreno)) .toast-container { top: calc(var(--vrh-visina, 64px) + 12px); left: 12px; right: 12px; bottom: auto; }
 }
 @media (max-width: 599px) {
   .karta-stranica { height: calc(100dvh - var(--vrh-visina, 64px) - var(--donja-visina, 80px)); }

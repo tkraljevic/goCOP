@@ -384,3 +384,31 @@ func TestPrianjanjeSeDaIskljuciti(t *testing.T) {
 		}
 	}
 }
+
+// Gumbi uz alat (Završi, Gotovo, GeoJSON) izlaze desno iz trake s alatima.
+// Pločice kontrola režu ono što viri, pa traka mora biti iznimka.
+func TestRadnjeUzAlatKarteNisuOdrezane(t *testing.T) {
+	css, err := fs.ReadFile(webassets.Files, "static/css/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	imaSve(t, string(css), "style.css", []string{
+		".leaflet-container .leaflet-pm-toolbar.leaflet-bar { overflow: visible; }",
+		".karta-u-uredjivanju .leaflet-top.leaflet-left { z-index: 1001; }",
+		"body:has(.karta-stranica) .toast-container { z-index: 10001;",
+	})
+}
+
+// Kad „Pomiči točke i vrhove” ugasi „Briši vrhove”, vrhovi moraju ostati na
+// crti, a ne nestati zajedno s ugašenim alatom.
+func TestPomicanjeVrhovaPoslijeBrisanja(t *testing.T) {
+	b, err := fs.ReadFile(webassets.Files, "static/js/karta-uredjivanje.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := tijeloFunkcijeJS(t, string(b), "function brisiVrhove(da)")
+	ugasi, vrati := strings.Index(f, "l.pm.disable()"), strings.Index(f, "if (karta.pm.globalEditModeEnabled()) l.pm.enable(")
+	if ugasi < 0 || vrati < ugasi {
+		t.Error("poslije gašenja brisanja vrhova uređivanje se ne uključuje ponovno")
+	}
+}

@@ -37,6 +37,10 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 - **Pomoćnik.** Kaže kad se tuđe prognoze ili kiša izdanja ne daju pročitati.
 - **Crtanje na Karti.** U tamnoj temi ikone alata sad se dobro vide, a uključen alat,
   npr. prianjanje, označen je bojom.
+- **Crtanje na Karti: gumbi uz alate.** Opet se vide *Završi*, *Makni zadnju točku* i
+  *Odustani* uz novu crtu, *Gotovo* uz brisanje vrhova te *GeoJSON* i *KML* uz izvoz.
+  Prije su bili odrezani, pa se crtež s Karte nije mogao izvesti. Kad s brisanja
+  vrhova prijeđeš na pomicanje, vrhovi se vide odmah. Poruke više nisu ispod ploče.
 - **Pomoć.** Uz svaki alat za crtanje stoji njegova ikona. U Pojmovniku su novi
   pojmovi WGS84, HTRS96/TM, KML, GeoJSON i ENC.
 
