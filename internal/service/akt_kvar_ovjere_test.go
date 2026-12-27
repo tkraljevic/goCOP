@@ -260,6 +260,40 @@ func TestZamjenaVodostajaUNacrtu(t *testing.T) {
 	}
 }
 
+// Akt vrijedi od danas, a vodostaj je od prekjučer: uz sat piše i datum. Nacrt
+// koji je sastavila ranija inačica programa datuma nema, pa zamjena mora
+// prepoznati i takvu rečenicu i ne dirati ono što je autor dopisao.
+func TestZamjenaVodostajaUNacrtuBezDatuma(t *testing.T) {
+	ctx := context.Background()
+	o, oz := novaOkolinaAkta(t), &oznakeProbe{}
+	o.akti.SetProvjeraKvara(service.NovaProvjeraKvara(lazanKvar{}, oz.zaLetvu, nil))
+	kad := time.Now().Truncate(time.Minute).Add(-48 * time.Hour)
+	id := o.uredjaj(t, 420, kad, models.ReadingSourceAutomatic)
+	a, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, o.zahtjev(id.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if datum := "420 cm dana " + kad.In(models.Zagreb).Format("2. 1. 2006. u 15:04") + " sati"; !strings.Contains(a.Uvod, datum) {
+		t.Fatalf("uvod %q nema %q", a.Uvod, datum)
+	}
+	if err := o.akti.Spremi(ctx, o.dezOvl, a); err != nil {
+		t.Fatal(err)
+	}
+	stari := strings.Replace(strings.Replace(a.Uvod, a.Osnova(), a.OsnovaBezDatuma(), 1), ", donosim", ", po dojavi s terena, donosim", 1)
+	if _, err := o.akti.UrediTekst(ctx, o.dezOvl, o.dezurni, a.ID, stari, "", a.Zavrsno, ""); err != nil {
+		t.Fatal(err)
+	}
+	oz.stavi(kad.Add(-10 * time.Minute))
+	cm := 320
+	b, rucniUvod, err := o.akti.ZamijeniVodostaj(ctx, o.dezOvl, o.dezurni, a.ID, service.ZahtjevAkta{RucniCm: &cm, RucnoKad: kad.Add(20 * time.Minute)})
+	if err != nil || rucniUvod {
+		t.Fatalf("zamjena u nacrtu bez datuma: rukom ispravljen %v, greška %v", rucniUvod, err)
+	}
+	if strings.Contains(b.Uvod, "420") || !strings.Contains(b.Uvod, "320 cm dana ") || !strings.Contains(b.Uvod, "po dojavi s terena, donosim") {
+		t.Errorf("uvod poslije zamjene: %q", b.Uvod)
+	}
+}
+
 // Rukom upisan vodostaj prolazi i kad drugih očitanja nema, a uvod koji je
 // netko prije ispravio tako da se stari vodostaj ne prepoznaje slaže se
 // iznova.

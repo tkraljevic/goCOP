@@ -6,6 +6,11 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
 ## 0.0.98-alfa — u pripremi
 
+- **Akti: datum uz vodostaj.** Kad vodostaj u aktu nije od dana s kojeg akt vrijedi, uz
+  sat piše i datum, npr. „dana 9. 3. 2026. u 19:00 sati”. Prije je pisao samo sat.
+- **Akti: sken potpisanog nacrta.** Uz polje za sken stoji popis primatelja iz nacrta, da
+  se usporedi s papirom. Kad ga netko u međuvremenu ponovno složi, sken se ne prima dok
+  popis opet ne pogledaš.
 - **Prognoze: kad se nešto ne da pročitati.** Kad se tuđe prognoze, podaci o
   rezervama i kiši, spremljeni način prikaza ili prognoza na grafu letve ne daju
   pročitati, stranica to kaže. Isto piše i u Excelu. Prije je izgledalo da ih nema.

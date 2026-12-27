@@ -178,7 +178,7 @@ func TestOvjeraOdbijaStariIliPromijenjenNacrt(t *testing.T) {
 	id2 := sastaviNacrt("REDOVNA")
 	str2 := zovi(httptest.NewRequest(http.MethodGet, "/akti/"+id2, nil)).Body.String()
 	otisak2 := otisakNacrtaSaStranice(t, str2)
-	posaljiSken := func(oznaka string) string {
+	posaljiSken := func(oznaka string, popis ...string) string {
 		var tijelo bytes.Buffer
 		mw := multipart.NewWriter(&tijelo)
 		fw, err := mw.CreateFormFile("sken", "sken.pdf")
@@ -196,6 +196,11 @@ func TestOvjeraOdbijaStariIliPromijenjenNacrt(t *testing.T) {
 		}
 		if oznaka != "" {
 			if err := mw.WriteField("otisak_nacrta", oznaka); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, o := range popis {
+			if err := mw.WriteField("otisak_popisa", o); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -217,6 +222,37 @@ func TestOvjeraOdbijaStariIliPromijenjenNacrt(t *testing.T) {
 	}
 	if a, err := akti.Get(ctx, id2); err != nil || a.Ovjeren() {
 		t.Fatalf("akt je ovjeren skenom unatoč promjeni nacrta: %v", err)
+	}
+
+	// 5. Popis primatelja uz polje za sken stoji kao na ispisu; kad ga netko
+	// poslije ponovno složi, sken sa stare stranice ne prolazi
+	nacrt, err := akti.Get(ctx, id2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nacrt.Primatelji = []models.AktPrimatelj{{Naziv: "Općina Primjerovo", Email: "opcina@primjer.hr"}, {Naziv: "- načelnica", Email: "nacelnica@primjer.hr"}, {Naziv: "Pismohrana"}}
+	if err := aktiRepo.SaveNacrt(ctx, nacrt); err != nil {
+		t.Fatal(err)
+	}
+	str2 = zovi(httptest.NewRequest(http.MethodGet, "/akti/"+id2, nil)).Body.String()
+	for _, s := range []string{"Primatelji u nacrtu: 3.", "<span>1.</span> Općina Primjerovo", "<span>–</span> načelnica", "<span>2.</span> Pismohrana"} {
+		if !strings.Contains(str2, s) {
+			t.Errorf("uz polje za sken nema %q", s)
+		}
+	}
+	vidjeni := service.OtisakPopisaNacrta(nacrt)
+	if !strings.Contains(str2, `name="otisak_popisa" value="`+vidjeni+`"`) {
+		t.Error("obrazac za sken ne nosi otisak popisa")
+	}
+	nacrt.Primatelji = nacrt.Primatelji[:1]
+	if err := aktiRepo.SaveNacrt(ctx, nacrt); err != nil {
+		t.Fatal(err)
+	}
+	if loc := posaljiSken(otisakNacrtaSaStranice(t, str2), vidjeni); !strings.Contains(loc, "error=") || !strings.Contains(loc, "usporedi ga s potpisanim papirom") {
+		t.Errorf("sken poslije ponovno složenog popisa: %s", loc)
+	}
+	if a, err := akti.Get(ctx, id2); err != nil || a.Ovjeren() {
+		t.Fatalf("akt je ovjeren s popisom koji osoba nije vidjela: %v", err)
 	}
 
 	// Rubni slučajevi za HandleUcitajSken: nepostojeći akt, neispravan zahtjev i bez datoteke

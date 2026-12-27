@@ -169,6 +169,21 @@ func TestTekstoviPotvrdePrimatelja(t *testing.T) {
 	}
 }
 
+// Osoba je popis uz polje za sken usporedila s papirom. Kad ga netko u
+// međuvremenu ponovno složi, sken se ne prima.
+func TestSkenUzPonovnoSlozenPopis(t *testing.T) {
+	u := &models.User{ID: uuid.New(), FullName: "Iva Ivić"}
+	a := &models.Akt{Primatelji: []models.AktPrimatelj{{Naziv: "Općina Primjerovo", Email: "opcina@primjer.hr"}}}
+	vidjela := PotvrdaOvjere{OtisakPopisa: OtisakPopisaNacrta(a)}
+	if err := primateljiSkena(u, a, vidjela, PregledPrimatelja{}); err != nil {
+		t.Errorf("isti popis: %v", err)
+	}
+	a.Primatelji = append(a.Primatelji, models.AktPrimatelj{Naziv: "Grad Primjergrad"})
+	if err := primateljiSkena(u, a, vidjela, PregledPrimatelja{}); err == nil || !strings.Contains(err.Error(), "usporedi ga s potpisanim papirom") {
+		t.Errorf("ponovno složen popis: %v", err)
+	}
+}
+
 // Sken pita i za upozorenje uz popis složen sada kad ga nacrt ne nosi;
 // upozorenje koje nosi i nacrt navodi se jednom
 func TestSkenPitaZaUpozorenjeSlozenoSada(t *testing.T) {

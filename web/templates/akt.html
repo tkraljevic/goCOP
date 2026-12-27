@@ -367,6 +367,11 @@
           <option value="">— tko je potpisao —</option>
           {{range .MoguPotpisati}}<option value="{{.ID}}">{{.FullName}}{{with .PrimaryDuty}} · {{.Title}}{{end}}</option>{{end}}
         </select></div>
+      {{with .PopisSaPapira}}<div class="akt-papir">
+        <p class="form-help" id="akt-papir-opis"><strong>Primatelji u nacrtu: {{len .}}.</strong> Usporedi ih s popisom „O tome obavijest” na potpisanom papiru. Ako nije isti, ispiši nacrt ponovno i daj ga na potpis.</p>
+        <ul tabindex="0" aria-labelledby="akt-papir-opis">{{range .}}<li><span>{{.Broj}}</span> {{.Naziv}}{{with .Email}} <span class="akt-papir-adresa">{{.}}</span>{{end}}</li>{{end}}</ul>
+      </div>{{end}}
+      {{with .OtisakPopisa}}<input type="hidden" name="otisak_popisa" value="{{.}}" data-nije-zapis>{{end}}
       {{with .PitanjeKvara}}<label class="checkbox-label"><input type="checkbox" data-ne-vracaj name="potvrda_kvar" value="1" required> {{.}} Svejedno ovjeravam s vodostajem s ispisa</label>{{end}}
       {{with .PitanjeVrijedi}}<label class="checkbox-label"><input type="checkbox" data-ne-vracaj name="potvrda_vrijedi" value="1" required> {{.}} Da, točno je upisan</label>{{end}}
       {{with .Pregled}}{{with .Upozorenja}}<div class="alert alert-warning">{{icon "triangle-alert"}} <div><strong>Upozorenje uz popis koji ulazi u ovjeru:</strong>
@@ -503,7 +508,7 @@
   <div class="akt-sazetak-glava"><h2>Dokument akta</h2>{{if not .IzvornikNijeOvdje}}<a href="/akti/{{$a.ID}}/akt.pdf" class="btn btn-secondary" target="_blank">Otvori PDF</a>{{end}}</div>
   <p class="akt-sazetak-naslov">{{if $a.Storniran}}PONIŠTEN · {{end}}{{$a.VrstaNaziv}} o {{$a.RadnjaLabel}} {{$a.Predmet}}{{if not $a.Ovjeren}} · NACRT{{end}}</p>
   <dl>
-    <dt>Letva</dt><dd>{{$a.StationName}}{{with $a.VodostajCm}} · {{.}} cm u {{(localTime $a.VodostajKad).Format "15:04"}}{{end}}</dd>
+    <dt>Letva</dt><dd>{{$a.StationName}}{{with $a.VodostajCm}} · {{.}} cm {{$a.VodostajTrenutak}}{{end}}</dd>
     <dt>Područje</dt><dd>BP {{$a.AreaID}}{{with .Podrucje}} {{.Name}}{{end}}</dd>
     <dt>Dionice</dt><dd>{{range $i, $d := $a.Dionice}}{{if $i}}, {{end}}{{$d.Code}}{{end}}</dd>
     <dt>Dana</dt><dd>{{vrijemeLista $a.Vrijedi}}</dd>

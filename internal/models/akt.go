@@ -286,12 +286,14 @@ func prijasnjaSpranca(tekst string) string {
 	return strings.NewReplacer("odredbi točke ", "odredbi članka ", ", s 2. izmjenom iz ožujka 2025.)", ")").Replace(tekst)
 }
 
-// TekstUvoda je prvi odlomak akta: spremljen, ili iz zadane špranče
+// TekstUvoda je prvi odlomak akta: spremljen, ili iz zadane špranče. Akt bez
+// spremljenog uvoda sastavljen je prije nego što se uz vodostaj pisao datum;
+// njegov se tekst ne mijenja, jer je iz njega izračunat kod ovjere.
 func (a Akt) TekstUvoda() string {
 	if strings.TrimSpace(a.Uvod) != "" {
 		return a.Uvod
 	}
-	return prijasnjaSpranca(ZadanaSpranca(a.Sektor).Uvod(a))
+	return prijasnjaSpranca(ZadanaSpranca(a.Sektor).uvod(a, a.OsnovaBezDatuma()))
 }
 
 // TekstZavrsni je rečenica o postupanju na kraju akta
@@ -413,10 +415,12 @@ func ProcitajPrimateljeLeda(tekst string) []AktPrimatelj {
 
 // Uvod sastavlja prvi odlomak akta: osnova s člankom, rečenica o vodostaju
 // ili prognozi (kod obrane od leda o pojavi leda), i "donosim"
-func (sp Spranca) Uvod(a Akt) string {
+func (sp Spranca) Uvod(a Akt) string { return sp.uvod(a, a.Osnova()) }
+
+// uvod je Uvod sa zadanom rečenicom o vodostaju
+func (sp Spranca) uvod(a Akt, vezano string) string {
 	osnova := strings.TrimSpace(strings.ReplaceAll(sp.Osnova, "{clanak}", sp.ClanakZa(a.Stupanj)))
 	osnova = strings.TrimSuffix(osnova, ",")
-	vezano := a.Osnova()
 	if a.Led {
 		vezano = a.OsnovaLeda(sp.OkidacLeda(a.Stupanj))
 	}
@@ -548,8 +552,51 @@ func (a Akt) NositeljFunkcije(duties []Duty) bool {
 }
 
 // Osnova je rečenica o vodostaju ili prognozi po kojoj se akt donosi, bez
-// uvodnog "Na temelju…" i bez završnog "donosim"
+// uvodnog "Na temelju…" i bez završnog "donosim". Kad vodostaj nije od dana s
+// kojeg akt vrijedi, uz sat piše i datum.
 func (a Akt) Osnova() string {
+	kad := a.VodostajTrenutak()
+	if a.vodostajDrugogDana() {
+		kad = "dana " + kad
+	}
+	return a.osnova(kad)
+}
+
+// OsnovaBezDatuma je Osnova kakva se pisala dok uz vodostaj nije stajao datum
+func (a Akt) OsnovaBezDatuma() string {
+	if a.VodostajKad.IsZero() {
+		return a.osnova("")
+	}
+	return a.osnova(satVodostaja(a.VodostajKad))
+}
+
+// VodostajTrenutak kaže kad je očitan vodostaj iz akta: „u 19:00”, a kad nije
+// od dana s kojeg akt vrijedi, „29. 12. 2026. u 19:00”
+func (a Akt) VodostajTrenutak() string {
+	switch {
+	case a.VodostajKad.IsZero():
+		return ""
+	case a.vodostajDrugogDana():
+		return a.VodostajKad.In(Zagreb).Format("2. 1. 2006. ") + satVodostaja(a.VodostajKad)
+	}
+	return satVodostaja(a.VodostajKad)
+}
+
+// satVodostaja je „u 19:00” u našem vremenu
+func satVodostaja(t time.Time) string { return "u " + t.In(Zagreb).Format("15:04") }
+
+// vodostajDrugogDana javlja da vodostaj iz akta nije od dana s kojeg akt
+// vrijedi. To je jedini datum na papiru, pa bi se sam sat čitao kao da je
+// od tog dana.
+func (a Akt) vodostajDrugogDana() bool {
+	if a.VodostajKad.IsZero() || a.Vrijedi.IsZero() {
+		return false
+	}
+	return a.VodostajKad.In(Zagreb).Format(time.DateOnly) != a.Vrijedi.In(Zagreb).Format(time.DateOnly)
+}
+
+// osnova je Osnova sa zadanim vremenom očitanja, npr. „u 19:00”
+func (a Akt) osnova(kad string) string {
 	voda := a.Watercourse
 	if voda == "" {
 		voda = "vodotoka"
@@ -561,8 +608,8 @@ func (a Akt) Osnova() string {
 		return "a vezano na stanje vodostaja " + voda + " na mjerodavnom vodomjeru " + a.StationName
 	}
 	s := fmt.Sprintf("a vezano na visinu vodostaja %s na mjerodavnom vodomjeru %s, na kojem je zabilježen vodostaj od %d cm", voda, a.StationName, *a.VodostajCm)
-	if !a.VodostajKad.IsZero() {
-		s += " u " + a.VodostajKad.In(Zagreb).Format("15:04") + " sati"
+	if kad != "" {
+		s += " " + kad + " sati"
 	}
 	if t := TendencijaLabel(a.Tendencija); t != "" {
 		s += ", " + t
