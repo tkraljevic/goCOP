@@ -91,20 +91,21 @@ func (c *CitacPrognoza) PrvoIzdanje() (time.Time, bool, error) {
 }
 
 // PocetciZapisa kaže od kojeg sata baza ima koji dio izdanja; ok je false
-// dok izdanja nema.
-func (c *CitacPrognoza) PocetciZapisa() (prognoza.Pocetci, bool) {
+// dok izdanja nema. Uz grešku ok može biti true: tada se zna samo sat prvog
+// izdanja (Izdane), a za ostale dijelove ne.
+func (c *CitacPrognoza) PocetciZapisa() (prognoza.Pocetci, bool, error) {
 	if c == nil || c.db == nil {
-		return prognoza.Pocetci{}, false
+		return prognoza.Pocetci{}, false, nil
 	}
 	p, err := prognoza.PocetciZapisa(c.db)
-	return p, err == nil && p.Izdane != 0
+	return p, p.Izdane != 0, err
 }
 
 // KisaZapisana javlja je li uz izdanje zadanog sata zapisana kiša po
 // međuslivovima.
-func (c *CitacPrognoza) KisaZapisana(izdano time.Time) bool {
+func (c *CitacPrognoza) KisaZapisana(izdano time.Time) (bool, error) {
 	kisa, err := c.KisaIzdanja(izdano)
-	return err == nil && len(kisa) > 0
+	return len(kisa) > 0, err
 }
 
 // KisaIzdanja je kiša po međuslivovima s kojom je računalo izdanje zadanog

@@ -325,8 +325,8 @@ func TestPrognozePraznaBazaOstajeIsta(t *testing.T) {
 	}
 }
 
-// PrvoIzdanje, IzdanjeDo, bezRanijeg i ranijiIzvoz razlikuju praznu bazu,
-// starije izdanje i grešku čitanja pojedinih tablica.
+// PrvoIzdanje, IzdanjeDo i bezRanijeg razlikuju praznu bazu od greške
+// čitanja, a Postavke prognoze to i kažu.
 func TestRanijeGreskeCitanja(t *testing.T) {
 	izdano := time.Date(2026, 11, 4, 8, 0, 0, 0, time.UTC).Unix() / 3600
 	trazeno := satOdEpohe(izdano)
@@ -355,68 +355,56 @@ func TestRanijeGreskeCitanja(t *testing.T) {
 		t.Errorf("greška bezRanijeg nije u dnevniku: %q", dnevnik.String())
 	}
 
-	// Greška čitanja upozorenja i dnevnih u nadjiRanije te ranijiIzvoz.
-	for _, tablica := range []string{"izdanja", "dnevne"} {
-		put := bazaPrognozaIzmisljena(t, izdano)
-		db, err := prognoza.Otvori(put)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := db.Exec(`DROP TABLE ` + tablica); err != nil {
-			t.Fatal(err)
-		}
-		db.Close()
-		c, err := OtvoriPrognoze(put)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { c.Close() })
-		if _, ok, err := nadjiRanije(c, trazeno); ok || err == nil {
-			t.Errorf("nadjiRanije bez tablice %s: ok=%v err=%v", tablica, ok, err)
-		}
-		if tablica == "dnevne" {
-			// nizoviIzdanja bilježi grešku čitanja dnevnih i ne pada.
-			h := NewPrognozeHandler(nil, func() *CitacPrognoza { return c }, nil)
-			_, letve, err := c.Pregled()
-			if err != nil {
-				t.Fatal(err)
+	// Postavke tada kažu da se ranije prognoze ne daju pročitati, umjesto da
+	// odjeljak nestane kao da izdanja nema.
+	h := NewPrognozeHandler(nil, func() *CitacPrognoza { return cZat }, nil)
+	h.SetPostavke(predlozakStranice(t, "prognoze_postavke.html"))
+	w := httptest.NewRecorder()
+	h.ShowPostavke(w, zahtjevOsobe(http.MethodGet, "/prognoze/postavke", "", &models.UserPermissions{}))
+	if html := w.Body.String(); w.Code != http.StatusOK || !strings.Contains(html, "Ranije prognoze trenutačno se ne daju pročitati") ||
+		strings.Contains(html, "Pronađi izdanje") {
+		t.Errorf("Postavke na zatvorenoj bazi: status %d", w.Code)
+	}
+}
+
+// Dio ranijeg izdanja koji se ne da pročitati ne zaustavlja izvoz: poruka i
+// napomena izvoza kažu što nedostaje, a ne da uz izdanje nije zapisano.
+func TestRanijeIzdanjeBezProcitanogDijela(t *testing.T) {
+	const upit = "?dan=2026-10-05&sat=10"
+	for tablica, slucaj := range map[string]struct{ nedostaje, ostaje []string }{
+		"dnevne": {[]string{"pa u izvozu nema: dnevna prognoza."}, []string{"su brojke, upozorenja, kiša po međuslivovima i tuđe prognoze"}},
+		"izdanja": {[]string{"pa u izvozu nema: upozorenja; kiša po međuslivovima.", "Ne da se pročitati ni koje je tuđe prognoze izdavač tada imao"},
+			[]string{"su brojke i dnevna prognoza"}},
+		"kisa_izdanja": {[]string{"pa u izvozu nema: kiša po međuslivovima."}, []string{"su brojke, dnevna prognoza, upozorenja i tuđe prognoze"}},
+	} {
+		t.Run(tablica, func(t *testing.T) {
+			dnevnik := hvatajDnevnik(t)
+			put := bazaDvaIzdanja(t)
+			citacBezTablice(t, put, tablica)
+			h := rukovateljBaze(t, put)
+			iz := h.ranijiIzvoz(httptest.NewRequest(http.MethodGet, "/prognoze/postavke"+upit, nil))
+			if iz.URL == "" || iz.Od == "" || strings.Contains(iz.Poruka, "nije zapisano") {
+				t.Errorf("odjeljak: %+v", iz)
 			}
-			n := h.nizoviIzdanja(context.Background(), c, trazeno, letve, nil)
-			if len(n.nizovi) == 0 {
-				t.Error("nizoviIzdanja bez tablice dnevne ostao bez satnog niza")
+			w := izvezi(h, upit)
+			if w.Code != http.StatusOK {
+				t.Fatalf("izvoz: status %d (%s)", w.Code, w.Body.String())
 			}
-		}
-		if tablica == "izdanja" {
-			// ranijiIzvoz kad nadjiRanije javi grešku upisuje poruku greške.
-			// Postavimo tablicu izdanja samo nakon PocetciZapisa? Ako je izdanja
-			// pala, PocetciZapisa vraća false; zato provjeravamo s tablicom dnevne
-			// na ranijiIzvoz samo ako PocetciZapisa radi, a ovdje provjerimo direktno
-			// na zatvorenoj bazi u zahtjevRanijeg (već gore) i na bazi s izdanja
-			// pokvarenim JSON-om!
-			putJson := bazaPrognozaIzmisljena(t, izdano)
-			dbj, err := prognoza.Otvori(putJson)
-			if err != nil {
-				t.Fatal(err)
+			tekst := tekstZipa(t, w.Body.Bytes())
+			for _, want := range slucaj.nedostaje {
+				if !strings.Contains(iz.Poruka, want) || !strings.Contains(tekst, want) {
+					t.Errorf("nema %q u poruci %q ili u izvozu", want, iz.Poruka)
+				}
 			}
-			if _, err := prognoza.SpremiZapisIzdanja(dbj, prognoza.ZapisIzdanja{Izdano: izdano, Cvor: "cvor-a", Nastalo: trazeno}); err != nil {
-				t.Fatal(err)
+			for _, want := range append(slucaj.ostaje, ">36<") {
+				if !strings.Contains(tekst, want) {
+					t.Errorf("u izvozu nema %q", want)
+				}
 			}
-			if _, err := dbj.Exec(`UPDATE izdanja SET upozorenja = '{los-json' WHERE izdano = ?`, izdano); err != nil {
-				t.Fatal(err)
+			if !strings.Contains(dnevnik.String(), "no such table") {
+				t.Errorf("uzrok nije u dnevniku: %q", dnevnik.String())
 			}
-			dbj.Close()
-			cj, err := OtvoriPrognoze(putJson)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { cj.Close() })
-			hj := NewPrognozeHandler(nil, func() *CitacPrognoza { return cj }, nil)
-			r := httptest.NewRequest(http.MethodGet, "/prognoze/postavke?dan=2026-11-04&sat=9", nil)
-			iz := hj.ranijiIzvoz(r)
-			if !strings.Contains(iz.Poruka, "ne da pročitati") {
-				t.Errorf("ranijiIzvoz s pokvarenim upozorenjima: %q", iz.Poruka)
-			}
-		}
+		})
 	}
 }
 

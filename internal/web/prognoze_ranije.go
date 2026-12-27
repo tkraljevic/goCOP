@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -33,6 +34,28 @@ type RanijeIzdanje struct {
 	// Što je uz izdanje zapisano. Najstarija izdanja nemaju sve (vidi
 	// prognoza.Pocetci); izvoz nema ono čega nema i to kaže.
 	Zapis, Dnevna, Upozorenja, Kisa bool
+	// Neprocitano su dijelovi izdanja (dio…) koji se trenutačno ne daju
+	// pročitati, pa se ne zna jesu li uz njega zapisani.
+	Neprocitano []string
+}
+
+// Dijelovi izdanja kako ih pišu poruka i napomena izvoza.
+const (
+	dioBrojke     = "brojke"
+	dioDnevna     = "dnevna prognoza"
+	dioUpozorenja = "upozorenja"
+	dioKisa       = "kiša po međuslivovima"
+	dioTude       = "tuđe prognoze koje je izdavač tada imao"
+)
+
+// zabiljeziNeprocitano pamti dio izdanja koji se ne da pročitati, a uzrok
+// piše u dnevnik programa. Ostatak izdanja zbog toga ne nestaje.
+func (iz *RanijeIzdanje) zabiljeziNeprocitano(dio string, err error) {
+	if err == nil {
+		return
+	}
+	log.Printf("prognoze: ranije izdanje, %s: %v", dio, err)
+	iz.Neprocitano = append(iz.Neprocitano, dio)
 }
 
 // Tocno javlja je li u traženom satu prognoza izdana.
@@ -124,7 +147,8 @@ func trazeniSat(q url.Values, granica time.Time) (time.Time, error) {
 }
 
 // nadjiRanije traži izdanje za traženi sat; ok je false bez greške kad do
-// njega nema nijednog, a greška znači da se baza prognoza ne da pročitati.
+// njega nema nijednog, a greška znači da se izdanja ne daju pročitati. Dio
+// izdanja koji se ne da pročitati ne zaustavlja ostale (Neprocitano).
 func nadjiRanije(c *CitacPrognoza, trazeno time.Time) (RanijeIzdanje, bool, error) {
 	izdano, ok, err := c.IzdanjeDo(trazeno)
 	if err != nil || !ok {
@@ -134,15 +158,17 @@ func nadjiRanije(c *CitacPrognoza, trazeno time.Time) (RanijeIzdanje, bool, erro
 	if o, ima := c.OpisIzdanja(izdano); ima {
 		iz.Nastalo, iz.Zapis = o.Nastalo, true
 	}
-	_, iz.Upozorenja, err = c.Upozorenja(izdano)
-	if err != nil {
-		return RanijeIzdanje{}, false, err
-	}
 	dnevne, err := c.DnevnoZa(izdano)
-	if err != nil {
-		return RanijeIzdanje{}, false, err
+	iz.Dnevna = len(dnevne) > 0
+	iz.zabiljeziNeprocitano(dioDnevna, err)
+	_, iz.Upozorenja, err = c.Upozorenja(izdano)
+	iz.zabiljeziNeprocitano(dioUpozorenja, err)
+	if !iz.Zapis {
+		// tuđe prognoze stoje u istom zapisu kao i upozorenja
+		iz.zabiljeziNeprocitano(dioTude, err)
 	}
-	iz.Dnevna, iz.Kisa = len(dnevne) > 0, c.KisaZapisana(izdano)
+	iz.Kisa, err = c.KisaZapisana(izdano)
+	iz.zabiljeziNeprocitano(dioKisa, err)
 	return iz, true, nil
 }
 
@@ -216,14 +242,28 @@ func (iz RanijeIzdanje) oznaka() string {
 }
 
 // Poruka kaže koje se izdanje izvozi, zašto baš to i što uz njega nije
-// zapisano.
+// zapisano ili se ne da pročitati.
 func (iz RanijeIzdanje) Poruka() string {
 	if iz.Tocno() {
-		return "Prognoza izdana " + satRanijeg(iz.Izdano) + iz.izracunato("izračunata") + "." + iz.nezapisano()
+		return "Prognoza izdana " + satRanijeg(iz.Izdano) + iz.izracunato("izračunata") + "." + iz.nezapisano() + iz.necitljivo()
 	}
 	return "Za " + satRanijeg(iz.Trazeno) + " prognoza nije izdana; najbliže ranije izdanje je " +
 		satRanijeg(iz.Izdano) + fmt.Sprintf(" (%d h ranije)", int(iz.Trazeno.Sub(iz.Izdano).Hours())) +
-		iz.izracunato("izračunato") + "." + iz.nezapisano()
+		iz.izracunato("izračunato") + "." + iz.nezapisano() + iz.necitljivo()
+}
+
+// necitljivo je rečenica o dijelovima izdanja koji se trenutačno ne daju
+// pročitati; prazno kad je pročitano sve.
+func (iz RanijeIzdanje) necitljivo() string {
+	s := ""
+	bez := slices.DeleteFunc(slices.Clone(iz.Neprocitano), func(d string) bool { return d == dioTude })
+	if len(bez) > 0 {
+		s = " Trenutačno se ne da pročitati, pa u izvozu nema: " + strings.Join(bez, "; ") + "."
+	}
+	if len(bez) < len(iz.Neprocitano) {
+		s += " Ne da se pročitati ni koje je tuđe prognoze izdavač tada imao, pa su uzete one izdane do sata izdanja."
+	}
+	return s
 }
 
 // nezapisano je rečenica o dijelovima izdanja koji uz njega nisu zapisani;
@@ -237,23 +277,25 @@ func (iz RanijeIzdanje) nezapisano() string {
 }
 
 // dijelovi su dijelovi izdanja koji uz njega jesu ili nisu zapisani; uz
-// nezapisane piše i što to znači.
+// nezapisane piše i što to znači. Dijelova koji se ne daju pročitati nema ni
+// među jednima ni među drugima.
 func (iz RanijeIzdanje) dijelovi(zapisani bool) []string {
 	svi := []struct {
 		ima        bool
 		jest, nije string
 	}{
-		{true, "brojke", ""},
-		{iz.Dnevna, "dnevna prognoza", "dnevna prognoza"},
-		{iz.Upozorenja, "upozorenja", "upozorenja (inačica programa koja je izdala prognozu nije ih bilježila, " +
+		{true, dioBrojke, ""},
+		{iz.Dnevna, dioDnevna, dioDnevna},
+		{iz.Upozorenja, dioUpozorenja, "upozorenja (inačica programa koja je izdala prognozu nije ih bilježila, " +
 			"pa se ne vidi je li pri izdavanju sve radilo)"},
-		{iz.Kisa, "kiša po međuslivovima", "kiša po međuslivovima"},
-		{iz.Zapis, "tuđe prognoze koje je izdavač tada imao",
+		{iz.Kisa, dioKisa, dioKisa},
+		{iz.Zapis, dioTude,
 			"koje je tuđe prognoze izdavač tada imao (uzete su one izdane do sata izdanja)"},
 	}
 	var out []string
 	for _, d := range svi {
 		switch {
+		case slices.Contains(iz.Neprocitano, d.jest):
 		case d.ima && zapisani:
 			out = append(out, d.jest)
 		case !d.ima && !zapisani:
@@ -370,6 +412,7 @@ func imeIzvoza(r *http.Request) string {
 // prvom listu izvoza ranijeg izdanja.
 type RanijiIzvoz struct {
 	Od           string   // najstarije izdanje u bazi; prazno dok izdanja nema
+	NeProcitano  bool     // izdanja se ne daju pročitati, pa se ne zna ima li ih
 	Ogranicenje  string   // od kad baza ima koji dio izdanja; prazno kad uz sva sve
 	OdDan, DoDan string   // granice birača dana, 2006-01-02
 	Dan          string   // traženi dan, 2006-01-02
@@ -406,33 +449,44 @@ func (h *PrognozeHandler) ranijiIzvoz(r *http.Request) RanijiIzvoz {
 	c := h.citacBaze()
 	sada := granicaSata(c, time.Now()).In(models.Zagreb)
 	out := RanijiIzvoz{Dan: sada.Format("2006-01-02"), Sat: sada.Hour(), DoDan: sada.Format("2006-01-02")}
-	p, ima := c.PocetciZapisa()
+	p, ima, err := c.PocetciZapisa()
+	if err != nil {
+		log.Printf("prognoze: početci zapisa izdanja: %v", err)
+	}
 	if !ima {
+		out.NeProcitano = err != nil
 		return out
 	}
 	prvo := satOdEpohe(p.Izdane)
 	out.Od, out.OdDan = satRanijeg(prvo), prvo.In(models.Zagreb).Format("2006-01-02")
-	out.Ogranicenje = ogranicenjeZapisa(p)
-	q := r.URL.Query()
-	if !q.Has("dan") {
-		return out
+	if err == nil {
+		out.Ogranicenje = ogranicenjeZapisa(p)
 	}
+	if r.URL.Query().Has("dan") {
+		out.nadji(c, r.URL.Query(), sada)
+	}
+	return out
+}
+
+// nadji upisuje u odjeljak izdanje za traženi dan i sat: poruku i, kad ga
+// ima, poveznicu za preuzimanje.
+func (out *RanijiIzvoz) nadji(c *CitacPrognoza, q url.Values, sada time.Time) {
 	out.Trazeno = true
 	trazeno, err := trazeniSat(q, sada)
 	if err != nil {
 		out.Poruka = "Ranije izdanje: " + err.Error() + "."
-		return out
+		return
 	}
 	out.Dan, out.Sat, out.Drugi = trazeno.Format("2006-01-02"), trazeno.Hour(), drugiSat(trazeno)
 	iz, ok, err := nadjiRanije(c, trazeno)
 	if err != nil {
 		log.Printf("prognoze: ranije izdanje: %v", err)
 		out.Poruka = porukaNeprocitanePrognoze
-		return out
+		return
 	}
 	if !ok {
 		out.Poruka, _ = bezRanijeg(c, trazeno)
-		return out
+		return
 	}
 	out.Poruka = iz.Poruka()
 	if q.Get("promijenjeno") == "1" {
@@ -442,7 +496,6 @@ func (h *PrognozeHandler) ranijiIzvoz(r *http.Request) RanijiIzvoz {
 	izvoz := upitSata(trazeno)
 	izvoz.Set("izdanje", iz.oznaka())
 	out.URL = "/prognoze.xlsx?" + izvoz.Encode()
-	return out
 }
 
 // ogranicenjeZapisa kaže od kad baza ima koji dio izdanja, za dijelove koji

@@ -241,10 +241,10 @@ func TestPorukaRanijegIzdanja(t *testing.T) {
 	if _, ima := nema.OpisIzdanja(satOdEpohe(satStarog)); ima {
 		t.Error("opis izdanja bez baze")
 	}
-	if _, ima := nema.PocetciZapisa(); ima {
+	if _, ima, err := nema.PocetciZapisa(); ima || err != nil {
 		t.Error("početci zapisa bez baze")
 	}
-	if nema.KisaZapisana(satOdEpohe(satStarog)) {
+	if ima, err := nema.KisaZapisana(satOdEpohe(satStarog)); ima || err != nil {
 		t.Error("kiša bez baze")
 	}
 	if _, ranije := IzdanjeZahtjeva(context.Background()); ranije {

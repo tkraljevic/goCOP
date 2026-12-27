@@ -601,7 +601,7 @@ func (h *PrognozeHandler) ShowPostavke(w http.ResponseWriter, r *http.Request) {
 	data.Ranije = h.ranijiIzvoz(r)
 	data.Cuvanje = h.cuvanjeDana(r, data.Ranije, data.Permissions)
 	data.SmijeNapomenu = h.napomena != nil && data.Permissions != nil && data.Permissions.IsGlobalAdmin
-	if !data.MozeGenerirati && !data.MozePripremiti && data.Ranije.Od == "" && !data.SmijeNapomenu {
+	if !data.imaPostavke() {
 		http.Redirect(w, r, "/prognoze", http.StatusSeeOther)
 		return
 	}
@@ -616,6 +616,12 @@ func (h *PrognozeHandler) ShowPostavke(w http.ResponseWriter, r *http.Request) {
 	if err := h.postavkeTmpl.ExecuteTemplate(w, "prognoze_postavke.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// imaPostavke javlja ima li osoba na Postavkama prognoze išta za raditi ili
+// pročitati; inače se vodi na Prognoze.
+func (d PrognozePageData) imaPostavke() bool {
+	return d.MozeGenerirati || d.MozePripremiti || d.Ranije.Od != "" || d.Ranije.NeProcitano || d.SmijeNapomenu
 }
 
 // SetOpcije daje čitanje (s greškom) i izmjenu općih opcija, u kojima je i

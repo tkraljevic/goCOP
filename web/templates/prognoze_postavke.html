@@ -238,7 +238,12 @@
 </section>
 {{end}}
 
-{{if .Ranije.Od}}
+{{if .Ranije.NeProcitano}}
+<section class="letva-ploca prog-ploca" id="ranije">
+  <h2>Ranija prognoza</h2>
+  <p class="razmjena-upozorenje" role="alert">{{icon "triangle-alert"}} Ranije prognoze trenutačno se ne daju pročitati. Otvori ovu stranicu ponovno malo kasnije.</p>
+</section>
+{{else if .Ranije.Od}}
 <section class="letva-ploca prog-ploca" id="ranije">
   <h2>Ranija prognoza</h2>
   <p>Svako izdanje čuva se 90 dana. Od starijih ostaje jutarnje u 7 sati i još jedno na dan, uz nisku vodu četiri, a sva oko obrane, akata,
