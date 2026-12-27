@@ -179,7 +179,7 @@ func TestSkenUzPonovnoSlozenPopis(t *testing.T) {
 		t.Errorf("isti popis: %v", err)
 	}
 	a.Primatelji = append(a.Primatelji, models.AktPrimatelj{Naziv: "Grad Primjergrad"})
-	if err := primateljiSkena(u, a, vidjela, PregledPrimatelja{}); err == nil || !strings.Contains(err.Error(), "usporedi ga s potpisanim papirom") {
+	if err := primateljiSkena(u, a, vidjela, PregledPrimatelja{}); err == nil || !strings.Contains(err.Error(), "usporedi popis s potpisanim papirom") {
 		t.Errorf("ponovno složen popis: %v", err)
 	}
 }

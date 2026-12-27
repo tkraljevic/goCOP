@@ -368,8 +368,8 @@
           {{range .MoguPotpisati}}<option value="{{.ID}}">{{.FullName}}{{with .PrimaryDuty}} · {{.Title}}{{end}}</option>{{end}}
         </select></div>
       {{with .PopisSaPapira}}<div class="akt-popis-ispisa">
-        <p class="form-help" id="akt-popis-ispisa-opis"><strong>Primatelji u nacrtu.</strong> Usporedi ih s popisom „O tome obavijest” na potpisanom papiru. Ako nije isti, ispiši nacrt ponovno i daj ga na potpis.</p>
-        <ul tabindex="0" aria-labelledby="akt-popis-ispisa-opis">{{range .}}<li><span>{{.Broj}}</span> {{.Naziv}}{{with .Email}} <span class="akt-popis-ispisa-adresa">{{.}}</span>{{end}}</li>{{end}}</ul>
+        <p class="form-help"><strong id="akt-popis-ispisa-naziv">Primatelji u nacrtu.</strong> Usporedi ih s popisom „O tome obavijest” na potpisanom papiru. Ako nije isti, ispiši nacrt ponovno i daj ga na potpis.</p>
+        <ul tabindex="0" aria-labelledby="akt-popis-ispisa-naziv">{{range .}}<li><span>{{.Broj}}</span> {{.Naziv}}{{with .Email}} <span class="akt-popis-ispisa-adresa">{{.}}</span>{{end}}</li>{{end}}</ul>
       </div>{{end}}
       {{with .OtisakPopisa}}<input type="hidden" name="otisak_popisa" value="{{.}}" data-nije-zapis>{{end}}
       {{with .PitanjeKvara}}<label class="checkbox-label"><input type="checkbox" data-ne-vracaj name="potvrda_kvar" value="1" required> {{.}} Svejedno ovjeravam s vodostajem s ispisa</label>{{end}}

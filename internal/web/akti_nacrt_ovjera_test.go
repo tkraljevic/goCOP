@@ -240,6 +240,11 @@ func TestOvjeraOdbijaStariIliPromijenjenNacrt(t *testing.T) {
 			t.Errorf("uz polje za sken nema %q", s)
 		}
 	}
+	// popis ne smije dijeliti stil s prikazom papira: njegova pravila stisnu
+	// dijelove dionice na papiru u uzak stupac
+	if n := strings.Count(str2, `class="akt-papir"`); n != 1 {
+		t.Errorf("klasa akt-papir stoji %d puta, a pripada samo papiru", n)
+	}
 	vidjeni := service.OtisakPopisaNacrta(nacrt)
 	if !strings.Contains(str2, `name="otisak_popisa" value="`+vidjeni+`"`) {
 		t.Error("obrazac za sken ne nosi otisak popisa")
@@ -248,7 +253,7 @@ func TestOvjeraOdbijaStariIliPromijenjenNacrt(t *testing.T) {
 	if err := aktiRepo.SaveNacrt(ctx, nacrt); err != nil {
 		t.Fatal(err)
 	}
-	if loc := posaljiSken(otisakNacrtaSaStranice(t, str2), vidjeni); !strings.Contains(loc, "error=") || !strings.Contains(loc, "usporedi ga s potpisanim papirom") {
+	if loc := posaljiSken(otisakNacrtaSaStranice(t, str2), vidjeni); !strings.Contains(loc, "error=") || !strings.Contains(loc, "usporedi popis s potpisanim papirom") {
 		t.Errorf("sken poslije ponovno složenog popisa: %s", loc)
 	}
 	if a, err := akti.Get(ctx, id2); err != nil || a.Ovjeren() {

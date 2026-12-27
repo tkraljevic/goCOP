@@ -525,7 +525,7 @@ func primateljiZaOvjeru(u *models.User, a *models.Akt, p PotvrdaOvjere, pr Pregl
 // popis složen sada, ili kad bi popis složen sada bio drukčiji
 func primateljiSkena(u *models.User, a *models.Akt, p PotvrdaOvjere, pr PregledPrimatelja) error {
 	if p.OtisakPopisa != "" && p.OtisakPopisa != OtisakPopisaNacrta(a) {
-		return fmt.Errorf("popis primatelja u nacrtu promijenio se otkad je stranica otvorena; usporedi ga s potpisanim papirom i ponovno učitaj sken")
+		return fmt.Errorf("popis primatelja u nacrtu ili upozorenje uz njega promijenili su se otkad je stranica otvorena; usporedi popis s potpisanim papirom i ponovno učitaj sken")
 	}
 	razlozi := spojiUpozorenja(a.UpozorenjaPrimatelja, pr.Upozorenja)
 	pitanje := "Popis primatelja s ispisa nije potpun: "
