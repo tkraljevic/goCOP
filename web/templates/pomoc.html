@@ -24,6 +24,25 @@
 </figure>
 {{end}}
 
+{{/* Naslovna jedne uloge, zatvorena dok je osoba ne otvori: ime, opis za čitač
+     zaslona, uloga i širina. Uloge koje rade i na računalu imaju i sliku za
+     mobitel (-mobitel), jer je široka na malom zaslonu presitna. */}}
+{{define "pomocUloga"}}
+<details class="pomoc-animacija">
+  <summary>{{index . 2}}</summary>
+  <figure class="pomoc-slika">
+    <picture>
+      {{if eq (index . 3) "892"}}<source media="(max-width: 767px)" width="367" srcset="{{statika (printf "img/pomoc/%s-mobitel-svijetla.webp" (index . 0))}}">{{end}}
+      <img class="pomoc-slika-svijetla" src="{{statika (printf "img/pomoc/%s-svijetla.webp" (index . 0))}}" alt="{{index . 1}}" width="{{index . 3}}" loading="lazy">
+    </picture>
+    <picture>
+      {{if eq (index . 3) "892"}}<source media="(max-width: 767px)" width="367" srcset="{{statika (printf "img/pomoc/%s-mobitel-tamna.webp" (index . 0))}}">{{end}}
+      <img class="pomoc-slika-tamna" src="{{statika (printf "img/pomoc/%s-tamna.webp" (index . 0))}}" alt="{{index . 1}}" width="{{index . 3}}" loading="lazy">
+    </picture>
+  </figure>
+</details>
+{{end}}
+
 {{/* Ikona alata iz trake za crtanje na Karti, ista kao na gumbu. Naziv alata stoji
      uz nju u tekstu, pa je čitač zaslona preskače. */}}
 {{define "pomocAlat"}}<img class="pomoc-alat" src="{{statika (printf "img/pomoc/alati/%s.svg" .)}}" alt="" width="20" height="20">{{end}}
@@ -506,6 +525,15 @@
       <em>Prognoze</em> ili <em>Akti</em>. Na računalu i tabletu kartica pokazuje najviše 5
       redaka, a na mobitelu 3. Kartica s poveznicom ostalo nabraja u zadnjem retku <em>Više: još
       N</em>. Kartica <em>Čeka tebe</em> uz naslov piše koliko stavki ima.</p>
+    {{template "pomocSlika" (list "naslovna-kartica" "Kartica Nalozi s pet označenih dijelova: naslov, broj stavki, poveznica Dnevnik, redak s nalogom i zadnji redak „Više: još 3”." "375")}}
+    <ol>
+      <li>Naslov kartice.</li>
+      <li>Koliko stavki ima. Broj nemaju sve kartice.</li>
+      <li>Poveznica na cijeli popis ili na dio programa iz kojeg su podaci.</li>
+      <li>Redak: gore što treba, ispod tko je zadao i do kada. Pritisak na redak otvara tu
+        stavku.</li>
+      <li>Koliko stavki nije stalo na karticu. Pritisak otvara cijeli popis.</li>
+    </ol>
     <p>Prazna kartica to kaže jednom rečenicom, npr. „Ništa te ne čeka.” ili „Nijedna letva
       nije iznad praga.”</p>
     <p>Neke kartice podatke dohvaćaju nakon što se stranica otvori, pa dotad pišu
@@ -535,9 +563,8 @@
       <li><strong>Rukovoditelj sektora, voditelj COP-a i zamjenici</strong>: Stanje obrane · Sektor,
         Čeka tebe, Dnevnik COP-a, Nalozi koje sam dao, Vodostaji, Vrijeme, Jača kiša.</li>
       <li><strong>Glavni rukovoditelj, voditelj Glavnog centra i zamjenici</strong>: Stanje obrane,
-        Čeka tebe, Vodostaji, Vrijeme, Jača kiša, Događanja.</li>
-      <li><strong>Globalni administrator</strong>: iste kartice kao glavni rukovoditelj, a uz njih
-        i Sustav.</li>
+        Čeka tebe, Vodostaji, Vrijeme, Jača kiša, Događanja, Sustav.</li>
+      <li><strong>Globalni administrator</strong>: iste kartice kao glavni rukovoditelj.</li>
       <li><strong>Ovlaštenik za praćenje ugovora A.2 i A.3</strong>: Ugovor, Čeka tebe, Nalozi,
         Vodostaji, Vrijeme, Jača kiša.</li>
       <li><strong>Izvođač</strong>: voditelj usluga ima Dnevnik radova, Nalozi, Na terenu danas i
@@ -549,6 +576,20 @@
       <li><strong>Račun bez uloge</strong>: Vodostaji, Vrijeme, Jača kiša
         (vidi <a href="#dashboard-bez-uloge">Račun bez uloge</a>).</li>
     </ul>
+    <p>Pritisni ulogu da vidiš kako izgleda njezina Naslovna. Podaci na slikama su izmišljeni.</p>
+    {{template "pomocUloga" (list "naslovna-uloga-vodocuvar" "Naslovna vodočuvara na mobitelu. Na vrhu su stanje obrane i gumbi Nova prijava i Nazovi, a ispod kartice Dnevni list, Zadaci rukovoditelja, Moje letve i Vrijeme." "Vodočuvar" "367")}}
+    {{template "pomocUloga" (list "naslovna-uloga-bp" "Naslovna rukovoditelja branjenog područja. Prva je kartica područja s pripremnim stanjem, a slijede Čeka tebe, Zadaci vodočuvarima, Crpne stanice, Ustave, Nalozi koje sam dao, Vodostaji, Vrijeme i Jača kiša." "Rukovoditelj branjenog područja i zamjenik" "892")}}
+    {{template "pomocUloga" (list "naslovna-uloga-dionica" "Naslovna rukovoditelja dionice. Prva je kartica Moje dionice sa stadijem svake dionice, a slijede Čeka tebe, Objekti na dionicama, Nalozi koje sam dao, Vodostaji, Vrijeme i Jača kiša." "Rukovoditelj dionice i zamjenik" "892")}}
+    {{template "pomocUloga" (list "naslovna-uloga-dezurni" "Naslovna dežurnog operatera. Prva je kartica Moje dežurstvo, a slijede Čeka tebe, Stanje obrane sektora, Dnevnik COP-a, Vodostaji, Vrijeme i Jača kiša." "Dežurni operater" "892")}}
+    {{template "pomocUloga" (list "naslovna-uloga-sektor" "Naslovna rukovoditelja sektora i voditelja COP-a. Prva je kartica Stanje obrane sektora po branjenim područjima, a slijede Čeka tebe, Dnevnik COP-a, Nalozi koje sam dao, Vodostaji, Vrijeme i Jača kiša." "Rukovoditelj sektora, voditelj COP-a i zamjenici" "892")}}
+    {{template "pomocUloga" (list "naslovna-uloga-glavni" "Naslovna glavnog rukovoditelja. Prva je kartica Stanje obrane po sektorima, a slijede Čeka tebe, Vodostaji, Vrijeme, Jača kiša, Događanja i Sustav." "Glavni rukovoditelj, voditelj Glavnog centra, zamjenici i globalni administrator" "892")}}
+    {{template "pomocUloga" (list "naslovna-uloga-ugovor" "Naslovna ovlaštenika za praćenje ugovora. Prva je kartica ugovora s izvođačem, a slijede Čeka tebe, Nalozi, Vodostaji, Vrijeme i Jača kiša." "Ovlaštenik za praćenje ugovora" "892")}}
+    {{template "pomocUloga" (list "naslovna-uloga-izvodjac" "Naslovna voditelja usluga izvođača. Na vrhu je stanje obrane, a ispod kartice Dnevnik radova, Nalozi, Na terenu danas i Vrijeme." "Izvođač: voditelj usluga" "892")}}
+    {{template "pomocUloga" (list "naslovna-uloga-izvodjac-obrana" "Naslovna rukovoditelja obrane izvođača. Na vrhu je stanje obrane područja, a ispod kartice Stanje obrane, Dnevnik radova, Nalozi, Na terenu danas, Vodostaji, Vrijeme i Jača kiša." "Izvođač: rukovoditelj obrane i zamjenik" "892")}}
+    {{template "pomocUloga" (list "naslovna-uloga-strojar" "Naslovna strojara na mobitelu. Na vrhu je stanje obrane, a ispod kartice Moji objekti, Nalozi i Vrijeme." "Strojar, rukovatelj i voditelj posade" "367")}}
+    {{template "pomocUloga" (list "naslovna-uloga-skladistar" "Naslovna skladištara na mobitelu. Na vrhu je stanje obrane, a ispod kartice Čeka tebe, Skladišta, Na terenu i Zadnji promet." "Skladištar" "367")}}
+    {{template "pomocUloga" (list "naslovna-uloga-preglednik" "Naslovna preglednika. Na vrhu piše da račun služi samo za pregled, a ispod su kartice Stanje obrane, Događanja, Vodostaji, Vrijeme i Jača kiša." "Preglednik" "892")}}
+    {{template "pomocUloga" (list "naslovna-uloga-bez-uloge" "Naslovna računa bez uloge. Na vrhu piše da račun čeka ulogu, a ispod su kartice Vodostaji, Vrijeme i Jača kiša." "Račun bez uloge" "892")}}
     <p>Dok u Alpama ima puno snijega, većina uloga uz Jaču kišu ima i karticu <em>Snijeg u
       Alpama</em>. U sezoni leda, dok se zbrajaju hladni dani ili prognoza najavljuje hladnoću,
       iste uloge imaju i karticu <em>Led na rijekama</em> (vidi <a href="#prognoze-led">Led</a>).
@@ -686,7 +727,7 @@
       jer se prognoza kiše za njega iz dana u dan jako mijenja.</p>
 
     <h3 id="dashboard-razmjena">Razmjena s računalima</h3>
-    <p>Globalni administrator na kartici <em>Sustav</em> na Naslovnoj vidi koliko je računala
+    <p>Globalni administrator i glavni rukovoditelj na kartici <em>Sustav</em> na Naslovnoj vide koliko je računala
       usklađeno i kad je izdana prognoza. Kartica upozorava kad je izdanje starije od tri sata i
       pokazuje koliko podataka program ima. Pojedinosti razmjene su pod <a href="#sync">Stanje
       razmjene</a>.</p>
