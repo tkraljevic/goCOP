@@ -193,7 +193,7 @@ func TestGetStructureUstava(t *testing.T) {
 		t.Fatalf("ustava: %+v", u)
 	}
 	if len(u.Gauges) != 2 || u.Gauges[0].Side != StranaUzvodna || u.Gauges[0].Code != "p-ravnica" ||
-		u.Gauges[1].Side != StranaNizvodna || u.Gauges[1].Code != "p-brdo" || !u.Gauges[1].Exists {
+		u.Gauges[1].Side != StranaNizvodna || u.Gauges[1].Code != "p-brdo" || u.Gauges[1].Exists == nil || !*u.Gauges[1].Exists {
 		t.Errorf("letve ustave: %+v", u.Gauges)
 	}
 	// vodostaji očitanja su s letava objekta
@@ -238,7 +238,7 @@ func TestGetStructureCrpnaStanica(t *testing.T) {
 	if len(cs.Prate.Areas) != 1 || cs.Prate.Areas[0].Name != "Mali sliv Ravnica" || len(cs.Prate.Sectors) != 1 {
 		t.Errorf("praćenje: %+v", cs.Prate)
 	}
-	if len(cs.Gauges) != 1 || cs.Gauges[0].Side != StranaUnutarnja || cs.Gauges[0].Name != "Kanal Brdo" || !cs.Gauges[0].Exists {
+	if len(cs.Gauges) != 1 || cs.Gauges[0].Side != StranaUnutarnja || cs.Gauges[0].Name != "Kanal Brdo" || cs.Gauges[0].Exists == nil || !*cs.Gauges[0].Exists {
 		t.Errorf("letva crpne stanice: %+v", cs.Gauges)
 	}
 	if rd := cs.Readings.Readings[0]; rd.State != "pokretanje" || len(rd.PumpHours) != 3 || *rd.PumpHours[1] != 3 {

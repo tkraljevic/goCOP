@@ -196,7 +196,7 @@ func TestAlatiRegistaraBezSporednog(t *testing.T) {
 	}
 
 	// letva objekta s krivim identifikatorom ostaje s imenom
-	if l := (IzvoriRegistara{}).letvaObjekta(context.Background(), StranaUzvodna, "nije-uuid", "Stara letva"); l.Exists || l.Name != "Stara letva" {
+	if l := (IzvoriRegistara{}).letvaObjekta(context.Background(), StranaUzvodna, "nije-uuid", "Stara letva"); l.Exists == nil || *l.Exists || l.Name != "Stara letva" {
 		t.Errorf("letva s krivim id-om: %+v", l)
 	}
 	if a, b := straneObjekta(models.StructureKindSiphon); a != StranaNaObjektu || b != StranaDrugaStrana {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"slices"
 	"strings"
@@ -177,18 +178,19 @@ type DionicaJa struct {
 
 // PoddionicaJa je poddionica: jedna voda s jednim obuhvatom
 type PoddionicaJa struct {
-	Seq         int               `json:"seq"`
-	Water       string            `json:"water,omitempty"`
-	Range       string            `json:"range,omitempty"`
-	Bank        string            `json:"bank,omitempty"`
-	Extent      string            `json:"extent,omitempty"`
-	LengthKm    float64           `json:"length_km,omitempty"`
-	Protected   string            `json:"protected_area,omitempty"`
-	Territory   []string          `json:"territory"`
-	Stations    []LetvaDioniceJa  `json:"stations"`
-	Criteria    []KriterijJa      `json:"documentation_gauges"`
-	Objects     []ObjektDioniceJa `json:"objects"`
-	Embankments []NasipJa         `json:"embankments"`
+	Seq          int               `json:"seq"`
+	Water        string            `json:"water,omitempty"`
+	Range        string            `json:"range,omitempty"`
+	Bank         string            `json:"bank,omitempty"`
+	Extent       string            `json:"extent,omitempty"`
+	LengthKm     float64           `json:"length_km,omitempty"`
+	Protected    string            `json:"protected_area,omitempty"`
+	Territory    []string          `json:"territory"`
+	Stations     []LetvaDioniceJa  `json:"stations"`
+	StationsNote string            `json:"stations_note,omitempty"`
+	Criteria     []KriterijJa      `json:"documentation_gauges"`
+	Objects      []ObjektDioniceJa `json:"objects"`
+	Embankments  []NasipJa         `json:"embankments"`
 }
 
 // LetvaDioniceJa je mjerodavna letva poddionice s pragovima obrane
@@ -305,9 +307,10 @@ func (iz IzvoriRegistara) teritorijDionice(ctx context.Context, sifra string) ma
 
 // poddionica s letvama iz registra, objektima, nasipima i naseljima
 func (iz IzvoriRegistara) poddionica(ctx context.Context, p models.SectionPart, naselja map[string]string) PoddionicaJa {
+	letve, napomenaLetava := iz.letveDionice(ctx, p.StationIDs)
 	out := PoddionicaJa{Seq: p.Seq, Water: zadaniTekst(p.WatercourseName, p.WatercourseCode), Range: p.RangeLabel(),
 		Bank: p.Bank, Extent: p.Extent, LengthKm: p.Length(), Protected: p.ProtectedText, Territory: []string{},
-		Stations: iz.letveDionice(ctx, p.StationIDs), Criteria: kriteriji(p.Gauges),
+		Stations: letve, StationsNote: napomenaLetava, Criteria: kriteriji(p.Gauges),
 		Objects: objektiPoddionice(p.Objects), Embankments: nasipiPoddionice(p.Embankments)}
 	out.Territory = naseljaPoNasipu(p, naselja, out.Embankments)
 	return out
@@ -378,19 +381,38 @@ func dodajJednom(popis []string, n string) []string {
 }
 
 // letveDionice su mjerodavne letve iz registra s pragovima; letva koje
-// više nema se preskače
-func (iz IzvoriRegistara) letveDionice(ctx context.Context, ids []string) []LetvaDioniceJa {
+// više nema se preskače, a greška čitanja ide u dnevnik i kratku napomenu.
+func (iz IzvoriRegistara) letveDionice(ctx context.Context, ids []string) ([]LetvaDioniceJa, string) {
 	out := []LetvaDioniceJa{}
+	neprocitano := 0
 	for _, s := range ids {
 		id, err := uuid.Parse(s)
 		if err != nil {
 			continue
 		}
-		if st, err := iz.Letve.GetStation(ctx, id); err == nil && st != nil {
+		st, err := iz.Letve.GetStation(ctx, id)
+		if err != nil {
+			log.Printf("pomoćnik: letva dionice %s se ne da pročitati: %v", s, err)
+			neprocitano++
+			continue
+		}
+		if st != nil {
 			out = append(out, LetvaDioniceJa{ID: s, Code: st.Code, Name: st.Name, Water: st.Watercourse, Thresholds: pragoviLetve(*st)})
 		}
 	}
-	return out
+	return out, napomenaNeprocitanihLetava(neprocitano)
+}
+
+// napomenaNeprocitanihLetava kratko javlja da se jedna ili više mjerodavnih
+// letava poddionice sad ne daju pročitati.
+func napomenaNeprocitanihLetava(n int) string {
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return "Jedna mjerodavna letva se sad ne da pročitati."
+	}
+	return fmt.Sprintf("Ne daju se pročitati mjerodavne letve (%d).", n)
 }
 
 func kriteriji(g []models.GaugeItem) []KriterijJa {

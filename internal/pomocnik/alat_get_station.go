@@ -39,8 +39,9 @@ type LetvaJa struct {
 	LowestFlowReconstructed  *PreracunProtokaJa   `json:"lowest_flow_reconstructed,omitempty"`
 	ExtremesNote             string               `json:"extremes_note,omitempty"`
 	// MeanFlow je višegodišnji srednji protok za mjesec iz upita, iz
-	// vlastitih mjerenja u arhivi
+	// vlastitih mjerenja u arhivi; MeanFlowNote javlja grešku čitanja
 	MeanFlow            *SrednjiProtokJa `json:"mean_flow,omitempty"`
+	MeanFlowNote        string           `json:"mean_flow_note,omitempty"`
 	ZeroDatums          []KotaNuleJa     `json:"zero_datums"`
 	Thresholds          []PragJa         `json:"thresholds"`
 	Record              *PragJa          `json:"record,omitempty"`
@@ -251,26 +252,28 @@ func (iz IzvoriOcitanja) getStation(ctx context.Context, k Korisnik, ulaz json.R
 	if err := iz.sadaIKrajnosti(ctx, *st, &out); err != nil {
 		return nil, err
 	}
-	out.MeanFlow = iz.srednjiProtok(ctx, *st, mjesec, ovaj, out.Latest)
+	out.MeanFlow, out.MeanFlowNote = iz.srednjiProtok(ctx, *st, mjesec, ovaj, out.Latest)
 	return out, nil
 }
 
 // srednjiProtok je višegodišnji srednji protok letve za mjesec, kad ga
-// izvor krajnosti zna; greška arhive znači samo da ga nema, kao krajnosti
-func (iz IzvoriOcitanja) srednjiProtok(ctx context.Context, st models.Station, mjesec int, ovaj bool, sada *SadaLetveJa) *SrednjiProtokJa {
+// izvor krajnosti zna; pri grešci arhive zapisuje uzrok u dnevnik i vraća
+// kratku napomenu umjesto da prešuti grešku.
+func (iz IzvoriOcitanja) srednjiProtok(ctx context.Context, st models.Station, mjesec int, ovaj bool, sada *SadaLetveJa) (*SrednjiProtokJa, string) {
 	izvor, ima := iz.Krajnosti.(SrednjiProtokLetve)
 	if !ima {
-		return nil
+		return nil, ""
 	}
 	s, err := izvor.SrednjiProtok(ctx, st)
 	if err != nil {
-		return nil
+		log.Printf("pomoćnik: srednji protok letve %s se ne da pročitati: %v", st.Code, err)
+		return nil, "Višegodišnji srednji protok se sad ne da pročitati iz arhive."
 	}
 	var q *float64
 	if sada != nil {
 		q = sada.protok // postotak iz nezaokruženog; ispis zaokružuje rečenica
 	}
-	return srednjiProtokJa(s, mjesec, q, ovaj)
+	return srednjiProtokJa(s, mjesec, q, ovaj), ""
 }
 
 // sadaLetve je sadašnji vodostaj (sadaUzKvar.rd): starost, tijek i protok uz
