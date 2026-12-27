@@ -2495,6 +2495,8 @@ textarea {
 .pomoc-tekst li { margin-bottom: 0.4rem; }
 /* gumb i naziv polja iz obrasca, prikazani u tekstu kako izgledaju u programu */
 .btn.pomoc-gumb { min-height: 0; padding: 4px var(--space-12); pointer-events: none; vertical-align: middle; }
+/* ikona alata za crtanje: na bijeloj pločici i u tamnoj temi, kao gumb na karti */
+.pomoc-alat { width: 20px; height: 20px; box-sizing: content-box; padding: 3px; border: 1px solid var(--border); border-radius: 6px; background: #fff; vertical-align: middle; }
 .pomoc-polje { text-transform: uppercase; font-size: 0.9em; letter-spacing: 0.03em; }
 .pomoc-pojmovi dt { font-weight: 700; color: var(--text-strong); margin-top: 0.6rem; }
 .pomoc-pojmovi dd { margin: 0.1rem 0 0; color: var(--text-secondary); }

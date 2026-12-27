@@ -47,11 +47,27 @@ func TestSlikeUPomociPostojeIImajuOpis(t *testing.T) {
 			}
 		}
 	}
-	datoteke, err := fs.Glob(staticFS, "img/pomoc/*")
+	// ikone alata za crtanje u odlomku o traci s alatima
+	alati := regexp.MustCompile(`\{\{template "pomocAlat" "([a-z-]+)"\}\}`).FindAllStringSubmatch(h, -1)
+	if len(alati) == 0 {
+		t.Error("u Pomoći nema ikona alata za crtanje")
+	}
+	for _, a := range alati {
+		put := "img/pomoc/alati/" + a[1] + ".svg"
+		koristi[put] = true
+		if _, err := fs.Stat(staticFS, put); err != nil {
+			t.Errorf("nema ikone alata %s", put)
+		}
+	}
+	datoteke, err := fs.Glob(staticFS, "img/pomoc/*.*")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range datoteke {
+	ikone, err := fs.Glob(staticFS, "img/pomoc/alati/*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range append(datoteke, ikone...) {
 		if !koristi[d] {
 			t.Errorf("%s nije ni u jednom odlomku Pomoći", d)
 		}

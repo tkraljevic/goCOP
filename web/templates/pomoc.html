@@ -24,6 +24,10 @@
 </figure>
 {{end}}
 
+{{/* Ikona alata iz trake za crtanje na Karti, ista kao na gumbu. Naziv alata stoji
+     uz nju u tekstu, pa je čitač zaslona preskače. */}}
+{{define "pomocAlat"}}<img class="pomoc-alat" src="{{statika (printf "img/pomoc/alati/%s.svg" .)}}" alt="" width="20" height="20">{{end}}
+
 {{/* Animacija u Pomoći: ime, opis za čitač zaslona, širina, visina i natpis.
      Učita se tek kad je osoba otvori i prikaže se jednom; zatvaranje je vrati
      na početak (app.js, pripremiAnimacije). Kome su u sustavu animacije
@@ -321,7 +325,7 @@
       <a href="#admin-karta-bez-interneta">Administracija › Karte</a>.</p>
 
     <h3 id="karta-uredjivanje">Crtanje na karti</h3>
-    <p>Objekti, vodotoci i letve crtaju se i ispravljaju samo na <a href="#karta">Karti</a>, gdje se
+    <p>Objekti, vodotoci i letve crtaju se i ispravljaju samo na <a href="#karta">Karti</a> {{icon "map"}}, gdje se
       vide i susjedni nasipi i tokovi.</p>
     <p>Crtanje se otvara s Karte ili sa stranice zapisa:</p>
     <ul>
@@ -340,8 +344,9 @@
     <p><strong>Letva.</strong> Kod letve trake s alatima nema. Letva se povuče na pravo mjesto, a
       letva bez položaja postavi se klikom na kartu.</p>
     <p><strong>Bez crtanja.</strong> Položaj letve i objekta može se upisati i koordinatama, u
-      izmjeni letve ili objekta. Crtež objekta ili toka može se i učitati iz datoteke: KML iz Google
-      Eartha ili GeoJSON u WGS84 (EPSG:4326), npr. izvoz iz QGIS-a.</p>
+      izmjeni letve ili objekta. Crtež objekta ili toka može se i učitati iz datoteke:
+      <a href="#pojam-kml">KML</a> iz Google Eartha ili <a href="#pojam-geojson">GeoJSON</a> u
+      sustavu <a href="#pojam-wgs84">WGS84</a> (EPSG:4326), npr. izvoz iz QGIS-a.</p>
     <p><strong>Učitavanje iz datoteke.</strong> Na Karti alat <em>Učitaj</em> doda crtež iz datoteke
       onome što je već nacrtano, pa se može pregledati i doraditi prije spremanja. Na stranici
       objekta i vodotoka gumb za učitavanje KML-a ili GeoJSON-a odmah zamijeni cijeli zapis, na
@@ -355,22 +360,26 @@
     <h4 id="karta-uredjivanje-alati">Traka s alatima i prianjanje</h4>
     <p>Kad na Karti crtaš objekt ili vodotok, gore lijevo na karti je traka s ovim alatima:</p>
     <ul>
-      <li><strong>Nova crta</strong>: klikni prvu točku, pa sljedeće, a crtu završi klikom na
+      <li>{{template "pomocAlat" "crta"}} <strong>Nova crta</strong>: klikni prvu točku, pa sljedeće, a crtu završi klikom na
         zadnju točku ili gumbom <em>Završi</em>. Kod objekata koji nisu nasip ni brana tu su
-        <em>Nova točka</em> i <em>Novi poligon</em>. Nova crta koja počne ili završi na kraju
+        {{template "pomocAlat" "tocka"}} <em>Nova točka</em> i
+        {{template "pomocAlat" "poligon"}} <em>Novi poligon</em>. Nova crta koja počne ili završi na kraju
         postojeće nastavlja je, ako je prianjanje uključeno, pa ostaje jedna crta. Vodotok ucrtan
         kao površina vode crta se samo alatom <em>Novi poligon</em>.</li>
-      <li><strong>Učitaj</strong> i <strong>Izvezi</strong>: KML ili GeoJSON iz datoteke, odnosno
+      <li>{{template "pomocAlat" "ucitaj"}} <strong>Učitaj</strong> i
+        {{template "pomocAlat" "izvezi"}} <strong>Izvezi</strong>:
+        <a href="#pojam-kml">KML</a> ili <a href="#pojam-geojson">GeoJSON</a> iz datoteke, odnosno
         crtež u datoteku, GeoJSON ili KML za Google Earth.</li>
-      <li><strong>Pomiči točke i vrhove</strong>: povuci vrh na novo mjesto. Desni klik na vrh
+      <li>{{template "pomocAlat" "pomici"}} <strong>Pomiči točke i vrhove</strong>: povuci vrh na novo mjesto. Desni klik na vrh
         briše ga.</li>
-      <li><strong>Briši vrhove</strong>: dok je uključen, dodir ili klik na vrh ga briše. Za
+      <li>{{template "pomocAlat" "brisi-vrh"}} <strong>Briši vrhove</strong>: dok je uključen, dodir ili klik na vrh ga briše. Za
         tablet, gdje desnog klika nema. Isključuje ga <em>Gotovo</em>.</li>
-      <li><strong>Pomakni cijeli dio</strong>, bez mijenjanja oblika.</li>
-      <li><strong>Obriši dio</strong>: klikni crtu, točku ili poligon koji treba maknuti.</li>
-      <li><strong>Prianjanje</strong> (magnet): pali i gasi lijepljenje na susjedne crte i točke.
+      <li>{{template "pomocAlat" "pomakni"}} <strong>Pomakni cijeli dio</strong>, bez mijenjanja oblika.</li>
+      <li>{{template "pomocAlat" "obrisi"}} <strong>Obriši dio</strong>: klikni crtu, točku ili poligon koji treba maknuti.</li>
+      <li>{{template "pomocAlat" "prianjanje"}} <strong>Prianjanje</strong> (magnet): pali i gasi lijepljenje na susjedne crte i točke.
         Zadano je uključeno i program pamti izbor.</li>
-      <li><strong>Poništi</strong> i <strong>Ponovi</strong> (Ctrl+Z, Ctrl+Shift+Z): korak natrag
+      <li>{{template "pomocAlat" "ponisti"}} <strong>Poništi</strong> i
+        {{template "pomocAlat" "ponovi"}} <strong>Ponovi</strong> (Ctrl+Z, Ctrl+Shift+Z): korak natrag
         i naprijed, do 50 koraka, dok crtež nije spremljen.</li>
     </ul>
     <p>Na ploči desno mogu biti i <em>Generiraj stacionažu</em> i <em>Prekini crtu</em>
@@ -421,7 +430,8 @@
       iz dionice, i kad je nacrtana crta malo kraća ili dulja.</p>
     <p>Dosadašnje točke km se zamijene, a spremaju se tek gumbom <em>Spremi</em>.</p>
     <p><strong>Vodotok.</strong> Na vodotoku se tako dobiju rkm, s km 0 obično na ušću (kraj B, jer
-      se tok crta nizvodno). Dunavu i Dravi stacionažu računa program prema ENC-u, pa se tamo ne
+      se tok crta nizvodno). Dunavu i Dravi stacionažu računa program prema
+      <a href="#pojam-enc">ENC-u</a>, pa se tamo ne
       generira.</p>
     <p><strong>Oznake km smetaju.</strong> Kad oznake km smetaju pri crtanju, prekidač <em>Oznake
       km</em> ih skrije. Točke ostaju i spremaju se.</p>
@@ -6436,6 +6446,21 @@
       <dt>Dnevni srednjak</dt><dd>Prosjek dvadeset i četiri satna očitanja, ne jutarnje očitanje.</dd>
       <dt>Čvor</dt><dd>Računalo na kojem radi goCOP, s vlastitom bazom. Tako ga zovu dnevnik i
         postavke, a u programu piše „računalo”. Računala se usklađuju kad se vide na mreži.</dd>
+      <dt id="pojam-wgs84">WGS84 (EPSG:4326)</dt><dd>Svjetski koordinatni sustav kojim se služi i GPS.
+        Položaj su geografska širina i dužina u stupnjevima. U njemu su KML i GeoJSON. Za mjerenje
+        duljina i površina, projekte i katastar u Hrvatskoj služi HTRS96/TM.</dd>
+      <dt id="pojam-htrs96">HTRS96/TM (EPSG:3765)</dt><dd>Službeni koordinatni sustav Republike Hrvatske
+        za karte i mjerenje na terenu. Koordinate su u metrima.</dd>
+      <dt id="pojam-kml">KML (Keyhole Markup Language)</dt><dd>Oblik datoteke za točke, crte i površine
+        na karti, s opisima. Koriste ga Google Earth i Google karte. Koordinate su u WGS84.</dd>
+      <dt id="pojam-geojson">GeoJSON</dt><dd>Oblik datoteke za točke, crte i površine na karti, u kojem
+        uz svaku mogu stajati i podaci, npr. šifra i naziv. Koriste ga web-karte i programi za karte,
+        npr. QGIS. Koordinate su u WGS84.</dd>
+      <dt id="pojam-enc">ENC (Electronic Navigational Chart)</dt><dd>Elektronička plovidbena karta. Za
+        rijeke je to službena digitalna karta za plovidbu, s dubinama, plovnim putom, oznakama i
+        riječnim kilometrima. Riječni kilometri (rkm) mjere se od ušća uzvodno. Istim se
+        kartama služe Hrvatska i Mađarska, pa je rkm dobar za dogovor o mjestu na Dunavu i Dravi. Rkm
+        nije isto što i stacionaža nasipa, zato uz broj uvijek napiši koji je od njih.</dd>
       <dt>MCP i alat pomoćnika</dt><dd>MCP je dogovoreni način na koji program s modelom, npr. LM
         Studio, pita goCOP za podatke, tvojim ključem i s tvojim pravima. Alat je jedno pitanje
         koje smije postaviti. Vidi <a href="#pomocnik-alati">Alati pomoćnika (MCP)</a>.</dd>
