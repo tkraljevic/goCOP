@@ -7806,6 +7806,8 @@ button.karta-nedostaje-ucrtaj { padding: 0; border: 0; background: none; font-fa
 /* radnje uz alat (Završi, Gotovo, GeoJSON) izlaze desno iz trake, pa ih ona ne
    smije odrezati; kutove zato zaoble prvi i zadnji gumb */
 .leaflet-container .leaflet-pm-toolbar.leaflet-bar { overflow: visible; }
+.leaflet-container .leaflet-pm-toolbar a.leaflet-pm-action:hover,
+.leaflet-container .leaflet-pm-toolbar a.leaflet-pm-action:focus-visible { background: #4a4a4a; color: #fff; }
 /* na mobitelu dosegnu gumbe karte desno, pa moraju biti iznad njih */
 .karta-u-uredjivanju .leaflet-top.leaflet-left { z-index: 1001; }
 .leaflet-container .leaflet-pm-toolbar .button-container:first-child > a.leaflet-buttons-control-button { border-top-left-radius: calc(var(--r-kontrola) - 1px); border-top-right-radius: calc(var(--r-kontrola) - 1px); }
