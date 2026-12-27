@@ -563,6 +563,9 @@ func (s *ZidService) vidiRedak(perms *models.UserPermissions, d Dogadjaj, podruc
 // vidiIjedanSektor: redak koji pripada i drugim sektorima (josSektora) vidi
 // tko vidi ijedan od njih, po pravilu zida
 func (s *ZidService) vidiIjedanSektor(perms *models.UserPermissions, d Dogadjaj, podrucja map[int]string) bool {
+	if imaUloguPregleda(perms, models.RoleViewer) {
+		return true
+	}
 	for _, sektor := range d.ostaliSektori() {
 		if s.vidi(perms, Dogadjaj{Sektor: sektor}, podrucja) {
 			return true
@@ -578,6 +581,21 @@ func (d Dogadjaj) pripadaSektoru(sektor string) bool {
 		return true
 	}
 	return slices.Contains(d.ostaliSektori(), sektor)
+}
+
+// imaUloguPregleda javlja ima li osoba važeću dužnost koja samo gleda, a
+// vrijedi za sve sektore. Takva dužnost ne daje rad ni u jednom sektoru, pa
+// je pravilo zida (vidi) samo po sebi ne propušta.
+func imaUloguPregleda(perms *models.UserPermissions, uloge ...models.Role) bool {
+	return perms != nil && slices.ContainsFunc(models.VazecaZaduzenja(perms.User.Duties, time.Now()),
+		func(d models.Duty) bool { return slices.Contains(uloge, d.Role) })
+}
+
+// vidiStanje: stanje obrane sektora vide i preglednik, gost i analitičar;
+// zapise zida gost i analitičar time ne dobivaju
+func (s *ZidService) vidiStanje(perms *models.UserPermissions, sektor string, podrucja map[int]string) bool {
+	return imaUloguPregleda(perms, models.RoleViewer, models.RoleGuest, models.RoleAnalyst) ||
+		s.vidi(perms, Dogadjaj{Sektor: sektor}, podrucja)
 }
 
 // vidi: administrator sve; ostali svoj sektor i područje; događaj bez
@@ -1781,7 +1799,7 @@ func (s *ZidService) Stanje(ctx context.Context, perms *models.UserPermissions, 
 	var out []StanjeObrane
 	danas := pocetakDana(time.Now().In(models.Zagreb))
 	for _, sk := range sektori {
-		if sk.ID == "DIREKCIJA" || !s.vidi(perms, Dogadjaj{Sektor: sk.ID}, podrucja) {
+		if sk.ID == "DIREKCIJA" || !s.vidiStanje(perms, sk.ID, podrucja) {
 			continue
 		}
 		st := StanjeObrane{Sektor: sk.ID, Centar: sk.CenterCop, Stadij: models.PhaseNormal}
