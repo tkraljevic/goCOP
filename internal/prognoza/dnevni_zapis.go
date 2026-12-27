@@ -374,17 +374,45 @@ func (i *Ishod) primiDnevneZapisa(izvod izvodDnevnihZapisa, neispravni map[strin
 	maps.Copy(i.BezDnevne, neispravni)
 	if izvod.greska != nil {
 		i.Upozorenja = append(i.Upozorenja, Upozorenje{Vrsta: VrstaOdvojeni, Tezina: TezinaUpozorenje,
-			Opis: "Letve s dnevnim modelom iz zapisa nisu računate u ovom izdanju: " + izvod.greska.Error()})
+			Opis: "Letve s dnevnim modelom iz zapisa nisu računate u ovom izdanju: " + razlogKrugaDnevnihZapisa(izvod.greska)})
 		poredajUpozorenja(i.Upozorenja)
 		return
 	}
 	i.Dnevne = append(i.Dnevne, izvod.dnevne...)
 	i.dodajMjerenja(izvod.sidra)
 	maps.Copy(i.BezDnevne, izvod.bez)
-	if n := upozorenjaDnevnihZapisa(neispravni, izvod.bez); len(n) > 0 {
+	if n := slices.Concat(upozorenjaNeispravnihZapisa(neispravni), upozorenjaDnevnihZapisa(izvod.bez)); len(n) > 0 {
 		i.Upozorenja = append(i.Upozorenja, n...)
 		poredajUpozorenja(i.Upozorenja)
 	}
+}
+
+// razlogKrugaDnevnihZapisa daje kratak razlog bez tehničkog teksta kad cijeli
+// krug dnevnih zapisa nije dovršen; nepoznatu grešku zapisuje u dnevnik.
+func razlogKrugaDnevnihZapisa(err error) string {
+	switch {
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		log.Printf("prognoza: dnevni modeli iz zapisa prekinuti: %v", err)
+		return "računanje je prekinuto"
+	case err.Error() == "prethodno računanje još nije gotovo",
+		strings.HasPrefix(err.Error(), "računanje traje dulje od "):
+		return err.Error()
+	case strings.HasPrefix(err.Error(), "greška u računu"):
+		return "greška u računu"
+	}
+	log.Printf("prognoza: dnevni modeli iz zapisa nisu računati: %v", err)
+	return "dnevna prognoza se nije dala izračunati"
+}
+
+// upozorenjaNeispravnihZapisa slaže napomene za zapise dnevnih modela koji
+// nisu prošli provjeru; njihovi su razlozi već kratke poruke provjere.
+func upozorenjaNeispravnihZapisa(neispravni map[string]error) []Upozorenje {
+	out := make([]Upozorenje, 0, len(neispravni))
+	for _, l := range slices.Sorted(maps.Keys(neispravni)) {
+		out = append(out, Upozorenje{Vrsta: VrstaOdvojeni, Tezina: TezinaNapomena, Letva: l,
+			Opis: OpisBezDnevnePrognoze + ": " + neispravni[l].Error()})
+	}
+	return out
 }
 
 // upozorenjaDnevnihZapisa kažu za svaku letvu s dnevnim modelom iz zapisa
