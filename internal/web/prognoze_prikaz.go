@@ -570,6 +570,21 @@ func satniStupci(letve []LetvaPrognoze, prikaz map[string]nizPrikaza, postaje ma
 	}
 }
 
+// porukaGrafaBezPrognoze je kratka rečenica ispod grafa letve kad se izdanje
+// prognoze trenutačno ne da pročitati.
+const porukaGrafaBezPrognoze = "Prognoza se trenutačno ne da pročitati."
+
+// ucitajPregledZaLetvu čita zadnje izdanje za graf letve; pri grešci čitanja
+// bilježi uzrok u dnevnik i vraća poruku bez točaka prognoze.
+func (h *PrognozeHandler) ucitajPregledZaLetvu(c *CitacPrognoza) (time.Time, []PregledLetve, *PrognozaNiza) {
+	izdano, letve, err := c.Pregled()
+	if err != nil {
+		h.greske.zapisi(time.Now(), "izdanje", "prognoze: čitanje izdanja: %v", err)
+		return time.Time{}, nil, &PrognozaNiza{NeProcitano: porukaGrafaBezPrognoze}
+	}
+	return izdano, letve, nil
+}
+
 // PrikazZaLetvu je prognoza letve za graf na stranici letve, iz najnovijeg
 // izdanja: isti niz koji pokazuje tablica na stranici prognoza, od sata
 // izdanja do kraja šestog dana.
@@ -578,9 +593,9 @@ func (h *PrognozeHandler) PrikazZaLetvu(ctx context.Context, letva, velicina str
 	if c == nil || letva == "" {
 		return nil
 	}
-	izdano, letve, err := c.Pregled()
-	if err != nil || len(letve) == 0 {
-		return nil
+	izdano, letve, greska := h.ucitajPregledZaLetvu(c)
+	if greska != nil || len(letve) == 0 {
+		return greska
 	}
 	// Niz ovisi o zadnjem mjerenju (sadaIzdanja), a točka u satu izdanja
 	// ostaje iz izdanja: starije mjerenje ondje bi bilo na krivom satu.

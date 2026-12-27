@@ -467,3 +467,58 @@ func TestPomocnikPrognozeGreskeCitanja(t *testing.T) {
 		}
 	}
 }
+
+// Kad se izdanje prognoze ne da pročitati, graf na stranici letve i dalje
+// prikazuje mjerenja, a ispod grafa stoji jedna kratka rečenica da se
+// prognoza trenutačno ne da pročitati; za praznu bazu te rečenice nema.
+func TestPrikazZaLetvuGreskaCitanjaIzdanja(t *testing.T) {
+	izdano := time.Date(2026, 11, 4, 8, 0, 0, 0, time.UTC)
+	put := bazaPrognozaIzmisljena(t, izdano.Unix()/3600)
+	c := citacBezTablice(t, put, "izdane")
+
+	dnevnik := hvatajDnevnik(t)
+	h := NewPrognozeHandler(nil, func() *CitacPrognoza { return c }, nil)
+	p := h.PrikazZaLetvu(context.Background(), "s-donja", "vodostaj")
+	if p == nil || len(p.Tocke) != 0 {
+		t.Fatalf("očekivan odgovor s porukom bez točaka prognoze, dobiveno: %+v", p)
+	}
+	if !strings.Contains(dnevnik.String(), "no such table: izdane") {
+		t.Errorf("greška čitanja izdanja nije u dnevniku: %q", dnevnik.String())
+	}
+
+	g := crtajNizSPrognozom(nizOcitanja(izdano, 24), "vodostaj", nil, nil, p)
+	if g == nil || g.ImaPrognozu || len(g.Points) == 0 {
+		t.Fatalf("graf mjerenja mora ostati bez crte prognoze: %+v", g)
+	}
+	if g.PrognozaNatpis != "Prognoza se trenutačno ne da pročitati." {
+		t.Errorf("natpis ispod grafa: %q", g.PrognozaNatpis)
+	}
+
+	html := iscrtaj(t, "reading_history.html", ReadingHistoryData{
+		CurrentUser: &models.User{FullName: "Iva Ivić"}, ActiveNav: "readings",
+		GaugeName: "Donja", Chart: g,
+	})
+	if !strings.Contains(html, "<svg") || !strings.Contains(html, "Prognoza se trenutačno ne da pročitati.") {
+		t.Errorf("stranica letve nema graf ili poruku nepročitane prognoze")
+	}
+	if strings.Contains(html, "s prognozom") || strings.Contains(html, "graf-legenda") {
+		t.Errorf("stranica letve pokazuje legendu prognoze iako prognoza nije pročitana")
+	}
+
+	// Prazna baza prognoza (bez izdanja): i dalje vraća nil, bez poruke greške.
+	praznaPut := filepath.Join(t.TempDir(), "prazna.db")
+	db, err := prognoza.Otvori(praznaPut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	cPrazna, err := OtvoriPrognoze(praznaPut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cPrazna.Close() })
+	hPrazna := NewPrognozeHandler(nil, func() *CitacPrognoza { return cPrazna }, nil)
+	if got := hPrazna.PrikazZaLetvu(context.Background(), "s-donja", "vodostaj"); got != nil {
+		t.Errorf("prazna baza mora vratiti nil, dobiveno: %+v", got)
+	}
+}

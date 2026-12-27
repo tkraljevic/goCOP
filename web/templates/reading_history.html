@@ -622,6 +622,8 @@
     <span><i class="graf-uzorak-raspon"></i>raspon {{.Chart.PrognozaUdio}} %</span>
   </div>
   <p class="graf-natpis">{{.Chart.PrognozaNatpis}}</p>
+  {{else if .Chart.PrognozaNatpis}}
+  <p class="graf-natpis">{{.Chart.PrognozaNatpis}}</p>
   {{end}}
   {{else}}
   <p class="prog-graf-poruka">{{or .GrafPoruka .NapomenaArhive "U ovom razdoblju nema očitanja."}}</p>
