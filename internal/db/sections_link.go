@@ -364,7 +364,7 @@ func (l *Linker) LinkNewGauges(sec, prev *models.Section) {
 	stari := vodomjeriPoPoddionici(prev.Parts)
 	nestali := l.nestaleVeze(sec.Parts, prev.Parts)
 	sad, prije := oznakePoddionica(sec.Parts), oznakePoddionica(prev.Parts)
-	dodani := dodaniVodomjeri(sec.Parts, prev.Parts)
+	dodani := l.bezMaknutih(dodaniVodomjeri(sec.Parts, prev.Parts), prev.Parts)
 	broj := map[string]int{}
 	for i := range sec.Parts {
 		p := &sec.Parts[i]
@@ -420,6 +420,21 @@ func dodaniVodomjeri(sad, prije []models.SectionPart) map[vodomjerNaVodi]bool {
 		}
 	}
 	return out
+}
+
+// bezMaknutih iz dodanih naziva izbacuje one koji su na toj vodi već stajali
+// bez veze na letvu koju registar ima. Kad se poddionice pomaknu, dodani se
+// redak ne razlikuje od onoga s kojeg je letva maknuta, pa bi se ona vratila;
+// takav redak veže osoba gumbom „Dodaj letvu”.
+func (l *Linker) bezMaknutih(dodani map[vodomjerNaVodi]bool, prije []models.SectionPart) map[vodomjerNaVodi]bool {
+	for _, p := range prije {
+		for _, g := range p.Gauges {
+			if g.IsGauge() && len(l.postajeVodomjera(g, p.WatercourseCode)) > 0 && l.vezaRedka(p, g) == "" {
+				delete(dodani, vodomjerNaVodi{p.WatercourseCode, strings.TrimSpace(g.StationName)})
+			}
+		}
+	}
+	return dodani
 }
 
 // brojVodomjera je broj redaka svakog naziva vodomjera na pojedinoj vodi.
