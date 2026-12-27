@@ -24,7 +24,8 @@ import (
 // mjerenja za nulu. Prognoza ide do 72. sata od izdanja u 7 h.
 func rukovateljSProfilom(t *testing.T) *PrognozeHandler {
 	t.Helper()
-	h := rukovateljBaze(t, bazaPrognoza(t, time.Date(2026, 9, 23, 5, 0, 0, 0, time.UTC).Unix()/3600))
+	izdano := time.Date(2026, 9, 23, 5, 0, 0, 0, time.UTC)
+	h := rukovateljBaze(t, bazaPrognoza(t, izdano.Unix()/3600))
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "op.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -44,8 +45,9 @@ func rukovateljSProfilom(t *testing.T) *PrognozeHandler {
 		if err := stanice.CreateStation(ctx, st); err != nil {
 			t.Fatal(err)
 		}
-		// i jučerašnje jutro: prije 7 h današnje još nije stiglo, pa profil crta jučerašnje
-		kad := []time.Time{time.Date(danas.Year(), danas.Month(), danas.Day(), JutroSat, 0, 0, 0, models.Zagreb),
+		// i jučerašnje jutro: prije 7 h današnje još nije stiglo, pa profil crta jučerašnje;
+		// i očitanje u satu izdanja da obje letve imaju mjereni „sada”
+		kad := []time.Time{izdano, time.Date(danas.Year(), danas.Month(), danas.Day(), JutroSat, 0, 0, 0, models.Zagreb),
 			time.Date(danas.Year(), danas.Month(), danas.Day()-1, JutroSat, 0, 0, 0, models.Zagreb)}
 		// dan više: uz jučerašnje jutro nula gleda samo mjerenja prije jučer
 		for d := 1; d <= NulaNajmanjeDana+2; d++ {

@@ -769,3 +769,159 @@ func TestMedijanSati(t *testing.T) {
 		t.Errorf("medijan %v %v", m, ok)
 	}
 }
+
+// Kad letva nema dobro mjerenje, crta „sada” prekida se na njoj i njezin
+// polazni broj ne ulazi u mjerilo crteža, dok točka, oblačić s objašnjenjem
+// i crte prognoze (uključujući mjerilo) ostaju. Provjerava prvu, zadnju,
+// dvije uzastopne i sve letve bez mjerenja te put kroz uzduzniProfili.
+func TestUzduzniCrtaSadaBezMjerenja(t *testing.T) {
+	crtaDoseg := func(p *UzduzniProfil, d int) (ProfilCrta, bool) {
+		for _, c := range p.Crte {
+			if c.Doseg == d {
+				return c, true
+			}
+		}
+		return ProfilCrta{}, false
+	}
+	osnovne := func() []LetvaProfila {
+		a := letvaProfila("Izmišljena A", 400, 120, 100)
+		b := letvaProfila("Izmišljena B", 300, 110, 100)
+		c := letvaProfila("Izmišljena C", 200, 100, 100)
+		d := letvaProfila("Izmišljena D", 100, 90, 100)
+		for _, lp := range []*LetvaProfila{&a, &b, &c, &d} {
+			lp.SadaCm, lp.ImaSada = 105, true
+			lp.Cm[0] = 105
+			lp.Cm[24] = 130
+			lp.Granice[24] = [2]float64{120, 140}
+		}
+		return []LetvaProfila{a, b, c, d}
+	}
+	pokvari := func(lp *LetvaProfila, cm float64) {
+		lp.SadaCm, lp.ImaSada = cm, true
+		lp.Cm[0] = cm
+		lp.SadaBezMjerenja = BezMjerenjaKvar
+		lp.Razina = ""
+	}
+
+	t.Run("prva letva bez mjerenja", func(t *testing.T) {
+		letve := osnovne()
+		pokvari(&letve[0], 1400)
+		p := crtajUzduzni("Primjerica", letve, nil)
+		sada, ima := crtaDoseg(p, 0)
+		if !ima || strings.Count(sada.Put, "M") != 1 || strings.HasPrefix(sada.Put, fmt.Sprintf("M%.1f ", p.Tocke[0].X)) {
+			t.Fatalf("crta sada ide kroz prvu letvu bez mjerenja: %q (prva X=%.1f)", sada.Put, p.Tocke[0].X)
+		}
+		if r := rasponVala(p.Letve); r.najDo > 200 {
+			t.Errorf("neizmjereni broj ušao u mjerilo: najDo=%.1f", r.najDo)
+		}
+		if len(p.Tocke) != 4 {
+			t.Errorf("točka je nestala: %d", len(p.Tocke))
+		}
+		if p24, ok := crtaDoseg(p, 24); !ok || !strings.HasPrefix(p24.Put, fmt.Sprintf("M%.1f ", p.Tocke[0].X)) {
+			t.Errorf("crta prognoze +24 h ne počinje od prve letve: %q", p24.Put)
+		}
+	})
+
+	t.Run("zadnja letva bez mjerenja", func(t *testing.T) {
+		letve := osnovne()
+		pokvari(&letve[3], 1400)
+		p := crtajUzduzni("Primjerica", letve, nil)
+		sada, ima := crtaDoseg(p, 0)
+		if !ima || strings.Count(sada.Put, "M") != 1 || math.Abs(xKrajnje(sada.Put)-p.Tocke[2].X) > 0.2 {
+			t.Fatalf("crta sada ne staje na trećoj letvi: %q (treća X=%.1f, zadnja X=%.1f)", sada.Put, p.Tocke[2].X, p.Tocke[3].X)
+		}
+		if r := rasponVala(p.Letve); r.najDo > 200 {
+			t.Errorf("neizmjereni broj ušao u mjerilo: najDo=%.1f", r.najDo)
+		}
+	})
+
+	t.Run("dvije uzastopne bez mjerenja", func(t *testing.T) {
+		letve := osnovne()
+		pokvari(&letve[1], 1400)
+		pokvari(&letve[2], 1350)
+		p := crtajUzduzni("Primjerica", letve, nil)
+		sada, ima := crtaDoseg(p, 0)
+		if !ima || strings.Count(sada.Put, "M") != 2 || strings.Count(sada.Put, " a3.5") != 4 || strings.Contains(sada.Put, " L") || strings.Contains(sada.Put, " C") {
+			t.Fatalf("crta sada spojena preko dvije uzastopne rupe: %q", sada.Put)
+		}
+		if r := rasponVala(p.Letve); r.najDo > 200 {
+			t.Errorf("neizmjereni brojevi ušli u mjerilo: najDo=%.1f", r.najDo)
+		}
+	})
+
+	t.Run("sve letve bez mjerenja", func(t *testing.T) {
+		letve := osnovne()
+		for i := range letve {
+			pokvari(&letve[i], 1400)
+			letve[i].Cm[24] = 280
+			letve[i].Granice[24] = [2]float64{260, 300}
+		}
+		p := crtajUzduzni("Primjerica", letve, nil)
+		if _, ima := crtaDoseg(p, 0); ima {
+			t.Errorf("crta sada postoji iako nijedna letva nema mjerenje")
+		}
+		if len(p.Tocke) != 4 {
+			t.Errorf("točke nisu ostale: %d", len(p.Tocke))
+		}
+		if !strings.Contains(string(p.Niz), `"bez"`) {
+			t.Errorf("oblačić bez objašnjenja: %s", p.Niz)
+		}
+		if r := rasponVala(p.Letve); r.najDo < 200 || r.najDo > 300 {
+			t.Errorf("mjerilo uz prognozu 300 cm (odmak +200): najDo=%.1f", r.najDo)
+		}
+		if _, ok := crtaDoseg(p, 24); !ok {
+			t.Errorf("crta prognoze +24 h nedostaje")
+		}
+	})
+
+	t.Run("kroz uzduzniProfili s rupom u sredini", func(t *testing.T) {
+		kota := 80.0
+		postaje := map[string]models.Station{}
+		for kod, km := range map[string]string{
+			"x-a": "rkm 400,0", "x-b": "rkm 300,0", "x-c": "rkm 200,0", "x-d": "rkm 100,0",
+		} {
+			postaje[kod] = models.Station{Code: kod, Name: "Letva " + kod, Watercourse: "Primjerica",
+				WatercourseCode: "primjerica", Stationing: km, ZeroDatum: &kota}
+		}
+		postaje["brana-x"] = models.Station{Code: "brana-x", Name: "Brana Primjer", Watercourse: "Primjerica",
+			WatercourseCode: "primjerica", Stationing: "rkm 250,0"}
+		izdano := time.Date(2026, 10, 12, 5, 0, 0, 0, time.UTC)
+		letve := []PregledLetve{
+			{Letva: "x-a", Sada: map[string]float64{"vodostaj": 105}},
+			{Letva: "x-b", Sada: map[string]float64{"vodostaj": 1400}, BezMjerenja: BezMjerenjaKvar},
+			{Letva: "x-c", Sada: map[string]float64{"vodostaj": 108}, SadaKad: izdano.Add(-2 * time.Hour), Izracunato: map[string]float64{"vodostaj": 110}},
+			{Letva: "x-d", Sada: map[string]float64{"vodostaj": 112}},
+		}
+		prikaz := map[string]nizPrikaza{}
+		for _, kod := range []string{"x-a", "x-b", "x-c", "x-d"} {
+			cm := make([]tockaPrikaza, 25)
+			cm[12] = tockaPrikaza{Ima: true, Vrijednost: 220, Dolje: 210, Gore: 230}
+			prikaz[kod] = nizPrikaza{Cm: cm}
+		}
+		mjereno := map[string]map[int]float64{"x-a": {-6: 98}}
+		usca := map[string][]UsceUlaz{"Primjerica": {{Naziv: "ušće", Rkm: 150, Letva: "x-b"}, {Naziv: "nema", Rkm: 120, Letva: "nepostoji"}}}
+		jutro := Jutro{Cm: map[string]float64{"x-a": 100, "x-b": 100, "x-c": 100, "x-d": 100}}
+		nula := NulaProfila{Cm: map[string]float64{"x-a": 100, "x-b": 100, "x-c": 100, "x-d": 100}}
+		profili := uzduzniProfili(postaje, letve, prikaz, izdano, mjereno, usca, nil, nula, jutro, nil)
+		if len(profili) != 1 {
+			t.Fatalf("%d profila", len(profili))
+		}
+		p := profili[0]
+		sada, ima := crtaDoseg(p, 0)
+		if !ima || strings.Count(sada.Put, "M") != 2 || !strings.Contains(sada.Put, " a3.5") {
+			t.Fatalf("crta sada nije prekinuta na x-b: %q", sada.Put)
+		}
+		if r := rasponVala(p.Letve); r.najDo < 130 || r.najDo > 200 {
+			t.Errorf("mjerilo treba obuhvatiti prognozu (+130), bez kvara (+1300): najDo=%.1f", r.najDo)
+		}
+		var b *LetvaProfila
+		for i := range p.Letve {
+			if p.Letve[i].Letva == "x-b" {
+				b = &p.Letve[i]
+			}
+		}
+		if b == nil || letvaUzduznog(*b).Termini[0].Cm != 1400 {
+			t.Errorf("pomoćnik nije dobio polazni broj 1400 cm: %+v", b)
+		}
+	})
+}

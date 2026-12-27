@@ -549,9 +549,7 @@ func rasponVala(korisne []LetvaProfila) rasponCrteza {
 			continue
 		}
 		r.uzmi(l.JutroCm - l.UobicajenoCm)
-		for _, v := range l.Cm {
-			r.uzmi(v - l.UobicajenoCm)
-		}
+		uzmiTermine(&r, l)
 		for _, g := range l.Granice {
 			r.uzmi(g[0] - l.UobicajenoCm)
 			r.uzmi(g[1] - l.UobicajenoCm)
@@ -563,6 +561,17 @@ func rasponVala(korisne []LetvaProfila) rasponCrteza {
 		}
 	}
 	return r
+}
+
+// uzmiTermine širi raspon crteža vrijednostima termina letve, bez polaznog
+// broja u „sada” (doseg 0) kad letva nema dobro mjerenje.
+func uzmiTermine(r *rasponCrteza, l LetvaProfila) {
+	for d, v := range l.Cm {
+		if d == 0 && l.SadaBezMjerenja != "" {
+			continue
+		}
+		r.uzmi(v - l.UobicajenoCm)
+	}
 }
 
 // pragoviUSlici vraća pragove koji su dovoljno blizu vala i stavlja ih u
@@ -677,18 +686,18 @@ func dosezniLetvi(korisne []LetvaProfila) []int {
 }
 
 // crteDosega povlači crtu za svaki doseg koji ima barem dvije letve, i oko
-// nje pojas granica (voda u njemu ostaje u 70 % slučajeva). Peti i šesti dan
-// daje dnevni model samo na dijelu letvi, pa se i pojas tada lomi na dijelove
-// kao i crta.
+// nje pojas granica (voda u njemu ostaje u 70 % slučajeva). Crta „sada”
+// prekida se na letvi bez dobrog mjerenja, a peti i šesti dan daje dnevni
+// model samo na dijelu letvi, pa se i pojas tada lomi na dijelove kao i crta.
 func crteDosega(korisne []LetvaProfila, xOf, yOf func(float64) float64) []ProfilCrta {
 	var crte []ProfilCrta
 	for _, d := range dosezniLetvi(korisne) {
 		c := ProfilCrta{Doseg: d}
-		vrijednost := func(l LetvaProfila) (float64, bool) { v, ima := l.Cm[d]; return v - l.UobicajenoCm, ima }
-		if d > SatniLanacDo {
-			// Dnevni model ima vrijednosti samo na dijelu letvi: crta se
-			// prekida gdje ih nema, inače bi ravan potez preko Batine i
-			// Vukovara izgledao kao val kojega nema.
+		vrijednost := vrijednostDosega(d)
+		if prekidaCrtaDosega(d) {
+			// Crta „sada” prekida se gdje nema dobrog mjerenja, a dnevni
+			// model ima vrijednosti samo na dijelu letvi: crta se prekida
+			// gdje ih nema, inače bi ravan potez izgledao kao val kojega nema.
 			c.Put = crtaUDijelovima(korisne, xOf, yOf, vrijednost)
 		} else {
 			c.Put = crtaOdstupanja(korisne, xOf, yOf, vrijednost)
@@ -706,6 +715,22 @@ func crteDosega(korisne []LetvaProfila, xOf, yOf func(float64) float64) []Profil
 	}
 	return crte
 }
+
+// vrijednostDosega daje odstupanje letve od nule u dosegu d; u „sada”
+// (doseg 0) izostavlja letvu bez dobrog mjerenja.
+func vrijednostDosega(d int) func(LetvaProfila) (float64, bool) {
+	return func(l LetvaProfila) (float64, bool) {
+		if d == 0 && l.SadaBezMjerenja != "" {
+			return 0, false
+		}
+		v, ima := l.Cm[d]
+		return v - l.UobicajenoCm, ima
+	}
+}
+
+// prekidaCrtaDosega javlja prekida li se crta dosega d na letvi bez podatka:
+// u „sada” (0) i na dnevnim dosezima iza satnog lanca.
+func prekidaCrtaDosega(d int) bool { return d == 0 || d > SatniLanacDo }
 
 // crtePragova povlači crte pragova obrane koji su ušli u sliku.
 func crtePragova(korisne []LetvaProfila, uSlici []int, xOf, yOf func(float64) float64) []ProfilCrta {

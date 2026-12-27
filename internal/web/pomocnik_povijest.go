@@ -287,5 +287,14 @@ func letvaUzduznog(l LetvaProfila) pomocnik.LetvaUzduznog {
 		}
 		out.Termini[d] = pomocnik.VrijednostTermina{Cm: v, Dolje: g[0], Gore: g[1]}
 	}
+	dodajPolazisteBezMjerenja(&out, l)
 	return out
+}
+
+// dodajPolazisteBezMjerenja prenosi alatu polazni broj u terminu 0 kad letva
+// nema dobro mjerenje, pa ga alat i dalje ispisuje kao computed_cm.
+func dodajPolazisteBezMjerenja(out *pomocnik.LetvaUzduznog, l LetvaProfila) {
+	if l.ImaSada && l.SadaBezMjerenja != "" {
+		out.Termini[0] = pomocnik.VrijednostTermina{Cm: l.SadaCm, Dolje: l.SadaCm, Gore: l.SadaCm}
+	}
 }
