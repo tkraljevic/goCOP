@@ -2598,7 +2598,7 @@ textarea {
   .pomoc-podnaslovi nav { padding: 0 0.5rem 0.5rem; }
   .pomoc-podnaslovi nav::before { content: none; }
 }
-.detail-section[id], .pomoc-tekst li[id], .pomoc-tekst h3[id], .pomoc-tekst h4[id] { scroll-margin-top: calc(var(--vrh-visina, 4rem) + 1rem); }
+.detail-section[id], .pomoc-tekst li[id], .pomoc-tekst h3[id], .pomoc-tekst h4[id], .pomoc-tekst dt[id] { scroll-margin-top: calc(var(--vrh-visina, 4rem) + 1rem); }
 
 @media (max-width: 560px) {
   .pomoc-brzi > a { padding: 0.6rem; gap: 0.6rem; }
