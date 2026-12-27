@@ -91,10 +91,10 @@ func TestOstatakNakonBrisanja(t *testing.T) {
 }
 
 // Brisanje nacrta koje nosi nemoguće vrijeme vodočuvarova upisa (godina 0
-// ili nulto vrijeme) ravna se po vremenu nastanka verzije (UUIDv7), pa
-// obrisan nacrt nestaje bez obzira kojim redom verzije stignu. Ispravna
-// vremena, brisanje bez vodočuvarova upisa te predani i potvrđeni listovi
-// ostaju netaknuti.
+// ili nulto vrijeme) miče nacrt čiji tekst i samo ima, bez obzira kojim
+// redom verzije stignu. Drukčiji tekst ostaje, a od nacrta s kasnijom
+// bilješkom ostaje samo bilješka. Ispravna vremena, brisanje bez
+// vodočuvarova upisa te predani i potvrđeni listovi rade kao dosad.
 func TestBrisanjeNacrtaSNeispravnimVremenom(t *testing.T) {
 	t1 := time.Date(2026, time.October, 14, 9, 0, 0, 0, time.UTC)
 	t2 := time.Date(2026, time.October, 14, 10, 0, 0, 0, time.UTC)
@@ -230,11 +230,48 @@ func TestBrisanjeNacrtaSNeispravnimVremenom(t *testing.T) {
 		}
 	})
 
-	t.Run("neispravna oznaka verzije ostaje na upisanom vremenu", func(t *testing.T) {
-		w := verzijaLista{arhivirana: true, verzija: "nije-uuidv7", list: *nacrt("brisanje", &godinaNula)}
-		v := verzijaLista{verzija: oznakaU(t1, 1), list: *nacrt("nacrt", &t1)}
-		if pokriva(w, v) {
-			t.Error("neispravna oznaka verzije ne smije pokriti nacrt s kasnijim vremenom")
+	t.Run("noviji tekst koji brisanje nije vidjelo ostaje", func(t *testing.T) {
+		skup := []ledger.Version{
+			verzija(nacrt("stari tekst", &t1), t1, 1, false),
+			verzija(nacrt("noviji tekst s drugog računala", &t2), t2, 2, false),
+			verzija(nacrt("stari tekst", &godinaNula), t3, 3, true),
+		}
+		for _, red := range sviRedoslijedi(len(skup)) {
+			listovi := primijeniRedom(t, skup, red)
+			if len(listovi) != 1 || listovi[0].Opis != "noviji tekst s drugog računala" {
+				t.Errorf("red %v: %+v", red, listovi)
+			}
+		}
+	})
+
+	t.Run("od nacrta s bilješkom ostaje samo bilješka", func(t *testing.T) {
+		sBiljeskom := nacrt("obrisan tekst", &t1)
+		sBiljeskom.Upisi = []models.UpisRukovoditelja{{UserID: anaAnic, Ime: "Ana Anić", Tekst: "pregledati ustavu", Kad: t2}}
+		skup := []ledger.Version{
+			verzija(nacrt("obrisan tekst", &t1), t1, 1, false),
+			verzija(sBiljeskom, t2, 2, false),
+			verzija(nacrt("obrisan tekst", &godinaNula), t3, 3, true),
+		}
+		for _, red := range sviRedoslijedi(len(skup)) {
+			listovi := primijeniRedom(t, skup, red)
+			if len(listovi) != 1 || listovi[0].Opis != "" || len(listovi[0].Upisi) != 1 {
+				t.Errorf("red %v: %+v", red, listovi)
+			}
+		}
+	})
+
+	t.Run("fotografija koju brisanje nema čuva nacrt", func(t *testing.T) {
+		w := verzijaLista{arhivirana: true, list: *nacrt("tekst", &godinaNula)}
+		v := verzijaLista{list: *nacrt("tekst", &t1)}
+		if !tekstNijeNoviji(v, w) {
+			t.Error("isti tekst mora biti obrisan")
+		}
+		v.list.Prilozi = []models.PrilogLista{{ID: "f1"}}
+		if tekstNijeNoviji(v, w) {
+			t.Error("nacrt s fotografijom koju brisanje nema ne smije nestati")
+		}
+		if w.arhivirana = false; tekstNijeNoviji(verzijaLista{list: *nacrt("tekst", &t1)}, w) {
+			t.Error("po tekstu se ravna samo brisanje")
 		}
 	})
 }
