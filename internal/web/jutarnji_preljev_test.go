@@ -1,10 +1,13 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
 
 	"gocop/internal/models"
 )
@@ -132,5 +135,30 @@ func TestJutarnjiXLSXPreljev(t *testing.T) {
 	}
 	if x := xlsxTekst(t, o.trazi("P", tablicaRijeke, razdoblje30Dana).Body.Bytes()); strings.Contains(x, "Preljev") {
 		t.Error("tablica rijeka navodi preljev")
+	}
+}
+
+// Ručno upisana kota ulazi u tablicu samo letvi kojoj je vodostaj kota; drugoj je
+// isti broj pogreška u upisu.
+func TestRucnaKotaUlazi(t *testing.T) {
+	nula, prava := 0.0, 101.5
+	dani := daniOdDo(danP(2, 1), danP(2, 3))
+	procjena := ocitanjeP(uDanu(dani[1], 7, 0), 12900, models.ReadingSourceManual)
+	procjena.VrstaBiljeske = models.BiljeskaProcjena
+	iz := izvoriJutra{ocitanja: popisOcitanja(ocitanjeP(uDanu(dani[0], 14, 0), 12850, models.ReadingSourceManual), procjena,
+		ocitanjeP(uDanu(dani[2], 7, 0), 45000, models.ReadingSourceManual))}
+	for ime, x := range map[string]struct {
+		st models.Station
+		cm float64
+	}{
+		"privremena nula": {models.Station{ZeroDatum: &nula, ZeroDatumSystem: "TRST"}, 12850},
+		"oznaka kote":     {models.Station{KotaNM: true}, 12850},
+		"obična letva":    {models.Station{ZeroDatum: &prava, ZeroDatumSystem: "TRST"}, 0},
+	} {
+		x.st.ID, x.st.Code = uuid.New(), "p-jezero"
+		jutra, _ := iz.jutraLetve(context.Background(), x.st, dani)
+		if jutra[0].Cm != x.cm || jutra[0].Ima != (x.cm > 0) || jutra[1].Ima || jutra[2].Ima {
+			t.Errorf("%s: %+v", ime, jutra)
+		}
 	}
 }

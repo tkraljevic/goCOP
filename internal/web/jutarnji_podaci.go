@@ -235,8 +235,7 @@ func (iz izvoriJutra) vodostajiLetve(ctx context.Context, st models.Station, od,
 // dodajArhivu slaže niz letve: vodostaji iz očitanja i, za sate kojih u njima
 // nema, iz arhive.
 func (iz izvoriJutra) dodajArhivu(ctx context.Context, st models.Station, v *vodostajiLetve, sirova []models.Reading, od, do time.Time) error {
-	rs, _ := rucnoZaRacun(sirova)
-	niz, sati := izBaze(rs, v.ulazi)
+	niz, sati := izBaze(ocitanjaJutra(st, sirova), v.ulazi)
 	v.niz = niz
 	v.vidiBazu(sirova)
 	vs, err := iz.izArhive(ctx, st, "satni", od, do)
@@ -314,6 +313,27 @@ func izuzetoIzArhive(rucno, uBaziRucno bool, uKvaru func(time.Time) bool, kad ti
 		return uBaziRucno
 	}
 	return uKvaru(kad)
+}
+
+// ocitanjaJutra su automatska očitanja i ručna koja su pouzdana. Letvi čiji je
+// vodostaj zapravo kota vode ručni broj prelazi granicu za vodostaj, pa se mjeri
+// po rasponu kote.
+func ocitanjaJutra(st models.Station, sirova []models.Reading) []models.Reading {
+	out, _ := rucnoZaRacun(sirova)
+	if !st.KotaNM && !privremenaNula(st) {
+		return out
+	}
+	for _, rd := range sirova {
+		if rd.Source == models.ReadingSourceManual && jeKota(rd.LevelCm) &&
+			models.KvalitetaRucnogPouzdana(rd.Quality) && models.VrstaRucnogPouzdana(rd.VrstaBiljeske) {
+			out = append(out, rd)
+		}
+	}
+	return out
+}
+
+func jeKota(cm *int) bool {
+	return cm != nil && *cm >= models.KotaNajmanjeCm && *cm <= models.KotaNajviseCm
 }
 
 // izBaze su vodostaji iz očitanja, bez onih iz kvara, i sati za koje baza ima
