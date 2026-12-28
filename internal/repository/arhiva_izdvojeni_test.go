@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -62,6 +63,29 @@ func TestSatiIzdvojeniVelicine(t *testing.T) {
 		t.Errorf("izdvojeni sati protoka %v %v", sati, err)
 	}
 	if _, err := zapisiArhivu(t, `CREATE TABLE nizovi (id INTEGER, letva TEXT, izvor TEXT, velicina TEXT)`).SatiIzdvojeniVelicine(context.Background(), "proba", "vodostaj", od, do); err == nil {
+		t.Error("arhiva bez očitanja prošla je bez greške")
+	}
+}
+
+// Jutarnji vodostaji COP-a čitaju se iz niza izvora cop, i kad spojeni niz za
+// taj dan drži srednjak. Dan izdvojen kao kvar, srednjak, drugi izvor, druga
+// veličina i druga letva ne ulaze, a oba kraja razdoblja jesu uključena.
+func TestJutarnjiCOP(t *testing.T) {
+	dan := func(d int) time.Time { return time.Date(2026, 3, d, 0, 0, 0, 0, time.UTC) }
+	r := slozArhivu(t, arhiva.PripremiPraznu,
+		`INSERT INTO nizovi (id, sliv, letva, izvor, velicina, vrsta) VALUES
+		(1, 's', 'proba', 'cop', 'vodostaj', 'jutarnji'), (2, 's', 'proba', 'cop-kvar', 'vodostaj', 'jutarnji'),
+		(3, 's', 'proba', 'cop', 'vodostaj', 'srednjak'), (4, 's', 'proba', 'hv-uzivo', 'vodostaj', 'jutarnji'),
+		(5, 's', 'proba', 'cop', 'protok', 'jutarnji'), (6, 's', 'druga', 'cop', 'vodostaj', 'jutarnji')`,
+		fmt.Sprintf(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (1, %d, 1), (1, %d, 2), (1, %d, 3), (1, %d, 4), (1, %d, 5),
+		(2, %d, 9), (3, %d, 9), (4, %d, 9), (5, %d, 9), (6, %d, 9)`,
+			dan(1).Unix(), dan(2).Unix(), dan(3).Unix(), dan(5).Unix(), dan(6).Unix(),
+			dan(3).Unix(), dan(4).Unix(), dan(4).Unix(), dan(4).Unix(), dan(4).Unix()))
+	got, err := r.JutarnjiCOP(context.Background(), "proba", "vodostaj", dan(2), dan(5))
+	if want := map[int64]float64{dan(2).Unix(): 2, dan(5).Unix(): 4}; err != nil || !maps.Equal(got, want) {
+		t.Errorf("jutarnji COP-a %v %v, želim %v", got, err, want)
+	}
+	if _, err := zapisiArhivu(t, `CREATE TABLE nizovi (id INTEGER, letva TEXT, izvor TEXT, velicina TEXT)`).JutarnjiCOP(context.Background(), "proba", "vodostaj", dan(2), dan(5)); err == nil {
 		t.Error("arhiva bez očitanja prošla je bez greške")
 	}
 }

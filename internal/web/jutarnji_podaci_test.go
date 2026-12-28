@@ -44,6 +44,8 @@ func arhivaJutara(t *testing.T, zapisi ...satniZapis) *repository.ArhivaReposito
 }
 
 // arhivaSDnevnim je probna arhiva sa zadanim dnevnim i satnim vrijednostima.
+// Dnevna izvora cop stoji i u svom nizu; u spojeni ulazi samo ako dan već nema
+// drugu, a ona s nastavkom -kvar uopće ne.
 func arhivaSDnevnim(t *testing.T, dnevni []dnevniZapis, zapisi ...satniZapis) *repository.ArhivaRepository {
 	t.Helper()
 	put := filepath.Join(t.TempDir(), "vodostaji.db")
@@ -79,8 +81,19 @@ func arhivaSDnevnim(t *testing.T, dnevni []dnevniZapis, zapisi ...satniZapis) *r
 			t.Fatal(err)
 		}
 	}
-	for _, z := range dnevni {
-		if _, err := a.Exec(`INSERT INTO spoj (letva, velicina, korak, vrijeme, vrijednost, izvor, vrsta) VALUES (?, 'vodostaj', 'dnevni', ?, ?, ?, ?)`,
+	for i, z := range dnevni {
+		if strings.HasPrefix(z.izvor, "cop") && !strings.HasPrefix(z.izvor, "cop-rucno") {
+			if _, err := a.Exec(`INSERT INTO nizovi (id, letva, izvor, velicina, vrsta) VALUES (?, ?, ?, 'vodostaj', ?)`, 1000+i, z.letva, z.izvor, z.vrsta); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := a.Exec(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (?, ?, ?)`, 1000+i, ponocUTC(z.dan).Unix(), z.cm); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if strings.HasSuffix(z.izvor, "-kvar") {
+			continue
+		}
+		if _, err := a.Exec(`INSERT OR IGNORE INTO spoj (letva, velicina, korak, vrijeme, vrijednost, izvor, vrsta) VALUES (?, 'vodostaj', 'dnevni', ?, ?, ?, ?)`,
 			z.letva, ponocUTC(z.dan).Unix(), z.cm, z.izvor, z.vrsta); err != nil {
 			t.Fatal(err)
 		}
@@ -281,6 +294,57 @@ func TestJutraIzDnevnogNiza(t *testing.T) {
 	}
 }
 
+// Jutarnji vodostaj koji je COP zapisao ide pred uređaj, i kad arhiva za taj dan
+// daje srednjak ili je uređaj u kvaru. Ispred njega je samo ručno očitanje oko
+// 7 h. Kad je i sam izdvojen kao kvar, vrijedi uređaj.
+func TestJutraCOPPrijeUredjaja(t *testing.T) {
+	st := models.Station{ID: uuid.New(), Code: "p-brod"}
+	dani := daniOdDo(danP(3, 21), danP(3, 30)) // i dan pomaka sata, 29. 3.
+	uredjaj := func(i, sat, cm int) models.Reading {
+		return ocitanjeP(uDanu(dani[i], sat, 0), cm, models.ReadingSourceImport)
+	}
+	procjena := ocitanjeP(uDanu(dani[7], 7, 0), 900, models.ReadingSourceManual)
+	procjena.VrstaBiljeske = models.BiljeskaProcjena
+	iz := izvoriJutra{
+		ocitanja: popisOcitanja(
+			uredjaj(0, 7, 200), uredjaj(1, 7, 201), uredjaj(2, 7, 202), uredjaj(3, 7, 690), uredjaj(4, 7, 204),
+			uredjaj(5, 7, 205), ocitanjeP(uDanu(dani[5], 7, 20), 305, models.ReadingSourceManual),
+			uredjaj(6, 8, 206), ocitanjeP(uDanu(dani[6], 9, 0), 306, models.ReadingSourceManual),
+			procjena, uredjaj(8, 7, 208), uredjaj(9, 7, 209)),
+		oznake: func(context.Context, string) ([]models.KvarUredjaja, error) {
+			kraj := naSat(dani[4], 0)
+			return []models.KvarUredjaja{{Letva: st.Code, Od: naSat(dani[3], 0), Do: &kraj}}, nil
+		},
+		arhiva: arhivaSDnevnim(t, []dnevniZapis{
+			{st.Code, dani[0], 290, "p", "srednjak"}, {st.Code, dani[0], 100.4, "cop", "jutarnji"},
+			{st.Code, dani[2], 102, "cop", "srednjak"},
+			{st.Code, dani[3], 103, "cop", "jutarnji"},
+			{st.Code, dani[4], 104, "cop-kvar", "jutarnji"},
+			{st.Code, dani[5], 105, "cop", "jutarnji"},
+			{st.Code, dani[6], 106, "cop", "jutarnji"},
+			{st.Code, dani[7], 107, "cop", "jutarnji"},
+			{st.Code, dani[8], 108, "cop", "jutarnji"},
+			{st.Code, dani[9], 109, "p", "jutarnji"}, {"druga", dani[1], 555, "cop", "jutarnji"}}),
+	}
+	jutra, rupe := iz.jutraLetve(context.Background(), st, dani)
+	if rupe != (rupeNiza{}) {
+		t.Errorf("rupe %+v", rupe)
+	}
+	cop := func(cm float64) jutroDana { return jutroDana{Cm: cm, Ima: true, COP: true} }
+	uzeto := func(cm float64) jutroDana { return jutroDana{Cm: cm, Ima: true} }
+	for i, zeli := range []jutroDana{cop(100), uzeto(201), uzeto(202), cop(103), uzeto(204), uzeto(305), cop(106), cop(107), cop(108), uzeto(209)} {
+		j := jutra[i]
+		j.Kad, j.BezUredjaja = time.Time{}, false
+		if j != zeli {
+			t.Errorf("%s: %+v, želim %+v", dani[i].Format("2. 1."), j, zeli)
+		}
+	}
+	stupac := stupacJutra{letvaJutra: letvaJutra{Letva: st}, Jutra: jutra}
+	if napomene := zamjeneJutara([]stupacJutra{stupac}, dani, 0, len(dani)); len(napomene) != 0 {
+		t.Errorf("dani s vodostajem COP-a spominju se u napomenama: %q", napomene)
+	}
+}
+
 // Uređaj koji je taj dan javljao kvar ipak je javljao, pa ručno poslije podne ne
 // ulazi i piše da je bio kvar. Automatski izvor koji je samo upisan u postavke, a
 // ništa ne šalje, letvi bez uređaja ne smeta.
@@ -346,10 +410,19 @@ func TestJutraPrimajuIspravkeArhive(t *testing.T) {
 	iz := izvoriJutra{ocitanja: popisOcitanja(), ispravci: ispravci, biljeske: biljeske,
 		arhiva: arhivaSDnevnim(t, []dnevniZapis{{st.Code, dani[1], 12, "p", "jutarnji"}, {st.Code, dani[2], 13, "p", "jutarnji"}, {st.Code, dani[3], 14, "p", "jutarnji"}},
 			satniZapis{st.Code, uDanu(dani[0], 7, 0), 11, "p"}, satniZapis{st.Code, uDanu(dani[1], 7, 0), 12, "p"})}
-	jutra, rupe := iz.jutraLetve(ctx, *st, dani)
-	if rupe.Citanje || jutra[0].Cm != 111 || jutra[1].Ima || jutra[2].Cm != 113 || jutra[3].Ima {
-		t.Errorf("jutra %+v, rupe %+v; želim 111, prazno, 113 i prazno", jutra, rupe)
+	provjeri := func(sto string, zadnji float64) {
+		t.Helper()
+		jutra, rupe := iz.jutraLetve(ctx, *st, dani)
+		if rupe.Citanje || jutra[0].Cm != 111 || jutra[1].Ima || jutra[2].Cm != 113 || jutra[3].Cm != zadnji {
+			t.Errorf("%s: jutra %+v, rupe %+v; želim 111, prazno, 113 i %v", sto, jutra, rupe, zadnji)
+		}
 	}
+	provjeri("dnevni niz", 0)
+	// isto vrijedi za jutarnji vodostaj COP-a: umjesto nepouzdanog ulazi uređaj
+	iz.arhiva = arhivaSDnevnim(t, []dnevniZapis{{st.Code, dani[2], 13, "cop", "jutarnji"}, {st.Code, dani[3], 14, "cop", "jutarnji"}},
+		satniZapis{st.Code, uDanu(dani[0], 7, 0), 11, "p"}, satniZapis{st.Code, uDanu(dani[1], 7, 0), 12, "p"},
+		satniZapis{st.Code, uDanu(dani[2], 7, 0), 20, "p"}, satniZapis{st.Code, uDanu(dani[3], 7, 0), 21, "p"})
+	provjeri("jutarnji COP-a", 21)
 }
 
 // Vrijednost uređaja u kvaru ne ulazi, ni označena ni ona koju je prepoznao
@@ -496,8 +569,8 @@ func TestZabiljezenoJutara(t *testing.T) {
 		t.Errorf("letva bez ičega: %+v", z)
 	}
 	z := zabiljezeno{Najvisi: cmPtr(0), Najnizi: cmPtr(0)}
-	z.dodajJutra([]jutroDana{{Ima: true, Cm: 240, BezUredjaja: true}, {Cm: 999, BezUredjaja: true}, {Ima: true, Cm: -12, BezUredjaja: true}, {Ima: true, Cm: 1200}, {Ima: true, Cm: 1300, BezUredjaja: true, BezSata: true}})
-	if *z.Najvisi != 240 || *z.Najnizi != -12 {
+	z.dodajJutra([]jutroDana{{Ima: true, Cm: 240, BezUredjaja: true}, {Cm: 999, BezUredjaja: true}, {Ima: true, Cm: -12, BezUredjaja: true}, {Ima: true, Cm: 1200}, {Ima: true, Cm: 1300, BezUredjaja: true, BezSata: true}, {Ima: true, Cm: 260, COP: true}})
+	if *z.Najvisi != 260 || *z.Najnizi != -12 {
 		t.Errorf("uz vodostaje iz tablice: %d i %d", *z.Najvisi, *z.Najnizi)
 	}
 }
