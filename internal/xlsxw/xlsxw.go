@@ -167,17 +167,37 @@ type List struct {
 	Vodoravno   bool            // ispis vodoravno, cijela širina na jednu stranicu
 	Uspravno    bool            // ispis uspravno, cijela širina na jednu stranicu
 	NaStranicu  bool            // uz Vodoravno ili Uspravno: i cijela visina stane na jednu stranicu
+	USirinu     int             // uz Vodoravno ili Uspravno: na koliko stranica jednu do druge ide širina; 0 = jedna
 	LogoStupaca int             // koliko stupaca slijeva logotip smije zauzeti; 0 = jedan
 	Podnozje    string          // podnožje ispisa; &P i &N su broj stranice i ukupno
 	Grafovi     []Graf          // Excelovi grafovi na listu
 	Skriven     bool            // list postoji, ali se ne prikazuje (podaci grafova)
 	Zamrzni     [2]int          // koliko redaka i stupaca stoji pri pomicanju; 0 = ništa
 	ponovi      [2]int          // redci zaglavlja koji se ponavljaju na svakoj stranici (1-based), 0 = nema
+	ponoviStup  int             // koliko se prvih stupaca ponavlja na svakoj stranici, 0 = nijedan
 }
 
 // PonoviRetke zadaje retke (0-based, uključivo) koji se pri ispisu ponavljaju
 // na vrhu svake stranice
 func (l *List) PonoviRetke(od, do int) { l.ponovi = [2]int{od + 1, do + 1} }
+
+// PonoviStupce zadaje koliko se prvih stupaca pri ispisu ponavlja na svakoj
+// stranici
+func (l *List) PonoviStupce(n int) { l.ponoviStup = n }
+
+// ponovljeno je područje koje se ponavlja na svakoj stranici, kako ga traži
+// _xlnm.Print_Titles: „'List'!$A:$A,'List'!$8:$9”; prazno kad ga nema.
+func (l *List) ponovljeno() string {
+	ime := "'" + esc(strings.ReplaceAll(l.Naziv, "'", "''")) + "'!"
+	var dijelovi []string
+	if l.ponoviStup > 0 {
+		dijelovi = append(dijelovi, ime+"$A:$"+Stupac(l.ponoviStup-1))
+	}
+	if l.ponovi[0] > 0 {
+		dijelovi = append(dijelovi, fmt.Sprintf("%s$%d:$%d", ime, l.ponovi[0], l.ponovi[1]))
+	}
+	return strings.Join(dijelovi, ",")
+}
 
 // Dodaj dodaje redak
 func (l *List) Dodaj(celije ...Celija) { l.Redci = append(l.Redci, celije) }
@@ -328,8 +348,8 @@ func (k *Knjiga) Zapisi(w io.Writer) error {
 	// računovodstvo upiše odmah daje iznose
 	var imena strings.Builder
 	for i, l := range k.Listovi {
-		if l.ponovi[0] > 0 {
-			fmt.Fprintf(&imena, `<definedName name="_xlnm.Print_Titles" localSheetId="%d">'%s'!$%d:$%d</definedName>`, i, esc(strings.ReplaceAll(l.Naziv, "'", "''")), l.ponovi[0], l.ponovi[1])
+		if p := l.ponovljeno(); p != "" {
+			fmt.Fprintf(&imena, `<definedName name="_xlnm.Print_Titles" localSheetId="%d">%s</definedName>`, i, p)
 		}
 	}
 	definirana := ""
@@ -568,7 +588,8 @@ func (l *List) xml(crtez bool) string {
 }
 
 // postavStranice je oblik stranice za ispis na A4: položeno ili uspravno sa
-// širinom na jednu stranicu, a uz NaStranicu i s cijelom visinom na nju.
+// širinom na jednu stranicu ili na USirinu njih, a uz NaStranicu i s cijelom
+// visinom na jednu.
 func (l *List) postavStranice() string {
 	smjer := "portrait"
 	if l.Vodoravno {
@@ -581,7 +602,7 @@ func (l *List) postavStranice() string {
 	if l.NaStranicu {
 		visina = "1"
 	}
-	return `<pageSetup paperSize="9" orientation="` + smjer + `" fitToWidth="1" fitToHeight="` + visina + `"/>`
+	return `<pageSetup paperSize="9" orientation="` + smjer + `" fitToWidth="` + strconv.Itoa(max(l.USirinu, 1)) + `" fitToHeight="` + visina + `"/>`
 }
 
 func broj(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }

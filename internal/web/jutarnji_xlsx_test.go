@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"net/http"
@@ -268,6 +269,35 @@ func TestRasponJutara(t *testing.T) {
 		if got := rasponJutara(x.od, x.do); got != x.zeli {
 			t.Errorf("%q, želim %q", got, x.zeli)
 		}
+	}
+}
+
+// Tablica s puno letava ide na više stranica jednu do druge, sa stupcem dana
+// na svakoj, a naslov i napomene stanu na prvu.
+func TestSirokaTablicaIdeNaViseStranica(t *testing.T) {
+	r, err := razdobljeIz("2026-01", danP(3, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab := tablicaP(r, func(int, int) jutroDana { return jutroDana{} })
+	uska := knjigaJutara(tab, ZaglavljeIzvoza{})
+	for len(tab.Stupci) < 80 {
+		tab.Stupci = append(tab.Stupci, tab.Stupci[0])
+	}
+	siroka := knjigaJutara(tab, ZaglavljeIzvoza{})
+	if n := uska.Listovi[0].USirinu; n != 0 {
+		t.Errorf("uska tablica ide na %d stranice u širinu", n)
+	}
+	l := siroka.Listovi[0]
+	if n := stupacaPrveStranice(l.Sirine); l.USirinu < 3 || n < 10 || n > 35 {
+		t.Errorf("80 letava: stranica u širinu %d, na prvoj %d stupaca", l.USirinu, n)
+	}
+	var datoteka bytes.Buffer
+	if err := siroka.Zapisi(&datoteka); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(xlsxTekst(t, datoteka.Bytes(), "Print_Titles"), "!$A:$A,") {
+		t.Error("stupac s danima ne ponavlja se na svakoj stranici")
 	}
 }
 

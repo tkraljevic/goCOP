@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -73,11 +74,13 @@ const (
 	sirinaDana    = 13.0
 	najuzaLetva   = 7.5
 	najviseTocaka = 1000.0 // viša tablica ide na više stranica: sabijena na jednu ne bi se dala čitati
+	najviseZnaka  = 270.0  // isto za širinu, u znakovima širine stupca
 	visinaRetka   = 13.5
 )
 
 // noviList otvara list sa širinama stupaca, memorandumom i zaglavljem letava.
-// Vraća i broj stupaca lista.
+// Vraća i broj stupaca koji stanu na prvu stranicu: preko njih idu naslov i
+// napomene.
 func (t tablicaJutra) noviList(k *xlsxw.Knjiga, z ZaglavljeIzvoza, naziv, objasnjenje string) (*xlsxw.List, int) {
 	l := k.NoviList(naziv)
 	l.Vodoravno = true
@@ -88,10 +91,36 @@ func (t tablicaJutra) noviList(k *xlsxw.Knjiga, z ZaglavljeIzvoza, naziv, objasn
 	for len(l.Sirine) < najmanjeStupacaJutra {
 		l.Sirine = append(l.Sirine, 9)
 	}
-	stupaca := len(l.Sirine)
+	stupaca := stupacaPrveStranice(l.Sirine)
+	if stupaca < len(l.Sirine) {
+		l.USirinu = stranicaUSirinu(l.Sirine)
+		l.PonoviStupce(1)
+	}
 	zaglavljeLista(l, z, naslovJutara+" · "+naziv, t.Podnaslov+". "+objasnjenje, stupaca)
 	t.zaglavljeLetava(l)
 	return l, stupaca
+}
+
+// stupacaPrveStranice je koliko stupaca stane na jednu stranicu a da se
+// tablica još da čitati.
+func stupacaPrveStranice(sirine []float64) int {
+	zbroj := 0.0
+	for i, s := range sirine {
+		if zbroj += s; zbroj > najviseZnaka {
+			return i
+		}
+	}
+	return len(sirine)
+}
+
+// stranicaUSirinu je na koliko stranica jednu do druge ide preširoka tablica;
+// stupac s danima ponavlja se na svakoj.
+func stranicaUSirinu(sirine []float64) int {
+	letve := 0.0
+	for _, s := range sirine[1:] {
+		letve += s
+	}
+	return int(math.Ceil(letve / (najviseZnaka - sirine[0])))
 }
 
 // sirinaStupcaJutra je širina stupca u koju stane najdulja riječ imena i dionica.
@@ -342,7 +371,7 @@ func (t tablicaJutra) listGodine(k *xlsxw.Knjiga, z ZaglavljeIzvoza) {
 	}
 	for i, m := range mjereRedom {
 		naslov := []xlsxw.Celija{xlsxw.T(m.Blok, xlsxw.SazetakNaslov)}
-		for range stupaca - 1 {
+		for range len(l.Sirine) - 1 {
 			naslov = append(naslov, xlsxw.T("", xlsxw.SazetakNaslov))
 		}
 		l.Spoji(0, l.Redak(), stupaca-1, l.Redak())
@@ -374,7 +403,7 @@ func (t tablicaJutra) napomene(l *xlsxw.List, stupaca, od, do int) {
 	l.Dodaj()
 	l.Visina(l.Redak()-1, 6)
 	sirina := 0.0
-	for _, s := range l.Sirine {
+	for _, s := range l.Sirine[:stupaca] {
 		sirina += s
 	}
 	sve := slices.Concat(zamjeneJutara(t.Stupci, t.Razdoblje.Dani, od, do), napomeneRupa(t.Stupci), t.Napomene, napomeneLetava(t.Stupci))

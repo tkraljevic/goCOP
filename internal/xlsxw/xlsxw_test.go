@@ -168,6 +168,7 @@ func TestNaStranicu(t *testing.T) {
 	}{
 		{List{Vodoravno: true, NaStranicu: true}, `orientation="landscape" fitToWidth="1" fitToHeight="1"/>`},
 		{List{Vodoravno: true}, `orientation="landscape" fitToWidth="1" fitToHeight="0"/>`},
+		{List{Vodoravno: true, NaStranicu: true, USirinu: 3}, `orientation="landscape" fitToWidth="3" fitToHeight="1"/>`},
 		{List{Uspravno: true}, `orientation="portrait" fitToWidth="1" fitToHeight="0"/>`},
 		{List{NaStranicu: true}, `orientation="portrait"/>`},
 	} {
