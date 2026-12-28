@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -268,6 +269,31 @@ func TestRasponJutara(t *testing.T) {
 		if got := rasponJutara(x.od, x.do); got != x.zeli {
 			t.Errorf("%q, želim %q", got, x.zeli)
 		}
+	}
+}
+
+// Kad je zamjena puno ili je letva očitana u razno doba dana, uz letvu piše samo
+// raspon sati i broj dana.
+func TestSatiUNapomeni(t *testing.T) {
+	r := mjesecP(t)
+	tab := tablicaP(r, func(stupac, dan int) jutroDana {
+		j := jutroDana{Ima: true, Cm: 100, Kad: uDanu(r.Dani[dan], 8, 5*(dan%2))}
+		switch stupac {
+		case 0: // šest zamjena u različite sate
+			j.Zamjena = dan < 6
+		case 1:
+			j.Rucno, j.Kad = dan%2 == 0, uDanu(r.Dani[dan], 8+dan%7, 10)
+		case 2:
+			j.Rucno, j.Kad = dan == 4, uDanu(r.Dani[dan], 14, 0)
+		}
+		return j
+	})
+	got := zamjeneJutara(tab.Stupci, r.Dani, 0, len(r.Dani))
+	ime := func(i int) string { return tab.Stupci[i].imeUNapomeni() }
+	zeli := []string{"Oko 7 h nije bilo očitanja, pa je upisano najbliže između 5 i 10 h: " + ime(0) + " 8–9 h (6 dana).",
+		"Ručno očitano u drugo doba dana: " + ime(1) + " 8–15 h (16 dana); " + ime(2) + " 14 h (1 dan)."}
+	if !slices.Equal(got, zeli) {
+		t.Errorf("napomene %q, želim %q", got, zeli)
 	}
 }
 

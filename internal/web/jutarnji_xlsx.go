@@ -572,11 +572,12 @@ func popisPoPodrucjima(stupci []stupacJutra, popis func([]stupacJutra) string) s
 // postoji.
 func zamjeneJutara(stupci []stupacJutra, dani []time.Time, od, do int) []string {
 	var out []string
-	if popis := daniPoLetvama(stupci, dani, od, do, func(j jutroDana) (string, bool) {
-		return " u " + j.Kad.In(models.Zagreb).Format("15:04"), j.Zamjena
-	}); popis != "" {
+	if popis := zamjenePoLetvama(stupci, dani, od, do); popis != "" {
 		out = append(out, fmt.Sprintf("Oko 7 h nije bilo očitanja, pa je upisano najbliže između %d i %d h: %s.",
 			ZamjenaOdSata, ZamjenaDoSata, popis))
+	}
+	if popis := satiPoLetvama(stupci, od, do, func(j jutroDana) bool { return j.Rucno }); popis != "" {
+		out = append(out, "Ručno očitano u drugo doba dana: "+popis+".")
 	}
 	if popis := daniPoLetvama(stupci, dani, od, do, func(j jutroDana) (string, bool) { return "", j.BezSata }); popis != "" {
 		out = append(out, "Upisan je jutarnji vodostaj iz arhive kojem sat očitanja nije zapisan: "+saTockom(popis))
@@ -590,30 +591,85 @@ func zamjeneJutara(stupci []stupacJutra, dani []time.Time, od, do int) []string 
 // saTockom završava rečenicu točkom; popis koji završava datumom već je ima.
 func saTockom(s string) string { return strings.TrimSuffix(s, ".") + "." }
 
+// najviseZamjena je koliko se zamjena jedne letve nabraja po danima; kad ih je
+// više, piše samo raspon sati i broj dana.
+const najviseZamjena = 5
+
+// zamjenePoLetvama nabraja dane u kojima je umjesto očitanja oko 7 h upisano
+// najbliže, sa satom očitanja.
+func zamjenePoLetvama(stupci []stupacJutra, dani []time.Time, od, do int) string {
+	var out []string
+	for _, s := range stupci {
+		dijelovi := s.daniJutara(dani, od, do, func(j jutroDana) (string, bool) {
+			return " u " + j.Kad.In(models.Zagreb).Format("15:04"), j.Zamjena
+		})
+		switch {
+		case len(dijelovi) > najviseZamjena:
+			out = append(out, satiPoLetvama([]stupacJutra{s}, od, do, func(j jutroDana) bool { return j.Zamjena }))
+		case len(dijelovi) > 0:
+			out = append(out, s.imeUNapomeni()+" "+strings.Join(dijelovi, ", "))
+		}
+	}
+	return strings.Join(out, "; ")
+}
+
+// satiPoLetvama za svaku letvu kaže između kojih je sati očitana i koliko dana,
+// npr. „Luka 8–15 h (20 dana)”; samo za dane koje uzmi odabere.
+func satiPoLetvama(stupci []stupacJutra, od, do int, uzmi func(jutroDana) bool) string {
+	var out []string
+	for _, s := range stupci {
+		dana, prva, zadnja := 0, 24*60, 0 // minute od ponoći
+		for _, j := range s.Jutra[od:do] {
+			if uzmi(j) {
+				k := j.Kad.In(models.Zagreb)
+				minuta := k.Hour()*60 + k.Minute()
+				dana, prva, zadnja = dana+1, min(prva, minuta), max(zadnja, minuta)
+			}
+		}
+		if dana > 0 {
+			out = append(out, fmt.Sprintf("%s %s (%d %s)", s.imeUNapomeni(), rasponSati(prva/60, (zadnja+59)/60), dana, models.UzBrojHR(dana, "dan", "dana", "dana")))
+		}
+	}
+	return strings.Join(out, "; ")
+}
+
+func rasponSati(od, do int) string {
+	if od >= do {
+		return fmt.Sprintf("%d h", od)
+	}
+	return fmt.Sprintf("%d–%d h", od, do)
+}
+
 // daniPoLetvama nabraja letve i njihove dane koje uzmi odabere, uzastopne s
 // istim dodatkom zajedno: „Batina 3. 2. u 08:00, 5.–9. 2. u 06:00; Ilok …”.
 func daniPoLetvama(stupci []stupacJutra, dani []time.Time, od, do int, uzmi func(jutroDana) (dodatak string, ima bool)) string {
 	var poLetvi []string
 	for _, s := range stupci {
-		var dijelovi []string
-		for i := od; i < do; {
-			dodatak, ima := uzmi(s.Jutra[i])
-			j := i + 1
-			for ; ima && j < do; j++ {
-				if d, jos := uzmi(s.Jutra[j]); !jos || d != dodatak {
-					break
-				}
-			}
-			if ima {
-				dijelovi = append(dijelovi, rasponJutara(dani[i], dani[j-1])+dodatak)
-			}
-			i = j
-		}
-		if len(dijelovi) > 0 {
+		if dijelovi := s.daniJutara(dani, od, do, uzmi); len(dijelovi) > 0 {
 			poLetvi = append(poLetvi, s.imeUNapomeni()+" "+strings.Join(dijelovi, ", "))
 		}
 	}
 	return strings.Join(poLetvi, "; ")
+}
+
+// daniJutara su dani letve koje uzmi odabere, uzastopni s istim dodatkom
+// spojeni.
+func (s stupacJutra) daniJutara(dani []time.Time, od, do int, uzmi func(jutroDana) (dodatak string, ima bool)) []string {
+	var out []string
+	for i := od; i < do; {
+		dodatak, ima := uzmi(s.Jutra[i])
+		j := i + 1
+		for ; ima && j < do; j++ {
+			if d, jos := uzmi(s.Jutra[j]); !jos || d != dodatak {
+				break
+			}
+		}
+		if ima {
+			out = append(out, rasponJutara(dani[i], dani[j-1])+dodatak)
+		}
+		i = j
+	}
+	return out
 }
 
 // rasponJutara je „3. 2.”, „3.–9. 2.” ili „28. 1. – 3. 2.”

@@ -16,8 +16,12 @@ import (
 // Jutarnji vodostaji za tablicu u Excelu: iz očitanja i arhive bira se jedna
 // vrijednost na dan. Vrijednost uređaja u kvaru ne ulazi, a dan bez očitanja
 // ostaje prazan; ništa se ne računa.
+//
+// Na dan kad je uređaj nešto poslao vrijedi očitanje oko 7 h, a bez njega
+// najbliže između 5 i 10 h. Letvu bez uređaja operater očita kad stigne, pa na
+// dan bez ijednog očitanja uređaja vrijedi najranije ručno, u bilo koje doba.
 
-// Sati između kojih se traži zamjena kad oko 7 h nema očitanja.
+// Sati između kojih se traži zamjena kad oko 7 h nema očitanja, a uređaj radi.
 const (
 	ZamjenaOdSata = 5
 	ZamjenaDoSata = 10
@@ -89,6 +93,7 @@ type jutroDana struct {
 	Kad     time.Time
 	Ima     bool
 	Zamjena bool // oko 7 h nije bilo očitanja, pa je uzeto najbliže
+	Rucno   bool // uređaj taj dan nije ništa poslao, pa je uzeto najranije ručno
 	BezSata bool // iz dnevnog niza jutarnjih vodostaja, koji sat ne pamti
 	Izuzeto bool // vodostaj postoji, a ne ulazi: kvar uređaja ili nepouzdan
 }
@@ -99,19 +104,20 @@ func (iz izvoriJutra) jutraLetve(ctx context.Context, st models.Station, dani []
 	if len(dani) == 0 {
 		return nil, rupeNiza{}
 	}
-	od, do := naSat(dani[0], ZamjenaOdSata), naSat(dani[len(dani)-1], ZamjenaDoSata)
+	od, do := naSat(dani[0], 0), naSat(dani[len(dani)-1], 24).Add(-time.Second)
 	v, rupe := iz.vodostajiLetve(ctx, st, od, do)
-	jutra := jutraPoDanima(v.niz, dani)
+	v.neznaSe = rupe.Citanje
+	jutra := v.jutra(dani)
+	if !rupe.Citanje { // inače se ne zna koji dan stvarno nema očitanja
+		if err := iz.dopuniIzDnevnog(ctx, st, dani, jutra, v); err != nil {
+			rupe.Citanje = true
+			log.Printf("jutarnji vodostaji (%s): dnevni niz arhive: %v", st.Code, err)
+		}
+		v.dopuniRucnim(dani, jutra)
+	}
 	for i, dan := range dani {
 		// kad se kvar ne da provjeriti, izuzeto je sve i to već piše
-		jutra[i].Izuzeto = !jutra[i].Ima && !rupe.Kvar && v.jutra[naSat(dan, 0).Unix()]
-	}
-	if rupe.Citanje {
-		return jutra, rupe // ne zna se koji dan stvarno nema očitanja
-	}
-	if err := iz.dopuniIzDnevnog(ctx, st, dani, jutra, v); err != nil {
-		rupe.Citanje = true
-		log.Printf("jutarnji vodostaji (%s): dnevni niz arhive: %v", st.Code, err)
+		jutra[i].Izuzeto = !jutra[i].Ima && !rupe.Kvar && v.izuzeto(dan)
 	}
 	return jutra, rupe
 }
@@ -119,9 +125,18 @@ func (iz izvoriJutra) jutraLetve(ctx context.Context, st models.Station, dani []
 // vodostajiLetve je ono što se o letvi zna u traženom razdoblju.
 type vodostajiLetve struct {
 	niz       []ocitanje           // vodostaji koji ulaze u tablicu
-	jutra     map[int64]bool       // dani s ijednim vodostajem između 5 i 10 h, i onim koji ne ulazi
+	dani      map[int64]danLetve   // po ponoći dana
+	neznaSe   bool                 // očitanja nisu pročitana, pa se ne zna je li uređaj što poslao
 	uKvaru    func(time.Time) bool // je li uređaj tada bio pod oznakom ili u kvaru koji je prepoznao program
 	izdvojeni map[satIzdvojen]bool // sati koje je arhiva izdvojila kao kvar
+}
+
+// danLetve je što je o danu važno i kad vodostaj ne ulazi u tablicu.
+type danLetve struct {
+	Uredjaj        bool // uređaj je nešto poslao, makar i u kvaru
+	Izuzet         bool // neki vodostaj ne ulazi
+	IzuzetUjutro   bool // ne ulazi neki između 5 i 10 h
+	IzdvojenUjutro bool // arhiva je neki između 5 i 10 h izdvojila kao kvar
 }
 
 // satIzdvojen je sat (od epohe) čiju je vrijednost arhiva izdvojila kao kvar;
@@ -138,18 +153,46 @@ func (v *vodostajiLetve) ulazi(kad time.Time, rucno bool) bool {
 	return !v.izdvojeni[satIzdvojen{satOcitanjaWeb(kad), rucno}] && (rucno || !v.uKvaru(kad))
 }
 
-// vidi bilježi da je letva tada imala vodostaj.
-func (v *vodostajiLetve) vidi(kad time.Time) {
-	if dan, ok := danTrenutka(kad); ok {
-		v.jutra[dan] = true
+// vidi bilježi da je letva tada imala vodostaj i ulazi li on u tablicu.
+func (v *vodostajiLetve) vidi(kad time.Time, rucno, ulazi bool) {
+	dan, ujutro := danTrenutka(kad)
+	d := v.dani[dan]
+	d.Uredjaj = d.Uredjaj || !rucno
+	d.Izuzet = d.Izuzet || !ulazi
+	d.IzuzetUjutro = d.IzuzetUjutro || !ulazi && ujutro
+	v.dani[dan] = d
+}
+
+// vidiIzdvojene bilježi sate koje je arhiva izdvojila kao kvar: uređaj je i
+// tada nešto poslao, makar toga u nizu nema.
+func (v *vodostajiLetve) vidiIzdvojene() {
+	for s := range v.izdvojeni {
+		dan, ujutro := danTrenutka(time.Unix(s.sat*3600, 0))
+		d := v.dani[dan]
+		d.Uredjaj = d.Uredjaj || !s.rucno
+		d.Izuzet = true
+		d.IzdvojenUjutro = d.IzdvojenUjutro || ujutro
+		v.dani[dan] = d
 	}
+}
+
+// bezUredjaja javlja da uređaj taj dan nije ništa poslao. Gledaju se očitanja,
+// a ne postavke letve: automatski izvor može biti upisan i kad ne radi.
+func (v *vodostajiLetve) bezUredjaja(dan time.Time) bool {
+	return !v.neznaSe && !v.dani[naSat(dan, 0).Unix()].Uredjaj
+}
+
+// izuzeto javlja da je taj dan bio vodostaj koji je mogao ući, a ne ulazi.
+func (v *vodostajiLetve) izuzeto(dan time.Time) bool {
+	d := v.dani[naSat(dan, 0).Unix()]
+	return d.IzuzetUjutro || d.IzdvojenUjutro || d.Izuzet && v.bezUredjaja(dan)
 }
 
 // vodostajiLetve su vodostaji letve od od do do iz očitanja i arhive. O satu
 // za koji baza ima očitanje odlučuje samo baza, jer je novija; arhiva
 // dopunjava ostale sate.
 func (iz izvoriJutra) vodostajiLetve(ctx context.Context, st models.Station, od, do time.Time) (vodostajiLetve, rupeNiza) {
-	v, rupe := vodostajiLetve{jutra: map[int64]bool{}}, rupeNiza{}
+	v, rupe := vodostajiLetve{dani: map[int64]danLetve{}}, rupeNiza{}
 	// sito mjeri i od razine prije i čeka očitanje poslije
 	sirova, err := iz.ocitanja(ctx, repository.ReadingFilter{StationID: st.ID.String(), From: od.Add(-OkoSita), To: do.Add(OkoSita)})
 	if err != nil {
@@ -164,11 +207,7 @@ func (iz izvoriJutra) vodostajiLetve(ctx context.Context, st models.Station, od,
 		rupe.Kvar = true
 		log.Printf("jutarnji vodostaji (%s): provjera kvara: %v", st.Code, err)
 	}
-	for _, rd := range sirova {
-		if rd.LevelCm != nil && rd.Quality != models.QualityReconstructed {
-			v.vidi(rd.MeasuredAt)
-		}
-	}
+	v.vidiIzdvojene()
 	if err := iz.dodajArhivu(ctx, st, &v, sirova, od, do); err != nil {
 		rupe.Citanje = true
 		log.Printf("jutarnji vodostaji (%s): arhiva: %v", st.Code, err)
@@ -182,27 +221,46 @@ func (iz izvoriJutra) dodajArhivu(ctx context.Context, st models.Station, v *vod
 	rs, _ := rucnoZaRacun(sirova)
 	niz, sati := izBaze(rs, v.ulazi)
 	v.niz = niz
+	v.vidiBazu(sirova)
 	vs, err := iz.izArhive(ctx, st, "satni", od, do)
 	if err != nil {
 		return err
 	}
 	rucni := rucniSati(sirova)
 	for _, a := range vs {
-		v.vidi(a.Kad)
 		sat, rucno := satOcitanjaWeb(a.Kad), arhiva.RucniIzvor(a.Izvor)
-		if a.nepouzdana || sati[sat] || izuzetoIzArhive(rucno, rucni[sat], v.uKvaru, a.Kad) {
-			continue
+		ulazi := !a.nepouzdana && !izuzetoIzArhive(rucno, rucni[sat], v.uKvaru, a.Kad)
+		v.vidi(a.Kad, rucno, ulazi || sati[sat])
+		if ulazi && !sati[sat] {
+			v.niz = append(v.niz, ocitanje{Kad: a.Kad, Cm: a.Vrijednost, Rucno: rucno})
 		}
-		v.niz = append(v.niz, ocitanje{Kad: a.Kad, Cm: a.Vrijednost, Rucno: rucno})
 	}
 	return nil
 }
 
+// vidiBazu bilježi sve vodostaje iz očitanja, i one koji nisu ušli u niz.
+func (v *vodostajiLetve) vidiBazu(sirova []models.Reading) {
+	type trenutak struct {
+		kad   int64
+		rucno bool
+	}
+	ulaze := map[trenutak]bool{}
+	for _, o := range v.niz {
+		ulaze[trenutak{o.Kad.Unix(), o.Rucno}] = true
+	}
+	for _, rd := range sirova {
+		if rd.LevelCm != nil && rd.Quality != models.QualityReconstructed {
+			rucno := rd.Source == models.ReadingSourceManual
+			v.vidi(rd.MeasuredAt, rucno, ulaze[trenutak{rd.MeasuredAt.Unix(), rucno}])
+		}
+	}
+}
+
 // dopuniIzDnevnog upisuje jutarnji vodostaj iz dnevnog niza arhive u dane za
-// koje između 5 i 10 h nema nikakvog vodostaja. Taj niz su jutarnji vodostaji
-// koje je COP vodio u svojim tablicama; kaže dan, ali ne i sat. Dan u kojem je
-// vodostaj postojao, a ne ulazi (kvar, procjena), ostaje prazan. Srednjak dana
-// nije jutarnji vodostaj, pa ne ulazi.
+// koje još nema jutra. Taj niz su jutarnji vodostaji koje je COP vodio u svojim
+// tablicama; kaže dan, ali ne i sat. Dan u kojem je između 5 i 10 h bio vodostaj
+// koji se izuzima (kvar, procjena) ne dopunjava. Srednjak dana nije jutarnji
+// vodostaj, pa ne ulazi.
 func (iz izvoriJutra) dopuniIzDnevnog(ctx context.Context, st models.Station, dani []time.Time, jutra []jutroDana, v vodostajiLetve) error {
 	// dan u dnevnom nizu stoji u ponoć po UTC-u
 	vs, err := iz.izArhive(ctx, st, "dnevni", ponocUTC(dani[0]), ponocUTC(dani[len(dani)-1]))
@@ -217,7 +275,7 @@ func (iz izvoriJutra) dopuniIzDnevnog(ctx context.Context, st models.Station, da
 	}
 	for i, dan := range dani {
 		a, ima := poDanu[ponocUTC(dan).Unix()]
-		if !ima || jutra[i].Ima || v.jutra[naSat(dan, 0).Unix()] ||
+		if !ima || jutra[i].Ima || v.dani[naSat(dan, 0).Unix()].IzuzetUjutro ||
 			izuzetoIzArhive(arhiva.RucniIzvor(a.Izvor), false, v.uKvaru, naSat(dan, JutroSat)) {
 			continue
 		}
@@ -366,27 +424,63 @@ func danTrenutka(t time.Time) (dan int64, ok bool) {
 	return naSat(k, 0).Unix(), !k.Before(naSat(k, ZamjenaOdSata)) && !k.After(naSat(k, ZamjenaDoSata))
 }
 
-// jutraPoDanima bira jutarnji vodostaj za svaki od zadanih dana.
-func jutraPoDanima(niz []ocitanje, dani []time.Time) []jutroDana {
-	poDanu := map[int64][]ocitanje{}
+// ocitanjaPoDanima dijeli očitanja po danima; ključ je ponoć dana.
+func ocitanjaPoDanima(niz []ocitanje) map[int64][]ocitanje {
+	out := map[int64][]ocitanje{}
 	for _, o := range niz {
-		if dan, ok := danTrenutka(o.Kad); ok {
-			poDanu[dan] = append(poDanu[dan], o)
-		}
-	}
-	out := make([]jutroDana, len(dani))
-	for i, dan := range dani {
-		out[i] = jutroTablice(poDanu[naSat(dan, 0).Unix()], dan)
+		dan, _ := danTrenutka(o.Kad)
+		out[dan] = append(out[dan], o)
 	}
 	return out
 }
 
+// jutra bira jutarnji vodostaj za svaki od zadanih dana. Dan bez uređaja dobije
+// samo očitanje oko 7 h; dalje ga pune dnevni niz arhive i dopuniRucnim.
+func (v *vodostajiLetve) jutra(dani []time.Time) []jutroDana {
+	poDanu, out := ocitanjaPoDanima(v.niz), make([]jutroDana, len(dani))
+	for i, dan := range dani {
+		out[i] = jutroTablice(poDanu[naSat(dan, 0).Unix()], dan, !v.bezUredjaja(dan))
+	}
+	return out
+}
+
+// dopuniRucnim upisuje najranije ručno očitanje u dane koji još nemaju jutra, a
+// uređaj ništa nije poslao. Očitanje od 5 h nadalje ide pred noćno.
+func (v *vodostajiLetve) dopuniRucnim(dani []time.Time, jutra []jutroDana) {
+	poDanu := ocitanjaPoDanima(v.niz)
+	for i, dan := range dani {
+		if jutra[i].Ima || !v.bezUredjaja(dan) {
+			continue
+		}
+		ocitanja := poDanu[naSat(dan, 0).Unix()]
+		o := prvoOcitanje(ocitanja, naSat(dan, ZamjenaOdSata))
+		if o == nil {
+			o = prvoOcitanje(ocitanja, naSat(dan, 0))
+		}
+		if o != nil {
+			jutra[i] = jutroDana{Cm: math.Round(o.Cm), Kad: o.Kad, Ima: true, Rucno: true}
+		}
+	}
+}
+
+// prvoOcitanje je najranije očitanje od trenutka od nadalje; nil kad ga nema.
+func prvoOcitanje(ocitanja []ocitanje, od time.Time) *ocitanje {
+	var naj *ocitanje
+	for i := range ocitanja {
+		if o := &ocitanja[i]; !o.Kad.Before(od) && (naj == nil || o.Kad.Before(naj.Kad)) {
+			naj = o
+		}
+	}
+	return naj
+}
+
 // jutroTablice je jutarnji vodostaj dana: očitanje oko 7 h, istim pravilom
-// kao na uzdužnom profilu (oko7), a bez njega najbliže između 5 i 10 h.
-func jutroTablice(ocitanja []ocitanje, dan time.Time) jutroDana {
+// kao na uzdužnom profilu (oko7), a bez njega, kad je zamjena dopuštena,
+// najbliže između 5 i 10 h.
+func jutroTablice(ocitanja []ocitanje, dan time.Time, smijeZamjena bool) jutroDana {
 	sedam := naSat(dan, JutroSat)
 	o, zamjena := oko7(ocitanja, sedam), false
-	if o == nil {
+	if o == nil && smijeZamjena {
 		o, zamjena = najblize(ocitanja, sedam, naSat(dan, ZamjenaOdSata), naSat(dan, ZamjenaDoSata)), true
 	}
 	if o == nil {

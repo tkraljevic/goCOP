@@ -101,6 +101,17 @@ func uDanu(dan time.Time, sat, minuta int) time.Time {
 	return time.Date(dan.Year(), dan.Month(), dan.Day(), sat, minuta, 0, 0, models.Zagreb)
 }
 
+// jutraIz su jutra dana izabrana iz zadanih očitanja, bez arhive.
+func jutraIz(niz []ocitanje, dani ...time.Time) []jutroDana {
+	v := vodostajiLetve{niz: niz, dani: map[int64]danLetve{}}
+	for _, o := range niz {
+		v.vidi(o.Kad, o.Rucno, true)
+	}
+	jutra := v.jutra(dani)
+	v.dopuniRucnim(dani, jutra)
+	return jutra
+}
+
 func TestJutroTablice(t *testing.T) {
 	dan := danP(2, 3)
 	o := func(sat, minuta int, cm float64, rucno bool) ocitanje {
@@ -110,6 +121,7 @@ func TestJutroTablice(t *testing.T) {
 		niz     []ocitanje
 		cm      float64
 		zamjena bool
+		rucno   bool
 		nema    bool
 	}{
 		"najbliže 7 h":             {niz: []ocitanje{o(6, 0, 10, false), o(6, 50, 12, false), o(7, 20, 14, false)}, cm: 12},
@@ -118,22 +130,34 @@ func TestJutroTablice(t *testing.T) {
 		"jednako daleko, ručno":    {niz: []ocitanje{o(6, 0, 9, false), o(8, 0, 21, true)}, cm: 21, zamjena: true},
 		"rub 5 h":                  {niz: []ocitanje{o(4, 59, 7, false), o(5, 0, 8, false)}, cm: 8, zamjena: true},
 		"rub 10 h":                 {niz: []ocitanje{o(10, 0, 30, false), o(10, 1, 31, false)}, cm: 30, zamjena: true},
-		"izvan 5 do 10 h ne ulazi": {niz: []ocitanje{o(4, 30, 7, true), o(10, 30, 31, true)}, nema: true},
+		"izvan 5 do 10 h ne ulazi": {niz: []ocitanje{o(4, 30, 7, false), o(10, 30, 31, false)}, nema: true},
 		"bez očitanja":             {nema: true},
+
+		"bez uređaja, poslije podne":     {niz: []ocitanje{o(14, 0, 40, true)}, cm: 40, rucno: true},
+		"bez uređaja, ranije od dva":     {niz: []ocitanje{o(14, 0, 40, true), o(9, 0, 25, true)}, cm: 25, rucno: true},
+		"bez uređaja, oko 7 h":           {niz: []ocitanje{o(5, 30, 9, true), o(7, 10, 16, true)}, cm: 16},
+		"bez uređaja, noćno zadnje":      {niz: []ocitanje{o(1, 0, 4, true), o(9, 0, 25, true)}, cm: 25, rucno: true},
+		"bez uređaja, samo noćna":        {niz: []ocitanje{o(3, 0, 5, true), o(1, 0, 4, true)}, cm: 4, rucno: true},
+		"uređaj u 7 h, ručno u 14 h":     {niz: []ocitanje{o(7, 0, 12, false), o(14, 0, 40, true)}, cm: 12},
+		"uređaj tek u 20 h, ručno u 14":  {niz: []ocitanje{o(20, 0, 60, false), o(14, 0, 40, true)}, nema: true},
+		"uređaj tek u 20 h, ručno u 9 h": {niz: []ocitanje{o(20, 0, 60, false), o(9, 0, 25, true)}, cm: 25, zamjena: true},
 	} {
-		got := jutraPoDanima(x.niz, []time.Time{dan})[0]
-		if got.Ima == x.nema || got.Cm != x.cm || got.Zamjena != x.zamjena {
+		got := jutraIz(x.niz, dan)[0]
+		if got.Ima == x.nema || got.Cm != x.cm || got.Zamjena != x.zamjena || got.Rucno != x.rucno {
 			t.Errorf("%s: %+v", ime, got)
 		}
 	}
 }
 
-// Na dan kad se sat pomiče 7 h je i dalje 7 h po našem vremenu.
 func TestJutroNaDanPomakaSata(t *testing.T) {
 	for _, dan := range []time.Time{danP(3, 29), danP(10, 25)} {
 		niz := []ocitanje{{Kad: uDanu(dan, 6, 0), Cm: 60}, {Kad: uDanu(dan, 7, 0), Cm: 70}, {Kad: uDanu(dan, 8, 0), Cm: 80}}
-		if got := jutraPoDanima(niz, []time.Time{dan})[0]; got.Cm != 70 || got.Zamjena {
-			t.Errorf("%s: %+v, želim 70 u 7 h", dan.Format("2. 1."), got)
+		if got := jutraIz(niz, dan)[0]; got.Cm != 70 || got.Zamjena {
+			t.Errorf("%s: %+v, želim očitanje iz 7 h po našem vremenu", dan.Format("2. 1."), got)
+		}
+		kasno := []ocitanje{{Kad: uDanu(dan, 23, 30), Cm: 90, Rucno: true}}
+		if got := jutraIz(kasno, dan.AddDate(0, 0, -1), dan, dan.AddDate(0, 0, 1)); got[0].Ima || got[1].Cm != 90 || got[2].Ima {
+			t.Errorf("%s: ručno u 23:30 nije ostalo na svom danu: %+v", dan.Format("2. 1."), got)
 		}
 	}
 }
@@ -254,6 +278,49 @@ func TestJutraIzDnevnogNiza(t *testing.T) {
 		if j != zeli {
 			t.Errorf("%s: %+v, želim %+v", dani[i].Format("2. 1."), j, zeli)
 		}
+	}
+}
+
+// Uređaj koji je taj dan javljao kvar ipak je javljao, pa ručno poslije podne ne
+// ulazi i piše da je bio kvar. Automatski izvor koji je samo upisan u postavke, a
+// ništa ne šalje, letvi bez uređaja ne smeta.
+func TestJutraBezUredjaja(t *testing.T) {
+	st := models.Station{ID: uuid.New(), Code: "p-brod", JavniUvoz: true, TelemetrijaUvoz: true}
+	dani := daniOdDo(danP(2, 1), danP(2, 7))
+	procjena := ocitanjeP(uDanu(dani[4], 7, 0), 900, models.ReadingSourceManual)
+	procjena.VrstaBiljeske = models.BiljeskaProcjena
+	kasnaProcjena := ocitanjeP(uDanu(dani[5], 15, 0), 900, models.ReadingSourceManual)
+	kasnaProcjena.VrstaBiljeske = models.BiljeskaProcjena
+	iz := izvoriJutra{
+		ocitanja: popisOcitanja(
+			ocitanjeP(uDanu(dani[0], 14, 0), 110, models.ReadingSourceManual),
+			ocitanjeP(uDanu(dani[1], 7, 0), 690, models.ReadingSourceImport), ocitanjeP(uDanu(dani[1], 14, 0), 120, models.ReadingSourceManual),
+			ocitanjeP(uDanu(dani[2], 14, 0), 130, models.ReadingSourceManual),
+			ocitanjeP(uDanu(dani[3], 9, 0), 140, models.ReadingSourceManual),
+			procjena, ocitanjeP(uDanu(dani[4], 14, 0), 150, models.ReadingSourceManual),
+			kasnaProcjena),
+		oznake: func(context.Context, string) ([]models.KvarUredjaja, error) {
+			return []models.KvarUredjaja{{Letva: st.Code, Od: naSat(dani[1], 0)}}, nil
+		},
+		arhiva: arhivaSDnevnim(t, []dnevniZapis{{st.Code, dani[3], 145, "cop-rucno", "jutarnji"}, {st.Code, dani[4], 900, "cop-rucno", "jutarnji"}},
+			satniZapis{st.Code, uDanu(dani[2], 7, 0), -990, "p-kvar"},
+			satniZapis{st.Code, uDanu(dani[6], 16, 0), 170, "cop-rucno"}),
+	}
+	jutra, rupe := iz.jutraLetve(context.Background(), st, dani)
+	if rupe != (rupeNiza{}) {
+		t.Errorf("rupe %+v", rupe)
+	}
+	for i, zeli := range []jutroDana{{Cm: 110, Ima: true, Rucno: true}, {Izuzeto: true}, {Izuzeto: true}, {Cm: 145, Ima: true, BezSata: true},
+		{Cm: 150, Ima: true, Rucno: true}, {Izuzeto: true}, {Cm: 170, Ima: true, Rucno: true}} {
+		j := jutra[i]
+		j.Kad = time.Time{}
+		if j != zeli {
+			t.Errorf("%s: %+v, želim %+v", dani[i].Format("2. 1."), j, zeli)
+		}
+	}
+	iz.arhiva.Close()
+	if jutra, rupe = iz.jutraLetve(context.Background(), st, dani); !rupe.Citanje || jutra[0].Ima {
+		t.Errorf("arhiva se ne čita, pa se ne zna je li uređaj radio: %+v %+v", jutra[0], rupe)
 	}
 }
 
