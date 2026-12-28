@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -213,7 +214,7 @@ func TestMaloPrevisokaTablica(t *testing.T) {
 	for redaka := range 40 {
 		tab.Napomene = slices.Repeat([]string{"Kratka napomena."}, redaka)
 		l := knjigaJutara(tab, ZaglavljeIzvoza{}).Listovi[0]
-		visina := visinaLista(l)
+		visina := zadajVisine(l)
 		if visina <= papirA3.Tocaka {
 			continue
 		}
@@ -223,6 +224,40 @@ func TestMaloPrevisokaTablica(t *testing.T) {
 		return
 	}
 	t.Fatal("nijedan list nije malo previsok")
+}
+
+// Stupac dana ponavlja se na svakoj stranici, pa u njemu nema teksta koji ide
+// preko cijele stranice: na sljedećoj bi se vidio samo odrezani početak.
+func TestTekstIzaPonovljenogStupca(t *testing.T) {
+	r, err := razdobljeIz(razdobljeGodina, danP(1, 20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab := tablicaP(r, bezJutara)
+	tab.Stupci = letveP(r, 0, 20, 20)
+	tab.Napomene = []string{"Napomena preko cijele stranice."}
+	k := knjigaJutara(tab, ZaglavljeIzvoza{Organizacija: "Primjer"})
+	for _, l := range k.Listovi {
+		if l.PonovljenihStupaca() != 1 {
+			t.Fatalf("%s: ponavlja se %d stupaca", l.Naziv, l.PonovljenihStupaca())
+		}
+	}
+	var datoteka bytes.Buffer
+	if err := k.Zapisi(&datoteka); err != nil {
+		t.Fatal(err)
+	}
+	knjiga := xlsxTekst(t, datoteka.Bytes())
+	if m := regexp.MustCompile(`<mergeCell ref="A\d+:[B-Z][^"]*"`).FindString(knjiga); m != "" {
+		t.Errorf("tekst preko stranice počinje u ponovljenom stupcu: %s", m)
+	}
+	// naslov bloka na godišnjem listu piše na obje stranice
+	prijelom := tab.stranice(papirA3).Prijelomi
+	if len(prijelom) != 1 {
+		t.Fatalf("prijelomi %v", prijelom)
+	}
+	if n := strings.Count(knjiga, "Najviši jutarnji vodostaj u mjesecu"); n != 2 {
+		t.Errorf("naslov bloka piše %d puta, želim 2", n)
+	}
 }
 
 // Raspored se računa od stupaca koji ostanu, a izostavljene letve pišu po

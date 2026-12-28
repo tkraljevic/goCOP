@@ -193,6 +193,11 @@ func (l *List) PonoviRetke(od, do int) { l.ponovi = [2]int{od + 1, do + 1} }
 // stranici
 func (l *List) PonoviStupce(n int) { l.ponoviStup = n }
 
+// PonovljenihStupaca je koliko se prvih stupaca ponavlja na svakoj stranici.
+// Tekst spojen preko cijele stranice počinje iza njih; inače se na sljedećim
+// stranicama vidi njegov odrezani početak.
+func (l *List) PonovljenihStupaca() int { return l.ponoviStup }
+
 // ponovljeno je područje koje se ponavlja na svakoj stranici, kako ga traži
 // _xlnm.Print_Titles: „'List'!$A:$A,'List'!$8:$9”; prazno kad ga nema.
 func (l *List) ponovljeno() string {

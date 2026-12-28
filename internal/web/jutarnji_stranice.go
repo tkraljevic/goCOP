@@ -66,12 +66,23 @@ func (s straniceJutara) prvaStranica() int {
 
 // najsira je širina najšire stranice, sa stupcem dana, koji je na svakoj.
 func (s straniceJutara) najsira() float64 {
-	najsira, od := 0.0, 1
-	for _, do := range append(slices.Clone(s.Prijelomi), len(s.Sirine)) {
-		najsira = max(najsira, s.Sirine[0]+zbrojSirina(s.Sirine[od:do]))
-		od = do
+	najsira := 0.0
+	for _, x := range s.stupciStranica() {
+		najsira = max(najsira, s.Sirine[0]+zbrojSirina(s.Sirine[x[0]:x[1]]))
 	}
 	return najsira
+}
+
+// stupciStranica su za svaku stranicu prvi stupac i onaj iza zadnjeg, bez
+// stupca dana.
+func (s straniceJutara) stupciStranica() [][2]int {
+	var out [][2]int
+	od := 1
+	for _, do := range append(slices.Clone(s.Prijelomi), len(s.Sirine)) {
+		out = append(out, [2]int{od, do})
+		od = do
+	}
+	return out
 }
 
 // prijelomi su stupci lista ispred kojih počinje nova stranica; prazno kad sve
@@ -151,7 +162,7 @@ func zbrojSirina(sirine []float64) float64 {
 // stranica stane. Previsok list ide na više stranica: sabijen na jednu ne bi
 // se dao čitati.
 func (s straniceJutara) postaviIspis(l *xlsxw.List) {
-	visina, stane := visinaLista(l), s.Papir.Tocaka
+	visina, stane := zadajVisine(l), s.Papir.Tocaka
 	if s.Papir.A3 { // većeg papira nema
 		stane *= float64(najmanjiIspis) / najmanjiVisok
 	}
@@ -165,16 +176,17 @@ func (s straniceJutara) postaviIspis(l *xlsxw.List) {
 	}
 	l.Postotak = min(100, int(najmanjiIspis*mjera))
 	l.PrelomiIspred(s.Prijelomi...)
-	l.PonoviStupce(1)
 }
 
-// visinaLista procjenjuje visinu lista u točkama.
-func visinaLista(l *xlsxw.List) float64 {
+// zadajVisine zadaje visinu svim recima koji je nemaju i vraća visinu lista u
+// točkama. Bez toga svaki program uzme svoju, pa list negdje ne stane na papir.
+func zadajVisine(l *xlsxw.List) float64 {
 	visina := 0.0
 	for r := range l.Redak() {
 		h, zadana := l.VisinaRetka(r)
 		if !zadana {
 			h = visinaRetka
+			l.Visina(r, h)
 		}
 		visina += h
 	}

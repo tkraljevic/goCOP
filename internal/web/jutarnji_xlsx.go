@@ -159,6 +159,9 @@ func (t tablicaJutra) noviList(k *xlsxw.Knjiga, z ZaglavljeIzvoza, naziv, objasn
 	l := k.NoviList(naziv)
 	l.Vodoravno = true
 	l.Sirine = t.raspored.Sirine
+	if len(t.raspored.Prijelomi) > 0 {
+		l.PonoviStupce(1)
+	}
 	zaglavljeLista(l, z, naslovJutara+" · "+naziv, t.Podnaslov+". "+objasnjenje, t.raspored.prvaStranica())
 	t.zaglavljeLetava(l)
 	return l
@@ -481,12 +484,7 @@ func (t tablicaJutra) listGodine(k *xlsxw.Knjiga, z ZaglavljeIzvoza) {
 		mjeseci[t.Razdoblje.Dani[m[0]].Month()] = m
 	}
 	for i, m := range mjereRedom {
-		naslov := []xlsxw.Celija{xlsxw.T(m.Blok, xlsxw.SazetakNaslov)}
-		for range len(l.Sirine) - 1 {
-			naslov = append(naslov, xlsxw.T("", xlsxw.SazetakNaslov))
-		}
-		l.Spoji(0, l.Redak(), t.raspored.prvaStranica()-1, l.Redak())
-		l.Dodaj(naslov...)
+		t.naslovBloka(l, m.Blok)
 		for mj := time.January; mj <= time.December; mj++ {
 			raspon := mjeseci[mj]
 			red := []xlsxw.Celija{xlsxw.T(velikoSlovo(mjeseciLeda[mj-1]), xlsxw.Tablica)}
@@ -511,13 +509,29 @@ func (t tablicaJutra) listGodine(k *xlsxw.Knjiga, z ZaglavljeIzvoza) {
 	t.napomene(l, 0, 0)
 }
 
+// naslovBloka piše naslov bloka godišnjeg lista, na svakoj stranici ispisa.
+func (t tablicaJutra) naslovBloka(l *xlsxw.List, tekst string) {
+	naslov := make([]xlsxw.Celija, len(l.Sirine))
+	for i := range naslov {
+		naslov[i] = xlsxw.T("", xlsxw.SazetakNaslov)
+	}
+	for i, s := range t.raspored.stupciStranica() {
+		if i == 0 {
+			s[0] = l.PonovljenihStupaca()
+		}
+		naslov[s[0]].Tekst = tekst
+		l.Spoji(s[0], l.Redak(), s[1]-1, l.Redak())
+	}
+	l.Dodaj(naslov...)
+}
+
 // napomene piše ispod tablice što u njoj treba znati; zamjene samo za dane od
 // od do do. S njima je list gotov, pa se postavlja i ispis.
 func (t tablicaJutra) napomene(l *xlsxw.List, od, do int) {
 	l.Dodaj()
 	l.Visina(l.Redak()-1, 6)
 	stupaca := t.raspored.prvaStranica()
-	sirina := zbrojSirina(l.Sirine[:stupaca])
+	sirina := zbrojSirina(l.Sirine[l.PonovljenihStupaca():stupaca])
 	sve := slices.Concat(t.napomeneIzostavljenih(), zamjeneJutara(t.Stupci, t.Razdoblje.Dani, od, do), napomeneRupa(t.Stupci), t.Napomene, napomenaPreljeva(t.Stupci), napomeneNule(t.Stupci), napomeneLetava(t.Stupci))
 	for _, n := range sve {
 		napomenaLista(l, n, stupaca, visinaTeksta(n, int(sirina*1.15), 14, 0))

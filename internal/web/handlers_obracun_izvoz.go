@@ -213,13 +213,13 @@ func zaglavljeLista(l *xlsxw.List, z ZaglavljeIzvoza, naslov, podnaslov string, 
 	l.Podnozje = "&L" + z.Organizacija + " · " + z.Centar + " · " + naslov + "&Rstranica &P od &N"
 	// Tekst stoji od stupca B; kad je stupac A preuzak za logotip (ispod
 	// osam znakova, oko 1,6 cm), tekst ide od C da logotip ne bude sitan.
-	pocetak := 1
+	pocetak, prvi := 1, l.PonovljenihStupaca()
 	if len(l.Sirine) > 0 && l.Sirine[0] < 8 {
 		pocetak = 2
 	}
 	l.LogoStupaca = pocetak
 	if !l.Logo {
-		pocetak = 0
+		pocetak = prvi
 	}
 	redak := func(tekst string, stil int, visina float64) {
 		r := l.Redak()
@@ -239,20 +239,20 @@ func zaglavljeLista(l *xlsxw.List, z ZaglavljeIzvoza, naslov, podnaslov string, 
 	l.Visina(l.Redak()-1, 17)
 	r := l.Redak()
 	red := make([]xlsxw.Celija, stupaca)
-	red[0] = xlsxw.T(naslov, xlsxw.Naslov)
+	red[prvi] = xlsxw.T(naslov, xlsxw.Naslov)
 	l.Dodaj(red...)
-	l.Spoji(0, r, stupaca-1, r)
+	l.Spoji(prvi, r, stupaca-1, r)
 	l.Visina(r, 24)
 	if podnaslov != "" {
 		r = l.Redak()
 		red = make([]xlsxw.Celija, stupaca)
-		red[0] = xlsxw.T(podnaslov, xlsxw.Tekst)
+		red[prvi] = xlsxw.T(podnaslov, xlsxw.Tekst)
 		l.Dodaj(red...)
-		l.Spoji(0, r, stupaca-1, r)
+		l.Spoji(prvi, r, stupaca-1, r)
 		// Excel spojenim ćelijama visinu ne prilagodi sam: dug podnaslov
 		// (tumač boja na godišnjim vodostajima) prelama se u više redaka.
 		var sirina float64
-		for i := 0; i < stupaca && i < len(l.Sirine); i++ {
+		for i := prvi; i < stupaca && i < len(l.Sirine); i++ {
 			sirina += l.Sirine[i]
 		}
 		if sirina > 0 {
@@ -266,11 +266,11 @@ func zaglavljeLista(l *xlsxw.List, z ZaglavljeIzvoza, naslov, podnaslov string, 
 
 // napomenaLista piše sitnu napomenu preko cijele širine
 func napomenaLista(l *xlsxw.List, tekst string, stupaca int, visina float64) {
-	r := l.Redak()
+	r, prvi := l.Redak(), l.PonovljenihStupaca()
 	red := make([]xlsxw.Celija, stupaca)
-	red[0] = xlsxw.T(tekst, xlsxw.Napomena)
+	red[prvi] = xlsxw.T(tekst, xlsxw.Napomena)
 	l.Dodaj(red...)
-	l.Spoji(0, r, stupaca-1, r)
+	l.Spoji(prvi, r, stupaca-1, r)
 	l.Visina(r, visina)
 }
 
