@@ -1,0 +1,319 @@
+package web
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"gocop/internal/ledger"
+	"gocop/internal/models"
+	"gocop/internal/repository"
+)
+
+// letvaJezerce je letva izmišljene akumulacije Jezerce; nula je kota nule u m
+// n. J. m., 0 kad je nema
+func letvaJezerce(t *testing.T, o *okolinaPrava, nula float64) *models.Station {
+	t.Helper()
+	st := &models.Station{ID: uuid.New(), Code: "jezerce-" + uuid.NewString()[:8], Name: "Jezerce", Watercourse: "Primjerica",
+		AkumulacijaRetencija: true, ZeroDatumSystem: models.ZeroDatumSystemOld}
+	if nula != 0 {
+		st.ZeroDatum = &nula
+	}
+	if err := o.stanice.CreateStation(t.Context(), st); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.baza.Exec(`INSERT INTO section_stations (id, section_code, station_id, created_at) VALUES (?, 'P.1.1', ?, ?)`,
+		uuid.NewString(), st.ID.String(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+// upisiObrascem šalje obrazac očitanja i vraća adresu na koju je program
+// preusmjerio, i njezin upit
+func (o *okolinaPrava) upisiObrascem(t *testing.T, polja url.Values) (string, url.Values) {
+	t.Helper()
+	posalji := o.h.HandleCreate
+	if polja.Has("id") {
+		posalji = o.h.HandleUpdate
+	}
+	r := httptest.NewRequest(http.MethodPost, "/readings", strings.NewReader(polja.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	posalji(w, zahtjevSKorisnikom(r, o.pero, o.peroOvl))
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("obrazac: %d %s", w.Code, w.Body.String())
+	}
+	u, err := url.Parse(w.Header().Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.String(), u.Query()
+}
+
+func (o *okolinaPrava) obrazac(t *testing.T, adresa string) string {
+	t.Helper()
+	r := httptest.NewRequest(http.MethodGet, adresa, nil)
+	if _, id, ima := strings.Cut(r.URL.Path, "/readings/edit/"); ima {
+		r.SetPathValue("id", id)
+	}
+	w := httptest.NewRecorder()
+	o.h.ShowForm(w, zahtjevSKorisnikom(r, o.pero, o.peroOvl))
+	if w.Code != http.StatusOK {
+		t.Fatalf("%s: %d %s", adresa, w.Code, w.Body.String())
+	}
+	return w.Body.String()
+}
+
+func ocitanjeJezerca(st *models.Station, kad, vodostaj, jedinica string) url.Values {
+	return url.Values{"station_id": {st.ID.String()}, "measured_at": {kad}, "level_cm": {vodostaj}, "jedinica": {jedinica}, "source": {"RUČNO"}}
+}
+
+const (
+	odabranoCm = `name="jedinica" value="cm" checked`
+	odabranoM  = `name="jedinica" value="m" checked`
+)
+
+// Na akumulaciji s nulom vodostaj se upiše u cm ili kao kota, sprema se cm, a
+// obrazac idući put ponudi istu jedinicu. Obična letva izbora nema.
+func TestObrazacVodostajKaoKota(t *testing.T) {
+	o := novaOkolinaPrava(t)
+	st := letvaJezerce(t, o, 210)
+	novo := "/readings/new?station=" + st.ID.String()
+
+	prazan := o.obrazac(t, novo)
+	for _, s := range []string{odabranoCm, `name="jedinica" value="m">`, `data-nula="21000"`, "m n. J. m.", "cm na letvi"} {
+		if !strings.Contains(prazan, s) {
+			t.Errorf("novi obrazac nema %q", s)
+		}
+	}
+	if obican := o.obrazac(t, "/readings/new?station="+o.st.ID.String()); strings.Contains(obican, `name="jedinica"`) || !strings.Contains(obican, "Vodostaj (cm)") {
+		t.Error("obična letva mora imati polje u cm, bez izbora jedinice")
+	}
+
+	if adresa, q := o.upisiObrascem(t, ocitanjeJezerca(st, "2026-06-01T07:00", "216,38", "m")); q.Get("error") != "" {
+		t.Fatalf("kota: %s", adresa)
+	}
+	rd := zadnjeOcitanjeLetve(t, o, st)
+	if rd.LevelCm == nil || *rd.LevelCm != 638 || rd.Jedinica != models.JedinicaM {
+		t.Fatalf("spremljeno %v, jedinica %q; treba 638 cm upisano kao kota", rd.LevelCm, rd.Jedinica)
+	}
+	if s := o.obrazac(t, novo); !strings.Contains(s, odabranoM) {
+		t.Error("idući put mora biti ponuđena kota")
+	}
+	ispravak := o.obrazac(t, "/readings/edit/"+rd.ID.String())
+	for _, s := range []string{odabranoM, `value="216,38"`, "= 638 cm na letvi"} {
+		if !strings.Contains(ispravak, s) {
+			t.Errorf("obrazac za ispravak nema %q", s)
+		}
+	}
+
+	// ispravak u centimetrima, pa nova jedinica vrijedi i za idući upis
+	polja := ocitanjeJezerca(st, "2026-06-01T07:00", "640", "cm")
+	polja.Set("id", rd.ID.String())
+	if adresa, q := o.upisiObrascem(t, polja); q.Get("error") != "" {
+		t.Fatalf("ispravak: %s", adresa)
+	}
+	if rd = zadnjeOcitanjeLetve(t, o, st); *rd.LevelCm != 640 || rd.Jedinica != models.JedinicaCm {
+		t.Errorf("nakon ispravka %d, jedinica %q", *rd.LevelCm, rd.Jedinica)
+	}
+	if s := o.obrazac(t, novo); !strings.Contains(s, odabranoCm) {
+		t.Error("poslije upisa u cm mora biti ponuđen cm")
+	}
+}
+
+func zadnjeOcitanjeLetve(t *testing.T, o *okolinaPrava, st *models.Station) models.Reading {
+	t.Helper()
+	var id string
+	if err := o.baza.QueryRow(`SELECT id FROM readings WHERE station_id = ? ORDER BY measured_at DESC LIMIT 1`, st.ID.String()).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	rd, err := o.ocitanja.Get(t.Context(), uuid.MustParse(id))
+	if err != nil || rd == nil {
+		t.Fatalf("očitanje %s: %v", id, err)
+	}
+	return *rd
+}
+
+// Zaboravljena jedinica zaustavi upis s porukom, a upisano i odabrano ostaju
+// u obrascu i bez skripte, i u novom očitanju i u ispravku
+func TestObrazacZaboravljenaJedinica(t *testing.T) {
+	o := novaOkolinaPrava(t)
+	st := letvaJezerce(t, o, 210)
+	for _, c := range []struct{ vodostaj, jedinica, poruka, odabrano string }{
+		{"216,38", "cm", "216,38 cm izgleda kao kota vode.", odabranoCm},
+		{"638", "m", "kota 638 m n. J. m. je izvan raspona", odabranoM},
+		{"230", "m", "Ako je to kota vode, upiši 230,00.", odabranoM},
+		{"21638", "cm", "21638 cm izgleda kao kota vode.", odabranoCm},
+	} {
+		adresa, q := o.upisiObrascem(t, ocitanjeJezerca(st, "2026-06-01T07:00", c.vodostaj, c.jedinica))
+		if !strings.Contains(q.Get("error"), c.poruka) {
+			t.Errorf("%s %s: poruka %q, a treba %q", c.vodostaj, c.jedinica, q.Get("error"), c.poruka)
+		}
+		if s := o.obrazac(t, adresa); !strings.Contains(s, `value="`+c.vodostaj+`"`) || !strings.Contains(s, c.odabrano) {
+			t.Errorf("%s %s: upisano nije ostalo u obrascu", c.vodostaj, c.jedinica)
+		}
+	}
+	var n int
+	if err := o.baza.QueryRow(`SELECT COUNT(*) FROM readings WHERE station_id = ?`, st.ID.String()).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("spremljeno %d očitanja, %v", n, err)
+	}
+
+	if adresa, q := o.upisiObrascem(t, ocitanjeJezerca(st, "2026-06-01T07:00", "638", "cm")); q.Get("error") != "" {
+		t.Fatal(adresa)
+	}
+	polja := ocitanjeJezerca(st, "2026-06-01T07:00", "216,40", "cm")
+	polja.Set("id", zadnjeOcitanjeLetve(t, o, st).ID.String())
+	adresa, q := o.upisiObrascem(t, polja)
+	if !strings.Contains(q.Get("error"), "216,40 cm izgleda kao kota vode.") {
+		t.Errorf("ispravak: %q", q.Get("error"))
+	}
+	if s := o.obrazac(t, adresa); !strings.Contains(s, `value="216,40"`) {
+		t.Error("ispravak: upisano nije ostalo u obrascu")
+	}
+}
+
+// Akumulacija bez kote nule prima samo kotu. Očitanje upisano u cm prije
+// uključene kvačice i dalje se ispravlja u cm.
+func TestObrazacAkumulacijaBezNule(t *testing.T) {
+	o := novaOkolinaPrava(t)
+	st := letvaJezerce(t, o, 0)
+	s := o.obrazac(t, "/readings/new?station="+st.ID.String())
+	if !strings.Contains(s, `type="hidden" name="jedinica" value="m"`) || !strings.Contains(s, "Vodostaj (m n. J. m.)") || !strings.Contains(s, "Letva nema kotu nule.") {
+		t.Error("obrazac mora tražiti kotu i reći da letva nema kotu nule")
+	}
+	if adresa, q := o.upisiObrascem(t, ocitanjeJezerca(st, "2026-06-01T07:00", "216,38", "m")); q.Get("error") != "" {
+		t.Fatal(adresa)
+	}
+	if rd := zadnjeOcitanjeLetve(t, o, st); *rd.LevelCm != 21638 {
+		t.Errorf("spremljeno %d, a bez nule treba 21638", *rd.LevelCm)
+	}
+	if _, q := o.upisiObrascem(t, ocitanjeJezerca(st, "2026-06-01T08:00", "638", "cm")); !strings.Contains(q.Get("error"), "vodostaj se upisuje kao kota") {
+		t.Errorf("cm na letvi bez nule: %q", q.Get("error"))
+	}
+
+	cm := 412
+	staro := models.Reading{ID: uuid.New(), StationID: st.ID.String(), MeasuredAt: time.Date(2026, 6, 2, 5, 0, 0, 0, time.UTC),
+		LevelCm: &cm, Source: models.ReadingSourceManual, UserID: o.pero.ID.String()}
+	if err := o.ocitanja.Create(t.Context(), &staro); err != nil {
+		t.Fatal(err)
+	}
+	if s := o.obrazac(t, "/readings/edit/"+staro.ID.String()); !strings.Contains(s, odabranoCm) || !strings.Contains(s, `value="412"`) {
+		t.Error("staro očitanje u cm mora se otvoriti u cm")
+	}
+	polja := ocitanjeJezerca(st, "2026-06-02T07:00", "415", "cm")
+	polja.Set("id", staro.ID.String())
+	if adresa, q := o.upisiObrascem(t, polja); q.Get("error") != "" {
+		t.Fatal(adresa)
+	}
+	if rd := zadnjeOcitanjeLetve(t, o, st); *rd.LevelCm != 415 {
+		t.Errorf("nakon ispravka %d", *rd.LevelCm)
+	}
+}
+
+// Isti vodostaj upisan jednom kao kota, a jednom u cm isto je očitanje: isti
+// obrazac ne upiše ga dvaput, a drugi obrazac ne javlja da za tu minutu
+// postoji drukčije očitanje. Centimetar razlike javi.
+func TestIstoOcitanjeKotaICm(t *testing.T) {
+	o := novaOkolinaPrava(t)
+	st := letvaJezerce(t, o, 210)
+	kota, cm := ocitanjeJezerca(st, "2026-06-01T07:00", "216,38", "m"), ocitanjeJezerca(st, "2026-06-01T07:00", "638", "cm")
+	oznaka := uuid.NewString()
+	kota.Set("oznaka_obrasca", oznaka)
+	cm.Set("oznaka_obrasca", oznaka)
+	for i, c := range []struct {
+		polja  url.Values
+		poruka string
+	}{
+		{kota, "Očitanje je upisano."},
+		{cm, "Očitanje je već upisano."},
+		{ocitanjeJezerca(st, "2026-06-01T07:00", "638", "cm"), "Očitanje je upisano."},
+		{ocitanjeJezerca(st, "2026-06-01T07:00", "216,39", "m"), "Za to vrijeme već postoji ručno očitanje (638 cm"},
+	} {
+		adresa, q := o.upisiObrascem(t, c.polja)
+		if p := q.Get("success"); p != c.poruka && (i < 3 || !strings.Contains(p, c.poruka)) {
+			t.Errorf("%d. upis: %s, a treba %q", i+1, adresa, c.poruka)
+		}
+	}
+}
+
+// Ispust jezera ima gore letvu bez kote nule, a dolje običnu. Kota upisana na
+// objektu sprema se na letvu jezera, a na običnoj letvi kota ne prolazi.
+func TestObrazacObjektaKaoKota(t *testing.T) {
+	o := novaOkolinaPrava(t)
+	jezero := letvaJezerce(t, o, 0)
+	ispust := &models.Structure{ID: uuid.New(), Name: "Ispust Jezerce", Kind: models.StructureKindSluice, AreaID: 1, SectorID: "P",
+		StationID: jezero.ID.String(), StationDownID: o.st.ID.String()}
+	if err := repository.NewStructureRepository(o.baza, ledger.New(o.baza, "test")).CreateStructure(t.Context(), ispust); err != nil {
+		t.Fatal(err)
+	}
+	s := o.obrazac(t, "/readings/new?structure="+ispust.ID.String())
+	if !strings.Contains(s, "Uzvodni vodostaj (m n. J. m.)") || !strings.Contains(s, "Nizvodni vodostaj (cm)") || strings.Contains(s, `name="jedinica2"`) {
+		t.Error("kota se bira samo na letvi jezera")
+	}
+	polja := url.Values{"structure_id": {ispust.ID.String()}, "measured_at": {"2026-06-01T07:00"}, "source": {"RUČNO"},
+		"level_cm": {"216,38"}, "jedinica": {"m"}, "level2_cm": {"145"}}
+	if adresa, q := o.upisiObrascem(t, polja); q.Get("error") != "" {
+		t.Fatal(adresa)
+	}
+	if rd := zadnjeOcitanjeLetve(t, o, jezero); *rd.LevelCm != 21638 || rd.Jedinica != models.JedinicaM {
+		t.Errorf("na letvi jezera %d, jedinica %q", *rd.LevelCm, rd.Jedinica)
+	}
+	polja.Set("measured_at", "2026-06-01T08:00")
+	polja.Set("level2_cm", "21638")
+	if _, q := o.upisiObrascem(t, polja); !strings.Contains(q.Get("error"), "izvan raspona") {
+		t.Errorf("kota na običnoj letvi: %v", q)
+	}
+}
+
+// Redak ispod polja u pregledniku kaže isto što i program
+func TestDrugaJedinicaUNodeu(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("nema node")
+	}
+	nula := 210.0
+	st := models.Station{AkumulacijaRetencija: true, ZeroDatum: &nula, ZeroDatumSystem: models.ZeroDatumSystemOld}
+	kod := "const document = {addEventListener: () => {}};\n" + dioDatoteke(t, "../../web/static/js/brojevi.js", "", "function neispravnaPoljaBroja") +
+		"\nconsole.log(JSON.stringify(process.argv.slice(1).map(v => drugaJedinica(...JSON.parse(v)))));"
+	ulazi := [][]any{
+		{"216,38", "m", 21000}, {"209.5", "m", 21000}, {"638", "cm", 21000}, {"−12", "cm", 21000}, {"1250", "cm", 21000},
+		{"216,38", "m", nil}, {"", "cm", 21000},
+		{"216,38", "cm", 21000}, {"21638", "cm", 21000}, {"12,5", "cm", 21000}, {"638", "m", 21000}, {"230", "m", 21000},
+	}
+	zeli := []string{
+		st.DrugaJedinica(638, models.JedinicaM), st.DrugaJedinica(-50, models.JedinicaM), st.DrugaJedinica(638, models.JedinicaCm),
+		st.DrugaJedinica(-12, models.JedinicaCm), st.DrugaJedinica(1250, models.JedinicaCm),
+		"", "",
+		"Ovo izgleda kao kota. Odaberi m n. J. m.", "Ovo izgleda kao kota. Odaberi m n. J. m. i upiši 216,38.",
+		"Centimetri se upisuju bez decimala.", "Kota je od 50 do 400 m.", "Kotu upiši s decimalama, npr. 230,00.",
+	}
+	arg := []string{"-e", kod}
+	for _, u := range ulazi {
+		b, err := json.Marshal(u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		arg = append(arg, strings.Replace(string(b), "null", `"nema"`, 1))
+	}
+	izlaz, err := exec.Command(node, arg...).Output()
+	if err != nil {
+		t.Fatalf("node: %v", err)
+	}
+	var dobio []string
+	if err := json.Unmarshal(izlaz, &dobio); err != nil {
+		t.Fatal(err)
+	}
+	for i := range zeli {
+		if dobio[i] != zeli[i] {
+			t.Errorf("%v: %q, a treba %q", ulazi[i], dobio[i], zeli[i])
+		}
+	}
+}

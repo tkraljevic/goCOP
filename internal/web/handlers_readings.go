@@ -490,6 +490,8 @@ type ReadingFormData struct {
 	ProtokIzKrivulje string
 	ProtokIzvan      bool
 	ImaKrivulju      bool
+	// Vodostaji su prvi i drugi vodostaj na letvi koja smije primiti kotu
+	Vodostaji [2]PoljeVodostaja
 	// Kisomjer je stvarni kišomjer uz letvu: obrazac tada nudi i kišu
 	Kisomjer *models.Kisomjer
 	// MozeObrisati: gumb za brisanje samo onome tko za letvu odgovara
@@ -1166,6 +1168,7 @@ func (h *ReadingsHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 	} else if latest, err := h.readingService.List(ctx, repository.ReadingFilter{StationID: data.Station.ID.String(), Limit: 1}); err == nil && len(latest) > 0 {
 		data.Latest = &latest[0]
 	}
+	data.Vodostaji = h.poljaVodostajaObrasca(r, &data)
 	data.IsField = u != nil && u.IsFieldUser()
 	data.Kisomjer = h.kisomjerLetve(ctx, data.Station)
 	data.LocalValue = rd.MeasuredAt.In(models.Zagreb).Format("2006-01-02T15:04")
@@ -1227,7 +1230,7 @@ func izvorniTrenutak(r *http.Request, polje string, procitano time.Time) time.Ti
 // očitanju daje program, pa se poslani iz obrasca izbaci prije čitanja.
 // poljaUpisa su polja obrasca očitanja koja se nakon neuspjelog upisa vraćaju
 // u obrazac (adresom preusmjeravanja), da se upisano ne izgubi
-var poljaUpisa = append(poljaSati(), "level_cm", "level2_cm", "oborina_mm", "temp_c", "temp_note", "flow_m3s",
+var poljaUpisa = append(poljaSati(), "level_cm", "jedinica", "level2_cm", "jedinica2", "oborina_mm", "temp_c", "temp_note", "flow_m3s",
 	"flow_method", "flow_note", "gate", "gate_pct", "structure_state",
 	"vrsta_biljeske", "note", "measured_at", "source", "observer", "led", "led_posto")
 
@@ -1448,6 +1451,10 @@ func (h *ReadingsHandler) pravoNaNovoUObrascu(perms *models.UserPermissions, dat
 func (h *ReadingsHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 	_, perms := h.base(r)
 	rd, err := novoOcitanjeIzObrasca(r)
+	// tko ne smije upisivati, odgovor dobije od servisa, a ne pravila unosa
+	if err == nil && h.smijeUpisati(r, perms, models.GaugeSummary{StationID: rd.StationID, StructureID: rd.StructureID}) {
+		err = h.vodostajiIzObrasca(r, rd, nil)
+	}
 	if err != nil {
 		redirectWith(w, r, natragNaNovoOcitanje(r, err), "error", err.Error())
 		return
@@ -1481,7 +1488,7 @@ func tekstUpisaOcitanja(drugo *models.Reading, vidiIme bool) string {
 	if drugo == nil || drugo.LevelCm == nil {
 		return "Očitanje je upisano."
 	}
-	detalj := fmt.Sprintf("%d cm", *drugo.LevelCm)
+	detalj := drugo.VodostajTekst()
 	if ime := strings.TrimSpace(drugo.Observer); vidiIme && ime != "" {
 		detalj += ", " + ime
 	}
@@ -1506,12 +1513,12 @@ func (h *ReadingsHandler) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Nedostaje identifikator očitanja", http.StatusBadRequest)
 		return
 	}
-	if err := h.dopuniIzmjenu(r, rd); err != nil {
-		redirectWith(w, r, "/readings/edit/"+rd.ID.String(), "error", err.Error())
+	if err := h.dopuniIzmjenu(r, perms, rd); err != nil {
+		redirectWith(w, r, natragNaIspravak(r, rd), "error", err.Error())
 		return
 	}
 	if err := h.readingService.Update(r.Context(), perms, rd); err != nil {
-		redirectWith(w, r, "/readings/edit/"+rd.ID.String(), "error", err.Error())
+		redirectWith(w, r, natragNaIspravak(r, rd), "error", err.Error())
 		return
 	}
 	redirectWith(w, r, rd.GaugeURL(), "success", "Očitanje je izmijenjeno.")

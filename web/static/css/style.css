@@ -2051,6 +2051,8 @@ textarea {
 .unos-predznak { display: flex; gap: var(--space-8); align-items: stretch; }
 .unos-predznak .form-control { flex: 1; min-width: 0; }
 .unos-predznak .predznak-gumb { flex: none; min-width: 3.5rem; padding: 0; font-size: 1.5rem; font-weight: 600; }
+.jedinica-vodostaja { margin-bottom: var(--space-8); }
+.vodostaj-druga { min-height: 1.4em; font-size: 0.9375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .level-input { font-size: 1.75rem; font-weight: 700; text-align: center; letter-spacing: 0.02em; min-height: 3.5rem; font-variant-numeric: tabular-nums; }
 
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }

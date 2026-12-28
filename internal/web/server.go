@@ -525,6 +525,7 @@ func templateFuncs() template.FuncMap {
 		"readingSource":    models.ReadingSourceLabel,
 		"structureState":   models.StructureStateLabel,
 		"gateLabel":        models.GateLabel,
+		"natpisJedinice":   NatpisJedinice,
 		"localTime":        func(t time.Time) time.Time { return t.In(models.Zagreb) },
 		"vrijemeLista":     vrijemeLista,
 		// Arhiva od sada drži pravi UTC, pa se pri ispisu pretvara u zagrebačko

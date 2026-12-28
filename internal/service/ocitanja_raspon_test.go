@@ -43,7 +43,7 @@ func TestRucniUpisNaLetvuSKotom(t *testing.T) {
 		{19089, false, "vodostaj 19089 cm je izvan raspona: program prima od −500 do 3000 cm."},
 		{300, false, ""},
 	} {
-		err := o.rs.validate(ocitanje(akumulacija, s.cm), s.kota)
+		err := o.rs.validate(ocitanje(akumulacija, s.cm), LetveOcitanja{{KotaNM: s.kota}})
 		if (s.greska == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), s.greska)) {
 			t.Errorf("%d cm, kota %v: %v, očekivano %q", s.cm, s.kota, err, s.greska)
 		}
@@ -85,20 +85,28 @@ func TestRucniUpisNaLetvuSKotom(t *testing.T) {
 	}
 }
 
-// Letva koje nema, ili objekt, vode vodostaj
+// Letva koje nema, obična letva i objekt vode vodostaj, pa kota na njima ne
+// prolazi
 func TestKotaLetveBezPostaje(t *testing.T) {
 	o := novaOkolinaCitanja(t)
 	ctx := context.Background()
-	for _, id := range []string{"", "nije-uuid", uuid.NewString(), o.primjerovo.ID.String()} {
-		if o.rs.kotaLetve(ctx, id) {
-			t.Errorf("%q: letva bez oznake ne vodi kotu", id)
+	kota := func(rd models.Reading) *models.Reading {
+		rd.LevelCm = cmP(21638)
+		return &rd
+	}
+	for _, rd := range []*models.Reading{
+		kota(models.Reading{}), kota(models.Reading{StationID: "nije-uuid"}), kota(models.Reading{StationID: uuid.NewString()}),
+		kota(models.Reading{StationID: o.primjerovo.ID.String()}), kota(models.Reading{StructureID: o.csProbni.ID.String()}),
+	} {
+		if izvan := o.rs.LetveOcitanja(ctx, rd).izvanRaspona(*rd); len(izvan) != 1 {
+			t.Errorf("letva %q, objekt %q: kota prolazi", rd.StationID, rd.StructureID)
 		}
 	}
-	if kota, err := o.rs.pravoNaNovo(ctx, o.adminOvl, &models.Reading{StructureID: o.csProbni.ID.String()}); err != nil || kota {
-		t.Errorf("objekt: kota %v, %v", kota, err)
+	if _, err := o.rs.pravoNaNovo(ctx, o.adminOvl, &models.Reading{StructureID: o.csProbni.ID.String()}); err != nil {
+		t.Errorf("objekt: %v", err)
 	}
-	if kota, err := o.rs.pravoNaNovo(ctx, o.adminOvl, &models.Reading{StationID: "nije-uuid"}); err == nil || kota {
-		t.Errorf("neispravna postaja: kota %v, %v", kota, err)
+	if _, err := o.rs.pravoNaNovo(ctx, o.adminOvl, &models.Reading{StationID: "nije-uuid"}); err == nil {
+		t.Error("neispravna postaja mora dati grešku")
 	}
 }
 

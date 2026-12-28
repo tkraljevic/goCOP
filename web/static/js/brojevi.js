@@ -65,6 +65,44 @@ function porukaBroja(vrsta, upisano, zadano) {
   return valja ? '' : PORUKE_BROJA[vrsta];
 }
 
+// Vodostaj na akumulaciji i retenciji (predložak poljeVodostaja) upisuje se u
+// cm na letvi ili kao kota vode. drugaJedinica je redak ispod polja: isti
+// vodostaj u drugoj jedinici, a kad broj ne odgovara odabranoj, što napraviti.
+// Upisano se nikad ne mijenja, a provjerava ga program (models.RazinaIzUnosa).
+// nula je kota nule letve u cm, NaN kad je nema.
+function drugaJedinica(tekst, jedinica, nula) {
+  var v = brojIzPolja(tekst);
+  if (v === null) return '';
+  var kota = Math.round(v * 100), jeKota = kota >= 5000 && kota <= 40000;
+  var metri = function (cm) { return (cm / 100).toFixed(2).replace('.', ',') + ' m n. J. m.'; };
+  if (jedinica === 'm') {
+    if (!jeKota) return 'Kota je od 50 do 400 m.';
+    if (!/[.,]/.test(tekst)) return 'Kotu upiši s decimalama, npr. ' + metri(kota).replace(' m n. J. m.', '') + '.';
+    return isNaN(nula) ? '' : '= ' + String(kota - nula).replace('-', '−') + ' cm na letvi';
+  }
+  if (!Number.isInteger(v)) return jeKota ? 'Ovo izgleda kao kota. Odaberi m n. J. m.' : 'Centimetri se upisuju bez decimala.';
+  if (v >= 5000 && v <= 40000) return 'Ovo izgleda kao kota. Odaberi m n. J. m. i upiši ' + metri(v).replace(' m n. J. m.', '') + '.';
+  return isNaN(nula) ? '' : '= ' + metri(nula + v);
+}
+
+function napisiDruguJedinicu(polje) {
+  var redak = document.getElementById(polje.id + '-druga');
+  var odabrana = polje.form && polje.form.elements[polje.dataset.jedinica];
+  if (redak && odabrana) redak.textContent = drugaJedinica(polje.value, odabrana.value, parseInt(polje.dataset.nula, 10));
+}
+
+function napisiDrugeJedinice(e) {
+  var obrazac = e.target.form || e.target;
+  if (!obrazac.querySelectorAll) return;
+  obrazac.querySelectorAll('[data-jedinica]').forEach(napisiDruguJedinicu);
+}
+document.addEventListener('input', napisiDrugeJedinice);
+document.addEventListener('change', napisiDrugeJedinice);
+document.addEventListener('upisano-vraceno', napisiDrugeJedinice, true);
+document.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('[data-jedinica]').forEach(napisiDruguJedinicu);
+});
+
 function neispravnaPoljaBroja(obrazac) {
   return Array.prototype.filter.call(obrazac.elements, function (p) {
     // skriveno polje čovjek ne vidi i ne može ispraviti; provjeri ga program

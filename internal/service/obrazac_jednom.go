@@ -126,7 +126,7 @@ func opisOcitanja(rd *models.Reading) string {
 	}
 	opis := ": "
 	if rd.LevelCm != nil {
-		opis += fmt.Sprintf("%d cm, ", *rd.LevelCm)
+		opis += rd.VodostajTekst() + ", "
 	}
 	return opis + rd.LocalTime().Format("2. 1. 2006. u 15:04")
 }

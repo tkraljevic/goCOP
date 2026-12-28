@@ -15,7 +15,7 @@ import (
 // obrazac nije dirao i zadržava stare vrijednosti polja koja uopće nisu bila
 // u zahtjevu. Polje poslano prazno ostaje prazno — osoba ga je namjerno
 // ispraznila.
-func (h *ReadingsHandler) dopuniIzmjenu(r *http.Request, rd *models.Reading) error {
+func (h *ReadingsHandler) dopuniIzmjenu(r *http.Request, perms *models.UserPermissions, rd *models.Reading) error {
 	if zadrziVrstu(r) {
 		rd.VrstaBiljeske = service.ZadrziVrstuBiljeske
 	}
@@ -24,10 +24,14 @@ func (h *ReadingsHandler) dopuniIzmjenu(r *http.Request, rd *models.Reading) err
 		log.Printf("čitanje očitanja %s pri izmjeni: %v", rd.ID, err)
 		return fmt.Errorf("očitanje se ne da pročitati")
 	}
-	if staro != nil {
-		dopuniNeposlanaPolja(r.Form, rd, staro)
+	if staro == nil {
+		return nil
 	}
-	return nil
+	dopuniNeposlanaPolja(r.Form, rd, staro)
+	if !h.readingService.CanEdit(r.Context(), perms, staro) {
+		return nil // odgovara servis
+	}
+	return h.vodostajiIzObrasca(r, rd, staro)
 }
 
 // dopuniNeposlanaPolja prepisuje na rd staru vrijednost svakog polja koje
@@ -43,10 +47,10 @@ func dopuniNeposlanaPolja(polja url.Values, rd, staro *models.Reading) {
 
 func dopuniVrijednosti(polja url.Values, rd, staro *models.Reading) {
 	if !polja.Has("level_cm") {
-		rd.LevelCm = staro.LevelCm
+		rd.LevelCm, rd.Jedinica = staro.LevelCm, staro.Jedinica
 	}
 	if !polja.Has("level2_cm") {
-		rd.Level2Cm = staro.Level2Cm
+		rd.Level2Cm, rd.Jedinica2 = staro.Level2Cm, staro.Jedinica2
 	}
 	if !polja.Has("oborina_mm") {
 		rd.RainMm = staro.RainMm

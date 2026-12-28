@@ -151,6 +151,19 @@ func (s Station) DrugaJedinica(cm int, jedinica string) string {
 	return "= " + KotaTekst(cm+nula)
 }
 
+// UMetrima je vodostaj kao kota vode u metrima, za polje obrasca („112,50”);
+// netočno kad letva nema kotu nule u Trstu, a broj nije kota.
+func (s Station) UMetrima(cm int) (string, bool) {
+	nula, ima := s.NulaTrstCm()
+	switch {
+	case JeKota(cm):
+		return metri(cm), true
+	case !ima:
+		return "", false
+	}
+	return metri(cm + nula), true
+}
+
 // imaPragKotu javlja je li ijedan prag obrane u knjizi upisan kao kota
 func (s Station) imaPragKotu() bool {
 	return slices.ContainsFunc([]Threshold{s.Prep, s.Regular, s.Emergency, s.State}, func(t Threshold) bool {
@@ -284,9 +297,27 @@ func VodostajSPredznakom(cm int, kota bool) string {
 // uputom: „112,50” uz cm i „230” uz m n. J. m. najčešće znače da jedinica
 // nije odabrana.
 func (s Station) RazinaIzUnosa(v float64, decimala int, jedinica string) (int, error) {
-	if jedinica == JedinicaM {
+	switch {
+	case jedinica == JedinicaM:
 		return s.kotaIzUnosa(v, decimala)
+	case !slices.Contains(s.JediniceUpisa(), JedinicaCm):
+		return 0, errors.New("na ovoj letvi vodostaj se upisuje kao kota u " + JedinicaKote + ", npr. " + s.primjerKote() + ". " + s.NapomenaJedinice())
 	}
+	return s.CmIzUnosa(v, decimala)
+}
+
+// primjerKote je kota za primjer u poruci: prag pripreme upisan kao kota, a
+// bez njega bilo koja
+func (s Station) primjerKote() string {
+	if cm := s.Prep.UKnjizi(); cm != nil && JeKota(*cm) {
+		return metri(*cm)
+	}
+	return "112,50"
+}
+
+// CmIzUnosa je RazinaIzUnosa za centimetre na letvi. Zove se izravno samo za
+// ispravak očitanja koje je već upisano u cm, a letva danas prima samo kotu.
+func (s Station) CmIzUnosa(v float64, decimala int) (int, error) {
 	cm := int(math.Round(v))
 	upisano := upisanBroj(v, decimala)
 	switch {
