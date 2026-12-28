@@ -578,10 +578,7 @@ func templateFuncs() template.FuncMap {
 				template.HTMLEscapeString(name) + `"/></svg>`)
 		},
 		"thresholdInput": func(t models.Threshold) string {
-			if t.Cm != nil {
-				return fmt.Sprintf("%+d", *t.Cm)
-			}
-			return t.Raw
+			return t.ZaPolje()
 		},
 		"derefInt": func(i *int) string {
 			if i == nil {

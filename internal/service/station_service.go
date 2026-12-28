@@ -514,14 +514,18 @@ func (s *StationService) validate(station *models.Station) error {
 
 	// Pragovi moraju rasti od pripremnog stanja prema izvanrednom stanju —
 	// obrnut redoslijed znači da bi postaja prijavila blažu fazu nego što jest.
+	// Prag upisan kao kota uspoređuje se preračunat na letvu, po koti nule koja
+	// se upravo sprema.
+	st := station.ZaKnjigu()
+	st.PreracunajPragove()
 	ordered := []struct {
 		label string
 		value *int
 	}{
-		{"pripremno stanje", station.Prep.Cm},
-		{"redovna obrana", station.Regular.Cm},
-		{"izvanredna obrana", station.Emergency.Cm},
-		{"izvanredno stanje", station.State.Cm},
+		{"pripremno stanje", st.Prep.Cm},
+		{"redovna obrana", st.Regular.Cm},
+		{"izvanredna obrana", st.Emergency.Cm},
+		{"izvanredno stanje", st.State.Cm},
 	}
 
 	var prevLabel string
@@ -530,14 +534,26 @@ func (s *StationService) validate(station *models.Station) error {
 		if t.value == nil {
 			continue
 		}
+		if prevValue != nil && models.JeKota(*t.value) != models.JeKota(*prevValue) && !station.KotaNM {
+			return fmt.Errorf("svi pragovi letve moraju biti u istoj jedinici, a prag za %s je %s, dok je prag za %s %s",
+				t.label, pragUPoruci(*t.value), prevLabel, pragUPoruci(*prevValue))
+		}
 		if prevValue != nil && *t.value <= *prevValue {
-			return fmt.Errorf("prag za %s (%d cm) mora biti viši od praga za %s (%d cm)",
-				t.label, *t.value, prevLabel, *prevValue)
+			return fmt.Errorf("prag za %s (%s) mora biti viši od praga za %s (%s)",
+				t.label, pragUPoruci(*t.value), prevLabel, pragUPoruci(*prevValue))
 		}
 		prevLabel, prevValue = t.label, t.value
 	}
 
 	return provjeriUmjerenje(station)
+}
+
+// pragUPoruci je prag s jedinicom: „350 cm”, a kota „112,50 m n. J. m.”
+func pragUPoruci(cm int) string {
+	if models.JeKota(cm) {
+		return models.KotaTekst(cm)
+	}
+	return strconv.Itoa(cm) + " cm"
 }
 
 // visinskiSustavi su oznake visinskog sustava kote nule s kojima program

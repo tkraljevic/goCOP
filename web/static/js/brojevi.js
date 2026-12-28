@@ -4,14 +4,16 @@
 //
 // data-broj: "broj" (34,5), "koordinata" (45,55), "cijeli" (1200), "godine",
 // "km" (tekst s kilometrom, npr. rkm 12+500), "cm" (350 ili 350 cm) i "prag", koji je cm, ali uz spremljeni broj smije
-// nositi opis.
+// nositi opis. "pragkota" je prag na akumulaciji i retenciji, koji smije biti i
+// kota vode.
 var PORUKE_BROJA = {
   broj: 'Upiši samo broj, bez slova i mjerne jedinice, npr. 34,5.',
   koordinata: 'Upiši samo broj stupnjeva, npr. 45,555, bez slova i znaka °.',
   cijeli: 'Upiši cijeli broj, npr. 1200.',
   godine: 'Upiši cijeli broj godina, npr. 100.',
   cm: 'Upiši samo broj centimetara, npr. 350.',
-  prag: 'Prag je broj centimetara na letvi, npr. 350. Kota u metrima nad morem ne ulazi u stadij obrane.'
+  prag: 'Prag je broj centimetara na letvi, npr. 350. Kota u metrima nad morem ne ulazi u stadij obrane.',
+  pragkota: 'Upiši prag u centimetrima na letvi, npr. 350, ili kao kotu vode u m n. J. m., npr. 112,50.'
 };
 
 // brojIzPolja čita broj istim pravilom kao parseBroj u programu: zadnja
@@ -53,12 +55,13 @@ function porukaBroja(vrsta, upisano, zadano) {
   var v = upisano.trim(), z = (zadano || '').trim();
   if (!v || v === z) return '';
   if (vrsta === 'km') return porukaKm(v);
-  if (vrsta === 'prag' && /^[-+]?\d+$/.test(z)) {
+  if (vrsta === 'pragkota' && brojIzPolja(v.replace(/\s*m(\s*\.?\s*n.*)?$/i, '')) !== null) return '';
+  if (/^prag/.test(vrsta) && /^[-+]?\d+([.,]\d+)?$/.test(z)) {
     var broj = z.replace(/^\+/, ''), bez = v.replace(/^\+/, '');
     if (bez.indexOf(broj + ' ') === 0 || bez.indexOf(broj + '(') === 0) return '';
   }
   var valja;
-  if (vrsta === 'cm' || vrsta === 'prag') valja = /^[-+−]?[\d\s]*\d\s*(cm)?$/i.test(v);
+  if (vrsta === 'cm' || /^prag/.test(vrsta)) valja = /^[-+−]?[\d\s]*\d\s*(cm)?$/i.test(v);
   else if (vrsta === 'godine') valja = /^\d+$/.test(v);
   else if (vrsta === 'cijeli') valja = jeCijeli(v);
   else valja = brojIzPolja(v) !== null;
@@ -107,7 +110,9 @@ function neispravnaPoljaBroja(obrazac) {
   return Array.prototype.filter.call(obrazac.elements, function (p) {
     // skriveno polje čovjek ne vidi i ne može ispraviti; provjeri ga program
     if (!p.dataset || !p.dataset.broj || p.disabled || p.closest('[hidden]')) return false;
-    var poruka = porukaBroja(p.dataset.broj, p.value, p.defaultValue);
+    var vrsta = p.dataset.broj, kvacica = obrazac.elements.akumulacija_retencija;
+    if (vrsta === 'prag' && (p.hasAttribute('data-prima-kotu') || kvacica && kvacica.checked)) vrsta = 'pragkota';
+    var poruka = porukaBroja(vrsta, p.value, p.defaultValue);
     p.setCustomValidity(poruka);
     return poruka !== '';
   });

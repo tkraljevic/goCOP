@@ -95,32 +95,41 @@
     <div class="form-group"></div>
   </div>
   {{end}}
+  {{if not (or .Station.KotaNM .Station.JeAkumulacija)}}
+  <input type="hidden" name="akumulacija_obrazac" value="1">
+  <label class="lob-sklopka">
+    <input type="checkbox" class="prekidac" role="switch" name="akumulacija_retencija" value="1" {{if .Station.AkumulacijaRetencija}}checked{{end}}>
+    <span>Akumulacija ili retencija</span>
+  </label>
+  <p class="form-help mb-0">Vodostaj se tada upisuje u cm na letvi ili kao kota vode u m n. J. m. Za oboje letva treba kotu nule u sustavu Trst. Bez nje se upisuje samo kota.</p>
+  {{end}}
   </section>
 
   <section class="list-kartica">
   <h3>Pragovi obrane od poplava</h3>
   <p class="form-help mt-0 mb-2">
     Broj se čita kao centimetri na letvi i ulazi u izračun stadija obrane.
-    Kota u metrima nad morem (npr. „206,30 m n. m.") ne prima se, jer se po njoj stadij ne može odrediti.
+    {{if .Station.PragUKoti}}Prag smiješ upisati i kao kotu vode u m n. J. m., s decimalama (npr. 112,50).{{else}}Kota u metrima nad morem (npr. „206,30 m n. m.") ne prima se, jer se po njoj stadij ne može odrediti.
+    Primaju je samo akumulacije i retencije.{{end}}
   </p>
   <div class="form-row">
     <div class="form-group">
-      <label class="form-label" for="prep">Pripremno stanje (P) · cm</label>
-      <input type="text" inputmode="numeric" id="prep" name="prep" data-broj="prag" class="form-control" value="{{thresholdInput .Station.Prep}}" placeholder="+600">
+      <label class="form-label" for="prep">Pripremno stanje (P) · {{if .Station.PragUKoti}}cm ili m n. J. m.{{else}}cm{{end}}</label>
+      <input type="text" inputmode="decimal" id="prep" name="prep" data-broj="prag"{{if .Station.PragUKoti}} data-prima-kotu{{end}} class="form-control" value="{{thresholdInput .Station.Prep}}" placeholder="+600">
     </div>
     <div class="form-group">
-      <label class="form-label" for="regular">Redovna obrana (R) · cm</label>
-      <input type="text" inputmode="numeric" id="regular" name="regular" data-broj="prag" class="form-control" value="{{thresholdInput .Station.Regular}}" placeholder="+880">
+      <label class="form-label" for="regular">Redovna obrana (R) · {{if .Station.PragUKoti}}cm ili m n. J. m.{{else}}cm{{end}}</label>
+      <input type="text" inputmode="decimal" id="regular" name="regular" data-broj="prag"{{if .Station.PragUKoti}} data-prima-kotu{{end}} class="form-control" value="{{thresholdInput .Station.Regular}}" placeholder="+880">
     </div>
   </div>
   <div class="form-row">
     <div class="form-group">
-      <label class="form-label" for="emergency">Izvanredna obrana (I) · cm</label>
-      <input type="text" inputmode="numeric" id="emergency" name="emergency" data-broj="prag" class="form-control" value="{{thresholdInput .Station.Emergency}}" placeholder="+980">
+      <label class="form-label" for="emergency">Izvanredna obrana (I) · {{if .Station.PragUKoti}}cm ili m n. J. m.{{else}}cm{{end}}</label>
+      <input type="text" inputmode="decimal" id="emergency" name="emergency" data-broj="prag"{{if .Station.PragUKoti}} data-prima-kotu{{end}} class="form-control" value="{{thresholdInput .Station.Emergency}}" placeholder="+980">
     </div>
     <div class="form-group">
-      <label class="form-label" for="state">Izvanredno stanje (IS) · cm</label>
-      <input type="text" inputmode="numeric" id="state" name="state" data-broj="prag" class="form-control" value="{{thresholdInput .Station.State}}" placeholder="+1080">
+      <label class="form-label" for="state">Izvanredno stanje (IS) · {{if .Station.PragUKoti}}cm ili m n. J. m.{{else}}cm{{end}}</label>
+      <input type="text" inputmode="decimal" id="state" name="state" data-broj="prag"{{if .Station.PragUKoti}} data-prima-kotu{{end}} class="form-control" value="{{thresholdInput .Station.State}}" placeholder="+1080">
     </div>
   </div>
 

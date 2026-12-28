@@ -211,6 +211,72 @@ func (t Threshold) UKnjizi() *int {
 	return t.Cm
 }
 
+// ZaPolje je prag kako stoji u polju obrasca: „+350”, kota kao „112,50”, a bez
+// broja izvorni zapis.
+func (t Threshold) ZaPolje() string {
+	switch {
+	case t.Cm == nil:
+		return t.Raw
+	case JeKota(*t.Cm):
+		return metri(*t.Cm)
+	}
+	return fmt.Sprintf("%+d", *t.Cm)
+}
+
+// PragUKoti javlja smije li prag letve biti kota vode
+func (s Station) PragUKoti() bool {
+	return s.KotaNM || s.JeAkumulacija() || s.UpisujeKotu() && slices.Contains(s.JediniceUpisa(), JedinicaM)
+}
+
+// PragIzUnosa provjeri broj upisan u polje praga i vrati prag koji se sprema:
+// cm na letvi, a bez kote nule kotu u cm. uMetrima znači da je upisan s
+// decimalama ili s oznakom metara. Kota smije stajati samo na letvi koja je i
+// za vodostaj prima, inače se s vodostajem ne da usporediti.
+func (s Station) PragIzUnosa(v float64, uMetrima bool) (int, error) {
+	cm := int(math.Round(v))
+	if uMetrima {
+		cm = int(math.Round(v * 100))
+	}
+	nula, imaNulu := s.NulaTrstCm()
+	switch {
+	case s.KotaNM || s.JeAkumulacija():
+		return cm, nil
+	case !s.PragUKoti():
+		return cm, s.pragNijeKota(cm, uMetrima)
+	case uMetrima && !JeKota(cm):
+		return 0, errors.New("a kota vode je od 50 do 400 m")
+	case uMetrima && imaNulu:
+		if !VodostajURasponu(float64(cm-nula), false) {
+			return 0, fmt.Errorf("a to bi bilo %s cm na letvi, što nije moguće. Provjeri broj i kotu nule letve (%s)", cijeliHR(cm-nula), KotaTekst(nula))
+		}
+		return cm - nula, nil
+	case JeKota(cm) && imaNulu:
+		return 0, errors.New("a to izgleda kao kota vode. Kotu upiši u metrima, npr. " + metri(cm))
+	case !JeKota(cm) && !imaNulu:
+		return 0, errors.New("a letva nema kotu nule, pa se prag upisuje kao kota vode u " + JedinicaKote + ", npr. " + s.primjerKote())
+	}
+	return cm, nil
+}
+
+// pragNijeKota je greška za prag upisan kao kota na letvi koja je ne prima
+func (s Station) pragNijeKota(cm int, uMetrima bool) error {
+	const uCm = "upiši prag u centimetrima na letvi, npr. 350"
+	switch {
+	case !JeKota(cm) && uMetrima:
+		return errors.New("a prag je cijeli broj centimetara na letvi, npr. 350")
+	case !JeKota(cm):
+		return nil
+	case s.UpisujeKotu():
+		return errors.New("a to je kota vode. Letva nema kotu nule u Trstu, a uređaj šalje centimetre: " + uCm)
+	}
+	sto := "a to su metri nad morem"
+	if !uMetrima {
+		sto = "a to izgleda kao kota vode"
+	}
+	return errors.New(sto + ". Prag se uspoređuje s vodostajem na letvi, pa po koti nema stadija obrane: " + uCm +
+		". Kotu prima samo letva s uključenom kvačicom „Akumulacija ili retencija”")
+}
+
 // JeKota javlja je li vodostaj očitanja kota vode: letva nema kotu nule u
 // Trstu, pa se nije dao preračunati u centimetre.
 func (r Reading) JeKota() bool {
