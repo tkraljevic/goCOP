@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -19,13 +20,25 @@ type jutarnjiVeze struct {
 	sito    func() SitoIzvoza
 	oznake  func(ctx context.Context, letva string) ([]models.KvarUredjaja, error)
 	blagdan func(ctx context.Context) (obracun.Kalendar, error)
+	objekti objektiPodrucja
 }
 
-// SetJutarnji daje izvozu jutarnjih vodostaja sito kvarova, ručne oznake kvara
-// i kalendar blagdana.
+// objektiPodrucja čita objekte kojima je sektor ili branjeno područje (0 = cijeli
+// sektor) matično.
+type objektiPodrucja func(ctx context.Context, sektor string, podrucje int) ([]models.Structure, error)
+
+// SetJutarnji daje izvozu jutarnjih vodostaja sito kvarova, ručne oznake kvara,
+// kalendar blagdana i registar objekata.
 func (h *StationsHandler) SetJutarnji(sito func() SitoIzvoza, oznake func(context.Context, string) ([]models.KvarUredjaja, error),
-	blagdan func(context.Context) (obracun.Kalendar, error)) {
-	h.jutarnji = jutarnjiVeze{sito: sito, oznake: oznake, blagdan: blagdan}
+	blagdan func(context.Context) (obracun.Kalendar, error), objekti objektiPodrucja) {
+	h.jutarnji = jutarnjiVeze{sito: sito, oznake: oznake, blagdan: blagdan, objekti: objekti}
+}
+
+func (s *Server) maticniObjekti(ctx context.Context, sektor string, podrucje int) ([]models.Structure, error) {
+	if s.structureService == nil {
+		return nil, nil
+	}
+	return s.structureService.ListMaticne(ctx, sektor, podrucje, "", "")
 }
 
 // izborJutra je ono što je u obrascu odabrano, provjereno prema registru.
@@ -55,17 +68,15 @@ func (h *StationsHandler) JutarnjiXLSX(w http.ResponseWriter, r *http.Request) {
 	}
 	iz := h.izvoriJutra()
 	if iz.arhiva == nil {
-		t.Napomene = append(t.Napomene, napomenaBezArhive(t.Stalna))
+		t.Napomene = append(t.Napomene, napomenaBezArhive(t.Stupci))
 	}
 	procitajJutra(ctx, iz, &t)
 	if ctx.Err() != nil {
 		return // preglednik je odustao
 	}
-	if !t.Stalna {
-		if err := t.izostaviPrazne(iz.arhiva != nil); err != nil {
-			redirectWith(w, r, "/stations", "error", "Tablica nije složena: "+err.Error()+".")
-			return
-		}
+	if err := t.izostaviPrazne(iz.arhiva != nil); err != nil {
+		redirectWith(w, r, "/stations", "error", "Tablica nije složena: "+err.Error()+".")
+		return
 	}
 	var sektor *models.Sector
 	if h.sektor != nil && izbor.Podrucje.Sektor != "" {
@@ -75,11 +86,11 @@ func (h *StationsHandler) JutarnjiXLSX(w http.ResponseWriter, r *http.Request) {
 }
 
 // napomenaBezArhive kaže što u tablici može nedostajati kad arhiva nije
-// otvorena; bez stalnih stupaca to može biti i cijela letva.
-func napomenaBezArhive(stalna bool) string {
-	nedostaje := "starijih dana i letava"
-	if stalna {
-		nedostaje = "starijih dana"
+// otvorena; kad svi stupci nisu stalni, to može biti i cijela letva.
+func napomenaBezArhive(stupci []stupacJutra) string {
+	nedostaje := "starijih dana"
+	if slices.ContainsFunc(stupci, func(s stupacJutra) bool { return !s.Stalna }) {
+		nedostaje += " i letava"
 	}
 	return "Arhiva vodostaja na ovom računalu nije otvorena, pa " + nedostaje + " u tablici može nedostajati."
 }
@@ -88,7 +99,7 @@ func napomenaBezArhive(stalna bool) string {
 func (h *StationsHandler) izborJutra(r *http.Request, sada time.Time) (izborJutra, error) {
 	q := r.URL.Query()
 	izbor := izborJutra{Tablica: q.Get("tablica")}
-	if izbor.Tablica != tablicaMjerodavne && izbor.Tablica != tablicaRijeke {
+	if !slices.ContainsFunc(tabliceJutra, func(o OpcijaJutra) bool { return o.Vrijednost == izbor.Tablica }) {
 		return izbor, errors.New("odaberi letve")
 	}
 	var err error
@@ -97,7 +108,7 @@ func (h *StationsHandler) izborJutra(r *http.Request, sada time.Time) (izborJutr
 	}
 	sektori, podrucja := h.sektoriIPodrucja()
 	var ok bool
-	if izbor.Podrucje, ok = podrucjeIz(q.Get("podrucje"), sektori, podrucja); !ok && izbor.Tablica == tablicaMjerodavne {
+	if izbor.Podrucje, ok = podrucjeIz(q.Get("podrucje"), sektori, podrucja); !ok && izbor.Tablica != tablicaRijeke {
 		return izbor, errors.New("odaberi područje")
 	}
 	return izbor, nil
@@ -108,25 +119,24 @@ var errRegistarJutra = errors.New("registar letava trenutno se ne može pročita
 // tablicaJutra slaže zaglavlje tablice: letve, dane i neradne dane, još bez
 // vodostaja.
 func (h *StationsHandler) tablicaJutra(ctx context.Context, izbor izborJutra) (tablicaJutra, error) {
-	t := tablicaJutra{Razdoblje: izbor.Razdoblje}
+	t := tablicaJutra{Podnaslov: izbor.naslov(), Razdoblje: izbor.Razdoblje, Zajednicka: izbor.Tablica == tablicaRijeke}
 	postaje, err := h.stationService.ListStations(ctx, "", "", "", false)
 	if err != nil {
 		log.Printf("jutarnji vodostaji: letve: %v", err)
 		return t, errRegistarJutra
 	}
-	var letve []letvaJutra
-	if izbor.Tablica == tablicaRijeke {
-		var nema []string
-		letve, nema = letveNaRijekama(postaje)
-		t.Podnaslov, t.Stalna = "Mura, Drava i Dunav", true
-		if len(nema) > 0 {
-			t.Napomene = append(t.Napomene, "U registru nema letava sa šiframa: "+strings.Join(nema, ", ")+".")
-		}
-	} else {
-		t.Podnaslov, t.Dionice = "Mjerodavne letve, "+izbor.Podrucje.Naziv, true
-		if letve, err = h.letvePodrucja(ctx, izbor.Podrucje, postaje); err != nil {
+	var podrucne []letvaJutra
+	if !t.Zajednicka {
+		if podrucne, err = h.letvePodrucja(ctx, izbor, postaje); err != nil {
 			return t, err
 		}
+	}
+	letve, nema, err := odaberiLetve(izbor.Tablica, postaje, podrucne)
+	if err != nil {
+		return t, err
+	}
+	if len(nema) > 0 {
+		t.Napomene = append(t.Napomene, "U registru nema letava sa šiframa: "+strings.Join(nema, ", ")+".")
 	}
 	for _, l := range letve {
 		t.Stupci = append(t.Stupci, stupacJutra{letvaJutra: l})
@@ -136,9 +146,11 @@ func (h *StationsHandler) tablicaJutra(ctx context.Context, izbor izborJutra) (t
 	return t, nil
 }
 
-// letvePodrucja su mjerodavne letve sektora ili branjenog područja. Bez
-// ijedne vraća grešku.
-func (h *StationsHandler) letvePodrucja(ctx context.Context, p podrucjeJutra, postaje []models.Station) ([]letvaJutra, error) {
+// letvePodrucja su letve odabranog sektora ili branjenog područja, redom niz
+// vodu: one uz dionice, a kad nisu odabrane samo mjerodavne, i one na crpnim
+// stanicama i ustavama. Mali vodotoci cijelog sektora slažu se po područjima.
+func (h *StationsHandler) letvePodrucja(ctx context.Context, izbor izborJutra, postaje []models.Station) ([]letvaJutra, error) {
+	p := izbor.Podrucje
 	dionice, err := h.sectionService.ListSections(p.Sektor, p.Podrucje, "")
 	if err != nil {
 		log.Printf("jutarnji vodostaji: dionice: %v", err)
@@ -149,11 +161,25 @@ func (h *StationsHandler) letvePodrucja(ctx context.Context, p podrucjeJutra, po
 		log.Printf("jutarnji vodostaji: vode: %v", err)
 		return nil, errRegistarJutra
 	}
-	letve := mjerodavneLetve(postaje, dionice, vode)
-	if len(letve) == 0 {
-		return nil, errors.New("na odabranom području nijedna letva nije vezana uz dionicu")
+	objekti, err := h.objektiJutra(ctx, izbor)
+	if err != nil {
+		log.Printf("jutarnji vodostaji: objekti: %v", err)
+		return nil, errRegistarJutra
 	}
-	return letve, nil
+	poPodrucjima := izbor.Tablica == tablicaMali && p.Podrucje == 0
+	return podrucneLetve(postaje, dionice, objekti, vode, poPodrucjima), nil
+}
+
+// objektiJutra su crpne stanice i ustave odabranog područja; za tablicu
+// mjerodavnih letava nijedna.
+func (h *StationsHandler) objektiJutra(ctx context.Context, izbor izborJutra) ([]models.Structure, error) {
+	if izbor.Tablica == tablicaMjerodavne || h.jutarnji.objekti == nil {
+		return nil, nil
+	}
+	objekti, err := h.jutarnji.objekti(ctx, izbor.Podrucje.Sektor, izbor.Podrucje.Podrucje)
+	return slices.DeleteFunc(objekti, func(o models.Structure) bool {
+		return o.Kind != models.StructureKindPumpingStation && o.Kind != models.StructureKindSluice
+	}), err
 }
 
 // upisiNeradne daje tablici kalendar iz postavki. Kad se blagdani ne daju
@@ -219,11 +245,29 @@ func procitajJutra(ctx context.Context, iz izvoriJutra, t *tablicaJutra) {
 	wg.Wait()
 }
 
+// naslov je podnaslov tablice: koje su letve u njoj i, osim u zajedničkoj, za
+// koje područje.
+func (i izborJutra) naslov() string {
+	switch i.Tablica {
+	case tablicaMjerodavne:
+		return "Mjerodavne letve, " + i.Podrucje.Naziv
+	case tablicaRijeke:
+		return "Mura, Drava i Dunav"
+	}
+	n := slices.IndexFunc(tabliceJutra, func(o OpcijaJutra) bool { return o.Vrijednost == i.Tablica })
+	return tabliceJutra[n].Naziv + ", " + i.Podrucje.Naziv
+}
+
 // imeJutara je ime datoteke: „jutarnji-vodostaji-bp-16-2026-12.xlsx”.
 func imeJutara(izbor izborJutra) string {
-	podrucje := izbor.Podrucje.Oznaka
-	if izbor.Tablica == tablicaRijeke {
-		podrucje = "mura-drava-dunav"
+	letve := izbor.Tablica
+	switch letve {
+	case tablicaMjerodavne:
+		letve = izbor.Podrucje.Oznaka
+	case tablicaRijeke:
+		letve = "mura-drava-dunav"
+	case tablicaMali:
+		letve += "-" + izbor.Podrucje.Oznaka
 	}
-	return "jutarnji-vodostaji-" + podrucje + "-" + izbor.Razdoblje.Oznaka + ".xlsx"
+	return "jutarnji-vodostaji-" + letve + "-" + izbor.Razdoblje.Oznaka + ".xlsx"
 }

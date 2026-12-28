@@ -3,11 +3,10 @@ package web
 import (
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
+	"unicode"
 
 	"gocop/internal/hydro"
 	"gocop/internal/models"
@@ -33,16 +32,24 @@ type stupacJutra struct {
 
 // tablicaJutra je sve što ide u datoteku.
 type tablicaJutra struct {
-	Podnaslov string // „BP 16 …” ili „Mura, Drava i Dunav”
-	Razdoblje razdobljeJutra
-	Stupci    []stupacJutra
-	Dionice   bool // redak s dionicama
-	Stalna    bool // letva ima stupac i kad nema nijedno jutro
-	Neradni   func(time.Time) bool
-	Napomene  []string // napomene o cijeloj tablici
+	Podnaslov  string // „Mjerodavne letve, BP 16 …” ili „Mura, Drava i Dunav”
+	Zajednicka bool   // „Mura, Drava i Dunav”, ista za svako područje
+	Razdoblje  razdobljeJutra
+	Stupci     []stupacJutra
+	Neradni    func(time.Time) bool
+	Napomene   []string // napomene o cijeloj tablici
+	raspored   straniceJutara
 	// Izostavljeni su letve bez ijednog jutra: nemaju stupac, nego pišu ispod
 	// tablice
 	Izostavljeni []stupacJutra
+}
+
+// poPodrucjima javlja da su stupci složeni po branjenim područjima.
+func (t tablicaJutra) poPodrucjima() bool { return len(t.Stupci) > 0 && t.Stupci[0].Podrucje > 0 }
+
+// imaDionice javlja da je bar jedna letva vezana uz dionicu.
+func (t tablicaJutra) imaDionice() bool {
+	return slices.ContainsFunc(t.Stupci, func(s stupacJutra) bool { return len(s.Dionice) > 0 })
 }
 
 // bezJutra javlja da letva u cijelom razdoblju nema nijedan jutarnji vodostaj.
@@ -56,20 +63,22 @@ func (s stupacJutra) imaIzuzeto() bool {
 	return slices.ContainsFunc(s.Jutra, func(j jutroDana) bool { return j.Izuzeto })
 }
 
-// izostaviPrazne miče stupce letava bez ijednog jutra. Gleda cijelo razdoblje,
+// izostaviPrazne miče stupce letava bez ijednog jutra, osim stalnih i onih
+// kojima letva s druge strane istog objekta ima jutro. Gleda cijelo razdoblje,
 // pa svi listovi knjige imaju iste stupce. Kad ne ostane nijedna letva, vraća
 // grešku: rečenicu za korisnika.
 func (t *tablicaJutra) izostaviPrazne(imaArhive bool) error {
+	parImaJutro := paroviSJutrom(t.Stupci)
 	var ostaju []stupacJutra
 	for _, s := range t.Stupci {
-		if s.bezJutra() {
+		if !s.Stalna && !parImaJutro[s.Par] && s.bezJutra() {
 			t.Izostavljeni = append(t.Izostavljeni, s)
 		} else {
 			ostaju = append(ostaju, s)
 		}
 	}
 	t.Stupci = ostaju
-	if len(ostaju) > 0 {
+	if len(ostaju) > 0 || len(t.Izostavljeni) == 0 {
 		return nil
 	}
 	razlog := "u tom razdoblju nijedna od odabranih letava nema jutarnji vodostaj"
@@ -82,9 +91,33 @@ func (t *tablicaJutra) izostaviPrazne(imaArhive bool) error {
 	return errors.New(razlog)
 }
 
-// knjigaJutara slaže listove: za godinu po jedan za svaki mjesec i godišnji
-// na kraju, inače jedan.
+// paroviSJutrom su parovi (letvaJutra.Par) u kojima bar jedna letva ima jutro.
+func paroviSJutrom(stupci []stupacJutra) map[string]bool {
+	out := map[string]bool{}
+	for _, s := range stupci {
+		if s.Par != "" && !s.bezJutra() {
+			out[s.Par] = true
+		}
+	}
+	return out
+}
+
+// knjigaJutara slaže knjigu za A4, a kad na jednu stranicu A4 ne bi stala uz
+// čitljiva slova, za A3.
 func knjigaJutara(t tablicaJutra, z ZaglavljeIzvoza) *xlsxw.Knjiga {
+	if t.Zajednicka {
+		return t.knjiga(z, papirZajednicke)
+	}
+	if k := t.knjiga(z, papirA4); naJednojStranici(k) {
+		return k
+	}
+	return t.knjiga(z, papirA3)
+}
+
+// knjiga slaže listove: za godinu po jedan za svaki mjesec i godišnji na kraju,
+// inače jedan.
+func (t tablicaJutra) knjiga(z ZaglavljeIzvoza, papir papirJutara) *xlsxw.Knjiga {
+	t.raspored = t.stranice(papir)
 	k := &xlsxw.Knjiga{LogoPNG: z.LogoPNG}
 	if !t.Razdoblje.Godina {
 		t.listDana(k, z, t.Razdoblje.Naziv, 0, len(t.Razdoblje.Dani))
@@ -114,84 +147,57 @@ func mjeseciDana(dani []time.Time) [][2]int {
 const najmanjeStupacaJutra = 9
 
 const (
-	sirinaDana    = 13.0
-	najuzaLetva   = 8.0    // u uži stupac ne stane kota nule s tri decimale
-	najviseTocaka = 1000.0 // viša tablica ide na više stranica: sabijena na jednu ne bi se dala čitati
-	najviseZnaka  = 270.0  // isto za širinu, u znakovima širine stupca
-	visinaRetka   = 13.5
+	sirinaDana  = 13.0
+	najuzaLetva = 8.0 // u uži stupac ne stane kota nule s tri decimale
+	visinaRetka = 13.5
+	// godišnji list ima 42 retka mjeseci, pa su malo niži da stane na stranicu
+	visinaMjeseca = 12.0
 )
 
 // noviList otvara list sa širinama stupaca, memorandumom i zaglavljem letava.
-// Vraća i broj stupaca koji stanu na prvu stranicu: preko njih idu naslov i
-// napomene.
-func (t tablicaJutra) noviList(k *xlsxw.Knjiga, z ZaglavljeIzvoza, naziv, objasnjenje string) (*xlsxw.List, int) {
+func (t tablicaJutra) noviList(k *xlsxw.Knjiga, z ZaglavljeIzvoza, naziv, objasnjenje string) *xlsxw.List {
 	l := k.NoviList(naziv)
 	l.Vodoravno = true
-	l.Sirine = []float64{sirinaDana}
-	for i := range t.Stupci {
-		l.Sirine = append(l.Sirine, t.sirinaStupca(i))
-	}
-	for len(l.Sirine) < najmanjeStupacaJutra {
-		l.Sirine = append(l.Sirine, 9)
-	}
-	stupaca := stupacaPrveStranice(l.Sirine)
-	if stupaca < len(l.Sirine) {
-		l.USirinu = stranicaUSirinu(l.Sirine)
-		l.PonoviStupce(1)
-	}
-	zaglavljeLista(l, z, naslovJutara+" · "+naziv, t.Podnaslov+". "+objasnjenje, stupaca)
+	l.Sirine = t.raspored.Sirine
+	zaglavljeLista(l, z, naslovJutara+" · "+naziv, t.Podnaslov+". "+objasnjenje, t.raspored.prvaStranica())
 	t.zaglavljeLetava(l)
-	return l, stupaca
-}
-
-// stupacaPrveStranice je koliko stupaca sigurno stane na prvu stranicu.
-// Program za tablice smanji ispis samo koliko treba da sve stane na zadani
-// broj stranica, pa se računa s jednakim dijelom letava na svakoj.
-func stupacaPrveStranice(sirine []float64) int {
-	stranica := stranicaUSirinu(sirine)
-	if stranica < 2 {
-		return len(sirine)
-	}
-	stane := sirine[0] + sirinaLetava(sirine)/float64(stranica)
-	zbroj := 0.0
-	for i, s := range sirine {
-		if zbroj += s; zbroj > stane {
-			return i
-		}
-	}
-	return len(sirine)
-}
-
-// stranicaUSirinu je na koliko stranica jednu do druge ide tablica a da se
-// još da čitati; stupac s danima ponavlja se na svakoj.
-func stranicaUSirinu(sirine []float64) int {
-	return int(math.Ceil(sirinaLetava(sirine) / (najviseZnaka - sirine[0])))
-}
-
-// sirinaLetava je zbroj širina stupaca bez stupca s danima.
-func sirinaLetava(sirine []float64) float64 {
-	zbroj := 0.0
-	for _, s := range sirine[1:] {
-		zbroj += s
-	}
-	return zbroj
+	return l
 }
 
 // sirinaStupca je širina stupca letve i u koju stane najdulja riječ imena i
 // dionica, a kad je letva jedina na svojoj vodi, i imena vode.
 func (t tablicaJutra) sirinaStupca(i int) float64 {
-	s, najdulja := t.Stupci[i], 0
+	s, najsira := t.Stupci[i], 0.0
 	rijeci := strings.Fields(imeLetveJutra(s.Letva))
 	if t.jedinaNaVodi(i) {
 		rijeci = append(rijeci, strings.Fields(s.Voda)...)
 	}
-	if t.Dionice {
+	if t.imaDionice() {
 		rijeci = append(rijeci, sazmiDionice(s.Dionice)...)
 	}
 	for _, r := range rijeci {
-		najdulja = max(najdulja, utf8.RuneCountInString(r))
+		najsira = max(najsira, sirinaRijeci(r))
 	}
-	return max(najuzaLetva, float64(najdulja)*1.15+1)
+	return max(najuzaLetva, najsira+1)
+}
+
+// sirinaRijeci je širina podebljane riječi u znakovima širine stupca, malo veća
+// od stvarne: tablica s puno letava na papir stane samo uz uske stupce.
+func sirinaRijeci(r string) float64 {
+	sirina := 0.0
+	for _, z := range r {
+		switch {
+		case strings.ContainsRune("ijlftI.,-()", z):
+			sirina += 0.6
+		case strings.ContainsRune("mwMW", z):
+			sirina += 1.6
+		case unicode.IsUpper(z):
+			sirina += 1.35
+		default:
+			sirina += 1.1
+		}
+	}
+	return sirina
 }
 
 // jedinaNaVodi javlja da ni prethodna ni sljedeća letva nije na istoj vodi.
@@ -209,7 +215,7 @@ func imeLetveJutra(st models.Station) string {
 // imeUNapomeni je ime letve, s vodom u zagradi kad je u tablici više letava
 // tog imena.
 func (s stupacJutra) imeUNapomeni() string {
-	if !s.Dvojnik {
+	if !s.Dvojnik || s.Voda == "" {
 		return imeLetveJutra(s.Letva)
 	}
 	return imeLetveJutra(s.Letva) + " (" + s.Voda + ")"
@@ -226,9 +232,13 @@ func oznaciDvojnike(stupci []stupacJutra) {
 	}
 }
 
-// zaglavljeLetava piše vodu, ime letve i podatke o njoj.
+// zaglavljeLetava piše područje, vodu, ime letve i podatke o njoj.
 func (t tablicaJutra) zaglavljeLetava(l *xlsxw.List) {
-	t.redakVoda(l)
+	prvi := l.Redak()
+	if t.poPodrucjima() {
+		t.redakSkupina(l, "Područje", xlsxw.ZaglavljePodrucja, uIstomPodrucju, stupacJutra.nazivPodrucja)
+	}
+	t.redakSkupina(l, "Voda", xlsxw.Zaglavlje, istaVodaJutra, func(s stupacJutra) string { return s.Voda })
 	r := l.Redak()
 	imena := []xlsxw.Celija{xlsxw.T("Letva", xlsxw.Zaglavlje)}
 	redaka := 1
@@ -239,7 +249,7 @@ func (t tablicaJutra) zaglavljeLetava(l *xlsxw.List) {
 	}
 	l.Dodaj(imena...)
 	l.Visina(r, float64(redaka)*13+4)
-	l.PonoviRetke(r-1, r)
+	l.PonoviRetke(prvi, r)
 	l.Zamrzni = [2]int{r + 1, 1} // pri listanju ostaju imena letava i dani
 
 	t.redakLetava(l, xlsxw.T("Kota nule (m, Trst)", xlsxw.TablicaTekst), kotaNuleJutra)
@@ -249,7 +259,7 @@ func (t tablicaJutra) zaglavljeLetava(l *xlsxw.List) {
 	l.Visina(l.Redak()-1, 27)
 	t.redakLetava(l, xlsxw.T("Najniži zabilježeni", xlsxw.TablicaTekst), func(s stupacJutra) (xlsxw.Celija, bool) { return celijaCm(s.Najnizi) })
 	l.Visina(l.Redak()-1, 27)
-	if t.Dionice {
+	if t.imaDionice() {
 		t.redakDionica(l)
 	}
 	for _, p := range pragoviJutra {
@@ -257,19 +267,22 @@ func (t tablicaJutra) zaglavljeLetava(l *xlsxw.List) {
 	}
 }
 
-// redakVoda piše ime vode, spojeno preko svih njezinih letava.
-func (t tablicaJutra) redakVoda(l *xlsxw.List) {
+// redakSkupina piše naziv zajednički susjednim letvama, spojen preko njihovih
+// stupaca. Skupina koju prelomi stranica piše se na svakoj.
+func (t tablicaJutra) redakSkupina(l *xlsxw.List, naslov string, stil int, ista func(a, b stupacJutra) bool, naziv func(stupacJutra) string) {
 	r := l.Redak()
-	red := []xlsxw.Celija{xlsxw.T("Voda", xlsxw.Zaglavlje)}
+	red := []xlsxw.Celija{xlsxw.T(naslov, xlsxw.Zaglavlje)}
 	redaka := 1
 	for i := 0; i < len(t.Stupci); {
-		j, sirina := i, 0.0
-		for ; j < len(t.Stupci) && istaVodaJutra(t.Stupci[i], t.Stupci[j]); j++ {
-			red = append(red, xlsxw.T("", xlsxw.Zaglavlje))
-			sirina += l.Sirine[j+1]
+		j := i + 1
+		for j < len(t.Stupci) && ista(t.Stupci[i], t.Stupci[j]) && !slices.Contains(t.raspored.Prijelomi, j+1) {
+			j++
 		}
-		red[i+1].Tekst = t.Stupci[i].Voda
-		redaka = max(redaka, redakaPoRijecima(t.Stupci[i].Voda, sirina))
+		red = append(red, xlsxw.T(naziv(t.Stupci[i]), stil))
+		for range j - i - 1 {
+			red = append(red, xlsxw.T("", stil))
+		}
+		redaka = max(redaka, redakaPoRijecima(naziv(t.Stupci[i]), zbrojSirina(l.Sirine[i+1:j+1])))
 		if j-i > 1 {
 			l.Spoji(i+1, r, j, r)
 		}
@@ -279,9 +292,21 @@ func (t tablicaJutra) redakVoda(l *xlsxw.List) {
 	l.Visina(r, float64(redaka)*13+4)
 }
 
-// istaVodaJutra javlja stoje li letve na istoj vodi; dvije vode istog imena
-// razlikuje šifra.
-func istaVodaJutra(a, b stupacJutra) bool { return a.Voda == b.Voda && a.SifraVode == b.SifraVode }
+// istaVodaJutra javlja stoje li letve u istom području na istoj vodi; dvije
+// vode istog imena razlikuje šifra.
+func istaVodaJutra(a, b stupacJutra) bool {
+	return uIstomPodrucju(a, b) && a.Voda == b.Voda && a.SifraVode == b.SifraVode
+}
+
+func uIstomPodrucju(a, b stupacJutra) bool { return a.Podrucje == b.Podrucje }
+
+// istaVodaIliPar javlja da letve pri ispisu ostaju na istoj stranici: na istoj
+// su vodi ili s dvije strane istog objekta.
+func istaVodaIliPar(a, b stupacJutra) bool {
+	return istaVodaJutra(a, b) || a.Par != "" && a.Par == b.Par
+}
+
+func (s stupacJutra) nazivPodrucja() string { return fmt.Sprintf("BP %d", s.Podrucje) }
 
 // redakaPoRijecima je koliko redaka treba tekst u uskoj ćeliji: riječ koja
 // ne stane ide cijela u sljedeći red, što procjena po broju znakova
@@ -289,7 +314,7 @@ func istaVodaJutra(a, b stupacJutra) bool { return a.Voda == b.Voda && a.SifraVo
 func redakaPoRijecima(tekst string, sirina float64) int {
 	redaka, popunjeno := 1, 0.0
 	for _, r := range strings.Fields(tekst) {
-		n := float64(utf8.RuneCountInString(r)) * 1.15
+		n := sirinaRijeci(r)
 		if popunjeno > 0 && popunjeno+1+n > sirina {
 			redaka++
 			popunjeno = 0
@@ -391,7 +416,7 @@ func stilVodostaja(st models.Station, cm float64, inace int) int {
 
 // listDana je list s danima od od do do (bez do) i mjerama ispod njih.
 func (t tablicaJutra) listDana(k *xlsxw.Knjiga, z ZaglavljeIzvoza, naziv string, od, do int) {
-	l, stupaca := t.noviList(k, z, naziv, "Vodostaj u cm oko 7 h. Boja polja je dosegnuti prag obrane, a sivi su vikendi i blagdani.")
+	l := t.noviList(k, z, naziv, "Vodostaj u cm oko 7 h. Boja polja je dosegnuti prag obrane, a sivi su vikendi i blagdani.")
 	for i := od; i < do; i++ {
 		dan := t.Razdoblje.Dani[i]
 		stil, stilDana := xlsxw.TablicaSredina, xlsxw.TablicaSredina
@@ -411,7 +436,7 @@ func (t tablicaJutra) listDana(k *xlsxw.Knjiga, z ZaglavljeIzvoza, naziv string,
 		}
 		l.Dodaj(red...)
 	}
-	t.napomene(l, stupaca, od, do)
+	t.napomene(l, od, do)
 }
 
 // danJutra je „sub 1. 2.”
@@ -449,7 +474,8 @@ func celijaMjere(m mjereJutara, uzmi func(mjereJutara) float64, stil int) xlsxw.
 // listGodine je godišnji list: najviši, najniži i srednji jutarnji vodostaj
 // po mjesecima, pa za godinu do danas ili cijelu.
 func (t tablicaJutra) listGodine(k *xlsxw.Knjiga, z ZaglavljeIzvoza) {
-	l, stupaca := t.noviList(k, z, "Godina "+t.Razdoblje.Naziv, napomenaGodineJutara)
+	l := t.noviList(k, z, "Godina "+t.Razdoblje.Naziv, napomenaGodineJutara)
+	prvi := l.Redak()
 	mjeseci := map[time.Month][2]int{}
 	for _, m := range mjeseciDana(t.Razdoblje.Dani) {
 		mjeseci[t.Razdoblje.Dani[m[0]].Month()] = m
@@ -459,7 +485,7 @@ func (t tablicaJutra) listGodine(k *xlsxw.Knjiga, z ZaglavljeIzvoza) {
 		for range len(l.Sirine) - 1 {
 			naslov = append(naslov, xlsxw.T("", xlsxw.SazetakNaslov))
 		}
-		l.Spoji(0, l.Redak(), stupaca-1, l.Redak())
+		l.Spoji(0, l.Redak(), t.raspored.prvaStranica()-1, l.Redak())
 		l.Dodaj(naslov...)
 		for mj := time.January; mj <= time.December; mj++ {
 			raspon := mjeseci[mj]
@@ -479,31 +505,24 @@ func (t tablicaJutra) listGodine(k *xlsxw.Knjiga, z ZaglavljeIzvoza) {
 		}
 		l.Dodaj(red...)
 	}
-	t.napomene(l, stupaca, 0, 0)
+	for r := prvi; r < l.Redak(); r++ {
+		l.Visina(r, visinaMjeseca)
+	}
+	t.napomene(l, 0, 0)
 }
 
 // napomene piše ispod tablice što u njoj treba znati; zamjene samo za dane od
-// od do do. Lista koja je dovoljno niska stane cijela na jednu stranicu.
-func (t tablicaJutra) napomene(l *xlsxw.List, stupaca, od, do int) {
+// od do do. S njima je list gotov, pa se postavlja i ispis.
+func (t tablicaJutra) napomene(l *xlsxw.List, od, do int) {
 	l.Dodaj()
 	l.Visina(l.Redak()-1, 6)
-	sirina := 0.0
-	for _, s := range l.Sirine[:stupaca] {
-		sirina += s
-	}
+	stupaca := t.raspored.prvaStranica()
+	sirina := zbrojSirina(l.Sirine[:stupaca])
 	sve := slices.Concat(t.napomeneIzostavljenih(), zamjeneJutara(t.Stupci, t.Razdoblje.Dani, od, do), napomeneRupa(t.Stupci), t.Napomene, napomeneLetava(t.Stupci))
 	for _, n := range sve {
 		napomenaLista(l, n, stupaca, visinaTeksta(n, int(sirina*1.15), 14, 0))
 	}
-	visina := 0.0
-	for r := range l.Redak() {
-		h, zadana := l.VisinaRetka(r)
-		if !zadana {
-			h = visinaRetka
-		}
-		visina += h
-	}
-	l.NaStranicu = visina <= najviseTocaka
+	t.raspored.postaviIspis(l)
 }
 
 // napomeneIzostavljenih navode letve bez stupca, svaku jednom: prvo one bez
@@ -514,14 +533,37 @@ func (t tablicaJutra) napomeneIzostavljenih() []string {
 		bez = "Bez jutarnjeg vodostaja u " + t.Razdoblje.Naziv + " godini"
 	}
 	var out []string
-	if imena := imenaLetava(t.Izostavljeni, func(s stupacJutra) bool { return !s.imaIzuzeto() }); imena != "" {
+	if imena := popisPoPodrucjima(t.Izostavljeni, func(stupci []stupacJutra) string {
+		return imenaLetava(stupci, func(s stupacJutra) bool { return !s.imaIzuzeto() })
+	}); imena != "" {
 		out = append(out, bez+": "+saTockom(imena))
 	}
 	dani := t.Razdoblje.Dani
-	if popis := daniPoLetvama(t.Izostavljeni, dani, 0, len(dani), func(j jutroDana) (string, bool) { return "", j.Izuzeto }); popis != "" {
+	if popis := popisPoPodrucjima(t.Izostavljeni, func(stupci []stupacJutra) string {
+		return daniPoLetvama(stupci, dani, 0, len(dani), func(j jutroDana) (string, bool) { return "", j.Izuzeto })
+	}); popis != "" {
 		out = append(out, bez+", jer je mjerni uređaj bio u kvaru ili vodostaj nije pouzdan: "+saTockom(popis))
 	}
 	return out
+}
+
+// popisPoPodrucjima slaže popis letava, a kad su složene po područjima, uz
+// svaki dio piše koje je: „BP 16: Batina; BP 17: Luka, Brod”.
+func popisPoPodrucjima(stupci []stupacJutra, popis func([]stupacJutra) string) string {
+	var out []string
+	for od := 0; od < len(stupci); {
+		do := od + 1
+		for do < len(stupci) && uIstomPodrucju(stupci[od], stupci[do]) {
+			do++
+		}
+		if tekst := popis(stupci[od:do]); tekst != "" && stupci[od].Podrucje > 0 {
+			out = append(out, stupci[od].nazivPodrucja()+": "+tekst)
+		} else if tekst != "" {
+			out = append(out, tekst)
+		}
+		od = do
+	}
+	return strings.Join(out, "; ")
 }
 
 // zamjeneJutara navodi dane za koje oko 7 h nije bilo očitanja, pa je upisano

@@ -78,6 +78,7 @@ const (
 	StadijRedovno          = 42
 	StadijIzvanredno       = 43
 	StadijIzvanrednoStanje = 44
+	ZaglavljePodrucja      = 45 // branjeno područje iznad svojih stupaca, u debljem okviru
 )
 
 // StilOznake je stil ćelije s oznakom modela: s, d, ds ili p; za drugo
@@ -167,7 +168,8 @@ type List struct {
 	Vodoravno   bool            // ispis vodoravno, cijela širina na jednu stranicu
 	Uspravno    bool            // ispis uspravno, cijela širina na jednu stranicu
 	NaStranicu  bool            // uz Vodoravno ili Uspravno: i cijela visina stane na jednu stranicu
-	USirinu     int             // uz Vodoravno ili Uspravno: na koliko stranica jednu do druge ide širina; 0 = jedna
+	A3          bool            // ispis na A3; inače na A4
+	Postotak    int             // veličina ispisa u postocima, umjesto prilagođavanja stranici; 0 = prilagodi
 	LogoStupaca int             // koliko stupaca slijeva logotip smije zauzeti; 0 = jedan
 	Podnozje    string          // podnožje ispisa; &P i &N su broj stranice i ukupno
 	Grafovi     []Graf          // Excelovi grafovi na listu
@@ -175,7 +177,13 @@ type List struct {
 	Zamrzni     [2]int          // koliko redaka i stupaca stoji pri pomicanju; 0 = ništa
 	ponovi      [2]int          // redci zaglavlja koji se ponavljaju na svakoj stranici (1-based), 0 = nema
 	ponoviStup  int             // koliko se prvih stupaca ponavlja na svakoj stranici, 0 = nijedan
+	prijelomi   []int           // stupci (0-based) ispred kojih počinje nova stranica
 }
+
+// PrelomiIspred zadaje stupce (0-based) ispred kojih pri ispisu počinje nova
+// stranica. Dok ispis prilagođava stranici, Excel te prijelome ne gleda, pa uz
+// njih treba zadati Postotak.
+func (l *List) PrelomiIspred(stupci ...int) { l.prijelomi = stupci }
 
 // PonoviRetke zadaje retke (0-based, uključivo) koji se pri ispisu ponavljaju
 // na vrhu svake stranice
@@ -445,11 +453,12 @@ const stilovi = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSh
 	`<fill><patternFill patternType="solid"><fgColor rgb="FFFEF9C3"/><bgColor indexed="64"/></patternFill></fill>` +
 	`<fill><patternFill patternType="solid"><fgColor rgb="FFFFEDD5"/><bgColor indexed="64"/></patternFill></fill>` +
 	`<fill><patternFill patternType="solid"><fgColor rgb="FFDC2626"/><bgColor indexed="64"/></patternFill></fill></fills>` +
-	`<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border>` +
+	`<borders count="4"><border><left/><right/><top/><bottom/><diagonal/></border>` +
 	`<border><left style="thin"><color rgb="FF999999"/></left><right style="thin"><color rgb="FF999999"/></right><top style="thin"><color rgb="FF999999"/></top><bottom style="thin"><color rgb="FF999999"/></bottom><diagonal/></border>` +
-	`<border><left style="thin"><color rgb="FF999999"/></left><right style="thin"><color rgb="FF999999"/></right><top style="medium"><color rgb="FF333333"/></top><bottom style="thin"><color rgb="FF999999"/></bottom><diagonal/></border></borders>` +
+	`<border><left style="thin"><color rgb="FF999999"/></left><right style="thin"><color rgb="FF999999"/></right><top style="medium"><color rgb="FF333333"/></top><bottom style="thin"><color rgb="FF999999"/></bottom><diagonal/></border>` +
+	`<border><left style="medium"><color rgb="FF333333"/></left><right style="medium"><color rgb="FF333333"/></right><top style="medium"><color rgb="FF333333"/></top><bottom style="medium"><color rgb="FF333333"/></bottom><diagonal/></border></borders>` +
 	`<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-	`<cellXfs count="45">` +
+	`<cellXfs count="46">` +
 	`<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center"/></xf>` + // 0
 	`<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>` + // 1
 	`<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>` + // 2
@@ -495,12 +504,13 @@ const stilovi = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSh
 	`<xf numFmtId="0" fontId="9" fillId="11" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` + // 42
 	`<xf numFmtId="0" fontId="10" fillId="12" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` + // 43
 	`<xf numFmtId="0" fontId="7" fillId="13" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` + // 44
+	`<xf numFmtId="0" fontId="1" fillId="2" borderId="3" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>` + // 45
 	`</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
 
 func (l *List) xml(crtez bool) string {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`)
-	if l.Vodoravno || l.Uspravno {
+	if l.prilagodi() {
 		b.WriteString(`<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>`)
 	}
 	if r, c := l.Zamrzni[0], l.Zamrzni[1]; r > 0 || c > 0 {
@@ -580,6 +590,7 @@ func (l *List) xml(crtez bool) string {
 	if l.Podnozje != "" {
 		fmt.Fprintf(&b, `<headerFooter><oddFooter>%s</oddFooter></headerFooter>`, esc(l.Podnozje))
 	}
+	b.WriteString(l.prijelomiStupaca())
 	if crtez {
 		b.WriteString(`<drawing r:id="rIdD"/>`)
 	}
@@ -587,22 +598,43 @@ func (l *List) xml(crtez bool) string {
 	return b.String()
 }
 
-// postavStranice je oblik stranice za ispis na A4: položeno ili uspravno sa
-// širinom na jednu stranicu ili na USirinu njih, a uz NaStranicu i s cijelom
-// visinom na jednu.
+// prilagodi javlja da se ispis smanjuje na širinu stranice.
+func (l *List) prilagodi() bool { return (l.Vodoravno || l.Uspravno) && l.Postotak == 0 }
+
+// postavStranice je oblik stranice za ispis: papir, smjer i veličina. Uz
+// Vodoravno i Uspravno širina ide na jednu stranicu, a uz NaStranicu i visina;
+// Postotak zadaje veličinu bez prilagođavanja.
 func (l *List) postavStranice() string {
-	smjer := "portrait"
+	papir, smjer, velicina := "9", "portrait", ""
+	if l.A3 {
+		papir = "8"
+	}
 	if l.Vodoravno {
 		smjer = "landscape"
 	}
-	if !l.Vodoravno && !l.Uspravno {
-		return `<pageSetup paperSize="9" orientation="` + smjer + `"/>`
+	switch {
+	case l.Postotak > 0:
+		velicina = ` scale="` + strconv.Itoa(l.Postotak) + `"`
+	case l.prilagodi() && l.NaStranicu:
+		velicina = ` fitToWidth="1" fitToHeight="1"`
+	case l.prilagodi():
+		velicina = ` fitToWidth="1" fitToHeight="0"` // visina na koliko god stranica treba
 	}
-	visina := "0" // koliko god stranica treba
-	if l.NaStranicu {
-		visina = "1"
+	return `<pageSetup paperSize="` + papir + `" orientation="` + smjer + `"` + velicina + `/>`
+}
+
+// prijelomiStupaca su ručni prijelomi stranice; prazno kad ih nema.
+func (l *List) prijelomiStupaca() string {
+	if len(l.prijelomi) == 0 {
+		return ""
 	}
-	return `<pageSetup paperSize="9" orientation="` + smjer + `" fitToWidth="` + strconv.Itoa(max(l.USirinu, 1)) + `" fitToHeight="` + visina + `"/>`
+	var b strings.Builder
+	fmt.Fprintf(&b, `<colBreaks count="%d" manualBreakCount="%d">`, len(l.prijelomi), len(l.prijelomi))
+	for _, c := range l.prijelomi {
+		fmt.Fprintf(&b, `<brk id="%d" max="1048575" man="1"/>`, c)
+	}
+	b.WriteString(`</colBreaks>`)
+	return b.String()
 }
 
 func broj(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }

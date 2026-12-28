@@ -776,7 +776,7 @@ func (s *Server) setupRoutes() {
 	})
 	stationsH.SetUstroj(s.ustroj)
 	stationsH.SetJutarnji(func() SitoIzvoza { return s.sitoIzvoza }, s.oznakeKvaraLetve,
-		func(ctx context.Context) (obracun.Kalendar, error) { return s.obracunService.Kalendar(ctx) })
+		func(ctx context.Context) (obracun.Kalendar, error) { return s.obracunService.Kalendar(ctx) }, s.maticniObjekti)
 	watercoursesH := NewWatercoursesHandler(s.watercourseService, s.sectionService, s.templates["watercourses.html"])
 	structuresH := NewStructuresHandler(s.structureService, s.stationService, s.sectionService, s.userService,
 		s.templates["structures.html"], s.templates["structure_detail.html"], s.templates["structure_form.html"])

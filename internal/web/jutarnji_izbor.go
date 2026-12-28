@@ -19,24 +19,65 @@ import (
 const (
 	tablicaMjerodavne = "mjerodavne"
 	tablicaRijeke     = "rijeke"
+	tablicaDunav      = "dunav"
+	tablicaDravaMura  = "drava-mura"
+	tablicaMali       = "mali-vodotoci"
 	razdobljeGodina   = "godina"
 	razdoblje30Dana   = "30"
 )
+
+// tabliceJutra su izbori polja „Letve”, redom kojim se nude.
+var tabliceJutra = []OpcijaJutra{
+	{tablicaMjerodavne, "Mjerodavne letve područja"},
+	{tablicaRijeke, "Mura, Drava i Dunav"},
+	{tablicaDunav, "Dunav"},
+	{tablicaDravaMura, "Drava i Mura"},
+	{tablicaMali, "Mali vodotoci"},
+}
 
 // tokTablice je rijeka u tablici „Mura, Drava i Dunav” sa šiframa letava
 // redom niz vodu.
 type tokTablice struct {
 	Voda  string
+	Sifra string // vode u registru
 	Letve []string
 }
 
 // letveRijeka su letve tablice „Mura, Drava i Dunav”, i uzvodne i strane.
 // Ista je za svako područje.
 var letveRijeka = []tokTablice{
-	{"Mura", []string{"gornja-radgona", "mursko-sredisce"}},
-	{"Drava", []string{"botovo", "novo-virje", "terezino-polje", "vrbovka", "moslavina", "donji-miholjac", "belisce", "osijek"}},
-	{"Dunav", []string{"bratislava", "komarno", "esztergom", "budapest", "dunafoldvar", "baja", "mohacs", "bezdan",
+	{"Mura", "rijeka-mura", []string{"gornja-radgona", "mursko-sredisce"}},
+	{"Drava", "rijeka-drava", []string{"botovo", "novo-virje", "terezino-polje", "vrbovka", "moslavina", "donji-miholjac", "belisce", "osijek"}},
+	{"Dunav", "rijeka-dunav", []string{"bratislava", "komarno", "esztergom", "budapest", "dunafoldvar", "baja", "mohacs", "bezdan",
 		"batina", "apatin", "tikves", "aljmas", "bogojevo", "dalj", "vukovar", "ilok"}},
+}
+
+// tokoviTablice su rijeke odabrane tablice.
+func tokoviTablice(tablica string) []tokTablice {
+	switch tablica {
+	case tablicaDravaMura:
+		return letveRijeka[:2]
+	case tablicaDunav:
+		return letveRijeka[2:]
+	}
+	return letveRijeka
+}
+
+// rijekaLetve je Mura, Drava ili Dunav, kad je letva na njima; za mali vodotok
+// je prazno. Popis letveRijeka vrijedi prije registra: Tikveš stoji uz Dunav, a
+// u registru je na dunavcu.
+func rijekaLetve(l letvaJutra) string {
+	for _, t := range letveRijeka {
+		if slices.Contains(t.Letve, l.Letva.Code) {
+			return t.Voda
+		}
+	}
+	for _, t := range letveRijeka {
+		if l.SifraVode == t.Sifra || l.SifraVode == "" && l.Voda == t.Voda {
+			return t.Voda
+		}
+	}
+	return ""
 }
 
 // podrucjeJutra je odabrani sektor ili branjeno područje.
@@ -124,60 +165,174 @@ type letvaJutra struct {
 	Voda      string
 	SifraVode string // prazno u tablici rijeka, gdje je Voda ime iz popisa
 	Dionice   []string
+	Podrucje  int  // branjeno područje, kad je tablica po njima složena; inače 0
+	Stalna    bool // ima stupac i kad nema nijedno jutro
+	// Par je isti letvama s dvije strane iste ustave ili crpne stanice: u
+	// tablici stoje jedna do druge
+	Par string
 }
 
-// letveNaRijekama su letve tablice „Mura, Drava i Dunav” i šifre onih kojih
-// nema u registru.
-func letveNaRijekama(postaje []models.Station) (letve []letvaJutra, nema []string) {
+// odaberiLetve su letve odabrane tablice. Područne su letve odabranog područja,
+// redom niz vodu. nema su šifre s popisa letveRijeka kojih nema u registru.
+// Greška je rečenica za korisnika.
+func odaberiLetve(tablica string, postaje []models.Station, podrucne []letvaJutra) (letve []letvaJutra, nema []string, err error) {
+	switch tablica {
+	case tablicaMjerodavne:
+		if len(podrucne) == 0 {
+			return nil, nil, errors.New("na odabranom području nijedna letva nije vezana uz dionicu")
+		}
+		return podrucne, nil, nil
+	case tablicaMali:
+		letve = slices.DeleteFunc(slices.Clone(podrucne), func(l letvaJutra) bool { return rijekaLetve(l) != "" })
+		if len(letve) == 0 {
+			return nil, nil, errors.New("na odabranom području nema malih vodotoka. Odaberi „Dunav” ili „Drava i Mura”")
+		}
+		return letve, nil, nil
+	}
+	letve, nema = letveNaRijekama(tokoviTablice(tablica), postaje, podrucne)
+	return letve, nema, nil
+}
+
+// letveNaRijekama su stalne letve zadanih rijeka (letveRijeka), a između njih,
+// na svojem mjestu niz vodu, letve odabranog područja na toj rijeci. nema su
+// šifre stalnih letava kojih nema u registru.
+func letveNaRijekama(tokovi []tokTablice, postaje []models.Station, podrucne []letvaJutra) (letve []letvaJutra, nema []string) {
 	poSifri := make(map[string]models.Station, len(postaje))
 	for _, st := range postaje {
 		poSifri[st.Code] = st
 	}
-	for _, tok := range letveRijeka {
+	dionice := map[string][]string{}
+	for _, l := range podrucne {
+		dionice[l.Letva.Code] = l.Dionice
+	}
+	for _, tok := range tokovi {
+		var naRijeci []letvaJutra
 		for _, sifra := range tok.Letve {
 			st, ima := poSifri[sifra]
 			if !ima {
 				nema = append(nema, sifra)
 				continue
 			}
-			letve = append(letve, letvaJutra{Letva: st, Voda: tok.Voda})
+			naRijeci = append(naRijeci, letvaJutra{Letva: st, Voda: tok.Voda, Dionice: dionice[sifra], Stalna: true})
 		}
+		for _, l := range podrucne {
+			if rijekaLetve(l) == tok.Voda && !slices.Contains(tok.Letve, l.Letva.Code) {
+				naRijeci = umetniNizVodu(naRijeci, letvaJutra{Letva: l.Letva, Voda: tok.Voda, Dionice: l.Dionice})
+			}
+		}
+		letve = append(letve, naRijeci...)
 	}
 	return letve, nema
 }
 
-// mjerodavneLetve su letve vezane uz zadane dionice, voda po voda i redom
-// niz vodu.
-func mjerodavneLetve(postaje []models.Station, dionice []models.Section, vode []models.Watercourse) []letvaJutra {
-	trazene := make(map[string]bool, len(dionice))
+// umetniNizVodu stavlja letvu ispred prve koja je nizvodno od nje; bez km uz
+// vodu ide na kraj.
+func umetniNizVodu(letve []letvaJutra, nova letvaJutra) []letvaJutra {
+	km, _, ima := hydro.KmUzVodu(nova.Letva.Stationing)
+	i := slices.IndexFunc(letve, func(l letvaJutra) bool {
+		kmLetve, _, imaLetva := hydro.KmUzVodu(l.Letva.Stationing)
+		return ima && imaLetva && kmLetve < km
+	})
+	if i < 0 {
+		i = len(letve)
+	}
+	return slices.Insert(letve, i, nova)
+}
+
+// podrucneLetve su letve uz zadane dionice i na zadanim objektima, voda po voda
+// i niz vodu; s poPodrucjima prvo po branjenim područjima.
+func podrucneLetve(postaje []models.Station, dionice []models.Section, objekti []models.Structure, vode []models.Watercourse, poPodrucjima bool) []letvaJutra {
+	letve := dodajLetveObjekata(mjerodavneLetve(postaje, dionice), postaje, objekti)
+	for i := range letve {
+		if !poPodrucjima {
+			letve[i].Podrucje = 0
+		}
+	}
+	red := redNizVodu(vode)
+	slices.SortStableFunc(letve, func(a, b letvaJutra) int {
+		return cmp.Or(cmp.Compare(a.Podrucje, b.Podrucje), usporediNizVodu(a, b, red))
+	})
+	return upariObjekte(letve, objekti)
+}
+
+// mjerodavneLetve su letve vezane uz zadane dionice. Područje je ono prve
+// dionice, i kad letva ima dionice u više njih.
+func mjerodavneLetve(postaje []models.Station, dionice []models.Section) []letvaJutra {
+	podrucja := make(map[string]int, len(dionice))
 	for _, d := range dionice {
-		trazene[d.Code] = true
+		podrucja[d.Code] = d.AreaID
 	}
 	var out []letvaJutra
 	for _, st := range postaje {
 		var sifre []string
 		for _, s := range st.SectionCodes {
-			if trazene[s] {
+			if _, trazena := podrucja[s]; trazena {
 				sifre = append(sifre, s)
 			}
 		}
 		if len(sifre) > 0 {
 			models.SloziSifreDionica(sifre)
-			out = append(out, letvaJutra{Letva: st, Voda: st.Watercourse, SifraVode: st.WatercourseCode, Dionice: sifre})
+			out = append(out, letvaJutra{Letva: st, Voda: st.Watercourse, SifraVode: st.WatercourseCode, Dionice: sifre, Podrucje: podrucja[sifre[0]]})
 		}
 	}
-	red := redNizVodu(vode)
-	slices.SortStableFunc(out, func(a, b letvaJutra) int { return usporediNizVodu(a, b, red) })
 	return out
 }
 
+// dodajLetveObjekata dodaje letve s obje strane zadanih objekata kojih među
+// letvama još nema. Područje je matično područje objekta.
+func dodajLetveObjekata(letve []letvaJutra, postaje []models.Station, objekti []models.Structure) []letvaJutra {
+	podrucja := map[string]int{}
+	for _, o := range objekti {
+		for _, id := range []string{o.StationID, o.StationDownID} {
+			if _, ima := podrucja[id]; !ima && id != "" {
+				podrucja[id] = o.AreaID
+			}
+		}
+	}
+	for _, l := range letve {
+		delete(podrucja, l.Letva.ID.String())
+	}
+	for _, st := range postaje {
+		if p, ima := podrucja[st.ID.String()]; ima {
+			letve = append(letve, letvaJutra{Letva: st, Voda: st.Watercourse, SifraVode: st.WatercourseCode, Podrucje: p})
+		}
+	}
+	return letve
+}
+
+// upariObjekte stavlja letvu s druge strane ustave ili crpne stanice odmah iza
+// letve objekta, uzvodne odnosno unutarnje, i kad su na različitim vodama.
+// Letva na Muri, Dravi ili Dunavu ostaje uz svoju rijeku.
+func upariObjekte(letve []letvaJutra, objekti []models.Structure) []letvaJutra {
+	mjesto := func(id string) int {
+		return slices.IndexFunc(letve, func(l letvaJutra) bool { return l.Letva.ID.String() == id && rijekaLetve(l) == "" })
+	}
+	for _, o := range objekti {
+		prva, druga := mjesto(o.StationID), mjesto(o.StationDownID)
+		if prva < 0 || druga < 0 || prva == druga || letve[druga].Par != "" {
+			continue
+		}
+		if letve[prva].Par == "" {
+			letve[prva].Par = o.StationID
+		}
+		l := letve[druga]
+		l.Par, l.Podrucje = letve[prva].Par, letve[prva].Podrucje
+		letve = slices.Delete(letve, druga, druga+1)
+		letve = slices.Insert(letve, mjesto(o.StationID)+1, l)
+	}
+	return letve
+}
+
 // usporediNizVodu slaže letve po vodama (red), a na istoj vodi od uzvodne
-// prema nizvodnoj. Voda koje nema u registru ide iza onih kojih ima, a letva
-// bez km uz vodu na kraj svoje vode.
+// prema nizvodnoj. Voda koje nema u registru ide iza onih kojih ima, letva bez
+// vode iza svih, a letva bez km uz vodu na kraj svoje vode.
 func usporediNizVodu(a, b letvaJutra, red map[string]int) int {
 	mjesto := func(st models.Station) int {
 		if r, ima := red[st.WatercourseCode]; ima {
 			return r
+		}
+		if st.Watercourse == "" {
+			return len(red) + 1
 		}
 		return len(red)
 	}
@@ -263,6 +418,7 @@ type SkupinaJutra struct {
 
 // ObrazacJutra puni obrazac „Jutarnji vodostaji” na stranici Letve.
 type ObrazacJutra struct {
+	Tablice  []OpcijaJutra
 	Podrucja []SkupinaJutra
 	Odabrano string // područje prema dužnosti prijavljene osobe
 	Godina   int
@@ -275,7 +431,7 @@ type ObrazacJutra struct {
 func obrazacJutra(perms *models.UserPermissions, sektori []models.Sector, podrucja []models.Area, sada time.Time) ObrazacJutra {
 	godina := sada.In(models.Zagreb).Year()
 	prosla := strconv.Itoa(godina - 1)
-	o := ObrazacJutra{Godina: godina, Prosla: OpcijaJutra{prosla, "Cijela " + prosla + "."}, Mjeseci: mjeseciZaIzbor(sada)}
+	o := ObrazacJutra{Tablice: tabliceJutra, Godina: godina, Prosla: OpcijaJutra{prosla, "Cijela " + prosla + "."}, Mjeseci: mjeseciZaIzbor(sada)}
 	ponudeno := map[string]bool{}
 	for _, sp := range izborPracenja(sektori, podrucja) {
 		if len(sp.Podrucja) == 0 {

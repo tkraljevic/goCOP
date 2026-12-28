@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"gocop/internal/models"
 )
 
@@ -123,14 +125,15 @@ func TestMjerodavneLetve(t *testing.T) {
 		letva("nepoznata", "Bez registra", "", "rkm 5", "P.1.3"),
 		letva("drugdje", "Velika", "v-velika", "rkm 50", "P.2.1"),
 		letva("bez-dionice", "Velika", "v-velika", "rkm 60"),
+		letva("bez-vode", "", "", "rkm 7", "P.1.3"),
 	}
 	dionice := []models.Section{{Code: "P.1.1"}, {Code: "P.1.2"}, {Code: "P.1.3"}, {Code: "P.1.10"}}
 	var red []string
-	letve := mjerodavneLetve(postaje, dionice, vodeP)
+	letve := podrucneLetve(postaje, dionice, nil, vodeP, false)
 	for _, l := range letve {
 		red = append(red, l.Letva.Code)
 	}
-	if !slices.Equal(red, []string{"na-maloj", "uzvodna", "nizvodna", "bez-km", "nepoznata"}) {
+	if !slices.Equal(red, []string{"na-maloj", "uzvodna", "nizvodna", "bez-km", "nepoznata", "bez-vode"}) {
 		t.Fatalf("red letava %v", red)
 	}
 	if !slices.Equal(letve[2].Dionice, []string{"P.1.2", "P.1.10"}) {
@@ -167,9 +170,139 @@ func TestLetveNaRijekama(t *testing.T) {
 		}
 	}
 	slices.Reverse(postaje)
-	letve, nema := letveNaRijekama(postaje[1:])
-	if len(letve) != len(postaje)-1 || letve[0].Letva.Code != "gornja-radgona" || letve[0].Voda != "Mura" || !slices.Equal(nema, []string{"ilok"}) {
+	letve, nema := letveNaRijekama(letveRijeka, postaje[1:], nil)
+	if len(letve) != len(postaje)-1 || letve[0].Letva.Code != "gornja-radgona" || letve[0].Voda != "Mura" || !letve[0].Stalna || !slices.Equal(nema, []string{"ilok"}) {
 		t.Errorf("%d letava, prva %+v, nema %v", len(letve), letve[0], nema)
+	}
+}
+
+// podjelaP je izmišljeni registar za podjelu letava: sektor P s područjima 1, 2
+// i 3 te objekti. Tikveš je u registru na dunavcu, a „vrbovka” na drugoj vodi.
+func podjelaP() (postaje []models.Station, dionice []models.Section, objekti []models.Structure) {
+	letva := func(sifra, voda, sifraVode, km string, dionice ...string) string {
+		st := models.Station{ID: uuid.New(), Code: sifra, Name: sifra, Watercourse: voda, WatercourseCode: sifraVode, Stationing: km, SectionCodes: dionice}
+		postaje = append(postaje, st)
+		return st.ID.String()
+	}
+	letva("batina", "Dunav", "rijeka-dunav", "rkm 1.400", "P.1.1")
+	letva("aljmas", "Dunav", "rijeka-dunav", "rkm 1.300")
+	tikves := letva("tikves", "Dunavac", "v-dunavac", "nkm 2", "P.3.1")
+	letva("p-gornja", "Dunav", "rijeka-dunav", "rkm 1.350", "P.3.1")
+	letva("p-bez-km", "Dunav", "", "", "P.3.2")
+	letva("vrbovka", "Potok", "v-potok-1", "rkm 90", "P.3.2")
+	letva("p-osmica", "Drava", "rijeka-drava", "rkm 30", "P.2.1", "P.3.2")
+	letva("p-na-maloj", "Mala", "v-mala", "rkm 3", "P.2.1")
+	letva("p-dva-podrucja", "Srednja", "v-srednja", "rkm 8", "P.2.1", "P.1.2")
+	uzvodno := letva("p-ustava-uzvodno", "Mala", "v-mala", "rkm 9", "P.2.2")
+	nizvodno := letva("p-ustava-nizvodno", "Srednja", "v-srednja", "")
+	unutarnji := letva("p-cs-unutarnji", "", "", "")
+	vanjski := letva("p-cs-vanjski", "Drava", "rijeka-drava", "")
+	letva("p-ničija", "Mala", "v-mala", "rkm 1")
+	nasip := letva("p-nasip", "Mala", "v-mala", "rkm 2")
+	dionice = []models.Section{{Code: "P.1.1", AreaID: 1}, {Code: "P.1.2", AreaID: 1}, {Code: "P.2.1", AreaID: 2}, {Code: "P.2.2", AreaID: 2},
+		{Code: "P.3.1", AreaID: 3}, {Code: "P.3.2", AreaID: 3}}
+	objekti = []models.Structure{
+		{Kind: models.StructureKindSluice, AreaID: 2, StationID: uzvodno, StationDownID: nizvodno},
+		{Kind: models.StructureKindPumpingStation, AreaID: 2, StationID: unutarnji, StationDownID: tikves},
+		{Kind: models.StructureKindPumpingStation, AreaID: 1, StationDownID: vanjski},
+		{Kind: models.StructureKindEmbankment, AreaID: 1, StationID: nasip},
+	}
+	return postaje, dionice, objekti
+}
+
+func sifreLetava(letve []letvaJutra) []string {
+	var out []string
+	for _, l := range letve {
+		out = append(out, l.Letva.Code)
+	}
+	return out
+}
+
+// Svaka mjerodavna letva stoji u točno jednoj od triju podjela, a letva
+// objekta samo u malim vodotocima ili uz svoju rijeku.
+func TestPodjelaLetava(t *testing.T) {
+	postaje, dionice, objekti := podjelaP()
+	mjerodavne := podrucneLetve(postaje, dionice, nil, vodeP, false)
+	koliko := map[string]int{}
+	for tablica, zeli := range map[string][]string{
+		// „p-gornja” na svojem mjestu niz vodu, bez km na kraju; Tikveš uz Dunav
+		tablicaDunav:     {"tikves", "p-gornja", "aljmas", "p-bez-km"},
+		tablicaDravaMura: {"vrbovka", "p-osmica", "p-cs-vanjski"},
+		tablicaMali:      {"p-dva-podrucja", "p-ustava-uzvodno", "p-ustava-nizvodno", "p-na-maloj", "p-cs-unutarnji"},
+	} {
+		letve, _, err := odaberiLetve(tablica, postaje, podrucneLetve(postaje, dionice, objekti[:3], vodeP, tablica == tablicaMali))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := sifreLetava(letve)
+		if tablica == tablicaDunav && got[0] == "batina" {
+			got = got[1:]
+		}
+		if !slices.Equal(got, zeli) {
+			t.Errorf("%s: %v, želim %v", tablica, got, zeli)
+		}
+		for _, l := range letve {
+			koliko[l.Letva.Code]++
+			if l.Stalna != (tablica != tablicaMali && slices.Contains([]string{"batina", "tikves", "aljmas", "vrbovka"}, l.Letva.Code)) {
+				t.Errorf("%s: stalna %v", l.Letva.Code, l.Stalna)
+			}
+		}
+	}
+	for _, l := range mjerodavne {
+		if koliko[l.Letva.Code] != 1 {
+			t.Errorf("%s stoji u %d tablica, želim u jednoj", l.Letva.Code, koliko[l.Letva.Code])
+		}
+	}
+	if koliko["p-ničija"] != 0 || koliko["p-nasip"] != 0 {
+		t.Error("ulazi letva koja nije ni na dionici ni na crpnoj stanici ni ustavi")
+	}
+	if letve, _, err := odaberiLetve(tablicaMjerodavne, postaje, mjerodavne); err != nil || len(letve) != 9 {
+		t.Errorf("mjerodavnih letava %d, želim 9: %v (%v)", len(letve), sifreLetava(letve), err)
+	}
+	samoRijeke := podrucneLetve(postaje, dionice[4:5], nil, vodeP, false)
+	if _, _, err := odaberiLetve(tablicaMali, postaje, samoRijeke); err == nil || err.Error() != "na odabranom području nema malih vodotoka. Odaberi „Dunav” ili „Drava i Mura”" {
+		t.Errorf("područje samo s letvama na Dunavu: %v", err)
+	}
+}
+
+// Letva s dionicama u dva područja stoji jednom, u području prve dionice, a
+// letva objekta u njegovu matičnom.
+func TestPodrucjeLetve(t *testing.T) {
+	postaje, dionice, objekti := podjelaP()
+	letve := podrucneLetve(postaje, dionice, objekti[:3], vodeP, true)
+	podrucja := map[string][]int{}
+	for _, l := range letve {
+		podrucja[l.Letva.Code] = append(podrucja[l.Letva.Code], l.Podrucje)
+	}
+	for sifra, zeli := range map[string]int{"p-dva-podrucja": 1, "p-osmica": 2, "p-ustava-nizvodno": 2, "p-cs-unutarnji": 2, "tikves": 3} {
+		if !slices.Equal(podrucja[sifra], []int{zeli}) {
+			t.Errorf("%s: područja %v, želim %d", sifra, podrucja[sifra], zeli)
+		}
+	}
+	if d := letve[slices.Index(sifreLetava(letve), "p-dva-podrucja")].Dionice; !slices.Equal(d, []string{"P.1.2", "P.2.1"}) {
+		t.Errorf("dionice %v, želim iz oba područja", d)
+	}
+}
+
+// Letve s dvije strane iste ustave stoje jedna do druge, i na različitim
+// vodama, na mjestu uzvodne; svaka zadržava svoju vodu.
+func TestUpariObjekte(t *testing.T) {
+	letva := func(sifra, voda string, podrucje int) letvaJutra {
+		return letvaJutra{Letva: models.Station{ID: uuid.New(), Code: sifra}, Voda: voda, Podrucje: podrucje}
+	}
+	letve := []letvaJutra{letva("a", "Mala", 1), letva("b-uzvodno", "Mala", 1), letva("c", "Mala", 1), letva("b-nizvodno", "Velika", 2), letva("batina", "Dunav", 2)}
+	id := func(i int) string { return letve[i].Letva.ID.String() }
+	objekti := []models.Structure{{StationID: id(1), StationDownID: id(3)}, {StationID: id(2), StationDownID: id(4)},
+		{StationID: id(1)}, {StationDownID: id(3)}, {StationID: id(0), StationDownID: id(0)}, {StationID: id(0), StationDownID: id(3)}}
+	got := upariObjekte(letve, objekti)
+	if s := sifreLetava(got); !slices.Equal(s, []string{"a", "b-uzvodno", "b-nizvodno", "c", "batina"}) {
+		t.Fatalf("red letava %v", s)
+	}
+	if got[1].Par == "" || got[1].Par != got[2].Par || got[0].Par+got[3].Par+got[4].Par != "" {
+		t.Errorf("parovi: %q %q %q %q %q", got[0].Par, got[1].Par, got[2].Par, got[3].Par, got[4].Par)
+	}
+	if got[2].Voda != "Velika" || got[2].Podrucje != 1 {
+		t.Errorf("nizvodna letva: voda %s, područje %d", got[2].Voda, got[2].Podrucje)
 	}
 }
 
