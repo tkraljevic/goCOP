@@ -22,6 +22,10 @@ type papirJutara struct {
 // padnu na 7,5.
 const najmanjiIspis = 75
 
+// najmanjiVisok je najmanja veličina kad je list na A3 samo malo previsok, npr.
+// zbog napomena: slova od 7 točaka bolja su od stranice s dva zadnja retka.
+const najmanjiVisok = 70
+
 var (
 	papirA4 = papirJutara{Znakova: 170, Tocaka: 670}
 	papirA3 = papirJutara{A3: true, Znakova: 248, Tocaka: 1000}
@@ -147,8 +151,11 @@ func zbrojSirina(sirine []float64) float64 {
 // stranica stane. Previsok list ide na više stranica: sabijen na jednu ne bi
 // se dao čitati.
 func (s straniceJutara) postaviIspis(l *xlsxw.List) {
-	visina := visinaLista(l)
-	l.A3, l.NaStranicu = s.Papir.A3, visina <= s.Papir.Tocaka
+	visina, stane := visinaLista(l), s.Papir.Tocaka
+	if s.Papir.A3 { // većeg papira nema
+		stane *= float64(najmanjiIspis) / najmanjiVisok
+	}
+	l.A3, l.NaStranicu = s.Papir.A3, visina <= stane
 	if len(s.Prijelomi) == 0 {
 		return
 	}

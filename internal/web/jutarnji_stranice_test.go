@@ -204,6 +204,27 @@ func TestDugaTablicaIdeNaVisestranica(t *testing.T) {
 	}
 }
 
+// List koji je zbog napomena samo malo previsok ostaje na jednoj stranici u
+// visinu, s nešto sitnijim slovima.
+func TestMaloPrevisokaTablica(t *testing.T) {
+	r := mjesecP(t)
+	tab := tablicaP(r, bezJutara)
+	tab.Stupci = letveP(r, 0, 20, 20)
+	for redaka := range 40 {
+		tab.Napomene = slices.Repeat([]string{"Kratka napomena."}, redaka)
+		l := knjigaJutara(tab, ZaglavljeIzvoza{}).Listovi[0]
+		visina := visinaLista(l)
+		if visina <= papirA3.Tocaka {
+			continue
+		}
+		if !l.NaStranicu || l.Postotak < najmanjiVisok || l.Postotak >= najmanjiIspis || visina*float64(l.Postotak) > papirA3.Tocaka*najmanjiIspis {
+			t.Errorf("visina %g: na jednoj stranici %v, postotak %d", visina, l.NaStranicu, l.Postotak)
+		}
+		return
+	}
+	t.Fatal("nijedan list nije malo previsok")
+}
+
 // Raspored se računa od stupaca koji ostanu, a izostavljene letve pišu po
 // područjima.
 func TestIzostavljeniPoPodrucjima(t *testing.T) {
