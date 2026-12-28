@@ -103,7 +103,7 @@ func TestStanjeUredjajaKvarIPrestanak(t *testing.T) {
 	for _, h := range []float64{-0.5, -10} {
 		out = UredjajJa{PeriodDays: 30, Fault: oznacen}
 		out.stanjeUredjaja(nil, []models.Reading{rd(h, 100)}, nil, models.CekanjeRucnog{}, sadOcitanja)
-		if s := out.DeviceState[len(out.DeviceState)-1]; s != "Mjerni uređaj je u kvaru od 9. 3. u 8 h (označio operater). Prognoza ne uzima njegova očitanja." {
+		if s := out.DeviceState[len(out.DeviceState)-1]; s != "Mjerni uređaj je u kvaru od 9. 3. u 8 h (označio operater). Ni prognoza ni stadij obrane ne uzimaju njegova očitanja." {
 			t.Errorf("označen (%v h): %q", h, out.DeviceState)
 		}
 	}

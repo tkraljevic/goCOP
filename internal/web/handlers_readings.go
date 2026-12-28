@@ -425,6 +425,8 @@ type ReadingHistoryData struct {
 	OznakaKvara      *OznakaKvara
 	ObrazacKvara     *ObrazacKvara
 	SmijeMaknutiKvar bool
+	// TkoUzima očitanja uređaja letve: „Prognoza” ili „Program” (tkoUzima)
+	TkoUzima string
 	// OznakeKvara su zadnje ručne oznake letve, i zatvorene.
 	OznakeKvara []RedakOznake
 	// IzdvojeniSati su retci natpisa o satima izdvojenima iz arhive zbog
