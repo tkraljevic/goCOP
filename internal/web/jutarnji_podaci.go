@@ -77,6 +77,20 @@ func (iz izvoriJutra) zabiljezeno(ctx context.Context, st models.Station) (z zab
 	return z, ok
 }
 
+// dodajJutra uzima i ručne vodostaje iz same tablice: letvi koja ima samo njih
+// niz krajnosti ih ne zna, pa bi u tablici stajao vodostaj viši od najvišeg
+// zabilježenog. Vodostaji uređaja se ne uzimaju, jer bi nemoguć broj koji nije
+// označen kao kvar postao najviši.
+func (z *zabiljezeno) dodajJutra(jutra []jutroDana) {
+	for _, j := range jutra {
+		if j.Ima && j.BezUredjaja && !j.BezSata { // dnevni niz je već u krajnostima
+			cm := int(math.Round(j.Cm))
+			z.dodaj(models.ExtremeMax, cm)
+			z.dodaj(models.ExtremeMin, cm)
+		}
+	}
+}
+
 // dodaj uzima vodostaj koji nadmašuje dosadašnji najviši ili najniži.
 func (z *zabiljezeno) dodaj(vrsta string, cm int) {
 	switch {
@@ -96,6 +110,8 @@ type jutroDana struct {
 	Rucno   bool // uređaj taj dan nije ništa poslao, pa je uzeto najranije ručno
 	BezSata bool // iz dnevnog niza jutarnjih vodostaja, koji sat ne pamti
 	Izuzeto bool // vodostaj postoji, a ne ulazi: kvar uređaja ili nepouzdan
+
+	BezUredjaja bool // uređaj taj dan nije ništa poslao
 }
 
 // jutraLetve su jutarnji vodostaji letve za zadane dane (lokalne ponoći,
@@ -116,6 +132,7 @@ func (iz izvoriJutra) jutraLetve(ctx context.Context, st models.Station, dani []
 		v.dopuniRucnim(dani, jutra)
 	}
 	for i, dan := range dani {
+		jutra[i].BezUredjaja = v.bezUredjaja(dan)
 		// kad se kvar ne da provjeriti, izuzeto je sve i to već piše
 		jutra[i].Izuzeto = !jutra[i].Ima && !rupe.Kvar && v.izuzeto(dan)
 	}

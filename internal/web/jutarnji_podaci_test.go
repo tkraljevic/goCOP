@@ -274,7 +274,7 @@ func TestJutraIzDnevnogNiza(t *testing.T) {
 	for i, zeli := range []jutroDana{{Cm: 100, Ima: true, BezSata: true}, {Cm: 120, Ima: true, Zamjena: true}, {}, {Izuzeto: true}, {Izuzeto: true}, {},
 		{Cm: 106, Ima: true, BezSata: true}, {Cm: 107, Ima: true, BezSata: true}, {}, {}} {
 		j := jutra[i]
-		j.Kad = time.Time{}
+		j.Kad, j.BezUredjaja = time.Time{}, false
 		if j != zeli {
 			t.Errorf("%s: %+v, želim %+v", dani[i].Format("2. 1."), j, zeli)
 		}
@@ -310,8 +310,9 @@ func TestJutraBezUredjaja(t *testing.T) {
 	if rupe != (rupeNiza{}) {
 		t.Errorf("rupe %+v", rupe)
 	}
-	for i, zeli := range []jutroDana{{Cm: 110, Ima: true, Rucno: true}, {Izuzeto: true}, {Izuzeto: true}, {Cm: 145, Ima: true, BezSata: true},
-		{Cm: 150, Ima: true, Rucno: true}, {Izuzeto: true}, {Cm: 170, Ima: true, Rucno: true}} {
+	for i, zeli := range []jutroDana{{Cm: 110, Ima: true, Rucno: true, BezUredjaja: true}, {Izuzeto: true}, {Izuzeto: true},
+		{Cm: 145, Ima: true, BezSata: true, BezUredjaja: true}, {Cm: 150, Ima: true, Rucno: true, BezUredjaja: true},
+		{Izuzeto: true, BezUredjaja: true}, {Cm: 170, Ima: true, Rucno: true, BezUredjaja: true}} {
 		j := jutra[i]
 		j.Kad = time.Time{}
 		if j != zeli {
@@ -493,5 +494,10 @@ func TestZabiljezenoJutara(t *testing.T) {
 	}
 	if z, ok := (izvoriJutra{}).zabiljezeno(context.Background(), models.Station{}); !ok || z != (zabiljezeno{}) {
 		t.Errorf("letva bez ičega: %+v", z)
+	}
+	z := zabiljezeno{Najvisi: cmPtr(0), Najnizi: cmPtr(0)}
+	z.dodajJutra([]jutroDana{{Ima: true, Cm: 240, BezUredjaja: true}, {Cm: 999, BezUredjaja: true}, {Ima: true, Cm: -12, BezUredjaja: true}, {Ima: true, Cm: 1200}, {Ima: true, Cm: 1300, BezUredjaja: true, BezSata: true}})
+	if *z.Najvisi != 240 || *z.Najnizi != -12 {
+		t.Errorf("uz vodostaje iz tablice: %d i %d", *z.Najvisi, *z.Najnizi)
 	}
 }
