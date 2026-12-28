@@ -104,6 +104,9 @@ func TestListMjesecaJutara(t *testing.T) {
 	if !l.Vodoravno || !l.NaStranicu {
 		t.Error("mjesec mora stati na jednu položenu stranicu")
 	}
+	if r := l.Zamrzni[0]; l.Zamrzni[1] != 1 || r == 0 || l.Redci[r-1][0].Tekst != "Letva" {
+		t.Errorf("zamrznuto %v; pri listanju moraju ostati imena letava i dani", l.Zamrzni)
+	}
 	// 1. 1. je blagdan, 2. 1. petak, 3. 1. subota
 	for dan, zeli := range map[string]struct{ vodostaj, prazno int }{
 		"čet 1. 1.": {xlsxw.TablicaSredinaSjena, xlsxw.TablicaSredinaSjena},

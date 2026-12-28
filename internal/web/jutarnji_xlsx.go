@@ -81,7 +81,6 @@ const (
 func (t tablicaJutra) noviList(k *xlsxw.Knjiga, z ZaglavljeIzvoza, naziv, objasnjenje string) (*xlsxw.List, int) {
 	l := k.NoviList(naziv)
 	l.Vodoravno = true
-	l.Zamrzni = [2]int{0, 1}
 	l.Sirine = []float64{sirinaDana}
 	for _, s := range t.Stupci {
 		l.Sirine = append(l.Sirine, sirinaStupcaJutra(s, t.Dionice))
@@ -128,6 +127,7 @@ func (t tablicaJutra) zaglavljeLetava(l *xlsxw.List) {
 	l.Dodaj(imena...)
 	l.Visina(r, float64(redaka)*13+4)
 	l.PonoviRetke(r-1, r)
+	l.Zamrzni = [2]int{r + 1, 1} // pri listanju ostaju imena letava i dani
 
 	t.redakLetava(l, xlsxw.T("Kota nule (m)", xlsxw.Tablica), kotaNuleJutra)
 	t.redakLetava(l, xlsxw.T("rkm", xlsxw.Tablica), rkmJutra)
