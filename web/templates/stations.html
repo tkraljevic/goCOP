@@ -45,6 +45,43 @@
   </div>
 </form>
 
+{{with .Jutarnji}}
+<details class="plan-dodaj" id="jutarnji">
+  <summary class="btn btn-secondary plan-dodaj-gumb">Jutarnji vodostaji u Excelu</summary>
+  <form method="GET" action="/stations/jutarnji.xlsx" class="plan-obrazac">
+    <h2 class="plan-obrazac-naslov">{{icon "download"}} Jutarnji vodostaji u Excelu</h2>
+    <div class="plan-polja plan-polja-tri">
+      <div class="form-group">
+        <label class="form-label" for="j-podrucje">Područje</label>
+        <select id="j-podrucje" name="podrucje" class="form-control">
+          {{range .Podrucja}}<optgroup label="{{.Naziv}}">{{range .Izbori}}<option value="{{.Vrijednost}}"{{if eq .Vrijednost $.Jutarnji.Odabrano}} selected{{end}}>{{.Naziv}}</option>{{end}}</optgroup>{{end}}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="j-tablica">Letve</label>
+        <select id="j-tablica" name="tablica" class="form-control">
+          <option value="mjerodavne">Mjerodavne letve područja</option>
+          <option value="rijeke">Mura, Drava i Dunav</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="j-razdoblje">Razdoblje</label>
+        <select id="j-razdoblje" name="razdoblje" class="form-control">
+          <option value="godina">Godina {{.Godina}}. do danas</option>
+          <option value="30">Zadnjih 30 dana</option>
+          {{range .Mjeseci}}<option value="{{.Vrijednost}}">{{.Naziv}}</option>{{end}}
+        </select>
+      </div>
+    </div>
+    <div class="plan-radnje">
+      <button type="submit" class="btn btn-primary">Preuzmi Excel</button>
+      <button type="button" class="btn btn-secondary" onclick="this.closest('details').open = false">Zatvori</button>
+      <span class="reading-meta">Za svaki dan upisuje se očitanje oko 7 h, a bez njega najbliže između 5 i 10 h. „Mura, Drava i Dunav” ima iste letve za svako područje, i uzvodne i strane.</span>
+    </div>
+  </form>
+</details>
+{{end}}
+
 {{if eq .ViewMode "map"}}
 <div class="karta-sve-postaje-sekcija mb-6">
   <div class="karta-sve-postaje"

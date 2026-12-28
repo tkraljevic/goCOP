@@ -1,0 +1,303 @@
+package web
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"gocop/internal/models"
+	"gocop/internal/plato"
+	"gocop/internal/prognoza"
+	"gocop/internal/repository"
+)
+
+// Letve, vode i vodostaji u ovim testovima su izmišljeni.
+
+// satniZapis je jedna satna vrijednost probne arhive.
+type satniZapis struct {
+	letva string
+	kad   time.Time
+	cm    float64
+	izvor string
+}
+
+// arhivaJutara je probna arhiva sa zadanim satnim vrijednostima.
+func arhivaJutara(t *testing.T, zapisi ...satniZapis) *repository.ArhivaRepository {
+	t.Helper()
+	put := filepath.Join(t.TempDir(), "vodostaji.db")
+	a, err := sql.Open("sqlite", put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	if _, err := a.Exec(`
+		CREATE TABLE nizovi (id INTEGER PRIMARY KEY, sliv TEXT NOT NULL DEFAULT '',
+			letva TEXT NOT NULL, izvor TEXT NOT NULL, velicina TEXT NOT NULL, vrsta TEXT NOT NULL,
+			od TEXT NOT NULL DEFAULT '', do TEXT NOT NULL DEFAULT '', zapisa INTEGER NOT NULL DEFAULT 0);
+		CREATE TABLE spoj (letva TEXT NOT NULL, velicina TEXT NOT NULL, korak TEXT NOT NULL,
+			vrijeme INTEGER NOT NULL, vrijednost REAL NOT NULL, izvor TEXT NOT NULL,
+			vrsta TEXT NOT NULL DEFAULT 'trenutna', tocnost REAL NOT NULL DEFAULT 0,
+			PRIMARY KEY (letva, velicina, korak, vrijeme)) WITHOUT ROWID;`); err != nil {
+		t.Fatal(err)
+	}
+	for _, z := range zapisi {
+		if _, err := a.Exec(`INSERT INTO spoj (letva, velicina, korak, vrijeme, vrijednost, izvor) VALUES (?, 'vodostaj', 'satni', ?, ?, ?)`,
+			z.letva, z.kad.Unix(), z.cm, z.izvor); err != nil {
+			t.Fatal(err)
+		}
+	}
+	arh, err := repository.OpenArhiva(put)
+	if err != nil || arh == nil {
+		t.Fatalf("arhiva: %v", err)
+	}
+	t.Cleanup(func() { arh.Close() })
+	return arh
+}
+
+// danP je ponoć izmišljenog dana 2026.
+func danP(m time.Month, d int) time.Time { return time.Date(2026, m, d, 0, 0, 0, 0, models.Zagreb) }
+
+// uDanu je trenutak dana po našem vremenu.
+func uDanu(dan time.Time, sat, minuta int) time.Time {
+	return time.Date(dan.Year(), dan.Month(), dan.Day(), sat, minuta, 0, 0, models.Zagreb)
+}
+
+func TestJutroTablice(t *testing.T) {
+	dan := danP(2, 3)
+	o := func(sat, minuta int, cm float64, rucno bool) ocitanje {
+		return ocitanje{Kad: uDanu(dan, sat, minuta), Cm: cm, Rucno: rucno}
+	}
+	for ime, x := range map[string]struct {
+		niz     []ocitanje
+		cm      float64
+		zamjena bool
+		nema    bool
+	}{
+		"najbliže 7 h":             {niz: []ocitanje{o(6, 0, 10, false), o(6, 50, 12, false), o(7, 20, 14, false)}, cm: 12},
+		"ručno ima prednost":       {niz: []ocitanje{o(7, 0, 12, false), o(7, 25, 15, true)}, cm: 15},
+		"nema oko 7, najbliže":     {niz: []ocitanje{o(5, 0, 8, false), o(8, 0, 20, false), o(10, 0, 30, false)}, cm: 20, zamjena: true},
+		"jednako daleko, ručno":    {niz: []ocitanje{o(6, 0, 9, false), o(8, 0, 21, true)}, cm: 21, zamjena: true},
+		"rub 5 h":                  {niz: []ocitanje{o(4, 59, 7, false), o(5, 0, 8, false)}, cm: 8, zamjena: true},
+		"rub 10 h":                 {niz: []ocitanje{o(10, 0, 30, false), o(10, 1, 31, false)}, cm: 30, zamjena: true},
+		"izvan 5 do 10 h ne ulazi": {niz: []ocitanje{o(4, 30, 7, true), o(10, 30, 31, true)}, nema: true},
+		"bez očitanja":             {nema: true},
+	} {
+		got := jutraPoDanima(x.niz, []time.Time{dan})[0]
+		if got.Ima == x.nema || got.Cm != x.cm || got.Zamjena != x.zamjena {
+			t.Errorf("%s: %+v", ime, got)
+		}
+	}
+}
+
+// Na dan kad se sat pomiče 7 h je i dalje 7 h po našem vremenu.
+func TestJutroNaDanPomakaSata(t *testing.T) {
+	for _, dan := range []time.Time{danP(3, 29), danP(10, 25)} {
+		niz := []ocitanje{{Kad: uDanu(dan, 6, 0), Cm: 60}, {Kad: uDanu(dan, 7, 0), Cm: 70}, {Kad: uDanu(dan, 8, 0), Cm: 80}}
+		if got := jutraPoDanima(niz, []time.Time{dan})[0]; got.Cm != 70 || got.Zamjena {
+			t.Errorf("%s: %+v, želim 70 u 7 h", dan.Format("2. 1."), got)
+		}
+	}
+}
+
+func TestMjereJutara(t *testing.T) {
+	m := izmjeriJutra([]jutroDana{{}, {Ima: true, Cm: -20}, {Ima: true, Cm: -31}, {}, {Ima: true, Cm: -12}})
+	if m.N != 3 || m.Max != -12 || m.Min != -31 || m.Sred != -21 {
+		t.Errorf("mjere %+v; prazan dan ne smije biti 0", m)
+	}
+	if m := izmjeriJutra([]jutroDana{{}, {}}); m.N != 0 {
+		t.Errorf("mjere bez jutara %+v", m)
+	}
+}
+
+// popisOcitanja glumi bazu: vraća zadana očitanja unutar traženog razdoblja.
+func popisOcitanja(rs ...models.Reading) func(context.Context, repository.ReadingFilter) ([]models.Reading, error) {
+	return func(_ context.Context, f repository.ReadingFilter) ([]models.Reading, error) {
+		var out []models.Reading
+		for _, r := range rs {
+			if !r.MeasuredAt.Before(f.From) && !r.MeasuredAt.After(f.To) {
+				out = append(out, r)
+			}
+		}
+		return out, nil
+	}
+}
+
+func ocitanjeP(kad time.Time, cm int, izvor string) models.Reading {
+	return models.Reading{ID: uuid.New(), MeasuredAt: kad, LevelCm: &cm, Source: izvor}
+}
+
+// Starije je iz arhive, novije iz baze, a sat koji baza ima arhiva ne mijenja.
+func TestJutraIzBazeIArhive(t *testing.T) {
+	st := models.Station{ID: uuid.New(), Code: "p-brod"}
+	dani := daniOdDo(danP(2, 1), danP(2, 6))
+	procjena := ocitanjeP(uDanu(dani[4], 7, 0), 900, models.ReadingSourceManual)
+	procjena.VrstaBiljeske = models.BiljeskaProcjena
+	iz := izvoriJutra{
+		ocitanja: popisOcitanja(
+			ocitanjeP(uDanu(dani[2], 7, 0), 130, models.ReadingSourceImport),
+			ocitanjeP(uDanu(dani[3], 7, 10), 140, models.ReadingSourceManual),
+			procjena),
+		arhiva: arhivaJutara(t,
+			satniZapis{st.Code, uDanu(dani[0], 7, 0), 110.4, "p"},
+			satniZapis{st.Code, uDanu(dani[1], 8, 0), 120, "p"},
+			satniZapis{st.Code, uDanu(dani[2], 7, 0), 999, "p"},
+			satniZapis{st.Code, uDanu(dani[3], 7, 0), 999, "p"},
+			satniZapis{st.Code, uDanu(dani[4], 7, 0), 900, "cop-rucno"},
+			satniZapis{"druga", uDanu(dani[5], 7, 0), 555, "p"}),
+	}
+	jutra, rupe := iz.jutraLetve(context.Background(), st, dani)
+	if rupe != (rupeNiza{}) {
+		t.Errorf("rupe %+v", rupe)
+	}
+	for i, zeli := range []jutroDana{{Cm: 110, Ima: true}, {Cm: 120, Ima: true, Zamjena: true}, {Cm: 130, Ima: true}, {Cm: 140, Ima: true}, {}, {}} {
+		if j := jutra[i]; j.Cm != zeli.Cm || j.Ima != zeli.Ima || j.Zamjena != zeli.Zamjena {
+			t.Errorf("%s: %+v, želim %+v", dani[i].Format("2. 1."), j, zeli)
+		}
+	}
+	if jutra, _ := iz.jutraLetve(context.Background(), st, nil); jutra != nil {
+		t.Errorf("bez dana: %v", jutra)
+	}
+}
+
+// Ispravljena vrijednost ulazi ispravljena, a ona uz koju bilješka kaže da
+// nije pouzdana ne ulazi.
+func TestJutraPrimajuIspravkeArhive(t *testing.T) {
+	p, st, _ := postavaOznake(t, &kvaroviSPamcenjem{})
+	ctx := context.Background()
+	dani := daniOdDo(danP(2, 1), danP(2, 2))
+	ispravci := repository.NewIspravakRepository(p.baza, p.rec)
+	if _, err := ispravci.Spremi(ctx, []models.ArhivaIspravak{{Letva: st.Code, Velicina: "vodostaj", Korak: "satni",
+		Vrijeme: uDanu(dani[0], 7, 0).UTC(), Vrijednost: 111, Razlog: "krivo prepisano"}}); err != nil {
+		t.Fatal(err)
+	}
+	biljeske := repository.NewBiljeskaRepository(p.baza, p.rec)
+	if _, err := biljeske.Spremi(ctx, []models.ArhivaBiljeska{{Letva: st.Code, Velicina: "vodostaj", Korak: "satni",
+		Vrijeme: uDanu(dani[1], 7, 0).UTC(), Vrsta: models.BiljeskaNepouzdano, Tekst: "led na letvi"}}); err != nil {
+		t.Fatal(err)
+	}
+	iz := izvoriJutra{ocitanja: popisOcitanja(), ispravci: ispravci, biljeske: biljeske,
+		arhiva: arhivaJutara(t, satniZapis{st.Code, uDanu(dani[0], 7, 0), 11, "p"}, satniZapis{st.Code, uDanu(dani[1], 7, 0), 12, "p"})}
+	jutra, rupe := iz.jutraLetve(ctx, *st, dani)
+	if rupe.Citanje || jutra[0].Cm != 111 || jutra[1].Ima {
+		t.Errorf("jutra %+v, rupe %+v; želim 111 i prazno", jutra, rupe)
+	}
+}
+
+// Vrijednost uređaja u kvaru ne ulazi, ni označena ni ona koju je prepoznao
+// program; ručno očitanje iz istog dana ulazi.
+func TestJutraBezKvara(t *testing.T) {
+	p, st, repo := postavaOznake(t, &kvaroviSPamcenjem{})
+	ctx := context.Background()
+	danas := naSat(time.Now().In(models.Zagreb), 0)
+	dani := daniOdDo(danas.AddDate(0, 0, -9), danas.AddDate(0, 0, -1))
+	rs := repository.NewReadingRepository(p.baza, p.rec)
+	upisi := func(kad time.Time, cm int, izvor string) {
+		r := ocitanjeP(kad.UTC(), cm, izvor)
+		r.StationID = st.ID.String()
+		if err := rs.Create(ctx, &r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kvarOd := naSat(dani[6], 1)
+	for kad := dani[0]; kad.Before(danas); kad = kad.Add(time.Hour) {
+		cm := 300 + kad.In(models.Zagreb).Hour()%3
+		if !kad.Before(kvarOd) {
+			cm = 690
+		}
+		upisi(kad, cm, models.ReadingSourceImport)
+	}
+	upisi(uDanu(dani[7], 7, 15), 305, models.ReadingSourceManual)
+	iz := izvoriJutra{ocitanja: rs.List, oznake: repo.ZaLetvu, arhiva: arhivaJutara(t, satniZapis{st.Code, naSat(dani[8], 7), 690, "p"}),
+		sito: prognoza.NovoSito(p.baza, nil, plato.Novi(p.baza, nil, nil, nil))}
+
+	provjeri := func(sto string) {
+		t.Helper()
+		jutra, rupe := iz.jutraLetve(ctx, *st, dani)
+		if rupe != (rupeNiza{}) || !jutra[5].Ima || jutra[5].Cm != 301 || jutra[6].Ima || jutra[7].Cm != 305 || jutra[8].Ima {
+			t.Errorf("%s: jutra %+v, rupe %+v", sto, jutra[5:], rupe)
+		}
+	}
+	oznaka := models.KvarUredjaja{Letva: st.Code, Od: kvarOd, Oznacio: "Ana Anić", Razlog: "krivo javlja"}
+	if err := repo.Oznaci(ctx, &oznaka, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	provjeri("ručna oznaka i sito")
+	iz.sito = nil
+	provjeri("samo ručna oznaka")
+}
+
+// Kad se kvar ne da provjeriti, ostaju samo ručna očitanja i to se javlja; a
+// arhiva koja se ne da pročitati nije isto što i dan bez očitanja.
+func TestJutraJavljajuNeprocitano(t *testing.T) {
+	st := models.Station{ID: uuid.New(), Code: "p-brod"}
+	dani := daniOdDo(danP(2, 1), danP(2, 2))
+	iz := izvoriJutra{ocitanja: popisOcitanja(ocitanjeP(uDanu(dani[0], 7, 0), 130, models.ReadingSourceImport),
+		ocitanjeP(uDanu(dani[1], 7, 0), 140, models.ReadingSourceManual)), sito: sitoIzvozaKvar{}}
+	ctx := context.Background()
+	jutra, rupe := iz.jutraLetve(ctx, st, dani)
+	if rupe != (rupeNiza{Kvar: true}) || jutra[0].Ima || jutra[1].Cm != 140 {
+		t.Errorf("sito ne radi: %+v %+v", jutra, rupe)
+	}
+	iz.sito, iz.oznake = nil, func(context.Context, string) ([]models.KvarUredjaja, error) { return nil, errors.New("proba") }
+	if jutra, rupe = iz.jutraLetve(ctx, st, dani); rupe != (rupeNiza{Kvar: true}) || jutra[0].Ima || jutra[1].Cm != 140 {
+		t.Errorf("oznake se ne čitaju: %+v %+v", jutra, rupe)
+	}
+	iz.oznake = nil
+	iz.arhiva = arhivaJutara(t)
+	iz.arhiva.Close()
+	if jutra, rupe = iz.jutraLetve(ctx, st, dani); rupe != (rupeNiza{Citanje: true}) || jutra[0].Cm != 130 {
+		t.Errorf("arhiva se ne čita: %+v %+v", jutra, rupe)
+	}
+	iz.arhiva = nil
+	iz.ocitanja = func(context.Context, repository.ReadingFilter) ([]models.Reading, error) {
+		return nil, repository.ErrArhivaZaboravljenih
+	}
+	if _, rupe = iz.jutraLetve(ctx, st, dani); rupe.Citanje {
+		t.Error("bez arhive na računalu napomena je jedna za cijelu tablicu, ne uz svaku letvu")
+	}
+	iz.ocitanja = func(context.Context, repository.ReadingFilter) ([]models.Reading, error) {
+		return nil, errors.New("proba")
+	}
+	if _, rupe = iz.jutraLetve(ctx, st, dani); !rupe.Citanje {
+		t.Error("očitanja se ne čitaju, a to se ne javlja")
+	}
+	napomene := strings.Join(napomeneRupa([]stupacJutra{{letvaJutra: letvaJutra{Letva: models.Station{Name: "Primjerski Brod"}}, Rupe: rupeNiza{Citanje: true, Kvar: true, Krajnosti: true}}}), "\n")
+	if strings.Count(napomene, "(Primjerski Brod)") != 3 {
+		t.Errorf("napomene: %s", napomene)
+	}
+}
+
+// Najviši i najniži zabilježeni su iz registra, osim kad ih izmjereni niz
+// nadmašuje; preračunato sa susjedne letve ne ulazi preko registra.
+func TestZabiljezenoJutara(t *testing.T) {
+	st := models.Station{Extremes: []models.StationExtreme{{Kind: models.ExtremeMax, LevelCm: cmPtr(620)}, {Kind: models.ExtremeMin, LevelCm: cmPtr(-75)}}}
+	k := func(vrsta string, cm int, izvor string) models.KrajnostIzNiza {
+		return models.KrajnostIzNiza{Kind: vrsta, LevelCm: cm, Izvor: izvor}
+	}
+	for ime, x := range map[string]struct {
+		st       models.Station
+		niz      []models.KrajnostIzNiza
+		max, min int
+	}{
+		"registar":       {st, nil, 620, -75},
+		"niz nadmašuje":  {st, []models.KrajnostIzNiza{k(models.ExtremeMax, 631, "p"), k(models.ExtremeMin, -80, "p")}, 631, -80},
+		"niz ne doseže":  {st, []models.KrajnostIzNiza{k(models.ExtremeMax, 500, "p"), k(models.ExtremeMin, 10, "p")}, 620, -75},
+		"preračun":       {st, []models.KrajnostIzNiza{k(models.ExtremeMax, 700, "preracun-p"), k(models.ExtremeMin, -90, "preracun-p")}, 620, -75},
+		"samo iz niza":   {models.Station{}, []models.KrajnostIzNiza{k(models.ExtremeMax, 300, "p"), k(models.ExtremeMin, 20, "p")}, 300, 20},
+		"više krajnosti": {models.Station{}, []models.KrajnostIzNiza{k(models.ExtremeMax, 300, "p"), k(models.ExtremeMin, 20, "p"), k(models.ExtremeMax, 310, ""), k(models.ExtremeMin, 15, "")}, 310, 15},
+	} {
+		iz := izvoriJutra{krajnosti: func(context.Context, models.Station) ([]models.KrajnostIzNiza, bool) { return x.niz, true }}
+		if z, ok := iz.zabiljezeno(context.Background(), x.st); !ok || z.Najvisi == nil || z.Najnizi == nil || *z.Najvisi != x.max || *z.Najnizi != x.min {
+			t.Errorf("%s: %+v", ime, z)
+		}
+	}
+	if z, ok := (izvoriJutra{}).zabiljezeno(context.Background(), models.Station{}); !ok || z != (zabiljezeno{}) {
+		t.Errorf("letva bez ičega: %+v", z)
+	}
+}

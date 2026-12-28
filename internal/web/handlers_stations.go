@@ -55,8 +55,9 @@ type StationsHandler struct {
 	tmplForm           *template.Template // obrazac
 	valovi             *valoviPamcenje    // izračunati valovi obrane, po letvi
 
-	// sektori i područja iz registra, za praćenje letve
-	ustroj func() ([]models.Sector, []models.Area)
+	// sektori i područja iz registra, za praćenje letve i jutarnje vodostaje
+	ustroj   func() ([]models.Sector, []models.Area)
+	jutarnji jutarnjiVeze // izvoz jutarnjih vodostaja
 }
 
 func NewStationsHandler(stationService *service.StationService, tmpl *template.Template) *StationsHandler {
@@ -108,6 +109,8 @@ type StationsPageData struct {
 
 	CipoviPregleda []CipPopisa // Sve i Čeka pregled
 	KartaURL       string      // glavna Karta zumirana na letve ove stranice
+
+	Jutarnji ObrazacJutra // izbori za Excel s jutarnjim vodostajima
 }
 
 // StationMapItem predstavlja vodomjernu postaju na karti postaja
@@ -418,6 +421,8 @@ func (h *StationsHandler) ShowStations(w http.ResponseWriter, r *http.Request) {
 		data.TotalStations, data.NeedsReview, data.SectionLinks = total, review, links
 	}
 	izgledPopisaLetava(&data, r.URL.Query())
+	sektori, podrucja := h.sektoriIPodrucja()
+	data.Jutarnji = obrazacJutra(perms, sektori, podrucja, time.Now())
 	if err := h.tmpl.ExecuteTemplate(w, "stations.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}

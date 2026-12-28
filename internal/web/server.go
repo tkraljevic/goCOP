@@ -29,6 +29,7 @@ import (
 	"gocop/internal/led"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/obracun"
 	"gocop/internal/peers"
 	"gocop/internal/poslovi"
 	"gocop/internal/potrosnja"
@@ -774,6 +775,8 @@ func (s *Server) setupRoutes() {
 		return sek
 	})
 	stationsH.SetUstroj(s.ustroj)
+	stationsH.SetJutarnji(func() SitoIzvoza { return s.sitoIzvoza }, s.oznakeKvaraLetve,
+		func(ctx context.Context) (obracun.Kalendar, error) { return s.obracunService.Kalendar(ctx) })
 	watercoursesH := NewWatercoursesHandler(s.watercourseService, s.sectionService, s.templates["watercourses.html"])
 	structuresH := NewStructuresHandler(s.structureService, s.stationService, s.sectionService, s.userService,
 		s.templates["structures.html"], s.templates["structure_detail.html"], s.templates["structure_form.html"])
@@ -1251,6 +1254,7 @@ func (s *Server) setupRoutes() {
 
 	// Registar vodomjernih postaja
 	s.mux.Handle("GET /stations", s.authMiddleware(http.HandlerFunc(stationsH.ShowStations)))
+	s.mux.Handle("GET /stations/jutarnji.xlsx", s.authMiddleware(http.HandlerFunc(stationsH.JutarnjiXLSX)))
 	s.mux.Handle("GET /stations/new", s.authMiddleware(http.HandlerFunc(stationsH.ShowStationForm)))
 	s.mux.Handle("GET /stations/{id}", s.authMiddleware(http.HandlerFunc(stationsH.ShowStation)))
 	s.mux.Handle("GET /stations/{id}/historijat", s.authMiddleware(http.HandlerFunc(stationsH.HistorijatLetve)))

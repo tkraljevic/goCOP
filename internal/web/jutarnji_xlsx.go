@@ -1,0 +1,490 @@
+package web
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"gocop/internal/hydro"
+	"gocop/internal/models"
+	"gocop/internal/xlsxw"
+)
+
+// Excel s jutarnjim vodostajima: letve su u stupcima, dani u retcima.
+
+const naslovJutara = "Jutarnji vodostaji"
+
+// napomenaGodineJutara stoji na godišnjem listu: najviša jutarnja vrijednost
+// nije vrh vala.
+const napomenaGodineJutara = "Vrijednosti su samo iz jutarnjih vodostaja. Voda je tijekom dana mogla biti i viša i niža."
+
+// stupacJutra je jedna letva u tablici s vodostajem za svaki dan razdoblja.
+type stupacJutra struct {
+	letvaJutra
+	Jutra []jutroDana
+	Rupe  rupeNiza
+	zabiljezeno
+}
+
+// tablicaJutra je sve što ide u datoteku.
+type tablicaJutra struct {
+	Podnaslov string // „BP 16 …” ili „Mura, Drava i Dunav”
+	Razdoblje razdobljeJutra
+	Stupci    []stupacJutra
+	Dionice   bool // redak s dionicama
+	Neradni   func(time.Time) bool
+	Napomene  []string // napomene o cijeloj tablici
+}
+
+// knjigaJutara slaže listove: za godinu po jedan za svaki mjesec i godišnji
+// na kraju, inače jedan.
+func knjigaJutara(t tablicaJutra, z ZaglavljeIzvoza) *xlsxw.Knjiga {
+	k := &xlsxw.Knjiga{LogoPNG: z.LogoPNG}
+	if !t.Razdoblje.Godina {
+		t.listDana(k, z, t.Razdoblje.Naziv, 0, len(t.Razdoblje.Dani))
+		return k
+	}
+	for _, m := range mjeseciDana(t.Razdoblje.Dani) {
+		t.listDana(k, z, nazivMjeseca(t.Razdoblje.Dani[m[0]]), m[0], m[1])
+	}
+	t.listGodine(k, z)
+	return k
+}
+
+// mjeseciDana dijeli dane na mjesece; svaki je raspon [od, do) u danima.
+func mjeseciDana(dani []time.Time) [][2]int {
+	var out [][2]int
+	for i, d := range dani {
+		if i == 0 || d.Month() != dani[i-1].Month() {
+			out = append(out, [2]int{i, i})
+		}
+		out[len(out)-1][1] = i + 1
+	}
+	return out
+}
+
+// najmanjeStupacaJutra drži zaglavlje i napomene čitljivima i kad je letava
+// malo.
+const najmanjeStupacaJutra = 9
+
+const (
+	sirinaDana    = 13.0
+	najuzaLetva   = 7.5
+	najviseTocaka = 1000.0 // viša tablica ide na više stranica: sabijena na jednu ne bi se dala čitati
+	visinaRetka   = 13.5
+)
+
+// noviList otvara list sa širinama stupaca, memorandumom i zaglavljem letava.
+// Vraća i broj stupaca lista.
+func (t tablicaJutra) noviList(k *xlsxw.Knjiga, z ZaglavljeIzvoza, naziv, objasnjenje string) (*xlsxw.List, int) {
+	l := k.NoviList(naziv)
+	l.Vodoravno = true
+	l.Zamrzni = [2]int{0, 1}
+	l.Sirine = []float64{sirinaDana}
+	for _, s := range t.Stupci {
+		l.Sirine = append(l.Sirine, sirinaStupcaJutra(s, t.Dionice))
+	}
+	for len(l.Sirine) < najmanjeStupacaJutra {
+		l.Sirine = append(l.Sirine, 9)
+	}
+	stupaca := len(l.Sirine)
+	zaglavljeLista(l, z, naslovJutara+" · "+naziv, t.Podnaslov+". "+objasnjenje, stupaca)
+	t.zaglavljeLetava(l)
+	return l, stupaca
+}
+
+// sirinaStupcaJutra je širina stupca u koju stane najdulja riječ imena i dionica.
+func sirinaStupcaJutra(s stupacJutra, dionice bool) float64 {
+	najdulja := 0
+	rijeci := strings.Fields(imeLetveJutra(s.Letva))
+	if dionice {
+		rijeci = append(rijeci, sazmiDionice(s.Dionice)...)
+	}
+	for _, r := range rijeci {
+		najdulja = max(najdulja, utf8.RuneCountInString(r))
+	}
+	return max(najuzaLetva, float64(najdulja)*1.15+1)
+}
+
+// imeLetveJutra je ime letve bez zemlje u zagradi.
+func imeLetveJutra(st models.Station) string {
+	ime, _ := kratkoIme(st.Name)
+	return ime
+}
+
+// zaglavljeLetava piše vodu, ime letve i podatke o njoj.
+func (t tablicaJutra) zaglavljeLetava(l *xlsxw.List) {
+	t.redakVoda(l)
+	r := l.Redak()
+	imena := []xlsxw.Celija{xlsxw.T("Letva", xlsxw.Zaglavlje)}
+	redaka := 1
+	for i, s := range t.Stupci {
+		ime := imeLetveJutra(s.Letva)
+		imena = append(imena, xlsxw.T(ime, xlsxw.Zaglavlje))
+		redaka = max(redaka, redakaPoRijecima(ime, l.Sirine[i+1]))
+	}
+	l.Dodaj(imena...)
+	l.Visina(r, float64(redaka)*13+4)
+	l.PonoviRetke(r-1, r)
+
+	t.redakLetava(l, xlsxw.T("Kota nule (m)", xlsxw.Tablica), kotaNuleJutra)
+	t.redakLetava(l, xlsxw.T("rkm", xlsxw.Tablica), rkmJutra)
+	t.redakLetava(l, xlsxw.T("Najviši zabilježeni", xlsxw.TablicaTekst), func(s stupacJutra) (xlsxw.Celija, bool) { return celijaCm(s.Najvisi) })
+	l.Visina(l.Redak()-1, 27)
+	t.redakLetava(l, xlsxw.T("Najniži zabilježeni", xlsxw.TablicaTekst), func(s stupacJutra) (xlsxw.Celija, bool) { return celijaCm(s.Najnizi) })
+	l.Visina(l.Redak()-1, 27)
+	if t.Dionice {
+		t.redakDionica(l)
+	}
+	for _, p := range pragoviJutra {
+		t.redakLetava(l, xlsxw.T(p.Oznaka, p.Stil), func(s stupacJutra) (xlsxw.Celija, bool) { return celijaCm(p.Prag(s.Letva).Cm) })
+	}
+}
+
+// redakVoda piše ime vode, spojeno preko svih njezinih letava.
+func (t tablicaJutra) redakVoda(l *xlsxw.List) {
+	r := l.Redak()
+	red := []xlsxw.Celija{xlsxw.T("Voda", xlsxw.Zaglavlje)}
+	redaka := 1
+	for i := 0; i < len(t.Stupci); {
+		j, sirina := i, 0.0
+		for ; j < len(t.Stupci) && istaVodaJutra(t.Stupci[i], t.Stupci[j]); j++ {
+			red = append(red, xlsxw.T("", xlsxw.Zaglavlje))
+			sirina += l.Sirine[j+1]
+		}
+		red[i+1].Tekst = t.Stupci[i].Voda
+		redaka = max(redaka, redakaPoRijecima(t.Stupci[i].Voda, sirina))
+		if j-i > 1 {
+			l.Spoji(i+1, r, j, r)
+		}
+		i = j
+	}
+	l.Dodaj(red...)
+	l.Visina(r, float64(redaka)*13+4)
+}
+
+// istaVodaJutra javlja stoje li letve na istoj vodi; dvije vode istog imena
+// razlikuje šifra.
+func istaVodaJutra(a, b stupacJutra) bool { return a.Voda == b.Voda && a.SifraVode == b.SifraVode }
+
+// redakaPoRijecima je koliko redaka treba tekst u uskoj ćeliji: riječ koja
+// ne stane ide cijela u sljedeći red, što procjena po broju znakova
+// (redakaTeksta) ne vidi.
+func redakaPoRijecima(tekst string, sirina float64) int {
+	redaka, popunjeno := 1, 0.0
+	for _, r := range strings.Fields(tekst) {
+		n := float64(utf8.RuneCountInString(r)) * 1.15
+		if popunjeno > 0 && popunjeno+1+n > sirina {
+			redaka++
+			popunjeno = 0
+		}
+		if popunjeno > 0 {
+			popunjeno++
+		}
+		popunjeno += n
+	}
+	return redaka
+}
+
+// redakLetava piše jedan podatak o svakoj letvi. Što letva nema, ostaje
+// prazno.
+func (t tablicaJutra) redakLetava(l *xlsxw.List, naziv xlsxw.Celija, podatak func(stupacJutra) (xlsxw.Celija, bool)) {
+	red := []xlsxw.Celija{naziv}
+	for _, s := range t.Stupci {
+		c, ima := podatak(s)
+		if !ima {
+			c = xlsxw.T("", xlsxw.TablicaSredina)
+		}
+		red = append(red, c)
+	}
+	l.Dodaj(red...)
+}
+
+func (t tablicaJutra) redakDionica(l *xlsxw.List) {
+	r := l.Redak()
+	red := []xlsxw.Celija{xlsxw.T("Dionice", xlsxw.Tablica)}
+	redaka := 1
+	for i, s := range t.Stupci {
+		tekst := strings.Join(sazmiDionice(s.Dionice), ", ")
+		red = append(red, xlsxw.T(tekst, xlsxw.TablicaSredinaPrelom))
+		redaka = max(redaka, redakaPoRijecima(tekst, l.Sirine[i+1]))
+	}
+	l.Dodaj(red...)
+	l.Visina(r, float64(redaka)*13+3)
+}
+
+// kotaNuleJutra je kota nule upisana na letvi, bez preračuna: u Trstu, a kad
+// je nema, u novom sustavu. Sustav koji nije Trst piše ispod tablice.
+func kotaNuleJutra(s stupacJutra) (xlsxw.Celija, bool) {
+	kota, _, ima := kotaNuleISustav(s.Letva)
+	return xlsxw.N(kota, xlsxw.TablicaKota), ima
+}
+
+func kotaNuleISustav(st models.Station) (kota float64, sustav string, ima bool) {
+	kote := st.Kote(0)
+	if len(kote) == 0 || st.JeAkumulacija() {
+		return 0, "", false
+	}
+	// Kote daje novi sustav prvi, a Trst zadnji
+	zadnja := kote[len(kote)-1]
+	return zadnja.Kota, zadnja.Sustav, true
+}
+
+// rkmJutra je km uz vodu; stacionaža nasipa (nkm) nije mjesto na rijeci.
+func rkmJutra(s stupacJutra) (xlsxw.Celija, bool) {
+	km, _, ima := hydro.KmUzVodu(s.Letva.Stationing)
+	return xlsxw.N(km, xlsxw.TablicaSredina), ima
+}
+
+// celijaCm je ćelija s vodostajem u cm; bez njega ostaje prazna.
+func celijaCm(cm *int) (xlsxw.Celija, bool) {
+	if cm == nil {
+		return xlsxw.Celija{}, false
+	}
+	return xlsxw.N(float64(*cm), xlsxw.TablicaSredina), true
+}
+
+// pragoviJutra su pragovi obrane redom kojim ih tablica piše. Ime retka je u
+// boji praga, pa je ujedno i tumač boja u danima.
+var pragoviJutra = []struct {
+	Oznaka string
+	Stil   int
+	Prag   func(models.Station) models.Threshold
+}{
+	{"P.S.", xlsxw.StadijPripremno, func(s models.Station) models.Threshold { return s.Prep }},
+	{"R.O.", xlsxw.StadijRedovno, func(s models.Station) models.Threshold { return s.Regular }},
+	{"I.O.", xlsxw.StadijIzvanredno, func(s models.Station) models.Threshold { return s.Emergency }},
+	{"I.S.", xlsxw.StadijIzvanrednoStanje, func(s models.Station) models.Threshold { return s.State }},
+}
+
+// stilVodostaja je boja praga koji je vodostaj dosegao, a bez njega zadani
+// stil.
+func stilVodostaja(st models.Station, cm float64, inace int) int {
+	switch st.CalculateDefensePhase(int(cm)) {
+	case models.PhasePrep:
+		return xlsxw.StadijPripremno
+	case models.PhaseRegular:
+		return xlsxw.StadijRedovno
+	case models.PhaseEmergency:
+		return xlsxw.StadijIzvanredno
+	case models.PhaseState:
+		return xlsxw.StadijIzvanrednoStanje
+	}
+	return inace
+}
+
+// listDana je list s danima od od do do (bez do) i mjerama ispod njih.
+func (t tablicaJutra) listDana(k *xlsxw.Knjiga, z ZaglavljeIzvoza, naziv string, od, do int) {
+	l, stupaca := t.noviList(k, z, naziv, "Vodostaj u cm oko 7 h. Boja polja je dosegnuti prag obrane, a sivi su vikendi i blagdani.")
+	for i := od; i < do; i++ {
+		dan := t.Razdoblje.Dani[i]
+		stil, stilDana := xlsxw.TablicaSredina, xlsxw.TablicaSredina
+		if t.Neradni(dan) {
+			stil, stilDana = xlsxw.TablicaSredinaSjena, xlsxw.TablicaSredinaSjena
+		}
+		red := []xlsxw.Celija{xlsxw.T(danJutra(dan), stilDana)}
+		for _, s := range t.Stupci {
+			red = append(red, celijaJutra(s.Letva, s.Jutra[i], stil))
+		}
+		l.Dodaj(red...)
+	}
+	for _, m := range mjereRedom {
+		red := []xlsxw.Celija{xlsxw.T(m.Naziv, xlsxw.TablicaPod)}
+		for _, s := range t.Stupci {
+			red = append(red, celijaMjere(izmjeriJutra(s.Jutra[od:do]), m.Uzmi, xlsxw.SazetakBroj))
+		}
+		l.Dodaj(red...)
+	}
+	t.napomene(l, stupaca, od, do)
+}
+
+// danJutra je „sub 1. 2.”
+func danJutra(d time.Time) string {
+	return kratkiDaniTjedna[d.Weekday()] + d.Format(" 2. 1.")
+}
+
+func celijaJutra(st models.Station, j jutroDana, stil int) xlsxw.Celija {
+	if !j.Ima {
+		return xlsxw.T("", stil)
+	}
+	return xlsxw.N(j.Cm, stilVodostaja(st, j.Cm, stil))
+}
+
+// mjereRedom su mjere ispod dana i blokovi godišnjeg lista.
+var mjereRedom = []struct {
+	Naziv string
+	Blok  string
+	Uzmi  func(mjereJutara) float64
+}{
+	{"Najviši", "Najviši jutarnji vodostaj u mjesecu", func(m mjereJutara) float64 { return m.Max }},
+	{"Najniži", "Najniži jutarnji vodostaj u mjesecu", func(m mjereJutara) float64 { return m.Min }},
+	{"Srednjak", "Srednji jutarnji vodostaj u mjesecu", func(m mjereJutara) float64 { return m.Sred }},
+}
+
+// celijaMjere je mjera zaokružena na centimetar; bez ijednog jutra ostaje
+// prazna, jer bi 0 bila lažan vodostaj.
+func celijaMjere(m mjereJutara, uzmi func(mjereJutara) float64, stil int) xlsxw.Celija {
+	if m.N == 0 {
+		return xlsxw.T("", stil)
+	}
+	return xlsxw.N(cijeliCm(uzmi(m)), stil)
+}
+
+// listGodine je godišnji list: najviši, najniži i srednji jutarnji vodostaj
+// po mjesecima, pa za godinu do danas.
+func (t tablicaJutra) listGodine(k *xlsxw.Knjiga, z ZaglavljeIzvoza) {
+	l, stupaca := t.noviList(k, z, "Godina "+t.Razdoblje.Naziv, napomenaGodineJutara)
+	mjeseci := map[time.Month][2]int{}
+	for _, m := range mjeseciDana(t.Razdoblje.Dani) {
+		mjeseci[t.Razdoblje.Dani[m[0]].Month()] = m
+	}
+	for i, m := range mjereRedom {
+		naslov := []xlsxw.Celija{xlsxw.T(m.Blok, xlsxw.SazetakNaslov)}
+		for range stupaca - 1 {
+			naslov = append(naslov, xlsxw.T("", xlsxw.SazetakNaslov))
+		}
+		l.Spoji(0, l.Redak(), stupaca-1, l.Redak())
+		l.Dodaj(naslov...)
+		for mj := time.January; mj <= time.December; mj++ {
+			raspon := mjeseci[mj]
+			red := []xlsxw.Celija{xlsxw.T(velikoSlovo(mjeseciLeda[mj-1]), xlsxw.Tablica)}
+			for _, s := range t.Stupci {
+				c := celijaMjere(izmjeriJutra(s.Jutra[raspon[0]:raspon[1]]), m.Uzmi, xlsxw.TablicaSredina)
+				if c.JeBroj && i < 2 { // srednjak nije vodostaj koji je bio, pa nema boju praga
+					c.Stil = stilVodostaja(s.Letva, c.Broj, c.Stil)
+				}
+				red = append(red, c)
+			}
+			l.Dodaj(red...)
+		}
+		red := []xlsxw.Celija{xlsxw.T("Do danas", xlsxw.TablicaPod)}
+		for _, s := range t.Stupci {
+			red = append(red, celijaMjere(izmjeriJutra(s.Jutra), m.Uzmi, xlsxw.SazetakBroj))
+		}
+		l.Dodaj(red...)
+	}
+	t.napomene(l, stupaca, 0, 0)
+}
+
+// napomene piše ispod tablice što u njoj treba znati; zamjene samo za dane od
+// od do do. Lista koja je dovoljno niska stane cijela na jednu stranicu.
+func (t tablicaJutra) napomene(l *xlsxw.List, stupaca, od, do int) {
+	l.Dodaj()
+	l.Visina(l.Redak()-1, 6)
+	sirina := 0.0
+	for _, s := range l.Sirine {
+		sirina += s
+	}
+	sve := slices.Concat(zamjeneJutara(t.Stupci, t.Razdoblje.Dani, od, do), napomeneRupa(t.Stupci), t.Napomene, napomeneLetava(t.Stupci))
+	for _, n := range sve {
+		napomenaLista(l, n, stupaca, visinaTeksta(n, int(sirina*1.15), 14, 0))
+	}
+	visina := 0.0
+	for r := range l.Redak() {
+		h, zadana := l.VisinaRetka(r)
+		if !zadana {
+			h = visinaRetka
+		}
+		visina += h
+	}
+	l.NaStranicu = visina <= najviseTocaka
+}
+
+// zamjeneJutara navodi dane za koje oko 7 h nije bilo očitanja, pa je upisano
+// drugo: „Batina 3. 2. u 08:00, 5.–9. 2. u 06:00”.
+func zamjeneJutara(stupci []stupacJutra, dani []time.Time, od, do int) []string {
+	var poLetvi []string
+	for _, s := range stupci {
+		var dijelovi []string
+		for i := od; i < do; {
+			if !s.Jutra[i].Zamjena {
+				i++
+				continue
+			}
+			sat := s.Jutra[i].Kad.In(models.Zagreb).Format("15:04")
+			j := i + 1
+			for j < do && s.Jutra[j].Zamjena && s.Jutra[j].Kad.In(models.Zagreb).Format("15:04") == sat {
+				j++
+			}
+			dijelovi = append(dijelovi, rasponJutara(dani[i], dani[j-1])+" u "+sat)
+			i = j
+		}
+		if len(dijelovi) > 0 {
+			poLetvi = append(poLetvi, imeLetveJutra(s.Letva)+" "+strings.Join(dijelovi, ", "))
+		}
+	}
+	if len(poLetvi) == 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf("Oko 7 h nije bilo očitanja, pa je upisano najbliže između %d i %d h: %s.",
+		ZamjenaOdSata, ZamjenaDoSata, strings.Join(poLetvi, "; "))}
+}
+
+// rasponJutara je „3. 2.”, „3.–9. 2.” ili „28. 1. – 3. 2.”
+func rasponJutara(od, do time.Time) string {
+	switch {
+	case od.Equal(do):
+		return do.Format("2. 1.")
+	case od.Month() == do.Month() && od.Year() == do.Year():
+		return od.Format("2.") + "–" + do.Format("2. 1.")
+	}
+	return od.Format("2. 1.") + " – " + do.Format("2. 1.")
+}
+
+// napomeneRupa kažu za koje letve prazno polje ne znači da očitanja nije
+// bilo.
+func napomeneRupa(stupci []stupacJutra) []string {
+	var out []string
+	if imena := imenaLetava(stupci, func(s stupacJutra) bool { return s.Rupe.Citanje }); imena != "" {
+		out = append(out, "Dio vodostaja nije se dao pročitati ("+imena+"), pa prazno polje ovdje ne znači da očitanja nije bilo. Složi tablicu ponovno.")
+	}
+	if imena := imenaLetava(stupci, func(s stupacJutra) bool { return s.Rupe.Kvar }); imena != "" {
+		out = append(out, "Nije se dalo provjeriti je li mjerni uređaj bio u kvaru ("+imena+"), pa su upisana samo ručna očitanja. Složi tablicu ponovno.")
+	}
+	if imena := imenaLetava(stupci, func(s stupacJutra) bool { return s.Rupe.Krajnosti }); imena != "" {
+		out = append(out, "Najviši i najniži zabilježeni vodostaj samo su iz registra ("+imena+"), jer se oni iz očitanja nisu dali provjeriti.")
+	}
+	return out
+}
+
+// napomeneLetava objašnjavaju podatke iz zaglavlja koji nisu kao kod ostalih
+// letava: kota nule u drugom sustavu, prag koji nije u cm i vodostaj zapisan
+// kao kota.
+func napomeneLetava(stupci []stupacJutra) []string {
+	var kote, pragovi []string
+	for _, s := range stupci {
+		ime := imeLetveJutra(s.Letva)
+		if _, sustav, ima := kotaNuleISustav(s.Letva); ima && !strings.EqualFold(sustav, "TRST") {
+			kote = append(kote, ime+" ("+sustav+")")
+		}
+		for _, p := range pragoviJutra {
+			prag := p.Prag(s.Letva)
+			if zapis := stationMapThreshold(prag); prag.Cm == nil && zapis != "" {
+				pragovi = append(pragovi, ime+" "+p.Oznaka+" „"+zapis+"”")
+			}
+		}
+	}
+	var out []string
+	if len(kote) > 0 {
+		out = append(out, "Kota nule nije u sustavu Trst: "+strings.Join(kote, ", ")+".")
+	}
+	if len(pragovi) > 0 {
+		out = append(out, "Prag nije upisan u cm, pa se po njemu ne boja: "+strings.Join(pragovi, ", ")+".")
+	}
+	if imena := imenaLetava(stupci, func(s stupacJutra) bool { return s.Letva.KotaNM }); imena != "" {
+		out = append(out, "Vrijednosti su kota u cm n. m., a ne vodostaj: "+imena+".")
+	}
+	return out
+}
+
+func imenaLetava(stupci []stupacJutra, koja func(stupacJutra) bool) string {
+	var imena []string
+	for _, s := range stupci {
+		if koja(s) {
+			imena = append(imena, imeLetveJutra(s.Letva))
+		}
+	}
+	return strings.Join(imena, ", ")
+}

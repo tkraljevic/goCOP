@@ -1,0 +1,419 @@
+package web
+
+import (
+	"context"
+	"database/sql"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"gocop/internal/db"
+	"gocop/internal/ledger"
+	"gocop/internal/models"
+	"gocop/internal/obracun"
+	"gocop/internal/repository"
+	"gocop/internal/service"
+	"gocop/internal/xlsxw"
+)
+
+// tablicaP je mala tablica s dvije izmišljene letve na Velikoj i jednom na
+// Maloj, za zadano razdoblje. vodostaj daje jutro po stupcu i danu.
+func tablicaP(r razdobljeJutra, vodostaj func(stupac, dan int) jutroDana) tablicaJutra {
+	prag := func(cm int) models.Threshold { return models.Threshold{Cm: &cm} }
+	t := tablicaJutra{Podnaslov: "BP 7 Mali sliv", Razdoblje: r, Dionice: true, Neradni: func(d time.Time) bool {
+		return d.Weekday() == time.Saturday || d.Weekday() == time.Sunday || obracun.Hrvatski{}.Blagdan(d)
+	}}
+	for i, l := range []letvaJutra{
+		{Voda: "Mala", SifraVode: "v-mala", Dionice: []string{"P.1.3"}, Letva: models.Station{Name: "Mali Most", KotaNM: true}},
+		{Voda: "Velika", SifraVode: "v-velika", Dionice: []string{"P.1.1", "P.1.2"}, Letva: models.Station{Name: "Gornji Primjerski Brod",
+			Stationing: "rkm 120,5", ZeroDatum: fp(81.234), Prep: prag(200), Regular: prag(300), Emergency: prag(400), State: prag(500),
+		}},
+		{Voda: "Velika", SifraVode: "v-velika", Dionice: []string{"P.1.1"}, Letva: models.Station{Name: "Luka (Mađarska)", Stationing: "nkm 3,2",
+			ZeroDatumNew: fp(79.5), Regular: models.Threshold{Raw: "po procjeni"}}},
+	} {
+		s := stupacJutra{letvaJutra: l}
+		if i == 1 {
+			s.zabiljezeno = zabiljezeno{Najvisi: cmPtr(620), Najnizi: cmPtr(-75)}
+		}
+		for d := range r.Dani {
+			s.Jutra = append(s.Jutra, vodostaj(i, d))
+		}
+		t.Stupci = append(t.Stupci, s)
+	}
+	return t
+}
+
+// celijeRetka su ćelije prvog retka lista koji počinje zadanim tekstom.
+func celijeRetka(t *testing.T, l *xlsxw.List, naziv string) []xlsxw.Celija {
+	t.Helper()
+	for _, r := range l.Redci {
+		if len(r) > 0 && r[0].Tekst == naziv {
+			return r
+		}
+	}
+	t.Fatalf("na listu %s nema retka „%s”", l.Naziv, naziv)
+	return nil
+}
+
+func tekstLista(l *xlsxw.List) string {
+	var b strings.Builder
+	for _, r := range l.Redci {
+		for _, c := range r {
+			b.WriteString(c.Tekst + "|")
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+func TestListMjesecaJutara(t *testing.T) {
+	r, err := razdobljeIz("2026-01", danP(3, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cm := []float64{150, 200, 300, 400, 500}
+	tab := tablicaP(r, func(stupac, dan int) jutroDana {
+		if stupac != 1 || dan >= len(cm) {
+			return jutroDana{}
+		}
+		j := jutroDana{Ima: true, Cm: cm[dan], Kad: uDanu(r.Dani[dan], 7, 0)}
+		if dan == 1 || dan == 2 || dan == 4 {
+			j.Zamjena, j.Kad = true, uDanu(r.Dani[dan], 8, 0)
+		}
+		return j
+	})
+	k := knjigaJutara(tab, ZaglavljeIzvoza{Organizacija: "Hrvatske vode"})
+	if len(k.Listovi) != 1 || k.Listovi[0].Naziv != "Siječanj 2026." {
+		t.Fatalf("listova %d, prvi %q", len(k.Listovi), k.Listovi[0].Naziv)
+	}
+	l := k.Listovi[0]
+	if !l.Vodoravno || !l.NaStranicu {
+		t.Error("mjesec mora stati na jednu položenu stranicu")
+	}
+	// 1. 1. je blagdan, 2. 1. petak, 3. 1. subota
+	for dan, zeli := range map[string]struct{ vodostaj, prazno int }{
+		"čet 1. 1.": {xlsxw.TablicaSredinaSjena, xlsxw.TablicaSredinaSjena},
+		"pet 2. 1.": {xlsxw.StadijPripremno, xlsxw.TablicaSredina},
+		"sub 3. 1.": {xlsxw.StadijRedovno, xlsxw.TablicaSredinaSjena},
+		"ned 4. 1.": {xlsxw.StadijIzvanredno, xlsxw.TablicaSredinaSjena},
+		"pon 5. 1.": {xlsxw.StadijIzvanrednoStanje, xlsxw.TablicaSredina},
+	} {
+		red := celijeRetka(t, l, dan)
+		if !red[2].JeBroj || red[2].Stil != zeli.vodostaj || red[1].JeBroj || red[1].Tekst != "" || red[1].Stil != zeli.prazno {
+			t.Errorf("%s: %+v", dan, red)
+		}
+	}
+	for naziv, zeli := range map[string]float64{"Najviši": 500, "Najniži": 150, "Srednjak": 310, "Kota nule (m)": 81.234, "rkm": 120.5,
+		"Najviši zabilježeni": 620, "Najniži zabilježeni": -75, "P.S.": 200, "R.O.": 300, "I.O.": 400, "I.S.": 500} {
+		red := celijeRetka(t, l, naziv)
+		if !red[2].JeBroj || red[2].Broj != zeli {
+			t.Errorf("%s: %+v, želim %g", naziv, red[2], zeli)
+		}
+		if red[1].JeBroj || red[1].Tekst != "" {
+			t.Errorf("%s: letva koja to nema ima %+v, želim prazno", naziv, red[1])
+		}
+	}
+	if red := celijeRetka(t, l, "rkm"); red[3].JeBroj {
+		t.Errorf("km nasipa upisan je kao km rijeke: %+v", red[3])
+	}
+	if red := celijeRetka(t, l, "Dionice"); red[2].Tekst != "P.1.1–2" || red[3].Tekst != "P.1.1" {
+		t.Errorf("dionice %+v", red)
+	}
+	if red := celijeRetka(t, l, "Letva"); red[3].Tekst != "Luka" {
+		t.Errorf("ime letve %+v", red[3])
+	}
+	tekst := tekstLista(l)
+	for _, zeli := range []string{
+		"Oko 7 h nije bilo očitanja, pa je upisano najbliže između 5 i 10 h: Gornji Primjerski Brod 2.–3. 1. u 08:00, 5. 1. u 08:00.",
+		"Kota nule nije u sustavu Trst: Luka (HVRS71).",
+		"Prag nije upisan u cm, pa se po njemu ne boja: Luka R.O. „po procjeni”.",
+		"Vrijednosti su kota u cm n. m., a ne vodostaj: Mali Most.",
+	} {
+		if !strings.Contains(tekst, zeli) {
+			t.Errorf("nema „%s” u:\n%s", zeli, tekst)
+		}
+	}
+}
+
+func TestKnjigaGodineJutara(t *testing.T) {
+	r, err := razdobljeIz("godina", danP(3, 10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Gornji Brod nema nijedno jutro u veljači; prvi stupac nikad
+	tab := tablicaP(r, func(stupac, dan int) jutroDana {
+		m := r.Dani[dan].Month()
+		if stupac == 0 || m == time.February {
+			return jutroDana{}
+		}
+		return jutroDana{Ima: true, Cm: float64(100*int(m) + dan%2), Kad: uDanu(r.Dani[dan], 7, 0)}
+	})
+	k := knjigaJutara(tab, ZaglavljeIzvoza{})
+	var nazivi []string
+	for _, l := range k.Listovi {
+		nazivi = append(nazivi, l.Naziv)
+	}
+	if strings.Join(nazivi, "|") != "Siječanj 2026.|Veljača 2026.|Ožujak 2026.|Godina 2026." {
+		t.Fatalf("listovi %v", nazivi)
+	}
+	god := k.Listovi[3]
+	if !strings.Contains(tekstLista(god), napomenaGodineJutara) {
+		t.Error("na godišnjem listu ne piše da je voda tijekom dana mogla biti viša")
+	}
+	blok := -1
+	for _, red := range god.Redci {
+		if len(red) < 4 {
+			continue
+		}
+		for i, m := range mjereRedom {
+			if red[0].Tekst == m.Blok {
+				blok = i
+			}
+		}
+		switch red[0].Tekst {
+		case "Siječanj":
+			// 31 dan od parnog: najviši 101, najniži 100, srednjak 100,48
+			if zeli := []float64{101, 100, 100}[blok]; red[2].Broj != zeli || !red[2].JeBroj {
+				t.Errorf("siječanj, blok %d: %+v, želim %g", blok, red[2], zeli)
+			}
+		case "Ožujak":
+			boja := red[2].Stil == xlsxw.StadijRedovno
+			if boja != (blok < 2) {
+				t.Errorf("ožujak, blok %d: stil %d; srednjak nema boju praga", blok, red[2].Stil)
+			}
+		case "Veljača", "Travanj", "Prosinac":
+			if red[2].JeBroj || red[2].Tekst != "" {
+				t.Errorf("%s, blok %d: %+v, želim prazno", red[0].Tekst, blok, red[2])
+			}
+		case "Do danas":
+			if red[1].JeBroj || red[2].Broj != []float64{301, 100, 149}[blok] {
+				t.Errorf("do danas, blok %d: %+v", blok, red)
+			}
+		}
+	}
+	if blok != 2 {
+		t.Errorf("blokova %d, želim 3", blok+1)
+	}
+}
+
+func TestRasponJutara(t *testing.T) {
+	for _, x := range []struct {
+		od, do time.Time
+		zeli   string
+	}{
+		{danP(2, 3), danP(2, 3), "3. 2."},
+		{danP(2, 3), danP(2, 9), "3.–9. 2."},
+		{danP(1, 28), danP(2, 3), "28. 1. – 3. 2."},
+	} {
+		if got := rasponJutara(x.od, x.do); got != x.zeli {
+			t.Errorf("%q, želim %q", got, x.zeli)
+		}
+	}
+}
+
+// Duga napomena ne smije sabiti cijelu tablicu na jednu stranicu.
+func TestDugaTablicaIdeNaVisestranica(t *testing.T) {
+	r, err := razdobljeIz("2026-01", danP(3, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab := tablicaP(r, func(int, int) jutroDana { return jutroDana{} })
+	tab.Napomene = []string{strings.Repeat("Letva Primjerski Brod 2. 1. u 08:00, ", 200)}
+	if l := knjigaJutara(tab, ZaglavljeIzvoza{}).Listovi[0]; l.NaStranicu {
+		t.Error("tablica s jako dugom napomenom sabijena je na jednu stranicu")
+	}
+}
+
+// okolinaJutara je rukovatelj letava nad probnom bazom: sektor P s
+// područjima 1 (dvije letve na dionicama) i 2 (dionica bez letve).
+type okolinaJutara struct {
+	h     *StationsHandler
+	baza  *sql.DB
+	rs    *repository.ReadingRepository
+	brod  *models.Station
+	danas time.Time
+}
+
+func novaOkolinaJutara(t *testing.T) *okolinaJutara {
+	t.Helper()
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "jutra.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { baza.Close() })
+	for _, q := range []string{
+		`INSERT INTO sectors (id, name, vgo_name, center_cop) VALUES ('P', 'Sektor P', 'VGO Primjerovo', 'COP Primjerovo')`,
+		`INSERT INTO areas (id, sector_id, name, vgi_name, subcenter) VALUES (1, 'P', 'Prvi sliv', 'VGI Prvi', ''), (2, 'P', 'Drugi sliv', 'VGI Drugi', '')`,
+		`INSERT INTO sections (code, area_id, sector_id, description, created_at, updated_at) VALUES
+			('P.1.1', 1, 'P', 'prva', '2026-01-01 00:00:00', '2026-01-01 00:00:00'),
+			('P.2.1', 2, 'P', 'druga', '2026-01-01 00:00:00', '2026-01-01 00:00:00')`,
+	} {
+		if _, err := baza.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec, ctx := ledger.New(baza, "test"), context.Background()
+	postaje := repository.NewStationRepository(baza, rec)
+	o := &okolinaJutara{baza: baza, rs: repository.NewReadingRepository(baza, rec), danas: naSat(time.Now().In(models.Zagreb), 0),
+		brod: &models.Station{ID: uuid.New(), Code: "p-brod", Name: "Primjerski Brod", Watercourse: "Velika", Prep: models.Threshold{Cm: cmPtr(200)}}}
+	for i, st := range []*models.Station{o.brod, {ID: uuid.New(), Code: "p-luka", Name: "Primjerska Luka", Watercourse: "Velika"},
+		{ID: uuid.New(), Code: "batina", Name: "Batina", Watercourse: "Dunav"}} {
+		if err := postaje.CreateStation(ctx, st); err != nil {
+			t.Fatal(err)
+		}
+		if i < 2 {
+			if _, err := baza.Exec(`INSERT INTO section_stations (id, section_code, station_id, created_at) VALUES (?, 'P.1.1', ?, '2026-01-01 00:00:00')`,
+				st.Code, st.ID.String()); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	rd := ocitanjeP(uDanu(o.danas.AddDate(0, 0, -1), 7, 0).UTC(), 217, models.ReadingSourceManual)
+	rd.StationID = o.brod.ID.String()
+	if err := o.rs.Create(ctx, &rd); err != nil {
+		t.Fatal(err)
+	}
+	dionice := service.NewSectionService(repository.NewSectionRepository(baza, rec), service.NewSSEBroker())
+	o.h = NewStationsHandler(service.NewStationService(postaje, dionice, service.NewSSEBroker()), nil)
+	o.h.SetPageTemplates(nil, nil, nil, nil, dionice, service.NewWatercourseService(repository.NewWatercourseRepository(baza, rec)))
+	o.h.SetReadingService(service.NewReadingService(o.rs, postaje, nil, nil, nil))
+	o.h.SetUstroj(func() ([]models.Sector, []models.Area) {
+		return []models.Sector{{ID: "P", Name: "Sektor P"}}, []models.Area{{ID: 1, SectorID: "P", Name: "Prvi sliv"}, {ID: 2, SectorID: "P", Name: "Drugi sliv"}}
+	})
+	o.h.SetSektor(func(_ context.Context, id string) *models.Sector {
+		return &models.Sector{ID: id, VgoName: "VGO Primjerovo", CenterCop: "COP Primjerovo"}
+	})
+	return o
+}
+
+func (o *okolinaJutara) trazi(podrucje, tablica, razdoblje string) *httptest.ResponseRecorder {
+	q := url.Values{"podrucje": {podrucje}, "tablica": {tablica}, "razdoblje": {razdoblje}}
+	w := httptest.NewRecorder()
+	o.h.JutarnjiXLSX(w, httptest.NewRequest(http.MethodGet, "/stations/jutarnji.xlsx?"+q.Encode(), nil))
+	return w
+}
+
+func TestJutarnjiXLSX(t *testing.T) {
+	o := novaOkolinaJutara(t)
+	arh := arhivaJutara(t, satniZapis{"p-luka", uDanu(o.danas.AddDate(0, 0, -20), 7, 0), 88, "p"})
+	o.h.SetArhiva(func() *repository.ArhivaRepository { return arh })
+	w := o.trazi("1", tablicaMjerodavne, razdoblje30Dana)
+	if w.Code != http.StatusOK {
+		t.Fatalf("odgovor %d: %s", w.Code, w.Header().Get("Location"))
+	}
+	if ime := w.Header().Get("Content-Disposition"); !strings.Contains(ime, `"jutarnji-vodostaji-bp-1-30-dana-do-`+o.danas.Format("2006-01-02")+`.xlsx"`) {
+		t.Errorf("ime datoteke %s", ime)
+	}
+	x := xlsxTekst(t, w.Body.Bytes())
+	for _, zeli := range []string{"VGO Primjerovo", "Jutarnji vodostaji · Zadnjih 30 dana", "Mjerodavne letve, BP 1 Prvi sliv", "Primjerski Brod", "Primjerska Luka", "<v>217</v>", "<v>88</v>"} {
+		if !strings.Contains(x, zeli) {
+			t.Errorf("u datoteci nema „%s”", zeli)
+		}
+	}
+	if strings.Contains(x, "Arhiva vodostaja") || strings.Contains(x, "Batina") || strings.Contains(x, "samo su iz registra") {
+		t.Error("napomena o arhivi koja je otvorena ili letva izvan područja")
+	}
+	if n := strings.Count(x, "<v>217</v>"); n != 6 {
+		t.Errorf("217 stoji %d puta; želim dan, najviši, najniži, srednjak i oba zabilježena", n)
+	}
+	zatvorena := arhivaJutara(t)
+	zatvorena.Close()
+	o.h.SetArhiva(func() *repository.ArhivaRepository { return zatvorena })
+	if x = xlsxTekst(t, o.trazi("1", tablicaMjerodavne, razdoblje30Dana).Body.Bytes()); !strings.Contains(x, "samo su iz registra") || !strings.Contains(x, "nije se dao pročitati") {
+		t.Error("arhiva se ne čita, a ispod tablice to ne piše")
+	}
+
+	o.h.SetArhiva(func() *repository.ArhivaRepository { return nil })
+	w = o.trazi("P", tablicaRijeke, razdobljeGodina)
+	x = xlsxTekst(t, w.Body.Bytes())
+	for _, zeli := range []string{"Mura, Drava i Dunav", "Batina", "Arhiva vodostaja na ovom računalu nije otvorena", "U registru nema letava sa šiframa: gornja-radgona,"} {
+		if !strings.Contains(x, zeli) {
+			t.Errorf("tablica rijeka: nema „%s”", zeli)
+		}
+	}
+	if ime := w.Header().Get("Content-Disposition"); !strings.Contains(ime, "jutarnji-vodostaji-mura-drava-dunav-"+o.danas.Format("2006")+".xlsx") {
+		t.Errorf("ime datoteke %s", ime)
+	}
+}
+
+// Što se ne može složiti vraća na Letve s rečenicom što učiniti.
+func TestJutarnjiXLSXBezTablice(t *testing.T) {
+	o := novaOkolinaJutara(t)
+	provjeri := func(podrucje, tablica, razdoblje, zeli string) {
+		t.Helper()
+		w := o.trazi(podrucje, tablica, razdoblje)
+		u, err := url.Parse(w.Header().Get("Location"))
+		if err != nil || w.Code != http.StatusSeeOther || u.Path != "/stations" || !strings.Contains(u.Query().Get("error"), zeli) {
+			t.Errorf("%s/%s/%s: %d %s, želim „%s”", podrucje, tablica, razdoblje, w.Code, u, zeli)
+		}
+	}
+	provjeri("1", "", "30", "odaberi letve")
+	provjeri("1", tablicaMjerodavne, "2199-01", "odaberi razdoblje")
+	provjeri("9", tablicaMjerodavne, "30", "odaberi područje")
+	provjeri("2", tablicaMjerodavne, "30", "nijedna letva nije vezana uz dionicu")
+	if _, err := o.baza.Exec(`ALTER TABLE watercourses RENAME TO vode_sklonjene`); err != nil {
+		t.Fatal(err)
+	}
+	provjeri("1", tablicaMjerodavne, "30", "registar letava trenutno se ne može pročitati")
+	o.baza.Close()
+	provjeri("1", tablicaMjerodavne, "30", "registar letava trenutno se ne može pročitati")
+}
+
+// Kroz pravi poslužitelj: obrazac je na popisu letava, a ruta vraća datoteku
+// i kad u registru nema nijedne letve s popisa.
+func TestJutarnjiVodostajiKrozServer(t *testing.T) {
+	p := noviPosluziteljStadija(t)
+	if _, err := p.baza.Exec(`INSERT INTO sectors (id, name, vgo_name, center_cop) VALUES ('P', 'Sektor P', 'VGO Primjerovo', 'COP Primjerovo')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.baza.Exec(`INSERT INTO areas (id, sector_id, name, vgi_name, subcenter) VALUES (91, 'P', 'Prvi sliv', 'VGI Prvi', '')`); err != nil {
+		t.Fatal(err)
+	}
+	stranica := string(p.dohvati(t, "/stations"))
+	for _, zeli := range []string{`action="/stations/jutarnji.xlsx"`, `<option value="P">Cijeli sektor P</option>`, `<option value="91">BP 91 Prvi sliv</option>`,
+		`<option value="30">Zadnjih 30 dana</option>`, "do danas</option>"} {
+		if !strings.Contains(stranica, zeli) {
+			t.Errorf("na stranici Letve nema %s", zeli)
+		}
+	}
+	x := xlsxTekst(t, p.dohvati(t, "/stations/jutarnji.xlsx?podrucje=91&tablica=rijeke&razdoblje=30"))
+	if !strings.Contains(x, "U registru nema letava sa šiframa") {
+		t.Error("ne piše da letava s popisa nema u registru")
+	}
+}
+
+// Blagdani se čitaju iz postavki; kad se ne daju pročitati, to piše ispod
+// tablice.
+func TestNeradniDaniJutara(t *testing.T) {
+	h := &StationsHandler{}
+	uskrsni := danP(4, 6)
+	var tab tablicaJutra
+	h.upisiNeradne(context.Background(), &tab)
+	if !tab.Neradni(uskrsni) || !tab.Neradni(danP(2, 7)) || tab.Neradni(danP(2, 9)) || len(tab.Napomene) != 0 {
+		t.Error("bez postavki vrijede zakonski blagdani i vikendi")
+	}
+	h.SetJutarnji(nil, nil, func(context.Context) (obracun.Kalendar, error) { return nil, os.ErrNotExist })
+	h.upisiNeradne(context.Background(), &tab)
+	if tab.Neradni(uskrsni) || !tab.Neradni(danP(2, 7)) || len(tab.Napomene) != 1 {
+		t.Errorf("blagdani se ne čitaju: napomene %v", tab.Napomene)
+	}
+}
+
+// Kad preglednik odustane, datoteka se ne slaže.
+func TestJutarnjiXLSXPrekinut(t *testing.T) {
+	o := novaOkolinaJutara(t)
+	ctx, prekini := context.WithCancel(context.Background())
+	o.h.SetJutarnji(nil, func(context.Context, string) ([]models.KvarUredjaja, error) { prekini(); return nil, nil }, nil)
+	w := httptest.NewRecorder()
+	o.h.JutarnjiXLSX(w, httptest.NewRequest(http.MethodGet, "/stations/jutarnji.xlsx?podrucje=1&tablica=mjerodavne&razdoblje=30", nil).WithContext(ctx))
+	if w.Body.Len() != 0 || w.Header().Get("Location") != "" {
+		t.Errorf("odgovor na prekinut zahtjev: %d znakova", w.Body.Len())
+	}
+}
