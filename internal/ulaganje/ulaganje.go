@@ -89,6 +89,7 @@ type Pregled struct {
 	Protok          int // očitanja s izmjerenim protokom, idu kao niz protok
 	Sumnjivo        int
 	NepouzdanoRucno int // ručno koje svježa arhiva ne bi uložila (nepouzdanoRucno)
+	KotaBezNule     int // kota vode koja čeka kotu nule letve
 	BezVrijednosti  int
 	SBiljeskom      int
 
@@ -190,7 +191,7 @@ func Pripremi(ctx context.Context, z Zahtjev) (*Pregled, error) {
 		Izvor: z.izvor(), IzvorRucnog: z.izvorRucnog(), otisci: otisci}
 	var nisu nisuUlozena
 	p.razvrstano, nisu = razvrstaj(ocitanja)
-	p.Sumnjivo, p.NepouzdanoRucno, p.BezVrijednosti = nisu.sumnjivo, nisu.nepouzdanoRucno, nisu.bezVrijednosti
+	p.Sumnjivo, p.NepouzdanoRucno, p.KotaBezNule, p.BezVrijednosti = nisu.sumnjivo, nisu.nepouzdanoRucno, nisu.kotaBezNule, nisu.bezVrijednosti
 	p.Mjereno, p.Rucno, p.Preracunato = len(p.mjereno), len(p.rucno), len(p.preracunato)
 	p.Temperatura, p.Protok = p.broj("temperatura"), p.broj("protok")
 	p.SBiljeskom = len(p.biljeske)

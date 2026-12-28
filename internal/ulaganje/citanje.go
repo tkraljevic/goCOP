@@ -19,7 +19,7 @@ import (
 // ulaže: arhiva nema mjesto za sumnju po vrijednosti, pa bi ondje izgledalo
 // kao mjerenje. Ručno čija kvaliteta nije na popisu pouzdanih ne ulaže se
 // cijelo. Ne ulaže se ni vodostaj ručnog očitanja koji ne smije u račun, ni
-// bilješka uz njega (vodostajUlazi). Bilješka uz vodostaj vrijedi samo za
+// kota vode dok letva nema kotu nule, ni bilješka uz njih (vodostajUlazi). Bilješka uz vodostaj vrijedi samo za
 // vodostaj, pa izmjerena temperatura i protok istog očitanja ulaze
 // (Odluke (19. 12. 2026.)).
 func razvrstaj(o []models.Reading) (iz razvrstano, nisu nisuUlozena) {
@@ -94,18 +94,21 @@ func (iz *razvrstano) protok(r models.Reading, rucno, vodostaj bool) {
 
 // nisuUlozena broji očitanja koja razvrstaj ne ulaže, po razlogu.
 type nisuUlozena struct {
-	sumnjivo, nepouzdanoRucno, bezVrijednosti int
+	sumnjivo, nepouzdanoRucno, kotaBezNule, bezVrijednosti int
 }
 
 // preskoci javlja da se očitanje ne ulaže i izbroji ga pod razlogom. Ručno
-// s vodostajem koji ne smije u račun broji se, a preskače samo kad uz njega
-// nema mjerenja koje ulazi.
+// s vodostajem koji ne smije u račun i kota bez kote nule broje se, a
+// preskaču samo kad uz njih nema mjerenja koje ulazi.
 func (n *nisuUlozena) preskoci(r models.Reading) bool {
 	switch {
 	case !r.HasLevel() && !r.HasTemp() && !r.HasFlow():
 		n.bezVrijednosti++
 	case r.Quality == models.QualityUncertain:
 		n.sumnjivo++
+	case r.JeKota():
+		n.kotaBezNule++
+		return r.Source == models.ReadingSourceManual && !models.KvalitetaRucnogPouzdana(r.Quality) || !mjerenjeUzVodostaj(r)
 	case nepouzdanoRucno(r):
 		n.nepouzdanoRucno++
 		return !models.KvalitetaRucnogPouzdana(r.Quality) || !mjerenjeUzVodostaj(r)
@@ -132,8 +135,12 @@ func nepouzdanoRucno(r models.Reading) bool {
 // vodostajUlazi javlja ulazi li vodostaj očitanja s bilješkom uz njega.
 // Ručnom je kvaliteta i vrsta bilješke pouzdana, a vodostaj, kad ga ima,
 // moguć broj (models.RucnoZaRacun). Procjena bez broja ne ulazi ni kao
-// bilješka.
+// bilješka. Kota vode ne ulazi ni ručna ni uvezena: arhiva drži centimetre na
+// letvi, a preračuna se i uloži kad letva dobije kotu nule.
 func vodostajUlazi(r models.Reading) bool {
+	if r.JeKota() {
+		return false
+	}
 	if r.Source != models.ReadingSourceManual {
 		return true
 	}
@@ -145,11 +152,11 @@ func vodostajUlazi(r models.Reading) bool {
 }
 
 // izvanArhive javlja da očitanje ima vrijednost, a ne ide cijelo u arhivu
-// (sumnjivo ili nepouzdanoRucno): pospremanje ga ne traži u arhivi i ne
+// (sumnjivo, nepouzdanoRucno ili kota bez kote nule): pospremanje ga ne traži u arhivi i ne
 // briše ga iz baze, pa ono što nije uloženo ostaje u programu.
 func izvanArhive(r models.Reading) bool {
 	ima := r.HasLevel() || r.HasTemp() || r.HasFlow()
-	return ima && (r.Quality == models.QualityUncertain || nepouzdanoRucno(r))
+	return ima && (r.Quality == models.QualityUncertain || nepouzdanoRucno(r) || r.JeKota())
 }
 
 // zatecenaVrsta javlja pod kojom vrstom taj izvor već stoji u arhivi. Prazno
@@ -246,7 +253,7 @@ func PostajaPoSifri(ctx context.Context, baza *sql.DB, sifra string) (models.Sta
 // stupciUlaganja su stupci koje ulaganje čita iz očitanja. Što od njih ide
 // u arhivu, mora biti u repository.StupciArhive: izmjena tih stupaca briše
 // oznaku izdanja, pa se očitanje ulaže ponovno.
-const stupciUlaganja = "id, measured_at, level_cm, temp_c, flow_m3s, temp_note, flow_method, flow_note, quality, source, observer, note, vrsta_biljeske, izdanje"
+const stupciUlaganja = "id, measured_at, level_cm, temp_c, flow_m3s, temp_note, flow_method, flow_note, quality, source, observer, note, vrsta_biljeske, kota_cm, izdanje"
 
 // ocitanjaZaUlaganje vraća ona koja još nisu uložena. Već uloženo se preskače:
 // drugo ulaganje istoga ne bi ništa pokvarilo, ali bi ga drugi put označilo
@@ -267,10 +274,10 @@ func ocitanjaZaUlaganje(ctx context.Context, baza *sql.DB, stationID string,
 	for rows.Next() {
 		var r models.Reading
 		var id, otisak string
-		var level sql.NullInt64
+		var level, kota sql.NullInt64
 		var temp, flow sql.NullFloat64
 		if err := rows.Scan(&id, &r.MeasuredAt, &level, &temp, &flow, &r.TempNote, &r.FlowMethod, &r.FlowNote, &r.Quality, &r.Source, &r.Observer,
-			&r.Note, &r.VrstaBiljeske, &r.Izdanje, &otisak); err != nil {
+			&r.Note, &r.VrstaBiljeske, &kota, &r.Izdanje, &otisak); err != nil {
 			return nil, nil, err
 		}
 		if r.Izdanje != "" {
@@ -281,6 +288,7 @@ func ocitanjaZaUlaganje(ctx context.Context, baza *sql.DB, stationID string,
 			v := int(level.Int64)
 			r.LevelCm = &v
 		}
+		r.KotaCm = brojIliNil(kota)
 		if temp.Valid {
 			v := temp.Float64
 			r.TempC = &v
