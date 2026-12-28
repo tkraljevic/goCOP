@@ -393,33 +393,46 @@ func (t tablicaJutra) napomene(l *xlsxw.List, stupaca, od, do int) {
 }
 
 // zamjeneJutara navodi dane za koje oko 7 h nije bilo očitanja, pa je upisano
-// drugo: „Batina 3. 2. u 08:00, 5.–9. 2. u 06:00”.
+// drugo: „Batina 3. 2. u 08:00, 5.–9. 2. u 06:00”. Zasebno navodi dane iz
+// dnevnog niza, kojem se sat ne zna.
 func zamjeneJutara(stupci []stupacJutra, dani []time.Time, od, do int) []string {
+	var out []string
+	if popis := daniPoLetvama(stupci, dani, od, do, func(j jutroDana) (string, bool) {
+		return " u " + j.Kad.In(models.Zagreb).Format("15:04"), j.Zamjena
+	}); popis != "" {
+		out = append(out, fmt.Sprintf("Oko 7 h nije bilo očitanja, pa je upisano najbliže između %d i %d h: %s.",
+			ZamjenaOdSata, ZamjenaDoSata, popis))
+	}
+	if popis := daniPoLetvama(stupci, dani, od, do, func(j jutroDana) (string, bool) { return "", j.BezSata }); popis != "" {
+		out = append(out, "Upisan je jutarnji vodostaj iz arhive kojem sat očitanja nije zapisan: "+popis+".")
+	}
+	return out
+}
+
+// daniPoLetvama nabraja letve i njihove dane koje uzmi odabere, uzastopne s
+// istim dodatkom zajedno: „Batina 3. 2. u 08:00, 5.–9. 2. u 06:00; Ilok …”.
+func daniPoLetvama(stupci []stupacJutra, dani []time.Time, od, do int, uzmi func(jutroDana) (dodatak string, ima bool)) string {
 	var poLetvi []string
 	for _, s := range stupci {
 		var dijelovi []string
 		for i := od; i < do; {
-			if !s.Jutra[i].Zamjena {
-				i++
-				continue
-			}
-			sat := s.Jutra[i].Kad.In(models.Zagreb).Format("15:04")
+			dodatak, ima := uzmi(s.Jutra[i])
 			j := i + 1
-			for j < do && s.Jutra[j].Zamjena && s.Jutra[j].Kad.In(models.Zagreb).Format("15:04") == sat {
-				j++
+			for ; ima && j < do; j++ {
+				if d, jos := uzmi(s.Jutra[j]); !jos || d != dodatak {
+					break
+				}
 			}
-			dijelovi = append(dijelovi, rasponJutara(dani[i], dani[j-1])+" u "+sat)
+			if ima {
+				dijelovi = append(dijelovi, rasponJutara(dani[i], dani[j-1])+dodatak)
+			}
 			i = j
 		}
 		if len(dijelovi) > 0 {
 			poLetvi = append(poLetvi, imeLetveJutra(s.Letva)+" "+strings.Join(dijelovi, ", "))
 		}
 	}
-	if len(poLetvi) == 0 {
-		return nil
-	}
-	return []string{fmt.Sprintf("Oko 7 h nije bilo očitanja, pa je upisano najbliže između %d i %d h: %s.",
-		ZamjenaOdSata, ZamjenaDoSata, strings.Join(poLetvi, "; "))}
+	return strings.Join(poLetvi, "; ")
 }
 
 // rasponJutara je „3. 2.”, „3.–9. 2.” ili „28. 1. – 3. 2.”

@@ -27,8 +27,23 @@ type satniZapis struct {
 	izvor string
 }
 
+// dnevniZapis je jedna dnevna vrijednost probne arhive.
+type dnevniZapis struct {
+	letva string
+	dan   time.Time
+	cm    float64
+	izvor string
+	vrsta string
+}
+
 // arhivaJutara je probna arhiva sa zadanim satnim vrijednostima.
 func arhivaJutara(t *testing.T, zapisi ...satniZapis) *repository.ArhivaRepository {
+	t.Helper()
+	return arhivaSDnevnim(t, nil, zapisi...)
+}
+
+// arhivaSDnevnim je probna arhiva sa zadanim dnevnim i satnim vrijednostima.
+func arhivaSDnevnim(t *testing.T, dnevni []dnevniZapis, zapisi ...satniZapis) *repository.ArhivaRepository {
 	t.Helper()
 	put := filepath.Join(t.TempDir(), "vodostaji.db")
 	a, err := sql.Open("sqlite", put)
@@ -49,6 +64,12 @@ func arhivaJutara(t *testing.T, zapisi ...satniZapis) *repository.ArhivaReposito
 	for _, z := range zapisi {
 		if _, err := a.Exec(`INSERT INTO spoj (letva, velicina, korak, vrijeme, vrijednost, izvor) VALUES (?, 'vodostaj', 'satni', ?, ?, ?)`,
 			z.letva, z.kad.Unix(), z.cm, z.izvor); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, z := range dnevni {
+		if _, err := a.Exec(`INSERT INTO spoj (letva, velicina, korak, vrijeme, vrijednost, izvor, vrsta) VALUES (?, 'vodostaj', 'dnevni', ?, ?, ?, ?)`,
+			z.letva, ponocUTC(z.dan).Unix(), z.cm, z.izvor, z.vrsta); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -188,27 +209,66 @@ func TestJutraBezPreracuna(t *testing.T) {
 	}
 }
 
+// Kad za jutro nema nikakvog vodostaja, upisuje se jutarnji iz dnevnog niza
+// arhive. Dan u kojem je vodostaj postojao, a ne ulazi, ostaje prazan, kao i
+// dan koji ima samo srednjak.
+func TestJutraIzDnevnogNiza(t *testing.T) {
+	st := models.Station{ID: uuid.New(), Code: "p-brod"}
+	dani := daniOdDo(danP(3, 22), danP(3, 31)) // i dan pomaka sata, 29. 3.
+	procjena := ocitanjeP(uDanu(dani[4], 7, 40), 900, models.ReadingSourceManual)
+	procjena.VrstaBiljeske = models.BiljeskaProcjena
+	d := func(i int, izvor, vrsta string) dnevniZapis {
+		return dnevniZapis{st.Code, dani[i], 100.4 + float64(i), izvor, vrsta}
+	}
+	iz := izvoriJutra{
+		ocitanja: popisOcitanja(ocitanjeP(uDanu(dani[3], 7, 0), 690, models.ReadingSourceImport), procjena),
+		oznake: func(context.Context, string) ([]models.KvarUredjaja, error) {
+			return []models.KvarUredjaja{{Letva: st.Code, Od: naSat(dani[3], 0)}}, nil
+		},
+		arhiva: arhivaSDnevnim(t, []dnevniZapis{d(0, "p", "jutarnji"), d(1, "p", "jutarnji"), d(2, "p", "srednjak"), d(3, "p", "jutarnji"),
+			d(4, "cop-rucno", "jutarnji"), d(5, "p", "jutarnji"), d(6, "cop-rucno", "jutarnji"), d(7, "cop-rucno", "jutarnji"), {"druga", dani[8], 555, "p", "jutarnji"}},
+			satniZapis{st.Code, uDanu(dani[0], 11, 0), 999, "p"},
+			satniZapis{st.Code, uDanu(dani[1], 8, 0), 120, "p"},
+			satniZapis{st.Code, uDanu(dani[7], 7, 0), 777, "preracun-p-luka"}),
+	}
+	jutra, rupe := iz.jutraLetve(context.Background(), st, dani)
+	if rupe != (rupeNiza{}) {
+		t.Errorf("rupe %+v", rupe)
+	}
+	for i, zeli := range []jutroDana{{Cm: 100, Ima: true, BezSata: true}, {Cm: 120, Ima: true, Zamjena: true}, {}, {}, {}, {},
+		{Cm: 106, Ima: true, BezSata: true}, {Cm: 107, Ima: true, BezSata: true}, {}, {}} {
+		j := jutra[i]
+		j.Kad = time.Time{}
+		if j != zeli {
+			t.Errorf("%s: %+v, želim %+v", dani[i].Format("2. 1."), j, zeli)
+		}
+	}
+}
+
 // Ispravljena vrijednost ulazi ispravljena, a ona uz koju bilješka kaže da
 // nije pouzdana ne ulazi.
 func TestJutraPrimajuIspravkeArhive(t *testing.T) {
 	p, st, _ := postavaOznake(t, &kvaroviSPamcenjem{})
 	ctx := context.Background()
-	dani := daniOdDo(danP(2, 1), danP(2, 2))
+	dani := daniOdDo(danP(2, 1), danP(2, 4))
 	ispravci := repository.NewIspravakRepository(p.baza, p.rec)
-	if _, err := ispravci.Spremi(ctx, []models.ArhivaIspravak{{Letva: st.Code, Velicina: "vodostaj", Korak: "satni",
-		Vrijeme: uDanu(dani[0], 7, 0).UTC(), Vrijednost: 111, Razlog: "krivo prepisano"}}); err != nil {
+	if _, err := ispravci.Spremi(ctx, []models.ArhivaIspravak{
+		{Letva: st.Code, Velicina: "vodostaj", Korak: "satni", Vrijeme: uDanu(dani[0], 7, 0).UTC(), Vrijednost: 111, Razlog: "krivo prepisano"},
+		{Letva: st.Code, Velicina: "vodostaj", Korak: "dnevni", Vrijeme: ponocUTC(dani[2]), Vrijednost: 113, Razlog: "krivo prepisano"}}); err != nil {
 		t.Fatal(err)
 	}
 	biljeske := repository.NewBiljeskaRepository(p.baza, p.rec)
-	if _, err := biljeske.Spremi(ctx, []models.ArhivaBiljeska{{Letva: st.Code, Velicina: "vodostaj", Korak: "satni",
-		Vrijeme: uDanu(dani[1], 7, 0).UTC(), Vrsta: models.BiljeskaNepouzdano, Tekst: "led na letvi"}}); err != nil {
+	if _, err := biljeske.Spremi(ctx, []models.ArhivaBiljeska{
+		{Letva: st.Code, Velicina: "vodostaj", Korak: "satni", Vrijeme: uDanu(dani[1], 7, 0).UTC(), Vrsta: models.BiljeskaNepouzdano, Tekst: "led na letvi"},
+		{Letva: st.Code, Velicina: "vodostaj", Korak: "dnevni", Vrijeme: ponocUTC(dani[3]), Vrsta: models.BiljeskaNepouzdano, Tekst: "led na letvi"}}); err != nil {
 		t.Fatal(err)
 	}
 	iz := izvoriJutra{ocitanja: popisOcitanja(), ispravci: ispravci, biljeske: biljeske,
-		arhiva: arhivaJutara(t, satniZapis{st.Code, uDanu(dani[0], 7, 0), 11, "p"}, satniZapis{st.Code, uDanu(dani[1], 7, 0), 12, "p"})}
+		arhiva: arhivaSDnevnim(t, []dnevniZapis{{st.Code, dani[1], 12, "p", "jutarnji"}, {st.Code, dani[2], 13, "p", "jutarnji"}, {st.Code, dani[3], 14, "p", "jutarnji"}},
+			satniZapis{st.Code, uDanu(dani[0], 7, 0), 11, "p"}, satniZapis{st.Code, uDanu(dani[1], 7, 0), 12, "p"})}
 	jutra, rupe := iz.jutraLetve(ctx, *st, dani)
-	if rupe.Citanje || jutra[0].Cm != 111 || jutra[1].Ima {
-		t.Errorf("jutra %+v, rupe %+v; želim 111 i prazno", jutra, rupe)
+	if rupe.Citanje || jutra[0].Cm != 111 || jutra[1].Ima || jutra[2].Cm != 113 || jutra[3].Ima {
+		t.Errorf("jutra %+v, rupe %+v; želim 111, prazno, 113 i prazno", jutra, rupe)
 	}
 }
 

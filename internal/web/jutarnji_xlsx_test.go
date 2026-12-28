@@ -79,7 +79,7 @@ func TestListMjesecaJutara(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cm := []float64{150, 200, 300, 400, 500}
+	cm := []float64{150, 200, 300, 400, 500, 160, 170, 180}
 	tab := tablicaP(r, func(stupac, dan int) jutroDana {
 		if stupac != 1 || dan >= len(cm) {
 			return jutroDana{}
@@ -87,6 +87,9 @@ func TestListMjesecaJutara(t *testing.T) {
 		j := jutroDana{Ima: true, Cm: cm[dan], Kad: uDanu(r.Dani[dan], 7, 0)}
 		if dan == 1 || dan == 2 || dan == 4 {
 			j.Zamjena, j.Kad = true, uDanu(r.Dani[dan], 8, 0)
+		}
+		if dan == 5 || dan == 7 {
+			j.BezSata, j.Kad = true, time.Time{}
 		}
 		return j
 	})
@@ -111,7 +114,7 @@ func TestListMjesecaJutara(t *testing.T) {
 			t.Errorf("%s: %+v", dan, red)
 		}
 	}
-	for naziv, zeli := range map[string]float64{"Najviši": 500, "Najniži": 150, "Srednjak": 310, "Kota nule (m)": 81.234, "rkm": 120.5,
+	for naziv, zeli := range map[string]float64{"Najviši": 500, "Najniži": 150, "Srednjak": 258, "Kota nule (m)": 81.234, "rkm": 120.5,
 		"Najviši zabilježeni": 620, "Najniži zabilježeni": -75, "P.S.": 200, "R.O.": 300, "I.O.": 400, "I.S.": 500} {
 		red := celijeRetka(t, l, naziv)
 		if !red[2].JeBroj || red[2].Broj != zeli {
@@ -133,6 +136,7 @@ func TestListMjesecaJutara(t *testing.T) {
 	tekst := tekstLista(l)
 	for _, zeli := range []string{
 		"Oko 7 h nije bilo očitanja, pa je upisano najbliže između 5 i 10 h: Gornji Primjerski Brod 2.–3. 1. u 08:00, 5. 1. u 08:00.",
+		"Upisan je jutarnji vodostaj iz arhive kojem sat očitanja nije zapisan: Gornji Primjerski Brod 6. 1., 8. 1.",
 		"Kota nule nije u sustavu Trst: Luka (HVRS71).",
 		"Prag nije upisan u cm, pa se po njemu ne boja: Luka R.O. „po procjeni”.",
 		"Vrijednosti su kota u cm n. m., a ne vodostaj: Mali Most.",
