@@ -323,6 +323,7 @@ func pragoviSada(st models.Station, razina *int) *PragoviSadaJa {
 		out.Note = pragoviBezOcitanj
 		return out
 	}
+	st = st.UsporediviPragovi(*razina)
 	pragovi := upotrebljiviPragovi(st)
 	if len(pragovi) == 0 {
 		out.Note = pragoviBezBroja

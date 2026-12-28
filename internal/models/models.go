@@ -457,7 +457,7 @@ func (s Station) HasUsableThresholds() bool {
 // strojno čitljivi. Isto vrijedi kad je vodostaj kota, a pragovi su u
 // centimetrima na letvi, ili obrnuto: bez kote nule ne daju se usporediti.
 func (s Station) CalculateDefensePhase(levelCm int) DefensePhase {
-	s = s.usporediviPragovi(levelCm)
+	s = s.UsporediviPragovi(levelCm)
 	if !s.HasUsableThresholds() {
 		return PhaseUnknown
 	}

@@ -17,6 +17,8 @@ očitanje, reci mu da ga upiše u programu (Očitanja), a alat ne zovi.
 
 1. Pozovi alat s letvom i popisom očitanja (`at` u našem vremenu, `cm`
    vodostaj u centimetrima), najviše 50 u pozivu. Ništa se ne upisuje.
+   Kad je u poruci kota vode u metrima, umjesto `cm` pošalji `elevation_m`.
+   Ne preračunavaj sam.
 2. Alat vraća `will_add`, `skipped` i `correction`. Pokaži korisniku što
    bi se upisalo i pitaj ga potvrđuje li. Tek kad potvrdi, pozovi alat s
    `proposal` i `confirm: true`. Nikad ne potvrđuj sam.
@@ -45,6 +47,8 @@ korisnika ključa, kao u obrascu.
 - Korisnik nema pravo upisa na letvi: pravo daje dužnost u sektoru koji
   letvu prati.
 - Više od 50 očitanja: podijeli ih u nekoliko poziva.
+- Kota na letvi koja prima samo centimetre, ili centimetri na letvi bez kote
+  nule: prenesi korisniku poruku alata i pitaj ga što je u poruci pisalo.
 - Vrijeme ili vodostaj izvan raspona: alat kaže koje očitanje, a ništa se
   ne upisuje.
 
@@ -57,3 +61,11 @@ Odgovor nakon prvog poziva: „Upisao bih jedno očitanje: 9. 12. u 07:00
 vodostaj 312, a mjerni uređaj tada pokazuje 333. Očitanje od 8. 12. već je
 upisano, pa ga preskačem. Ispravak mjernog uređaja bi s −7 postao −21
 centimetar. Potvrđuješ li?”
+
+Pitanje: „Čuvar jezera Jezerce javlja jučer u 7 h 216,38, danas u 7 h
+216,41. Upiši.”
+
+Pozovi alat s `elevation_m` 216.38 i 216.41. Odgovor nakon prvog poziva:
+„Upisao bih dva očitanja jezera Jezerce: jučer u 07:00 kota 216,38 m n. J. m.
+(638 centimetara na letvi) i danas u 07:00 kota 216,41 m n. J. m. (641 centimetar na letvi).
+Potvrđuješ li?”

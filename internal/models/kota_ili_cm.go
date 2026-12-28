@@ -172,10 +172,10 @@ func (s Station) imaPragKotu() bool {
 	})
 }
 
-// usporediviPragovi je letva bez pragova (i najvišeg zabilježenog) koji su u
+// UsporediviPragovi je letva bez pragova (i najvišeg zabilježenog) koji su u
 // drugoj vrsti broja nego vodostaj: kota se ne uspoređuje s centimetrima na
 // letvi.
-func (s Station) usporediviPragovi(vodostajCm int) Station {
+func (s Station) UsporediviPragovi(vodostajCm int) Station {
 	if s.KotaNM {
 		return s
 	}
@@ -337,6 +337,16 @@ func (r Reading) VodostajTekst() string {
 	return strconv.Itoa(*r.LevelCm) + " cm"
 }
 
+// KotaVode je kota vode u metrima za očitanje koje je kota; nil za vodostaj u
+// cm na letvi.
+func (r Reading) KotaVode() *float64 {
+	if !r.JeKota() {
+		return nil
+	}
+	m := float64(*r.LevelCm) / 100
+	return &m
+}
+
 // Vodostaj2Tekst je drugi vodostaj objekta, pisan kao VodostajTekst.
 func (r Reading) Vodostaj2Tekst() string {
 	switch {
@@ -418,6 +428,8 @@ func (s Station) kotaIzUnosa(v float64, decimala int) (int, error) {
 	kota := int(math.Round(v * 100))
 	upisano := upisanBroj(v, decimala)
 	switch {
+	case !s.UpisujeKotu():
+		return 0, errors.New("na ovoj letvi vodostaj se upisuje u cm. Kotu prima samo letva s uključenom kvačicom „Akumulacija ili retencija”.")
 	case !slices.Contains(s.JediniceUpisa(), JedinicaM):
 		return 0, errors.New("na ovoj letvi vodostaj se upisuje u cm. " + s.NapomenaJedinice())
 	case !JeKota(kota):

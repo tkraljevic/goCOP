@@ -118,7 +118,7 @@ func (g GranicaLetve) Osnova() int { return g.Cm - IznadNajvisegCm }
 // Netočno kad letva nema ni jedno ni drugo. Brojevi upisani kao kota na letvi
 // bez kote nule ne ulaze: uređaj šalje centimetre.
 func (s Station) GranicaAutomatskih() (GranicaLetve, bool) {
-	s = s.usporediviPragovi(0)
+	s = s.UsporediviPragovi(0)
 	naj, imaNaj := s.NajvisiZabiljezeniCm()
 	prag, imaPrag := s.najvisiPragCm()
 	if !imaNaj && s.State.Cm == nil {

@@ -46,7 +46,9 @@ drugim oblikom istog imena.
   kota nule plus vodostaj pretvoren u metre, u istom sustavu.
 - Kad je uz letvu `level_is_elevation`, letva ne vodi vodostaj nego kotu
   vodnog lica nad morem (razina akumulacije). Takav broj ne uspoređuj s
-  vodostajima drugih letava.
+  vodostajima drugih letava. Letva na akumulaciji ili retenciji koja još
+  nema kotu nule u očitanju ima `elevation_m`: reci samo tu kotu u metrima
+  („216,38 m n. J. m.”), a `level_cm` ne spominji.
 - **Pragovi obrane** su vodostaji na kojima počinje pojedini stadij:
   pripremno stanje, redovna obrana, izvanredna obrana i izvanredno stanje.
   Prag bez broja, samo s tekstom iz dokumentacije, ne služi za izračun.
