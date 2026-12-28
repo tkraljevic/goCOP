@@ -238,7 +238,7 @@ func (p *Procjenitelj) citajOcitanjaSkupa(ctx context.Context, sifre []string, o
 	upit := `SELECT s.code, o.measured_at, o.level_cm
 		FROM readings o JOIN stations s ON s.id = o.station_id
 		WHERE s.code IN (` + upitnici(len(sifre)) + `) AND o.measured_at >= ? AND o.measured_at <= ?
-			AND o.level_cm IS NOT NULL AND o.source <> '` + models.ReadingSourceManual + `'
+			AND o.level_cm IS NOT NULL AND o.source <> '` + models.ReadingSourceManual + `'` + bezKote + `
 		ORDER BY s.code, +o.measured_at, o.rowid DESC`
 	rows, err := p.ocitanja.QueryContext(ctx, upit, args...)
 	if err != nil {

@@ -128,7 +128,8 @@ func citajRegistar(ctx context.Context, baza *sql.DB) ([]Stanica, error) {
 	rows, err := baza.QueryContext(ctx, `SELECT s.id, s.code, s.name, s.watercourse_code, s.stationing, s.kota_nm,
 		EXISTS(SELECT 1 FROM structures o WHERE o.station_id = s.id AND o.kind IN ('USTAVA', 'CRPNA_STANICA')),
 		s.record_cm, s.record_raw, s.extremes,
-		s.prep_cm, s.prep_raw, s.regular_cm, s.regular_raw, s.emergency_cm, s.emergency_raw, s.state_cm, s.state_raw
+		s.prep_cm, s.prep_raw, s.regular_cm, s.regular_raw, s.emergency_cm, s.emergency_raw, s.state_cm, s.state_raw,
+		s.zero_datum, s.zero_datum_system
 		FROM stations s`)
 	if err != nil {
 		return nil, fmt.Errorf("registar letvi: %w", err)
@@ -141,7 +142,7 @@ func citajRegistar(ctx context.Context, baza *sql.DB) ([]Stanica, error) {
 		if err := rows.Scan(append([]any{&s.ID, &s.Sifra, &s.Ime, &s.Voda, &s.Stacionaza, &s.KotaNM, &s.UzObjekt}, z.stupci()...)...); err != nil {
 			return nil, fmt.Errorf("registar letvi: %w", err)
 		}
-		s.Granica, s.Pragovi = z.granica(), z.pragovi()
+		s.Granica, s.Pragovi = z.granica(s.KotaNM), z.pragovi(s.KotaNM)
 		out = append(out, s)
 	}
 	return out, rows.Err()
@@ -522,12 +523,19 @@ func (p *Procjenitelj) PostaviStaraOcitanja(f StaraOcitanja) { p.stara = f }
 // svaku letvu i njezine susjede. Da baza to kazalo smije uzeti, izvor mora
 // pisati u upitu isto kao u njemu, a ne kao parametar. Znak + ispred
 // vremena ne da joj da zbog poretka uzme drugo kazalo. Od očitanja istog
-// trenutka prvo je ono koje je upisano kasnije.
-const upitOcitanja = `SELECT o.measured_at, o.level_cm
+// trenutka prvo je ono koje je upisano kasnije. Uvezena kota na letvi bez
+// kote nule ne ulazi (bezKote).
+var upitOcitanja = `SELECT o.measured_at, o.level_cm
 	FROM readings o JOIN stations s ON s.id = o.station_id
 	WHERE s.code = ? AND o.measured_at >= ? AND o.measured_at <= ?
-		AND o.level_cm IS NOT NULL AND o.source <> '` + models.ReadingSourceManual + `'
+		AND o.level_cm IS NOT NULL AND o.source <> '` + models.ReadingSourceManual + `'` + bezKote + `
 	ORDER BY +o.measured_at, o.rowid DESC`
+
+// bezKote izostavlja vodostaj koji je kota vode: nije ga poslao mjerni
+// uređaj, nego ga je operater uvezao iz tablice na letvi bez kote nule. Letva
+// koja kotu vodi uvijek (kota_nm) ostaje. Broj sam kaže da je kota, pa se
+// čita iz istog kazala.
+var bezKote = fmt.Sprintf(` AND NOT (s.kota_nm = 0 AND o.level_cm BETWEEN %d AND %d)`, models.KotaNajmanjeCm, models.KotaNajviseCm)
 
 // Ocitanja su automatska očitanja vodostaja letve od od do do (ručno
 // upisana ne: čovjek ne zaglavi), svedena na pune sate i bez lažnih

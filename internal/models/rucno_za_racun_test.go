@@ -53,7 +53,7 @@ func TestUvjetRucnogZaRacunKaoUGou(t *testing.T) {
 	}
 	defer db.Close()
 	if _, err := db.Exec(`CREATE TABLE readings (id INTEGER PRIMARY KEY, level_cm INTEGER,
-		quality TEXT NOT NULL DEFAULT '', vrsta_biljeske TEXT NOT NULL DEFAULT '', source TEXT NOT NULL)`); err != nil {
+		quality TEXT NOT NULL DEFAULT '', vrsta_biljeske TEXT NOT NULL DEFAULT '', source TEXT NOT NULL, kota_cm INTEGER)`); err != nil {
 		t.Fatal(err)
 	}
 	zelim := map[int64]bool{}

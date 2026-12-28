@@ -115,8 +115,10 @@ func (g GranicaLetve) Osnova() int { return g.Cm - IznadNajvisegCm }
 // IznadNajvisegCm iznad većeg od najvišeg zabilježenog vodostaja
 // (NajvisiZabiljezeniCm) i najvišeg praga obrane u cm. Kad najvišeg
 // zabilježenog nema, prag vrijedi samo uz upisan prag izvanrednog stanja.
-// Netočno kad letva nema ni jedno ni drugo.
+// Netočno kad letva nema ni jedno ni drugo. Brojevi upisani kao kota na letvi
+// bez kote nule ne ulaze: uređaj šalje centimetre.
 func (s Station) GranicaAutomatskih() (GranicaLetve, bool) {
+	s = s.usporediviPragovi(0)
 	naj, imaNaj := s.NajvisiZabiljezeniCm()
 	prag, imaPrag := s.najvisiPragCm()
 	if !imaNaj && s.State.Cm == nil {

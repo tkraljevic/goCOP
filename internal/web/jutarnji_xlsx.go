@@ -751,20 +751,13 @@ func napomeneLetava(stupci []stupacJutra) []string {
 // razini mora i one kojima je nula ondje samo dok se letva ne ugradi.
 func napomeneNule(stupci []stupacJutra) []string {
 	var out []string
-	if imena := imenaLetava(stupci, func(s stupacJutra) bool { return privremenaNula(s.Letva) }); imena != "" {
+	if imena := imenaLetava(stupci, func(s stupacJutra) bool { return s.Letva.PrivremenaNula() }); imena != "" {
 		out = append(out, "Kota nule je privremeno 0 m n. J. m., pa je vodostaj kota vode u cm: "+saTockom(imena))
 	}
-	if imena := imenaLetava(stupci, func(s stupacJutra) bool { return s.Letva.KotaNM && !privremenaNula(s.Letva) }); imena != "" {
+	if imena := imenaLetava(stupci, func(s stupacJutra) bool { return s.Letva.KotaNM && !s.Letva.PrivremenaNula() }); imena != "" {
 		out = append(out, "Vrijednosti su kota u cm n. m., a ne vodostaj: "+saTockom(imena))
 	}
 	return out
-}
-
-// privremenaNula javlja da je kota nule u Trstu točno 0: letva na akumulaciji
-// ili retenciji još nije ugrađena.
-func privremenaNula(st models.Station) bool {
-	kota, ima := kotaNuleTrst(st)
-	return ima && kota == 0
 }
 
 // kotaNuleTrst je kota nule kad je u tablici napisana u Trstu.

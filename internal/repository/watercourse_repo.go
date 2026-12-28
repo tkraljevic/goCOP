@@ -335,7 +335,7 @@ func (r *WatercourseRepository) SetStationWatercourse(ctx context.Context, stati
 	if err != nil {
 		return err
 	}
-	if _, err := r.rec.Record(ctx, tx, EntityStations, stationID, saved); err != nil {
+	if _, err := r.rec.Record(ctx, tx, EntityStations, stationID, saved.ZaKnjigu()); err != nil {
 		return err
 	}
 	return tx.Commit()

@@ -350,20 +350,16 @@ func izuzetoIzArhive(rucno, uBaziRucno bool, uKvaru func(time.Time) bool, kad ti
 // po rasponu kote.
 func ocitanjaJutra(st models.Station, sirova []models.Reading) []models.Reading {
 	out, _ := rucnoZaRacun(sirova)
-	if !st.KotaNM && !privremenaNula(st) {
+	if !st.KotaNM && !st.PrivremenaNula() {
 		return out
 	}
 	for _, rd := range sirova {
-		if rd.Source == models.ReadingSourceManual && jeKota(rd.LevelCm) &&
+		if rd.Source == models.ReadingSourceManual && rd.LevelCm != nil && models.JeKota(*rd.LevelCm) &&
 			models.KvalitetaRucnogPouzdana(rd.Quality) && models.VrstaRucnogPouzdana(rd.VrstaBiljeske) {
 			out = append(out, rd)
 		}
 	}
 	return out
-}
-
-func jeKota(cm *int) bool {
-	return cm != nil && *cm >= models.KotaNajmanjeCm && *cm <= models.KotaNajviseCm
 }
 
 // izBaze su vodostaji iz očitanja, bez onih iz kvara, i sati za koje baza ima
