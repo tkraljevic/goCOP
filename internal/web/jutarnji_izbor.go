@@ -37,7 +37,7 @@ type IzborTablice struct {
 // Opis rijeka vrijedi za letve iz popisa letveRijeka, koje su uvijek ondje.
 var tabliceJutra = []IzborTablice{
 	{tablicaDunav, "Dunav", "Od Bratislave do Iloka, i strane letve. Ispis na A3"},
-	{tablicaDravaMura, "Drava i Mura", "Od Gornje Radgone i Botova do Osijeka. Ispis na A3"},
+	{tablicaDravaMura, "Drava i Mura", "Od Gornje Radgone i Őrtilosa do Osijeka, i mađarske letve. Ispis na A3"},
 	{tablicaMali, "Mali vodotoci", "Ostale vode područja, crpne stanice i ustave. Ispis na A3"},
 }
 
@@ -57,24 +57,29 @@ func nazivTablice(vrijednost string) (naziv string, ok bool) {
 	return "", false
 }
 
-// tokTablice je rijeka u tablici „Mura, Drava i Dunav” sa šiframa letava
-// redom niz vodu.
+// tokTablice je rijeka sa šiframa letava koje su u tablici uvijek, redom niz
+// vodu, i uzvodne i strane.
 type tokTablice struct {
 	Voda  string
 	Sifra string // vode u registru
 	Letve []string
+	// SamoSvoja su one od njih kojih nema u tablici „Mura, Drava i Dunav”: ta
+	// mora stati na A4
+	SamoSvoja []string
 }
 
-// letveRijeka su letve tablice „Mura, Drava i Dunav”, i uzvodne i strane.
-// Ista je za svako područje.
+// letveRijeka su letve tablica „Dunav”, „Drava i Mura” te „Mura, Drava i
+// Dunav”. Iste su za svako područje.
 var letveRijeka = []tokTablice{
-	{"Mura", "rijeka-mura", []string{"gornja-radgona", "mursko-sredisce"}},
-	{"Drava", "rijeka-drava", []string{"botovo", "novo-virje", "terezino-polje", "vrbovka", "moslavina", "donji-miholjac", "belisce", "osijek"}},
-	{"Dunav", "rijeka-dunav", []string{"bratislava", "komarno", "esztergom", "budapest", "dunafoldvar", "baja", "mohacs", "bezdan",
+	{Voda: "Mura", Sifra: "rijeka-mura", Letve: []string{"gornja-radgona", "mursko-sredisce", "letenye"}, SamoSvoja: []string{"letenye"}},
+	{Voda: "Drava", Sifra: "rijeka-drava", Letve: []string{"ortilos", "botovo", "novo-virje", "vizvar", "barcs", "terezino-polje", "szentborbas",
+		"vrbovka", "moslavina", "donji-miholjac", "dravaszabolcs", "belisce", "osijek"},
+		SamoSvoja: []string{"ortilos", "vizvar", "barcs", "szentborbas", "dravaszabolcs"}},
+	{Voda: "Dunav", Sifra: "rijeka-dunav", Letve: []string{"bratislava", "komarno", "esztergom", "budapest", "dunafoldvar", "baja", "mohacs", "bezdan",
 		"batina", "apatin", "tikves", "aljmas", "bogojevo", "dalj", "vukovar", "ilok"}},
 }
 
-// tokoviTablice su rijeke odabrane tablice.
+// tokoviTablice su rijeke odabrane tablice s letvama koje u nju idu.
 func tokoviTablice(tablica string) []tokTablice {
 	switch tablica {
 	case tablicaDravaMura:
@@ -82,7 +87,11 @@ func tokoviTablice(tablica string) []tokTablice {
 	case tablicaDunav:
 		return letveRijeka[2:]
 	}
-	return letveRijeka
+	zajednicka := slices.Clone(letveRijeka)
+	for i, t := range zajednicka {
+		zajednicka[i].Letve = slices.DeleteFunc(slices.Clone(t.Letve), func(sifra string) bool { return slices.Contains(t.SamoSvoja, sifra) })
+	}
+	return zajednicka
 }
 
 // rijekaLetve je Mura, Drava ili Dunav, kad je letva na njima; za mali vodotok

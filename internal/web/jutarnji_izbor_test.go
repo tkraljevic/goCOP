@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -173,6 +174,45 @@ func TestLetveNaRijekama(t *testing.T) {
 	letve, nema := letveNaRijekama(letveRijeka, postaje[1:], nil)
 	if len(letve) != len(postaje)-1 || letve[0].Letva.Code != "gornja-radgona" || letve[0].Voda != "Mura" || !letve[0].Stalna || !slices.Equal(nema, []string{"ilok"}) {
 		t.Errorf("%d letava, prva %+v, nema %v", len(letve), letve[0], nema)
+	}
+}
+
+// Mađarske letve na Muri i Dravi stoje samo u tablici tih dviju rijeka, na
+// svojem mjestu niz vodu; zajednička tablica triju rijeka nema ih, jer mora stati
+// na A4. Kilometri su izmišljeni.
+func TestMadarskeLetveNaDravi(t *testing.T) {
+	dravaMura := []string{"gornja-radgona", "mursko-sredisce", "letenye",
+		"ortilos", "botovo", "novo-virje", "vizvar", "barcs", "terezino-polje", "szentborbas", "vrbovka", "moslavina", "donji-miholjac",
+		"dravaszabolcs", "belisce", "osijek"}
+	zajednicka := []string{"gornja-radgona", "mursko-sredisce",
+		"botovo", "novo-virje", "terezino-polje", "vrbovka", "moslavina", "donji-miholjac", "belisce", "osijek",
+		"bratislava", "komarno", "esztergom", "budapest", "dunafoldvar", "baja", "mohacs", "bezdan",
+		"batina", "apatin", "tikves", "aljmas", "bogojevo", "dalj", "vukovar", "ilok"}
+	var postaje []models.Station
+	for i, sifra := range slices.Concat(dravaMura, zajednicka[10:]) {
+		postaje = append(postaje, models.Station{Code: sifra, Stationing: fmt.Sprintf("rkm %d", 900-10*i)})
+	}
+	slices.Reverse(postaje)
+	for tablica, zeli := range map[string][]string{tablicaDravaMura: dravaMura, tablicaRijeke: zajednicka, tablicaDunav: zajednicka[10:]} {
+		letve, nema, err := odaberiLetve(tablica, postaje, nil)
+		if got := sifreLetava(letve); err != nil || len(nema) > 0 || !slices.Equal(got, zeli) {
+			t.Errorf("%s: %v (nema %v, %v), želim %v", tablica, got, nema, err, zeli)
+		}
+	}
+	// letva područja između dviju mađarskih; „barcs” je na popisu i kad je
+	// upisan na drugoj vodi, pa nije mali vodotok
+	podrucne := []letvaJutra{{Letva: models.Station{Code: "p-osmica", Stationing: "rkm 825"}, Voda: "Drava", SifraVode: "rijeka-drava"},
+		{Letva: models.Station{Code: "barcs"}, Voda: "Potok", SifraVode: "v-potok"}}
+	letve, _, err := odaberiLetve(tablicaDravaMura, postaje, podrucne)
+	if got := sifreLetava(letve); err != nil || !slices.Equal(got, slices.Insert(slices.Clone(dravaMura), 8, "p-osmica")) {
+		t.Errorf("s letvom područja: %v (%v)", got, err)
+	}
+	for _, tok := range letveRijeka {
+		for _, sifra := range tok.SamoSvoja {
+			if !slices.Contains(tok.Letve, sifra) {
+				t.Errorf("%s nije na popisu letava za %s", sifra, tok.Voda)
+			}
+		}
 	}
 }
 
