@@ -231,13 +231,20 @@ func TestOcitanjeNaPovrsini(t *testing.T) {
 // polja prazna ne smiju mijenjati zapis ostalih letava.
 func TestKotaNePutuje(t *testing.T) {
 	rd := Reading{LevelCm: cmK(638), KotaCm: cmK(21638), KotaVrijedi: true}
-	b, _ := json.Marshal(rd)
+	b, err := json.Marshal(rd)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, polje := range []string{"Kota", "kota", "jedinica"} {
 		if strings.Contains(string(b), polje) {
 			t.Errorf("u zapisu očitanja stoji %q: %s", polje, b)
 		}
 	}
-	if b, _ := json.Marshal(Station{Prep: Threshold{Cm: cmK(1), kota: cmK(2)}}); strings.Contains(string(b), "akumulacija_retencija") || strings.Contains(string(b), "kota\"") {
+	b, err = json.Marshal(Station{Prep: Threshold{Cm: cmK(1), kota: cmK(2)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "akumulacija_retencija") || strings.Contains(string(b), "kota\"") {
 		t.Errorf("zapis letve: %s", b)
 	}
 }
