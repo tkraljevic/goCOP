@@ -322,6 +322,29 @@ func TestToploNijeVazno(t *testing.T) {
 	}
 }
 
+// Dan-dva ispod nule ne pokreću zbroj, pa ni karticu; tri zaredom je
+// pokreću, i kad su tek u prognozi. Zbroj koji se zaokruži na nulu nije
+// važan, jer bi na kartici pisala nula.
+func TestVaznoTekKadZbrojKrene(t *testing.T) {
+	od := dan(2026, time.February, 1)
+	for _, p := range []struct {
+		ime    string
+		temp   []float64
+		hladno bool
+		vazno  bool
+	}{
+		{"jedan dan malo ispod nule", []float64{4, 5, 4, 9, 7, 7, 3, -0.2}, true, false},
+		{"dva dana ispod nule", []float64{4, 5, 4, 9, 7, 7, -3, -4}, true, false},
+		{"tri dana ispod nule u prognozi", []float64{4, 5, 4, 9, 7, -2, -3, -4}, true, true},
+		{"tri dana jedva ispod nule", []float64{4, 5, 4, 9, 7, -0.1, -0.1, -0.1}, true, false},
+	} {
+		s := Izracunaj(Postavke{Postaje: ZadanePostavke().Postaje[2:3]}, map[string][]Dan{"batina": niz(od, p.temp...)}, od)[0]
+		if s.Hladno != p.hladno || s.Vazno() != p.vazno {
+			t.Errorf("%s: hladno %v, važno %v (najviše %.1f)", p.ime, s.Hladno, s.Vazno(), s.Najvise)
+		}
+	}
+}
+
 func TestOtapanje(t *testing.T) {
 	// −10 tri dana (zbroj 30), danas je treći; zatim +5: pravila zbroj
 	// vraćaju na nulu, a postupno otapanje skida 5 na dan do nule

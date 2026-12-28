@@ -144,8 +144,11 @@ func put(dani []Dan, f []float64, topli []Topao, i int) []TockaPuta {
 	return out
 }
 
-// Vazno javlja treba li led pokazati: zbroj teče, prognoza ga diže ili
-// stiže hladnoća.
+// Vazno javlja treba li led pokazati: zbroj hladnih dana već teče ili ga
+// prognoza pokreće. Pojedini dan ispod nule nije dovoljan, jer se zbroj
+// pokreće tek s tri takva dana zaredom. Gleda se zaokružen broj, kakav piše
+// na kartici, da se kartica ne pokaže sa samim nulama. Najvise nikad nije
+// manji od današnjeg zbroja.
 func (s Stanje) Vazno() bool {
-	return s.Ima && (s.FDD > 0 || s.Najvise > 0 || s.Hladno)
+	return s.Ima && math.Round(s.Najvise) > 0
 }

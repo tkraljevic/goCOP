@@ -114,6 +114,10 @@ func TestNaslovnaLed(t *testing.T) {
 	if s := o.zovi("/", admin).Body.String(); strings.Contains(s, "kartica-led-na-rijekama") {
 		t.Error("kartica leda je tu, a nigdje nije hladno")
 	}
+	stanja = []led.Stanje{{Postaja: led.ZadanePostavke().Postaje[2], Ima: true, Hladno: true}}
+	if s := o.zovi("/", admin).Body.String(); strings.Contains(s, "kartica-led-na-rijekama") {
+		t.Error("kartica leda je tu zbog jednog dana ispod nule, a zbroj je 0")
+	}
 	stanja, greska = stanjaLedaPrimjer(), errors.New("baza")
 	if s := o.zovi("/", admin).Body.String(); strings.Contains(s, "kartica-led-na-rijekama") {
 		t.Error("kartica leda je tu uz grešku")
