@@ -693,6 +693,9 @@ func TestJutarnjiVodostajiKrozServer(t *testing.T) {
 			t.Errorf("na stranici Letve nema %s", zeli)
 		}
 	}
+	if n := strings.Count(stranica, "Ispis na A3"); n != 4 {
+		t.Errorf("ispis na A3 piše uz %d tablica, želim uz sve osim zajedničke", n)
+	}
 	if !regexp.MustCompile(`<option value="30">Zadnjih 30 dana</option>\s*<option value="godina">Godina \d{4}\. do danas</option>\s*<option value="\d{4}">Cijela \d{4}\.</option>`).MatchString(stranica) {
 		t.Error("iza godine do danas ne nudi se cijela prošla godina")
 	}

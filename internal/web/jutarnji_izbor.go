@@ -36,15 +36,15 @@ type IzborTablice struct {
 // tabliceJutra su tablice u obrascu, redom kojim se nude; prva je odabrana.
 // Opis rijeka vrijedi za letve iz popisa letveRijeka, koje su uvijek ondje.
 var tabliceJutra = []IzborTablice{
-	{tablicaDunav, "Dunav", "Od Bratislave do Iloka, i strane letve"},
-	{tablicaDravaMura, "Drava i Mura", "Od Gornje Radgone i Botova do Osijeka"},
+	{tablicaDunav, "Dunav", "Od Bratislave do Iloka, i strane letve. Ispis na A3"},
+	{tablicaDravaMura, "Drava i Mura", "Od Gornje Radgone i Botova do Osijeka. Ispis na A3"},
 	{tablicaMali, "Mali vodotoci", "Ostale vode područja, crpne stanice i ustave. Ispis na A3"},
 }
 
 // velikeTabliceJutra su one sa svim letvama zajedno.
 var velikeTabliceJutra = []IzborTablice{
 	{Vrijednost: tablicaRijeke, Naziv: "Mura, Drava i Dunav"},
-	{Vrijednost: tablicaMjerodavne, Naziv: "Mjerodavne letve područja"},
+	{Vrijednost: tablicaMjerodavne, Naziv: "Mjerodavne letve područja", Opis: "Ispis na A3"},
 }
 
 // nazivTablice je naziv odabrane tablice; ok je netočno kad takve nema.

@@ -55,7 +55,7 @@
         <legend class="form-label">Tablica</legend>
         {{range $i, $t := .Tablice}}<label class="mts-zahvat jut-tablica"><input type="radio" name="tablica" value="{{.Vrijednost}}"{{if not $i}} checked{{end}}><span><strong>{{.Naziv}}</strong><small>{{.Opis}}</small></span></label>
         {{end}}<p class="form-label">Sve u jednoj tablici</p>
-        {{range .Velike}}<label class="mts-zahvat jut-tablica"><input type="radio" name="tablica" value="{{.Vrijednost}}"><span><strong>{{.Naziv}}</strong></span></label>
+        {{range .Velike}}<label class="mts-zahvat jut-tablica"><input type="radio" name="tablica" value="{{.Vrijednost}}"><span><strong>{{.Naziv}}</strong>{{with .Opis}}<small>{{.}}</small>{{end}}</span></label>
         {{end}}
       </fieldset>
       <div class="jut-gdje-kad">
