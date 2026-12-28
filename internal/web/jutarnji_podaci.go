@@ -118,9 +118,24 @@ func (iz izvoriJutra) jutraLetve(ctx context.Context, st models.Station, dani []
 
 // vodostajiLetve je ono što se o letvi zna u traženom razdoblju.
 type vodostajiLetve struct {
-	niz    []ocitanje           // vodostaji koji ulaze u tablicu
-	jutra  map[int64]bool       // dani s ijednim vodostajem između 5 i 10 h, i onim koji ne ulazi
-	uKvaru func(time.Time) bool // je li uređaj tada bio u kvaru
+	niz       []ocitanje           // vodostaji koji ulaze u tablicu
+	jutra     map[int64]bool       // dani s ijednim vodostajem između 5 i 10 h, i onim koji ne ulazi
+	uKvaru    func(time.Time) bool // je li uređaj tada bio pod oznakom ili u kvaru koji je prepoznao program
+	izdvojeni map[satIzdvojen]bool // sati koje je arhiva izdvojila kao kvar
+}
+
+// satIzdvojen je sat (od epohe) čiju je vrijednost arhiva izdvojila kao kvar;
+// ručna i ona s uređaja izdvajaju se zasebno.
+type satIzdvojen struct {
+	sat   int64
+	rucno bool
+}
+
+// ulazi javlja može li očitanje iz baze u tablicu. Arhiva izdvaja i kvar koji
+// program na samim očitanjima ne prepozna, a očitanje u bazi ostaje kakvo je
+// stiglo.
+func (v *vodostajiLetve) ulazi(kad time.Time, rucno bool) bool {
+	return !v.izdvojeni[satIzdvojen{satOcitanjaWeb(kad), rucno}] && (rucno || !v.uKvaru(kad))
 }
 
 // vidi bilježi da je letva tada imala vodostaj.
@@ -145,7 +160,7 @@ func (iz izvoriJutra) vodostajiLetve(ctx context.Context, st models.Station, od,
 	// sito od dva očitanja iz istog trenutka uzima prije upisano, a ručno
 	// čita samo, pa dobiva sva
 	slices.SortStableFunc(sirova, istiTrenutakRedomUpisa)
-	if v.uKvaru, err = iz.satiKvara(ctx, st.Code, sirova); err != nil {
+	if v.uKvaru, v.izdvojeni, err = iz.kvarLetve(ctx, st, sirova, od, do); err != nil {
 		rupe.Kvar = true
 		log.Printf("jutarnji vodostaji (%s): provjera kvara: %v", st.Code, err)
 	}
@@ -165,7 +180,7 @@ func (iz izvoriJutra) vodostajiLetve(ctx context.Context, st models.Station, od,
 // nema, iz arhive.
 func (iz izvoriJutra) dodajArhivu(ctx context.Context, st models.Station, v *vodostajiLetve, sirova []models.Reading, od, do time.Time) error {
 	rs, _ := rucnoZaRacun(sirova)
-	niz, sati := izBaze(rs, v.uKvaru)
+	niz, sati := izBaze(rs, v.ulazi)
 	v.niz = niz
 	vs, err := iz.izArhive(ctx, st, "satni", od, do)
 	if err != nil {
@@ -226,10 +241,10 @@ func izuzetoIzArhive(rucno, uBaziRucno bool, uKvaru func(time.Time) bool, kad ti
 	return uKvaru(kad)
 }
 
-// izBaze su vodostaji iz očitanja, bez vrijednosti uređaja u kvaru, i sati
-// za koje baza ima vodostaj, i onaj iz kvara. Vodostaj preračunat s druge
-// letve ne ulazi: nije očitan na ovoj.
-func izBaze(rs []models.Reading, uKvaru func(time.Time) bool) ([]ocitanje, map[int64]bool) {
+// izBaze su vodostaji iz očitanja, bez onih iz kvara, i sati za koje baza ima
+// vodostaj, i onaj iz kvara. Vodostaj preračunat s druge letve ne ulazi: nije
+// očitan na ovoj.
+func izBaze(rs []models.Reading, ulazi func(kad time.Time, rucno bool) bool) ([]ocitanje, map[int64]bool) {
 	var niz []ocitanje
 	sati := map[int64]bool{}
 	for _, rd := range rs {
@@ -238,7 +253,7 @@ func izBaze(rs []models.Reading, uKvaru func(time.Time) bool) ([]ocitanje, map[i
 		}
 		sati[satOcitanjaWeb(rd.MeasuredAt)] = true
 		rucno := rd.Source == models.ReadingSourceManual
-		if rucno || !uKvaru(rd.MeasuredAt) {
+		if ulazi(rd.MeasuredAt, rucno) {
 			niz = append(niz, ocitanje{Kad: rd.MeasuredAt, Cm: float64(*rd.LevelCm), Rucno: rucno})
 		}
 	}
@@ -255,6 +270,25 @@ func rucniSati(rs []models.Reading) map[int64]bool {
 		}
 	}
 	return sati
+}
+
+// kvarLetve je što se o kvaru uređaja zna: satiKvara i sati koje je arhiva
+// izdvojila. Kad se jedno od toga ne da pročitati, uređaj se uzima kao da je
+// stalno u kvaru.
+func (iz izvoriJutra) kvarLetve(ctx context.Context, st models.Station, rs []models.Reading, od, do time.Time) (func(time.Time) bool, map[satIzdvojen]bool, error) {
+	uKvaru, err := iz.satiKvara(ctx, st.Code, rs)
+	if err != nil || iz.arhiva == nil || st.Code == "" {
+		return uKvaru, nil, err
+	}
+	sati, err := iz.arhiva.SatiIzdvojeniVelicine(ctx, st.Code, velicinaVodostaja(st), od, do.Add(time.Hour))
+	if err != nil {
+		return func(time.Time) bool { return true }, nil, err
+	}
+	izdvojeni := map[satIzdvojen]bool{}
+	for _, s := range sati {
+		izdvojeni[satIzdvojen{satOcitanjaWeb(s.Sat), arhiva.RucniIzvor(s.Izvor)}] = true
+	}
+	return uKvaru, izdvojeni, nil
 }
 
 // satiKvara javlja za trenutak je li vrijednost uređaja tada pod ručnom

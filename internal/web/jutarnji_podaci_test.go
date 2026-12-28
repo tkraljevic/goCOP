@@ -19,7 +19,8 @@ import (
 
 // Letve, vode i vodostaji u ovim testovima su izmišljeni.
 
-// satniZapis je jedna satna vrijednost probne arhive.
+// satniZapis je jedna satna vrijednost probne arhive; ona izvora s nastavkom
+// -kvar izdvojena je iz spojenog niza.
 type satniZapis struct {
 	letva string
 	kad   time.Time
@@ -58,10 +59,21 @@ func arhivaSDnevnim(t *testing.T, dnevni []dnevniZapis, zapisi ...satniZapis) *r
 		CREATE TABLE spoj (letva TEXT NOT NULL, velicina TEXT NOT NULL, korak TEXT NOT NULL,
 			vrijeme INTEGER NOT NULL, vrijednost REAL NOT NULL, izvor TEXT NOT NULL,
 			vrsta TEXT NOT NULL DEFAULT 'trenutna', tocnost REAL NOT NULL DEFAULT 0,
-			PRIMARY KEY (letva, velicina, korak, vrijeme)) WITHOUT ROWID;`); err != nil {
+			PRIMARY KEY (letva, velicina, korak, vrijeme)) WITHOUT ROWID;
+		CREATE TABLE ocitanja (niz INTEGER NOT NULL, vrijeme INTEGER NOT NULL, vrijednost REAL NOT NULL,
+			PRIMARY KEY (niz, vrijeme)) WITHOUT ROWID;`); err != nil {
 		t.Fatal(err)
 	}
-	for _, z := range zapisi {
+	for i, z := range zapisi {
+		if strings.HasSuffix(z.izvor, "-kvar") {
+			if _, err := a.Exec(`INSERT INTO nizovi (id, letva, izvor, velicina, vrsta) VALUES (?, ?, ?, 'vodostaj', 'satni')`, i+1, z.letva, z.izvor); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := a.Exec(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (?, ?, ?)`, i+1, z.kad.Unix(), z.cm); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
 		if _, err := a.Exec(`INSERT INTO spoj (letva, velicina, korak, vrijeme, vrijednost, izvor) VALUES (?, 'vodostaj', 'satni', ?, ?, ?)`,
 			z.letva, z.kad.Unix(), z.cm, z.izvor); err != nil {
 			t.Fatal(err)
@@ -315,6 +327,38 @@ func TestJutraBezKvara(t *testing.T) {
 	provjeri("samo ručna oznaka")
 }
 
+// Kvar koji je arhiva izdvojila ne ulazi ni iz očitanja, premda ga program na
+// njima ne prepozna. Ručno i uređaj izdvajaju se zasebno, a jutarnji vodostaj
+// iz dnevnog niza time ne otpada.
+func TestJutraBezIzdvojenihUArhivi(t *testing.T) {
+	st := models.Station{ID: uuid.New(), Code: "p-brod"}
+	dani := daniOdDo(danP(2, 1), danP(2, 5))
+	iz := izvoriJutra{
+		ocitanja: popisOcitanja(
+			ocitanjeP(uDanu(dani[0], 7, 0), -990, models.ReadingSourceImport),
+			ocitanjeP(uDanu(dani[1], 7, 0), -990, models.ReadingSourceImport), ocitanjeP(uDanu(dani[1], 7, 10), 120, models.ReadingSourceManual),
+			ocitanjeP(uDanu(dani[2], 7, 0), 130, models.ReadingSourceImport), ocitanjeP(uDanu(dani[2], 7, 10), 990, models.ReadingSourceManual),
+			ocitanjeP(uDanu(dani[3], 7, 0), -990, models.ReadingSourceImport), ocitanjeP(uDanu(dani[3], 8, 0), 140, models.ReadingSourceImport)),
+		arhiva: arhivaSDnevnim(t, []dnevniZapis{{st.Code, dani[4], 150, "p", "jutarnji"}},
+			satniZapis{st.Code, uDanu(dani[0], 7, 0), -990, "p-kvar"},
+			satniZapis{st.Code, uDanu(dani[1], 7, 0), -990, "p-kvar"},
+			satniZapis{st.Code, uDanu(dani[2], 7, 10), 990, "cop-rucno-kvar"},
+			satniZapis{st.Code, uDanu(dani[3], 7, 0), -990, "p-kvar"},
+			satniZapis{st.Code, uDanu(dani[4], 7, 0), -990, "p-kvar"}),
+	}
+	jutra, rupe := iz.jutraLetve(context.Background(), st, dani)
+	if rupe != (rupeNiza{}) {
+		t.Errorf("rupe %+v", rupe)
+	}
+	for i, zeli := range []jutroDana{{Izuzeto: true}, {Cm: 120, Ima: true}, {Cm: 130, Ima: true}, {Cm: 140, Ima: true, Zamjena: true}, {Cm: 150, Ima: true, BezSata: true}} {
+		j := jutra[i]
+		j.Kad = time.Time{}
+		if j != zeli {
+			t.Errorf("%s: %+v, želim %+v", dani[i].Format("2. 1."), j, zeli)
+		}
+	}
+}
+
 // Kad se kvar ne da provjeriti, ostaju samo ručna očitanja i to se javlja; a
 // arhiva koja se ne da pročitati nije isto što i dan bez očitanja.
 func TestJutraJavljajuNeprocitano(t *testing.T) {
@@ -334,7 +378,7 @@ func TestJutraJavljajuNeprocitano(t *testing.T) {
 	iz.oznake = nil
 	iz.arhiva = arhivaJutara(t)
 	iz.arhiva.Close()
-	if jutra, rupe = iz.jutraLetve(ctx, st, dani); rupe != (rupeNiza{Citanje: true}) || jutra[0].Cm != 130 {
+	if jutra, rupe = iz.jutraLetve(ctx, st, dani); rupe != (rupeNiza{Citanje: true, Kvar: true}) || jutra[0].Ima || jutra[1].Cm != 140 {
 		t.Errorf("arhiva se ne čita: %+v %+v", jutra, rupe)
 	}
 	iz.arhiva = nil
