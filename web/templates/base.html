@@ -392,7 +392,7 @@
 <label class="form-label" for="{{.Polje}}">{{.Natpis}}{{if eq (len .Jedinice) 1}} ({{natpisJedinice .Jedinica}}){{end}}</label>
 {{template "izborJedinice" .}}
 <div class="unos-predznak">
-  <button type="button" class="btn btn-secondary predznak-gumb" data-predznak-za="{{.Polje}}" aria-label="Promijeni predznak (plus ili minus)" title="Plus ili minus">±</button>
+  {{if .PrimaCm}}<button type="button" class="btn btn-secondary predznak-gumb" data-predznak-za="{{.Polje}}" aria-label="Promijeni predznak (plus ili minus)" title="Plus ili minus">±</button>{{end}}
   <input type="text" inputmode="decimal" id="{{.Polje}}" name="{{.Polje}}" class="form-control level-input" data-jedinica="{{.Ime}}"{{with .Nula}} data-nula="{{.}}"{{end}} value="{{.Vrijednost}}" autocomplete="off" aria-describedby="{{.Polje}}-druga"{{if .Fokus}} autofocus{{end}}>
 </div>
 <div class="form-help vodostaj-druga" id="{{.Polje}}-druga" aria-live="polite">{{.Druga}}</div>

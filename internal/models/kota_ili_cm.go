@@ -456,7 +456,7 @@ func (s Station) uputaZaCm(inace string) string {
 	if !slices.Contains(s.JediniceUpisa(), JedinicaCm) {
 		return inace
 	}
-	return "Ako su to centimetri na letvi, odaberi cm."
+	return "Ako su to centimetri, odaberi „cm na letvi”."
 }
 
 // upisanBroj piše broj s onoliko decimala koliko ih je upisano

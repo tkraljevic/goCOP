@@ -31,6 +31,10 @@ type PoljeVodostaja struct {
 	Napomena   string // zašto se nudi samo jedna jedinica
 }
 
+// PrimaCm javlja nudi li polje cm na letvi. Samo tada uz njega stoji gumb za
+// predznak, jer kota vode nije negativna.
+func (p PoljeVodostaja) PrimaCm() bool { return slices.Contains(p.Jedinice, models.JedinicaCm) }
+
 // NatpisJedinice je jedinica kako piše na gumbu i uz polje
 func NatpisJedinice(jedinica string) string {
 	if jedinica == models.JedinicaM {

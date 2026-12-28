@@ -190,6 +190,9 @@ func TestObrazacAkumulacijaBezNule(t *testing.T) {
 	if !strings.Contains(s, `type="hidden" name="jedinica" value="m"`) || !strings.Contains(s, "Vodostaj (m n. J. m.)") || !strings.Contains(s, "Letva nema kotu nule.") {
 		t.Error("obrazac mora tražiti kotu i reći da letva nema kotu nule")
 	}
+	if strings.Contains(s, `data-predznak-za="level_cm"`) {
+		t.Error("kota nije negativna, pa gumb za predznak ne treba")
+	}
 	if adresa, q := o.upisiObrascem(t, ocitanjeJezerca(st, "2026-06-01T07:00", "216,38", "m")); q.Get("error") != "" {
 		t.Fatal(adresa)
 	}
