@@ -99,6 +99,17 @@ func (p Prosijano) OznacenKvar(t time.Time) bool {
 	return slices.ContainsFunc(p.oznake, func(o plato.Oznaka) bool { return o.Pokriva(t) })
 }
 
+// OznakaKvaraOd je početak ručne oznake kvara koja pokriva trenutak t; ok je
+// false kad takve nema. Od više njih vrijedi najranija.
+func (p Prosijano) OznakaKvaraOd(t time.Time) (od time.Time, ok bool) {
+	for _, o := range p.oznake {
+		if o.Pokriva(t) && (!ok || o.Od.Before(od)) {
+			od, ok = o.Od, true
+		}
+	}
+	return od, ok
+}
+
 // podOznakom javlja je li automatsko očitanje iz trenutka t, koje je sito
 // gledalo, pod ručnom oznakom kvara.
 func (p Prosijano) podOznakom(t time.Time) bool {

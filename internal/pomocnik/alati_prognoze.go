@@ -147,7 +147,12 @@ type IzdanjeLetve struct {
 	RacunIzKvara string
 	// UredjajNeSlaze je rečenica kad je SadaCm ručno očitanje, a mjerni
 	// uređaj iz istog sata se od njega razlikuje više od 150 cm
-	UredjajNeSlaze  string
+	UredjajNeSlaze string
+	// StanjeUredjaja je rečenica kad je SadaCm mjerenje, a vrijednosti
+	// mjernog uređaja prognoza ne uzima (npr. „mjerni uređaj je u kvaru od
+	// 20. 12. u 0 h”); SadaRucno: SadaCm je ručno očitanje
+	StanjeUredjaja  string
+	SadaRucno       bool
 	Zaslon, ZaslonQ []SatNiza
 	Satni           []SatNiza
 	Dnevni          []DanModela
@@ -263,7 +268,8 @@ func alatGetForecast(iz IzvoriPrognoze) Alat {
 			"uređaja, a ne iz izračuna, i zašto; kad se uređaj i ručno razlikuju više od 150 cm, krivo može biti " +
 			"bilo koje, pa reci da treba provjeriti oba. Kad je now_level_cm ručno očitanje, a mjerni uređaj iz " +
 			"istog sata javlja nešto što se od njega razlikuje više od 150 cm, now_device_note kaže koliko uređaj " +
-			"javlja: prognoza polazi od ručnog, a provjeriti treba oba. Kad u zadnja 24 h nema mjerenja, prognoza uzima kvar mjernog uređaja, vrijednosti čekaju " +
+			"javlja: prognoza polazi od ručnog, a provjeriti treba oba. Kad prognoza mjerni uređaj ne uzima, npr. jer je " +
+			"u kvaru, now_device_note kaže zašto i je li now_level_cm ručno očitanje: reci oboje. Kad u zadnja 24 h nema mjerenja, prognoza uzima kvar mjernog uređaja, vrijednosti čekaju " +
 			"ručno očitanje ili se mjerenja ne daju provjeriti, now_level_cm nema, nego samo computed_now_cm, a " +
 			"now_not_measured kaže zašto; protoka tada nema ni izmjerenog ni izračunatog.",
 		Modul: models.ModuleReadings, SamoCita: true,
@@ -415,7 +421,7 @@ func (iz IzvoriPrognoze) getForecast(ctx context.Context, k Korisnik, ulaz json.
 	out := OdgovorPrognoze{Station: letvaKratko(*p.st), Issue: izdanjeJa(izd.Izdanje), InIssue: izd.UIzdanju,
 		ComputesIn: izd.Racuna, NotConnected: izd.Nepovezana, NowLevelCm: zaokruzeno(izd.SadaCm),
 		NowMeasuredAt: uNasem(izd.SadaKad), ComputedNowCm: zaokruzeno(izd.SadaRacun), NowNotMeasured: izd.nijeIzmjereno(),
-		ComputedNowNote: izd.racunIzKvara(), NowDeviceNote: izd.UredjajNeSlaze, NowFlowM3s: zaokruzenProtok(izd.SadaQ), Screen: p.zaslon(), Days: p.stupciDana(), Peak: p.vrh(),
+		ComputedNowNote: izd.racunIzKvara(), NowDeviceNote: izd.napomenaUredjaja(), NowFlowM3s: zaokruzenProtok(izd.SadaQ), Screen: p.zaslon(), Days: p.stupciDana(), Peak: p.vrh(),
 		HourlyChain: p.satniLanac(), ChainReachH: doseg(izd.Satni), ChainEndsAt: krajLanca(izd), DailyModel: daniModela(izd.Dnevni),
 		Doubtful: izd.Upitno, Notes: napomeneJa(izd.Napomene), Variant: izd.Rezerva, Transferred: izd.Preneseno,
 		Choices: inaciceJa(izd.Inacice), RainInDailyModel: izd.KisaModela, WithoutForecast: bezPrognozeJa(izd.BezPrognoze),
@@ -482,6 +488,24 @@ func uNasem(t *time.Time) *time.Time {
 // nijeIzmjereno je rečenica uz computed_now_cm kad letva u satu izdanja nema
 // mjerenja; prazno kad ga ima
 func (izd IzdanjeLetve) nijeIzmjereno() string { return recenicaBezMjerenja(izd.BezMjerenja) }
+
+// napomenaUredjaja kaže što je s mjernim uređajem kad je u now_level_cm
+// mjerenje: koliko javlja kad se s ručnim ne slaže, i zašto ga prognoza ne
+// uzima; prazno kad je s njim sve u redu
+func (izd IzdanjeLetve) napomenaUredjaja() string {
+	if izd.StanjeUredjaja == "" {
+		return izd.UredjajNeSlaze
+	}
+	mjerenje := "zadnje dobro mjerenje"
+	if izd.SadaRucno {
+		mjerenje = "ručno očitanje"
+	}
+	s := izd.StanjeUredjaja + ", prognoza ga ne uzima, a now_level_cm je " + mjerenje
+	if izd.UredjajNeSlaze != "" {
+		return izd.UredjajNeSlaze + "; " + s
+	}
+	return s
+}
 
 // racunIzKvara je rečenica uz computed_now_cm kad broj nije račun iz
 // uzvodnih letvi, nego dolazi od očitanja mjernog uređaja od kojeg prognoza

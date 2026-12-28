@@ -80,6 +80,10 @@ type postajaSazetka struct {
 	// UredjajNeSlaze je rečenica kad je u Sada ručno očitanje, a mjerni
 	// uređaj se s njim ne slaže (LetvaPrognoze.SadaUredjaj).
 	UredjajNeSlaze string
+	// StanjeUredjaja kaže kakvo je mjerenje u Sada i zašto prognoza mjerni
+	// uređaj ne uzima, npr. „ručno očitanje u 07:20, mjerni uređaj je u
+	// kvaru od 20. 12. u 0 h”.
+	StanjeUredjaja string
 }
 
 // napomenaBezMjerenja je „nije izmjereno: razlog” za stupac Napomena kad u
@@ -100,7 +104,7 @@ func (p postajaSazetka) napomenaBezMjerenja() []string {
 	if p.UredjajNeSlaze != "" {
 		out = append(out, p.UredjajNeSlaze)
 	}
-	return out
+	return append(out, neprazno(p.StanjeUredjaja)...)
 }
 
 // kraj vraća zadnji dan s vrijednošću i njegov indeks
@@ -267,6 +271,9 @@ func postajaIzLetve(x LetvaPrognoze) postajaSazetka {
 	p := postajaSazetka{Kod: x.Kod, Ime: ime, Sada: x.SadaCmV, SadaQ: x.SadaQV, Polaziste: x.SadaPolazisteV,
 		Min: x.KrajMin, Max: x.KrajMax, Upozorenje: x.Upozorenje, BezMjerenja: x.SadaRazlogDugi,
 		PolaziOdKvara: x.SadaPolaziOdKvara, UredjajNeSlaze: x.SadaUredjaj}
+	if x.SadaStanjeUredjaja != "" {
+		p.StanjeUredjaja = strings.Join(neprazno(x.SadaIzmjereno, x.SadaStanjeUredjaja), ", ")
+	}
 	for _, v := range x.Vrijednosti {
 		if v.CmV != nil {
 			p.Satni = append(p.Satni, satnaSazetka{Naslov: fmt.Sprintf("+%d h", v.DosegH), Cm: v.CmV})

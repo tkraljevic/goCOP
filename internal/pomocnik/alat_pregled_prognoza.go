@@ -93,7 +93,7 @@ const kakoCitatiPregled = "Letve su po vodama, redom kao na stranici Prognoze. s
 	"izmjerena ima now_measured_at i computed_now_cm (izračunato, nije mjerenje); uz computed_now_note broj nije izračunat, " +
 	"nego dolazi od očitanja mjernog uređaja od kojeg prognoza polazi (kad se ne slaže s ručnim, provjeriti treba oba). " +
 	"Uz now_device_note je now_level_cm ručno očitanje, a mjerni uređaj iz istog sata javlja nešto što se od njega razlikuje " +
-	"više od 150 cm. Letva koja u zadnja 24 h nema mjerenja, čiji kvar " +
+	"više od 150 cm, ili prognoza mjerni uređaj ne uzima (npr. u kvaru je), a uz to piše je li now_level_cm ručno očitanje. Letva koja u zadnja 24 h nema mjerenja, čiji kvar " +
 	"mjernog uređaja prognoza uzima, kojoj vrijednosti čekaju ručno očitanje ili kojoj se mjerenja sad ne daju provjeriti, nema " +
 	"now_level_cm, nego samo computed_now_cm, a now_not_measured kaže zašto. peak je vrh vala na zaslonu. no_forecast kaže zašto naše prognoze za letvu nema i, kad postoji, upućuje na tuđu u compare_forecasts. " +
 	"Za model kojim je termin računat, protok, satni lanac i dnevni model jedne letve zovi get_forecast."
@@ -241,7 +241,7 @@ func prognozaUkratko(p prognozaLetve) PrognozaUkratko {
 	izd := p.izd
 	out := PrognozaUkratko{Name: p.st.Name, NotConnected: izd.Nepovezana,
 		NowLevelCm: zaokruzeno(izd.SadaCm), NowMeasuredAt: uNasem(izd.SadaKad), ComputedNowCm: zaokruzeno(izd.SadaRacun),
-		NotMeasured: izd.nijeIzmjereno(), ComputedNote: izd.racunIzKvara(), DeviceNote: izd.UredjajNeSlaze, NowFlowM3s: zaokruzenProtok(izd.SadaQ), Screen: redom{}, Doubtful: izd.Upitno, Variant: izd.Rezerva}
+		NotMeasured: izd.nijeIzmjereno(), ComputedNote: izd.racunIzKvara(), DeviceNote: izd.napomenaUredjaja(), NowFlowM3s: zaokruzenProtok(izd.SadaQ), Screen: redom{}, Doubtful: izd.Upitno, Variant: izd.Rezerva}
 	if izd.Racuna == "protok" {
 		out.ComputesIn = izd.Racuna
 	}

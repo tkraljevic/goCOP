@@ -249,7 +249,7 @@ func (p PrognozePomocnika) letvaIzdanja(out *pomocnik.IzdanjeLetve, l PregledLet
 		out.SadaRacun = ptr(v, ima)
 		out.RacunIzKvara = l.PolaziOdKvara
 	}
-	out.UredjajNeSlaze = l.UredjajNeSlaze
+	out.UredjajNeSlaze, out.StanjeUredjaja, out.SadaRucno = l.UredjajNeSlaze, l.StanjeUredjaja, l.SadaRucno
 	niz := n.nizovi[l.Letva]
 	out.Zaslon, out.ZaslonQ = satiZaslona(niz.Cm), satiZaslona(niz.Q)
 	out.Satni = satiLanca(l.Satno, out.Izdano)

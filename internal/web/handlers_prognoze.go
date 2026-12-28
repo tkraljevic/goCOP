@@ -207,6 +207,9 @@ type LetvaPrognoze struct {
 	// SadaUredjaj je rečenica uz ručno očitanje u „sada” kad se mjerni
 	// uređaj s njim ne slaže (PregledLetve.UredjajNeSlaze)
 	SadaUredjaj string
+	// SadaStanjeUredjaja kaže zašto prognoza vrijednosti mjernog uređaja ne
+	// uzima, npr. da je u kvaru (PregledLetve.StanjeUredjaja)
+	SadaStanjeUredjaja string
 	// SadaOblacic i SadaIzracunatoOblacic su oblačići uz te natpise
 	// (bezMjerenjaOblacic, izracunatoOblacic).
 	SadaOblacic, SadaIzracunatoOblacic string
@@ -1387,6 +1390,11 @@ type PregledLetve struct {
 	// uređaj iz istog sata javlja broj koji se od njega razlikuje više od
 	// models.NajveciIspravak (uredjajUzRucno).
 	UredjajNeSlaze string
+	// SadaRucno: u Sada je ručno očitanje.
+	SadaRucno bool
+	// StanjeUredjaja je rečenica kad je u Sada mjerenje, a vrijednosti
+	// mjernog uređaja prognoza ne uzima (stanjeUredjaja).
+	StanjeUredjaja string
 }
 
 // Pregled čita najnovije izdanje: za svaku letvu vrijednost u satu izdavanja i
