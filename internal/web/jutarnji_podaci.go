@@ -90,6 +90,7 @@ type jutroDana struct {
 	Ima     bool
 	Zamjena bool // oko 7 h nije bilo očitanja, pa je uzeto najbliže
 	BezSata bool // iz dnevnog niza jutarnjih vodostaja, koji sat ne pamti
+	Izuzeto bool // vodostaj postoji, a ne ulazi: kvar uređaja ili nepouzdan
 }
 
 // jutraLetve su jutarnji vodostaji letve za zadane dane (lokalne ponoći,
@@ -101,6 +102,10 @@ func (iz izvoriJutra) jutraLetve(ctx context.Context, st models.Station, dani []
 	od, do := naSat(dani[0], ZamjenaOdSata), naSat(dani[len(dani)-1], ZamjenaDoSata)
 	v, rupe := iz.vodostajiLetve(ctx, st, od, do)
 	jutra := jutraPoDanima(v.niz, dani)
+	for i, dan := range dani {
+		// kad se kvar ne da provjeriti, izuzeto je sve i to već piše
+		jutra[i].Izuzeto = !jutra[i].Ima && !rupe.Kvar && v.jutra[naSat(dan, 0).Unix()]
+	}
 	if rupe.Citanje {
 		return jutra, rupe // ne zna se koji dan stvarno nema očitanja
 	}

@@ -81,6 +81,9 @@ func TestListMjesecaJutara(t *testing.T) {
 	}
 	cm := []float64{150, 200, 300, 400, 500, 160, 170, 180}
 	tab := tablicaP(r, func(stupac, dan int) jutroDana {
+		if stupac == 1 && (dan == 9 || dan == 10) {
+			return jutroDana{Izuzeto: true}
+		}
 		if stupac != 1 || dan >= len(cm) {
 			return jutroDana{}
 		}
@@ -137,6 +140,7 @@ func TestListMjesecaJutara(t *testing.T) {
 	for _, zeli := range []string{
 		"Oko 7 h nije bilo očitanja, pa je upisano najbliže između 5 i 10 h: Gornji Primjerski Brod 2.–3. 1. u 08:00, 5. 1. u 08:00.",
 		"Upisan je jutarnji vodostaj iz arhive kojem sat očitanja nije zapisan: Gornji Primjerski Brod 6. 1., 8. 1.",
+		"Polje je prazno jer je mjerni uređaj bio u kvaru ili vodostaj nije pouzdan: Gornji Primjerski Brod 10.–11. 1.",
 		"Kota nule nije u sustavu Trst: Luka (HVRS71).",
 		"Prag nije upisan u cm, pa se po njemu ne boja: Luka R.O. „po procjeni”.",
 		"Vrijednosti su kota u cm n. m., a ne vodostaj: Mali Most.",

@@ -235,7 +235,7 @@ func TestJutraIzDnevnogNiza(t *testing.T) {
 	if rupe != (rupeNiza{}) {
 		t.Errorf("rupe %+v", rupe)
 	}
-	for i, zeli := range []jutroDana{{Cm: 100, Ima: true, BezSata: true}, {Cm: 120, Ima: true, Zamjena: true}, {}, {}, {}, {},
+	for i, zeli := range []jutroDana{{Cm: 100, Ima: true, BezSata: true}, {Cm: 120, Ima: true, Zamjena: true}, {}, {Izuzeto: true}, {Izuzeto: true}, {},
 		{Cm: 106, Ima: true, BezSata: true}, {Cm: 107, Ima: true, BezSata: true}, {}, {}} {
 		j := jutra[i]
 		j.Kad = time.Time{}
@@ -324,7 +324,7 @@ func TestJutraJavljajuNeprocitano(t *testing.T) {
 		ocitanjeP(uDanu(dani[1], 7, 0), 140, models.ReadingSourceManual)), sito: sitoIzvozaKvar{}}
 	ctx := context.Background()
 	jutra, rupe := iz.jutraLetve(ctx, st, dani)
-	if rupe != (rupeNiza{Kvar: true}) || jutra[0].Ima || jutra[1].Cm != 140 {
+	if rupe != (rupeNiza{Kvar: true}) || jutra[0].Ima || jutra[0].Izuzeto || jutra[1].Cm != 140 {
 		t.Errorf("sito ne radi: %+v %+v", jutra, rupe)
 	}
 	iz.sito, iz.oznake = nil, func(context.Context, string) ([]models.KvarUredjaja, error) { return nil, errors.New("proba") }

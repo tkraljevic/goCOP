@@ -394,7 +394,8 @@ func (t tablicaJutra) napomene(l *xlsxw.List, stupaca, od, do int) {
 
 // zamjeneJutara navodi dane za koje oko 7 h nije bilo očitanja, pa je upisano
 // drugo: „Batina 3. 2. u 08:00, 5.–9. 2. u 06:00”. Zasebno navodi dane iz
-// dnevnog niza, kojem se sat ne zna.
+// dnevnog niza, kojem se sat ne zna, i dane koji su prazni premda vodostaj
+// postoji.
 func zamjeneJutara(stupci []stupacJutra, dani []time.Time, od, do int) []string {
 	var out []string
 	if popis := daniPoLetvama(stupci, dani, od, do, func(j jutroDana) (string, bool) {
@@ -405,6 +406,9 @@ func zamjeneJutara(stupci []stupacJutra, dani []time.Time, od, do int) []string 
 	}
 	if popis := daniPoLetvama(stupci, dani, od, do, func(j jutroDana) (string, bool) { return "", j.BezSata }); popis != "" {
 		out = append(out, "Upisan je jutarnji vodostaj iz arhive kojem sat očitanja nije zapisan: "+popis+".")
+	}
+	if popis := daniPoLetvama(stupci, dani, od, do, func(j jutroDana) (string, bool) { return "", j.Izuzeto }); popis != "" {
+		out = append(out, "Polje je prazno jer je mjerni uređaj bio u kvaru ili vodostaj nije pouzdan: "+popis+".")
 	}
 	return out
 }
