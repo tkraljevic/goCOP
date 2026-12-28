@@ -151,12 +151,13 @@ func izuzetoIzArhive(rucno, uBaziRucno bool, uKvaru func(time.Time) bool, kad ti
 }
 
 // izBaze su vodostaji iz očitanja, bez vrijednosti uređaja u kvaru, i sati
-// za koje baza ima vodostaj, i onaj iz kvara.
+// za koje baza ima vodostaj, i onaj iz kvara. Vodostaj preračunat s druge
+// letve ne ulazi: nije očitan na ovoj.
 func izBaze(rs []models.Reading, uKvaru func(time.Time) bool) ([]ocitanje, map[int64]bool) {
 	var niz []ocitanje
 	sati := map[int64]bool{}
 	for _, rd := range rs {
-		if rd.LevelCm == nil {
+		if rd.LevelCm == nil || rd.Quality == models.QualityReconstructed {
 			continue
 		}
 		sati[satOcitanjaWeb(rd.MeasuredAt)] = true
@@ -206,9 +207,10 @@ func (iz izvoriJutra) satiKvara(ctx context.Context, sifra string, rs []models.R
 	return func(t time.Time) bool { return podOznakom(t) || p.Rucni(t) || izbacenoIliUKvaru(p, t) }, nil
 }
 
-// izArhive je satni niz letve iz arhive, s ispravcima upisanima u programu i
-// bez vrijednosti uz koje bilješka kaže da nisu pouzdane. Kad se ispravci ili
-// bilješke ne daju pročitati, ne vraća ni niz: ne bi se znalo što vrijedi.
+// izArhive je satni niz letve iz arhive, s ispravcima upisanima u programu,
+// bez vodostaja preračunatih s druge letve i bez vrijednosti uz koje bilješka
+// kaže da nisu pouzdane. Kad se ispravci ili bilješke ne daju pročitati, ne
+// vraća ni niz: ne bi se znalo što vrijedi.
 func (iz izvoriJutra) izArhive(ctx context.Context, st models.Station, od, do time.Time) ([]models.SpojenaVrijednost, error) {
 	if iz.arhiva == nil || st.Code == "" {
 		return nil, nil
@@ -229,7 +231,7 @@ func (iz izvoriJutra) izArhive(ctx context.Context, st models.Station, od, do ti
 	primijeniIspravke(vs, ispravci)
 	return slices.DeleteFunc(vs, func(v models.SpojenaVrijednost) bool {
 		b, ima := biljeske[v.Kad.Unix()]
-		return ima && !b.Pouzdana()
+		return arhiva.JePreracun(v.Izvor) || (ima && !b.Pouzdana())
 	}), nil
 }
 

@@ -165,6 +165,29 @@ func TestJutraIzBazeIArhive(t *testing.T) {
 	}
 }
 
+// Vodostaj preračunat s druge letve nije očitan na ovoj, pa ne ulazi ni iz
+// arhive ni iz baze. Izmjeren u istom satu ulazi.
+func TestJutraBezPreracuna(t *testing.T) {
+	st := models.Station{ID: uuid.New(), Code: "p-brod"}
+	dani := daniOdDo(danP(2, 1), danP(2, 4))
+	preracunat := func(dan time.Time, izvor string) models.Reading {
+		r := ocitanjeP(uDanu(dan, 7, 0), 777, izvor)
+		r.Quality = models.QualityReconstructed
+		return r
+	}
+	iz := izvoriJutra{
+		ocitanja: popisOcitanja(preracunat(dani[1], models.ReadingSourceImport), preracunat(dani[2], models.ReadingSourceImport),
+			preracunat(dani[3], models.ReadingSourceManual)),
+		arhiva: arhivaJutara(t,
+			satniZapis{st.Code, uDanu(dani[0], 7, 0), 777, "preracun-p-luka"},
+			satniZapis{st.Code, uDanu(dani[2], 7, 0), 130, "p"}),
+	}
+	jutra, _ := iz.jutraLetve(context.Background(), st, dani)
+	if jutra[0].Ima || jutra[1].Ima || jutra[3].Ima || jutra[2].Cm != 130 {
+		t.Errorf("jutra %+v; želim samo izmjerenih 130 trećeg dana", jutra)
+	}
+}
+
 // Ispravljena vrijednost ulazi ispravljena, a ona uz koju bilješka kaže da
 // nije pouzdana ne ulazi.
 func TestJutraPrimajuIspravkeArhive(t *testing.T) {
