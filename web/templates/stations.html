@@ -50,33 +50,36 @@
   <summary class="btn btn-secondary plan-dodaj-gumb">Jutarnji vodostaji u Excelu</summary>
   <form method="GET" action="/stations/jutarnji.xlsx" class="plan-obrazac">
     <h2 class="plan-obrazac-naslov">{{icon "download"}} Jutarnji vodostaji u Excelu</h2>
-    <div class="plan-polja plan-polja-tri">
-      <div class="form-group">
-        <label class="form-label" for="j-podrucje">Područje</label>
-        <select id="j-podrucje" name="podrucje" class="form-control">
-          {{range .Podrucja}}<optgroup label="{{.Naziv}}">{{range .Izbori}}<option value="{{.Vrijednost}}"{{if eq .Vrijednost $.Jutarnji.Odabrano}} selected{{end}}>{{.Naziv}}</option>{{end}}</optgroup>{{end}}
-        </select>
-      </div>
-      <div class="form-group">
-        <label class="form-label" for="j-tablica">Letve</label>
-        <select id="j-tablica" name="tablica" class="form-control">
-          {{range .Tablice}}<option value="{{.Vrijednost}}">{{.Naziv}}</option>{{end}}
-        </select>
-      </div>
-      <div class="form-group">
-        <label class="form-label" for="j-razdoblje">Razdoblje</label>
-        <select id="j-razdoblje" name="razdoblje" class="form-control">
-          <option value="godina">Godina {{.Godina}}. do danas</option>
-          <option value="{{.Prosla.Vrijednost}}">{{.Prosla.Naziv}}</option>
-          <option value="30">Zadnjih 30 dana</option>
-          {{range .Mjeseci}}<option value="{{.Vrijednost}}">{{.Naziv}}</option>{{end}}
-        </select>
+    <div class="jut-polja">
+      <fieldset class="jut-tablice">
+        <legend class="form-label">Tablica</legend>
+        {{range $i, $t := .Tablice}}<label class="mts-zahvat jut-tablica"><input type="radio" name="tablica" value="{{.Vrijednost}}"{{if not $i}} checked{{end}}><span><strong>{{.Naziv}}</strong><small>{{.Opis}}</small></span></label>
+        {{end}}<p class="form-label">Sve u jednoj tablici</p>
+        {{range .Velike}}<label class="mts-zahvat jut-tablica"><input type="radio" name="tablica" value="{{.Vrijednost}}"><span><strong>{{.Naziv}}</strong></span></label>
+        {{end}}
+      </fieldset>
+      <div class="jut-gdje-kad">
+        <div class="form-group">
+          <label class="form-label" for="j-podrucje">Područje</label>
+          <select id="j-podrucje" name="podrucje" class="form-control">
+            {{range .Podrucja}}<optgroup label="{{.Naziv}}">{{range .Izbori}}<option value="{{.Vrijednost}}"{{if eq .Vrijednost $.Jutarnji.Odabrano}} selected{{end}}>{{.Naziv}}</option>{{end}}</optgroup>{{end}}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="j-razdoblje">Razdoblje</label>
+          <select id="j-razdoblje" name="razdoblje" class="form-control">
+            <option value="30">Zadnjih 30 dana</option>
+            <option value="godina">Godina {{.Godina}}. do danas</option>
+            <option value="{{.Prosla.Vrijednost}}">{{.Prosla.Naziv}}</option>
+            {{range .Mjeseci}}<option value="{{.Vrijednost}}">{{.Naziv}}</option>{{end}}
+          </select>
+        </div>
       </div>
     </div>
     <div class="plan-radnje">
       <button type="submit" class="btn btn-primary">Preuzmi Excel</button>
       <button type="button" class="btn btn-secondary" onclick="this.closest('details').open = false">Zatvori</button>
-      <span class="reading-meta">Za svaki dan upisuje se očitanje oko 7 h, a bez njega najbliže između 5 i 10 h. Gdje nema uređaja, upisuje se najranije ručno očitanje tog dana. Područje vrijedi za sve osim za „Mura, Drava i Dunav”, gdje su uvijek iste letve. Mali vodotoci: sve letve odabranog područja koje nisu na Muri, Dravi i Dunavu, i one na crpnim stanicama i ustavama.</span>
+      <span class="reading-meta">Vodostaj oko 7 h. Gdje nema uređaja, najranije ručno očitanje tog dana. Letve bez očitanja navedene su ispod tablice.</span>
     </div>
   </form>
 </details>

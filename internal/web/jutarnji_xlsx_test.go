@@ -660,7 +660,8 @@ func TestJutarnjiXLSXBezTablice(t *testing.T) {
 			t.Errorf("%s/%s/%s: %d %s, želim „%s”", podrucje, tablica, razdoblje, w.Code, u, zeli)
 		}
 	}
-	provjeri("1", "", "30", "odaberi letve")
+	provjeri("1", "", "30", "odaberi tablicu")
+	provjeri("1", "sve", "30", "odaberi tablicu")
 	provjeri("1", tablicaMjerodavne, "2199-01", "odaberi razdoblje")
 	provjeri("9", tablicaMjerodavne, "30", "odaberi područje")
 	provjeri("9", tablicaDunav, "30", "odaberi područje")
@@ -686,12 +687,13 @@ func TestJutarnjiVodostajiKrozServer(t *testing.T) {
 	}
 	stranica := string(p.dohvati(t, "/stations"))
 	for _, zeli := range []string{`action="/stations/jutarnji.xlsx"`, `<option value="P">Cijeli sektor P</option>`, `<option value="91">BP 91 Prvi sliv</option>`,
-		`<option value="30">Zadnjih 30 dana</option>`, "do danas</option>", `<option value="drava-mura">Drava i Mura</option>`, `<option value="mali-vodotoci">Mali vodotoci</option>`} {
+		"<legend class=\"form-label\">Tablica</legend>", `value="dunav" checked>`, `value="drava-mura"><span><strong>Drava i Mura</strong>`, `value="mali-vodotoci"><span>`,
+		`value="rijeke"><span><strong>Mura, Drava i Dunav</strong></span>`, `value="mjerodavne"><span>`} {
 		if !strings.Contains(stranica, zeli) {
 			t.Errorf("na stranici Letve nema %s", zeli)
 		}
 	}
-	if !regexp.MustCompile(`do danas</option>\s*<option value="\d{4}">Cijela \d{4}\.</option>`).MatchString(stranica) {
+	if !regexp.MustCompile(`<option value="30">Zadnjih 30 dana</option>\s*<option value="godina">Godina \d{4}\. do danas</option>\s*<option value="\d{4}">Cijela \d{4}\.</option>`).MatchString(stranica) {
 		t.Error("iza godine do danas ne nudi se cijela prošla godina")
 	}
 	x := xlsxTekst(t, p.dohvati(t, "/stations/jutarnji.xlsx?podrucje=91&tablica=rijeke&razdoblje=30"))

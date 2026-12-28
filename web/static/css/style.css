@@ -10585,6 +10585,26 @@ table.cop-tablica { border-collapse: separate; border-spacing: 0 8px; }
 
 /* Popis vodomjernih postaja (17c, 4a): tablica i kartice kao kod dionica (.dio-tablica),
    uz izbor vodotoka i države ispod čipova. */
+/* Izvoz jutarnjih vodostaja: lijevo tablice u okvirima, desno područje i
+   razdoblje; na užem zaslonu jedno ispod drugog. */
+.jut-polja { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 5fr); gap: 16px 32px; margin-bottom: 20px; }
+.jut-polja .form-group { margin: 0; }
+.jut-tablice { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.jut-tablice legend { margin-bottom: 8px; padding: 0; }
+.jut-tablice > p { margin: 12px 0 0; }
+.jut-tablica { flex-direction: row; align-items: center; gap: 12px; padding: 10px 16px; }
+.jut-tablica input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--md-sys-color-primary); }
+.jut-tablica strong, .jut-tablica small { display: block; }
+.jut-tablica strong { font-size: 0.9375rem; font-weight: 500; }
+.jut-tablica small { font-size: 0.8125rem; }
+.jut-tablica:has(input:checked) { box-shadow: inset 0 0 0 1px var(--primary); }
+.jut-tablica input:checked + span strong { color: var(--md-sys-color-primary); }
+.jut-tablica:has(input:focus-visible) { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; }
+.jut-tablica input:focus-visible { outline: none; box-shadow: none; }
+.jut-gdje-kad { display: grid; align-content: start; gap: 16px; min-width: 0; }
+@media (max-width: 899px) {
+  .jut-polja { grid-template-columns: minmax(0, 1fr); }
+}
 .let-izbori { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; margin: 8px 0 16px; }
 .let-izbor { display: flex; flex-direction: column; gap: 2px; min-width: 12rem; font-size: 0.75rem; color: var(--md-sys-color-on-surface-variant); }
 .let-tablica .lp-pragovi, .let-tablica .lp-kota { white-space: nowrap; font-variant-numeric: tabular-nums; }

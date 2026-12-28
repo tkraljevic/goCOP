@@ -99,8 +99,8 @@ func napomenaBezArhive(stupci []stupacJutra) string {
 func (h *StationsHandler) izborJutra(r *http.Request, sada time.Time) (izborJutra, error) {
 	q := r.URL.Query()
 	izbor := izborJutra{Tablica: q.Get("tablica")}
-	if !slices.ContainsFunc(tabliceJutra, func(o OpcijaJutra) bool { return o.Vrijednost == izbor.Tablica }) {
-		return izbor, errors.New("odaberi letve")
+	if _, ok := nazivTablice(izbor.Tablica); !ok {
+		return izbor, errors.New("odaberi tablicu")
 	}
 	var err error
 	if izbor.Razdoblje, err = razdobljeIz(q.Get("razdoblje"), sada); err != nil {
@@ -254,8 +254,8 @@ func (i izborJutra) naslov() string {
 	case tablicaRijeke:
 		return "Mura, Drava i Dunav"
 	}
-	n := slices.IndexFunc(tabliceJutra, func(o OpcijaJutra) bool { return o.Vrijednost == i.Tablica })
-	return tabliceJutra[n].Naziv + ", " + i.Podrucje.Naziv
+	naziv, _ := nazivTablice(i.Tablica)
+	return naziv + ", " + i.Podrucje.Naziv
 }
 
 // imeJutara je ime datoteke: „jutarnji-vodostaji-bp-16-2026-12.xlsx”.

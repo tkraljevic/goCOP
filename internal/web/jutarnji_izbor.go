@@ -26,13 +26,35 @@ const (
 	razdoblje30Dana   = "30"
 )
 
-// tabliceJutra su izbori polja „Letve”, redom kojim se nude.
-var tabliceJutra = []OpcijaJutra{
-	{tablicaMjerodavne, "Mjerodavne letve područja"},
-	{tablicaRijeke, "Mura, Drava i Dunav"},
-	{tablicaDunav, "Dunav"},
-	{tablicaDravaMura, "Drava i Mura"},
-	{tablicaMali, "Mali vodotoci"},
+// IzborTablice je jedna od tablica koje obrazac nudi.
+type IzborTablice struct {
+	Vrijednost string
+	Naziv      string
+	Opis       string
+}
+
+// tabliceJutra su tablice u obrascu, redom kojim se nude; prva je odabrana.
+// Opis rijeka vrijedi za letve iz popisa letveRijeka, koje su uvijek ondje.
+var tabliceJutra = []IzborTablice{
+	{tablicaDunav, "Dunav", "Od Bratislave do Iloka, i strane letve"},
+	{tablicaDravaMura, "Drava i Mura", "Od Gornje Radgone i Botova do Osijeka"},
+	{tablicaMali, "Mali vodotoci", "Ostale vode područja, crpne stanice i ustave. Ispis na A3"},
+}
+
+// velikeTabliceJutra su one sa svim letvama zajedno.
+var velikeTabliceJutra = []IzborTablice{
+	{Vrijednost: tablicaRijeke, Naziv: "Mura, Drava i Dunav"},
+	{Vrijednost: tablicaMjerodavne, Naziv: "Mjerodavne letve područja"},
+}
+
+// nazivTablice je naziv odabrane tablice; ok je netočno kad takve nema.
+func nazivTablice(vrijednost string) (naziv string, ok bool) {
+	for _, t := range slices.Concat(tabliceJutra, velikeTabliceJutra) {
+		if t.Vrijednost == vrijednost {
+			return t.Naziv, true
+		}
+	}
+	return "", false
 }
 
 // tokTablice je rijeka u tablici „Mura, Drava i Dunav” sa šiframa letava
@@ -418,7 +440,8 @@ type SkupinaJutra struct {
 
 // ObrazacJutra puni obrazac „Jutarnji vodostaji” na stranici Letve.
 type ObrazacJutra struct {
-	Tablice  []OpcijaJutra
+	Tablice  []IzborTablice
+	Velike   []IzborTablice // „Sve u jednoj tablici”
 	Podrucja []SkupinaJutra
 	Odabrano string // područje prema dužnosti prijavljene osobe
 	Godina   int
@@ -431,7 +454,7 @@ type ObrazacJutra struct {
 func obrazacJutra(perms *models.UserPermissions, sektori []models.Sector, podrucja []models.Area, sada time.Time) ObrazacJutra {
 	godina := sada.In(models.Zagreb).Year()
 	prosla := strconv.Itoa(godina - 1)
-	o := ObrazacJutra{Tablice: tabliceJutra, Godina: godina, Prosla: OpcijaJutra{prosla, "Cijela " + prosla + "."}, Mjeseci: mjeseciZaIzbor(sada)}
+	o := ObrazacJutra{Tablice: tabliceJutra, Velike: velikeTabliceJutra, Godina: godina, Prosla: OpcijaJutra{prosla, "Cijela " + prosla + "."}, Mjeseci: mjeseciZaIzbor(sada)}
 	ponudeno := map[string]bool{}
 	for _, sp := range izborPracenja(sektori, podrucja) {
 		if len(sp.Podrucja) == 0 {
