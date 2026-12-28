@@ -405,13 +405,16 @@ func zamjeneJutara(stupci []stupacJutra, dani []time.Time, od, do int) []string 
 			ZamjenaOdSata, ZamjenaDoSata, popis))
 	}
 	if popis := daniPoLetvama(stupci, dani, od, do, func(j jutroDana) (string, bool) { return "", j.BezSata }); popis != "" {
-		out = append(out, "Upisan je jutarnji vodostaj iz arhive kojem sat očitanja nije zapisan: "+popis+".")
+		out = append(out, "Upisan je jutarnji vodostaj iz arhive kojem sat očitanja nije zapisan: "+saTockom(popis))
 	}
 	if popis := daniPoLetvama(stupci, dani, od, do, func(j jutroDana) (string, bool) { return "", j.Izuzeto }); popis != "" {
-		out = append(out, "Polje je prazno jer je mjerni uređaj bio u kvaru ili vodostaj nije pouzdan: "+popis+".")
+		out = append(out, "Polje je prazno jer je mjerni uređaj bio u kvaru ili vodostaj nije pouzdan: "+saTockom(popis))
 	}
 	return out
 }
+
+// saTockom završava rečenicu točkom; popis koji završava datumom već je ima.
+func saTockom(s string) string { return strings.TrimSuffix(s, ".") + "." }
 
 // daniPoLetvama nabraja letve i njihove dane koje uzmi odabere, uzastopne s
 // istim dodatkom zajedno: „Batina 3. 2. u 08:00, 5.–9. 2. u 06:00; Ilok …”.
