@@ -165,14 +165,18 @@ func TestIzmjenaOcitanjaSKotom(t *testing.T) {
 	rd := ocitanjeJezerca(t, c, st.ID, 21638)
 	izmijeniLetvuNa(t, c, st.ID, nulaTrst(kotaNule(210)))
 	repo := NewReadingRepository(c.db, c.rec)
-	izmijeni := func(cm int, biljeska string) {
+	izmijeni := func(cm int, jedinica string) {
 		t.Helper()
 		nuzno(t, repo.Update(ctxRaz, &models.Reading{ID: rd.ID, StationID: st.ID.String(), MeasuredAt: kadJezerce, LevelCm: &cm,
-			Jedinica: models.JedinicaCm, Note: biljeska, Source: models.ReadingSourceManual}))
+			Jedinica: jedinica, Note: "led uz obalu", Source: models.ReadingSourceManual}))
 	}
-	izmijeni(638, "led uz obalu")
+	izmijeni(638, "")
 	provjeriVodostaj(t, "samo bilješka", c, rd.ID, 638, 21638, true)
-	izmijeni(690, "led uz obalu")
+	izmijeni(638, models.JedinicaM)
+	provjeriVodostaj(t, "ista kota", c, rd.ID, 638, 21638, true)
+	izmijeni(638, models.JedinicaCm)
+	provjeriVodostaj(t, "odabrani centimetri", c, rd.ID, 638, 638, true)
+	izmijeni(690, models.JedinicaCm)
 	provjeriVodostaj(t, "ispravljen vodostaj", c, rd.ID, 690, 690, true)
 	izmijeniLetvuNa(t, c, st.ID, nulaTrst(kotaNule(211)))
 	provjeriVodostaj(t, "ispravljen vodostaj uz novu nulu", c, rd.ID, 690, 690, true)
@@ -274,6 +278,10 @@ func TestKotaPrekoObjekta(t *testing.T) {
 	if prikaz.VodostajTekst() != "216,38 m n. J. m." || prikaz.Jedinica != models.JedinicaM {
 		t.Errorf("prikaz objekta: %q", prikaz.VodostajTekst())
 	}
+	list, err := NewVodocuvarRepository(o.db, o.rec).OcitanjaDana(ctxRaz, rd.UserID, kadPreko)
+	if err != nil || len(list) != 1 || !list[0].Kota || list[0].Kota2 {
+		t.Errorf("dnevni list ne zna da je kota: %+v, %v", list, err)
+	}
 
 	// letva dobije nulu, a na objektu se promijeni samo drugi vodostaj
 	_, err = o.db.Exec(`UPDATE stations SET zero_datum = 210, zero_datum_system = 'TRST' WHERE id = ?`, o.gornja)
@@ -306,5 +314,34 @@ func TestIspravakUvezeneKote(t *testing.T) {
 	for _, k := range []struct{ cm, knjiga int }{{638, 21638}, {640, 640}} {
 		nuzno(t, repo.IspraviTelemetriju(ctxRaz, []models.IspravljenoOcitanje{{ID: rd.ID, LevelCm: k.cm, SirovoCm: cmPreko(638)}}, nil))
 		provjeriVodostaj(t, "ispravak", c, rd.ID, k.cm, k.knjiga, true)
+	}
+}
+
+// Skupni unos: kota se upiše na letvu koja je prima, a na običnu ne. Mjerni
+// uređaj nema jedinicu, pa mu granica od 3000 cm ostaje i na akumulaciji, a
+// kota nije kvar koji se broji uz krajnosti.
+func TestSkupniUnosKote(t *testing.T) {
+	c := noviCvor(t, "cop-proba-a")
+	jezerce := jezerceNa(t, c)
+	obicna := jezerceNa(t, c, func(s *models.Station) {
+		s.Code, s.Name, s.AkumulacijaRetencija, s.Prep, s.Regular = "obicna", "Obična", false, models.Threshold{}, models.Threshold{}
+	})
+	repo := NewReadingRepository(c.db, c.rec)
+	uvezi := func(letva uuid.UUID, jedinica string) int {
+		t.Helper()
+		n, err := repo.ImportBatch(ctxRaz, []models.Reading{{ID: uuid.New(), StationID: letva.String(), MeasuredAt: kadJezerce,
+			LevelCm: cmPreko(21638), Jedinica: jedinica, Source: models.ReadingSourceImport, Origin: "proba"}})
+		nuzno(t, err)
+		return n
+	}
+	if uvezi(jezerce.ID, "") != 0 || uvezi(obicna.ID, models.JedinicaM) != 0 || uvezi(uuid.New(), models.JedinicaM) != 0 {
+		t.Error("prošao je uređaj na akumulaciji, kota na običnoj ili nepoznatoj letvi")
+	}
+	if uvezi(jezerce.ID, models.JedinicaM) != 1 {
+		t.Fatal("kota na akumulaciji nije upisana")
+	}
+	k, err := repo.KandidatiKrajnosti(ctxRaz, jezerce.ID.String(), 3)
+	if err != nil || k.IzvanRaspona != 0 {
+		t.Errorf("kota se broji kao kvar uređaja: %+v, %v", k, err)
 	}
 }

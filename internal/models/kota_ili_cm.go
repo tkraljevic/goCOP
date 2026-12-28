@@ -18,9 +18,13 @@ import (
 // (tablica readings) i pragovi pri čitanju preračunaju se iz broja u knjizi,
 // pa vrijedi i kad se nula poslije promijeni ili makne.
 //
-// Koji je broj kota, vidi se iz njega samog: vodostaj ide do 3000 cm, a kota
-// od 5000 cm (RasponVodostaja). Letve akumulacija HEP-a (Station.KotaNM)
-// ovdje ne ulaze: one kotu vode uvijek i ne preračunava se.
+// Rasponi se ne preklapaju: vodostaj ide do 3000 cm, a kota od 5000 cm
+// (RasponVodostaja). Prag od 5000 cm naviše zato je uvijek kota, a očitanje
+// samo kad je upisano u m n. J. m. (Reading.Jedinica): mjerni uređaj u kvaru
+// zna poslati i takav broj, a on ne smije postati uvjerljiv vodostaj.
+//
+// Letve akumulacija HEP-a (Station.KotaNM) ovdje ne ulaze: one kotu vode
+// uvijek i ne preračunava se.
 
 // Jedinica u kojoj je vodostaj upisan (Reading.Jedinica)
 const (
@@ -212,17 +216,20 @@ func (r Reading) ZaKnjigu() *Reading {
 // NaPovrsinu preračuna vodostaj upisan kao kota za letvu na kojoj očitanje
 // stoji. LevelCm je broj iz knjige ili iz obrasca. Kad je uz njega već KotaCm
 // iz koje je izveden, vodostaj nije mijenjan, pa upisana kota ostaje; inače je
-// zamijenjen i stara kota više ne vrijedi.
+// zamijenjen i stara kota više ne vrijedi, kao ni kad su odabrani centimetri.
+// Broj u rasponu kote koji nije upisan u m n. J. m. ostaje kakav jest.
 func (r *Reading) NaPovrsinu(st Station) {
 	kota := r.KotaCm
 	r.KotaCm, r.KotaVrijedi = nil, false
-	if r.LevelCm == nil || st.KotaNM {
+	if r.LevelCm == nil || st.KotaNM || r.Jedinica == JedinicaCm {
 		return
 	}
-	if kota == nil || st.NaLetvu(*kota) != *r.LevelCm {
+	if kota != nil && st.NaLetvu(*kota) == *r.LevelCm {
+		r.Jedinica = JedinicaM // izmjena koja jedinicu ne zna ne smije je izbrisati
+	} else {
 		kota = r.LevelCm
 	}
-	if !JeKota(*kota) {
+	if r.Jedinica != JedinicaM || !JeKota(*kota) {
 		return
 	}
 	upisano := *kota
@@ -249,6 +256,26 @@ func (r Reading) VodostajTekst() string {
 		return KotaTekst(*r.LevelCm)
 	}
 	return cijeliHR(*r.LevelCm) + " cm"
+}
+
+// Vodostaj2Tekst je drugi vodostaj objekta, pisan kao VodostajTekst.
+func (r Reading) Vodostaj2Tekst() string {
+	switch {
+	case r.Level2Cm == nil:
+		return ""
+	case r.Jedinica2 == JedinicaM && JeKota(*r.Level2Cm):
+		return KotaTekst(*r.Level2Cm)
+	}
+	return cijeliHR(*r.Level2Cm) + " cm"
+}
+
+// VodostajSPredznakom piše vodostaj s predznakom, kako se piše uz pragove:
+// „+412 cm”; kota se piše u metrima.
+func VodostajSPredznakom(cm int, kota bool) string {
+	if kota {
+		return KotaTekst(cm)
+	}
+	return fmt.Sprintf("%+d cm", cm)
 }
 
 // RazinaIzUnosa provjeri upisani broj i vrati vodostaj koji se sprema: cm na

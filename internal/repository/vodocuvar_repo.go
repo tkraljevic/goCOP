@@ -550,6 +550,8 @@ type OcitanjeDana struct {
 	// Vodostaj2 je drugi vodostaj objekta: nizvodni na ustavi, vanjska
 	// strana na crpnoj stanici
 	Vodostaj2 *int
+	// Kota i Kota2: vodostaj je kota vode u cm, a ne vodostaj na letvi
+	Kota, Kota2 bool
 }
 
 // OcitanjaDana vraća vodostaje koje je korisnik upisao tog dana, po postajama
@@ -560,7 +562,7 @@ func (r *VodocuvarRepository) OcitanjaDana(ctx context.Context, userID string, d
 	// odrazi (source_ref „objekt:…”) se preskaču, da isto ne stoji dvaput.
 	rows, err := r.db.QueryContext(ctx, `SELECT r.id, r.structure_id,
 		CASE WHEN r.structure_id != '' THEN COALESCE(o.name, '') ELSE COALESCE(s.name, '') END,
-		CASE WHEN r.structure_id != '' THEN COALESCE(o.kind, '') ELSE '' END, r.measured_at, r.level_cm, r.level2_cm
+		CASE WHEN r.structure_id != '' THEN COALESCE(o.kind, '') ELSE '' END, r.measured_at, r.level_cm, r.kota_cm, r.level2_cm
 		FROM readings r LEFT JOIN stations s ON s.id = r.station_id LEFT JOIN structures o ON o.id = r.structure_id
 		WHERE r.user_id = ? AND r.measured_at >= ? AND r.measured_at < ? AND (r.level_cm IS NOT NULL OR r.structure_id != '')
 			AND r.source_ref NOT LIKE 'objekt:%' AND r.preko_objekta = ''
@@ -579,6 +581,7 @@ func (r *VodocuvarRepository) OcitanjaDana(ctx context.Context, userID string, d
 	for i, rd := range rds {
 		if rd.LevelCm != nil {
 			imena[i].Vodostaj, imena[i].Vodostaj2 = rd.LevelCm, rd.Level2Cm
+			imena[i].Kota, imena[i].Kota2 = rd.JeKota(), rd.Jedinica2 == models.JedinicaM && rd.Level2Cm != nil && models.JeKota(*rd.Level2Cm)
 			out = append(out, imena[i])
 		}
 	}
@@ -605,12 +608,12 @@ func procitajOcitanjaDana(rows *sql.Rows) ([]models.Reading, []OcitanjeDana, err
 		var rd models.Reading
 		var o OcitanjeDana
 		var id string
-		var v, v2 sql.NullInt64
-		if err := rows.Scan(&id, &rd.StructureID, &o.Postaja, &o.Vrsta, &o.Kad, &v, &v2); err != nil {
+		var v, kota, v2 sql.NullInt64
+		if err := rows.Scan(&id, &rd.StructureID, &o.Postaja, &o.Vrsta, &o.Kad, &v, &kota, &v2); err != nil {
 			return nil, nil, err
 		}
 		rd.ID = idOcitanja(id)
-		rd.LevelCm, rd.Level2Cm = nullInt(v), nullInt(v2)
+		rd.LevelCm, rd.KotaCm, rd.Level2Cm = nullInt(v), nullInt(kota), nullInt(v2)
 		rds, imena = append(rds, rd), append(imena, o)
 	}
 	return rds, imena, rows.Err()

@@ -889,9 +889,10 @@ func (r *ReadingRepository) KandidatiKrajnosti(ctx context.Context, stationID st
 	}
 	out := KandidatiKrajnosti{Letva: r.sifraPostaje(ctx, stationID)}
 	od, do := models.RasponVodostaja(models.JeLetvaAkumulacijeHEP(out.Letva))
-	// ručni upis izvan raspona nije kvar mjernog uređaja, pa se ne broji
+	// ručni upis izvan raspona i kota vode iz skupnog unosa nisu kvar mjernog
+	// uređaja, pa se ne broje
 	errIzvan := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM readings
-		WHERE station_id = ? AND level_cm IS NOT NULL AND (level_cm < ? OR level_cm > ?) AND source <> ?`,
+		WHERE station_id = ? AND level_cm IS NOT NULL AND (level_cm < ? OR level_cm > ?) AND source <> ? AND kota_cm IS NULL`,
 		stationID, od, do, models.ReadingSourceManual).Scan(&out.IzvanRaspona)
 	var errVisa, errNiza error
 	out.Najvisa, errVisa = r.kandidatiKrajnosti(ctx, stationID, models.ExtremeMax, "DESC", od, do, n)

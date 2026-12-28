@@ -190,7 +190,7 @@ func TestStadijNeMijesaKotuICm(t *testing.T) {
 
 func TestOcitanjeNaPovrsini(t *testing.T) {
 	kota := func(kvaliteta, vrsta, izvor string) Reading {
-		return Reading{LevelCm: cmK(21638), Quality: kvaliteta, VrstaBiljeske: vrsta, Source: izvor}
+		return Reading{LevelCm: cmK(21638), Jedinica: JedinicaM, Quality: kvaliteta, VrstaBiljeske: vrsta, Source: izvor}
 	}
 	bez, s, obicna := jezerce(), jezerce(sNulom(210)), jezerce(bezOznake)
 	for _, c := range []struct {
@@ -208,6 +208,7 @@ func TestOcitanjeNaPovrsini(t *testing.T) {
 		{"voda preko letve", kota("", BiljeskaIznad, ReadingSourceManual), bez, 21638, false, true, false, "216,38 m n. J. m."},
 		{"sumnjiva kota", kota(QualityUncertain, "", ReadingSourceManual), bez, 21638, false, false, false, "216,38 m n. J. m."},
 		{"kota na letvi koja kotu ne vodi", kota("", "", ReadingSourceManual), obicna, 21638, false, false, false, "216,38 m n. J. m."},
+		{"kvar uređaja u rasponu kote", Reading{LevelCm: cmK(21638), Source: ReadingSourceImport}, s, 21638, true, true, true, "21638 cm"},
 		{"vodostaj u cm", Reading{LevelCm: cmK(230), Source: ReadingSourceManual}, bez, 230, true, true, true, "230 cm"},
 	} {
 		rd := c.rd

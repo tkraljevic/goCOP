@@ -1,7 +1,6 @@
 package models
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -87,7 +86,7 @@ func (e DefenseEpisode) PeakLabel() string {
 	if e.PeakCm == nil {
 		return "—"
 	}
-	return fmt.Sprintf("%+d cm", *e.PeakCm)
+	return VodostajSPredznakom(*e.PeakCm, JeKota(*e.PeakCm))
 }
 
 // Overlaps govori preklapa li se epizoda sa zadanim razdobljem; otvorena

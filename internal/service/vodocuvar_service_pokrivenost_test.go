@@ -484,6 +484,8 @@ func TestVodostajiObjektaNaListu(t *testing.T) {
 		{repository.OcitanjeDana{Vrsta: models.StructureKindSluice, Vodostaj: n(312), Vodostaj2: n(287)}, "uzvodno +312 cm, nizvodno +287 cm"},
 		{repository.OcitanjeDana{Vrsta: models.StructureKindPumpingStation, Vodostaj: n(95), Vodostaj2: n(310)}, "kanal +95 cm, vanjska strana +310 cm"},
 		{repository.OcitanjeDana{Vrsta: models.StructureKindPumpingStation, Vodostaj: n(95)}, "+95 cm"},
+		{repository.OcitanjeDana{Vodostaj: n(21638), Kota: true}, "216,38 m n. J. m."},
+		{repository.OcitanjeDana{Vrsta: models.StructureKindSluice, Vodostaj: n(21638), Kota: true, Vodostaj2: n(87)}, "uzvodno 216,38 m n. J. m., nizvodno +87 cm"},
 	} {
 		if g := vodostajiObjekta(s.o); g != s.htio {
 			t.Errorf("%+v: %q, htio %q", s.o, g, s.htio)

@@ -57,11 +57,8 @@ func (t Threshold) IsUsable() bool {
 
 // Label vraća zapis praga za prikaz — brojčanu vrijednost ili izvorni tekst
 func (t Threshold) Label() string {
-	if t.Cm != nil && JeKota(*t.Cm) {
-		return KotaTekst(*t.Cm)
-	}
 	if t.Cm != nil {
-		return fmt.Sprintf("%+d cm", *t.Cm)
+		return VodostajSPredznakom(*t.Cm, JeKota(*t.Cm))
 	}
 	if raw := strings.TrimSpace(t.Raw); raw != "" {
 		return raw
