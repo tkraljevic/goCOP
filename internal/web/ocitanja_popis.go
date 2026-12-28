@@ -150,7 +150,7 @@ func izvanStadijaLetve(g models.GaugeSummary) *models.Reading {
 func vrijednostRetka(l models.Reading) string {
 	switch {
 	case l.LevelCm != nil:
-		return fmt.Sprintf("%d cm", *l.LevelCm)
+		return l.VodostajTekst()
 	case l.Level2Cm != nil:
 		return "—"
 	case l.ImaLed():
@@ -197,10 +197,10 @@ func izvanStadijaURetku(rd *models.Reading, sad time.Time) (znacka, kad string) 
 	if znacka == "" && !models.KvalitetaRucnogPouzdana(rd.Quality) {
 		znacka = models.QualityLabel(rd.Quality)
 	}
-	if znacka == "" && !models.MoguciVodostaj(float64(*rd.LevelCm)) {
+	if znacka == "" && !rd.JeKota() && !models.MoguciVodostaj(float64(*rd.LevelCm)) {
 		znacka = "izvan mogućeg raspona"
 	}
-	return znacka, fmt.Sprintf("%s · %d cm", kadOcitano(rd.MeasuredAt, sad), *rd.LevelCm)
+	return znacka, kadOcitano(rd.MeasuredAt, sad) + " · " + rd.VodostajTekst()
 }
 
 // novijiUpis opisuje upis bez vodostaja noviji od onoga koji redak ili vrh
@@ -255,7 +255,7 @@ func opisOcitanja(l models.Reading, protok ProtokLetve) string {
 		dijelovi = append(dijelovi, l.Observer)
 	}
 	if l.Level2Cm != nil {
-		dijelovi = append(dijelovi, fmt.Sprintf("nizvodno %d cm", *l.Level2Cm))
+		dijelovi = append(dijelovi, "nizvodno "+l.Vodostaj2Tekst())
 	}
 	if protok.Q != "" {
 		dijelovi = append(dijelovi, protokOpisRetka(l, protok))

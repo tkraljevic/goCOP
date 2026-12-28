@@ -350,7 +350,7 @@ func izuzetoIzArhive(rucno, uBaziRucno bool, uKvaru func(time.Time) bool, kad ti
 // po rasponu kote.
 func ocitanjaJutra(st models.Station, sirova []models.Reading) []models.Reading {
 	out, _ := rucnoZaRacun(sirova)
-	if !st.KotaNM && !st.PrivremenaNula() {
+	if !st.KotaNM && !st.VodiKotuBezNule() {
 		return out
 	}
 	for _, rd := range sirova {

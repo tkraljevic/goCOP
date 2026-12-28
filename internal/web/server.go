@@ -475,7 +475,8 @@ func templateFuncs() template.FuncMap {
 		// protok zaokružen kao u alatima (brojProtoka); prazno bez protoka
 		"brojProtoka": protokUPredlosku,
 		// pragovi letve u popisu postaja: „120 · 200 · 250 · —”
-		"pragoviPopisa": pragoviPopisa,
+		"pragoviPopisa":  pragoviPopisa,
+		"pragSJedinicom": func(cm int) string { return models.VodostajSPredznakom(cm, models.JeKota(cm)) },
 		// „Nije ucrtano” na popisu vodotoka vodi na Kartu
 		"kartaNeucrtaneVode": kartaNeucrtaneVode,
 		// vrijednost iz pokazivača, za predloške koje zanima broj a ne oblik

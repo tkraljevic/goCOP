@@ -194,7 +194,7 @@ func (h *StationsHandler) stationMapItemSOcitanjem(ctx context.Context, st model
 // u stavku karte letve.
 func (h *StationsHandler) dodajOcitanjeNaKartu(ctx context.Context, st models.Station, rd models.Reading, item *StationMapItem) {
 	if rd.LevelCm != nil {
-		item.LatestLevel = fmt.Sprintf("%+d cm", *rd.LevelCm)
+		item.LatestLevel = models.VodostajSPredznakom(*rd.LevelCm, rd.JeKota())
 	}
 	if rd.FlowM3s != nil {
 		item.LatestFlow = protokNaKarti(rd)

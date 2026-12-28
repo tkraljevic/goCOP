@@ -870,10 +870,16 @@ func ocitanjaPoslije(all []models.Reading, granica time.Time) []models.Reading {
 // o tome što ulazi na crtu stoji na jednom mjestu.
 func (h *ReadingsHandler) grafoviVodostaja(ctx context.Context, shown []models.Reading,
 	station, thresholdStation *models.Station, priblizi bool) (siroki, uski *Chart) {
+	velicina := "vodostaj"
+	if zadnjeJeKota(shown) {
+		velicina = velicinaKota
+	}
 	var zaGraf []models.SpojenaVrijednost
 	for _, rd := range shown {
-		if !rd.VodostajURacunu() {
-			continue // vodostaj izvan računa (procjena, nepouzdano) nije na crti
+		// vodostaj izvan računa (procjena, nepouzdano) nije na crti, a ni kota
+		// na istoj crti s centimetrima na letvi
+		if !rd.VodostajZaGraf() || rd.JeKota() != (velicina == velicinaKota) {
+			continue
 		}
 		zaGraf = append(zaGraf, models.SpojenaVrijednost{
 			Kad: rd.MeasuredAt, Vrijednost: float64(*rd.LevelCm),
@@ -881,8 +887,22 @@ func (h *ReadingsHandler) grafoviVodostaja(ctx context.Context, shown []models.R
 		})
 	}
 	prog := h.prognozaZa(ctx, station, "vodostaj")
-	return crtajNizSPrognozomPriblizeno(zaGraf, "vodostaj", thresholdStation, nil, prog, priblizi),
-		crtajNizUzakSPrognozomPriblizeno(zaGraf, "vodostaj", thresholdStation, nil, prog, priblizi)
+	if velicina == velicinaKota {
+		prog = nil // prognoza je u cm na letvi
+	}
+	return crtajNizSPrognozomPriblizeno(zaGraf, velicina, thresholdStation, nil, prog, priblizi),
+		crtajNizUzakSPrognozomPriblizeno(zaGraf, velicina, thresholdStation, nil, prog, priblizi)
+}
+
+// zadnjeJeKota javlja je li najnoviji vodostaj za graf kota vode.
+func zadnjeJeKota(shown []models.Reading) bool {
+	var zadnje models.Reading
+	for _, rd := range shown {
+		if rd.VodostajZaGraf() && rd.MeasuredAt.After(zadnje.MeasuredAt) {
+			zadnje = rd
+		}
+	}
+	return zadnje.JeKota()
 }
 
 // podaciOcitanja prikuplja sve što stranica očitanja prikazuje. Odvojeno od
@@ -1063,9 +1083,11 @@ func (h *ReadingsHandler) koritoUzGraf(ctx context.Context, data *ReadingHistory
 		najn = min(najn, *rd.LevelCm)
 		najv = max(najv, *rd.LevelCm)
 	}
-	if zadnji == nil {
-		return
+	if zadnji == nil || zadnji.JeKota() {
+		return // presjek je u cm na letvi, a kota se bez kote nule ne da ucrtati
 	}
+	pragoviLetve := station.UsporediviPragovi(*zadnji.LevelCm)
+	station = &pragoviLetve
 	var pragovi []PragKorita
 	for _, t := range []struct {
 		t         models.Threshold

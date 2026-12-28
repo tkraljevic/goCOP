@@ -470,7 +470,7 @@ func (g GaugeSummary) PrethodnoVodostaja() *Reading {
 // Trend je promjena vodostaja prema prethodnom očitanju u cm; nil kad nema usporedbe
 func (g GaugeSummary) Trend() *int {
 	l, p := g.OcitanjeVodostaja(), g.PrethodnoVodostaja()
-	if l == nil || p == nil || l.LevelCm == nil || p.LevelCm == nil {
+	if l == nil || p == nil || l.LevelCm == nil || p.LevelCm == nil || l.JeKota() != p.JeKota() {
 		return nil
 	}
 	d := *l.LevelCm - *p.LevelCm

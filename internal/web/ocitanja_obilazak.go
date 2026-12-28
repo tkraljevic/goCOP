@@ -1,7 +1,6 @@
 package web
 
 import (
-	"fmt"
 	"net/url"
 	"strings"
 	"time"
@@ -14,7 +13,7 @@ import (
 func vrijednostDanas(d *models.Reading) string {
 	switch {
 	case d.LevelCm != nil:
-		return fmt.Sprintf("%d cm", *d.LevelCm)
+		return d.VodostajTekst()
 	case d.ImaLed():
 		return models.NazivLeda(d.Led)
 	}

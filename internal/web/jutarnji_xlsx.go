@@ -754,6 +754,12 @@ func napomeneNule(stupci []stupacJutra) []string {
 	if imena := imenaLetava(stupci, func(s stupacJutra) bool { return s.Letva.PrivremenaNula() }); imena != "" {
 		out = append(out, "Kota nule je privremeno 0 m n. J. m., pa je vodostaj kota vode u cm: "+saTockom(imena))
 	}
+	bezNule := func(s stupacJutra) bool {
+		return s.Letva.VodiKotuBezNule() && !s.Letva.PrivremenaNula() && !s.Letva.CitaSeSUredjaja()
+	}
+	if imena := imenaLetava(stupci, bezNule); imena != "" {
+		out = append(out, "Letva nema kotu nule, pa je vodostaj kota vode u cm: "+saTockom(imena))
+	}
 	if imena := imenaLetava(stupci, func(s stupacJutra) bool { return s.Letva.KotaNM && !s.Letva.PrivremenaNula() }); imena != "" {
 		out = append(out, "Vrijednosti su kota u cm n. m., a ne vodostaj: "+saTockom(imena))
 	}
