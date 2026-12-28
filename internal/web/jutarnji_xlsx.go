@@ -242,7 +242,8 @@ func (t tablicaJutra) zaglavljeLetava(l *xlsxw.List) {
 	l.PonoviRetke(r-1, r)
 	l.Zamrzni = [2]int{r + 1, 1} // pri listanju ostaju imena letava i dani
 
-	t.redakLetava(l, xlsxw.T("Kota nule (m)", xlsxw.Tablica), kotaNuleJutra)
+	t.redakLetava(l, xlsxw.T("Kota nule (m, Trst)", xlsxw.TablicaTekst), kotaNuleJutra)
+	l.Visina(l.Redak()-1, 27)
 	t.redakLetava(l, xlsxw.T("rkm", xlsxw.Tablica), rkmJutra)
 	t.redakLetava(l, xlsxw.T("Najviši zabilježeni", xlsxw.TablicaTekst), func(s stupacJutra) (xlsxw.Celija, bool) { return celijaCm(s.Najvisi) })
 	l.Visina(l.Redak()-1, 27)

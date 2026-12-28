@@ -121,7 +121,7 @@ func TestListMjesecaJutara(t *testing.T) {
 			t.Errorf("%s: %+v", dan, red)
 		}
 	}
-	for naziv, zeli := range map[string]float64{"Najviši": 500, "Najniži": 150, "Srednjak": 258, "Kota nule (m)": 81.234, "rkm": 120.5,
+	for naziv, zeli := range map[string]float64{"Najviši": 500, "Najniži": 150, "Srednjak": 258, "Kota nule (m, Trst)": 81.234, "rkm": 120.5,
 		"Najviši zabilježeni": 620, "Najniži zabilježeni": -75, "P.S.": 200, "R.O.": 300, "I.O.": 400, "I.S.": 500} {
 		red := celijeRetka(t, l, naziv)
 		if !red[2].JeBroj || red[2].Broj != zeli {
