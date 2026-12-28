@@ -518,7 +518,7 @@ func (t tablicaJutra) napomene(l *xlsxw.List, od, do int) {
 	l.Visina(l.Redak()-1, 6)
 	stupaca := t.raspored.prvaStranica()
 	sirina := zbrojSirina(l.Sirine[:stupaca])
-	sve := slices.Concat(t.napomeneIzostavljenih(), zamjeneJutara(t.Stupci, t.Razdoblje.Dani, od, do), napomeneRupa(t.Stupci), t.Napomene, napomeneLetava(t.Stupci))
+	sve := slices.Concat(t.napomeneIzostavljenih(), zamjeneJutara(t.Stupci, t.Razdoblje.Dani, od, do), napomeneRupa(t.Stupci), t.Napomene, napomenaPreljeva(t.Stupci), napomeneNule(t.Stupci), napomeneLetava(t.Stupci))
 	for _, n := range sve {
 		napomenaLista(l, n, stupaca, visinaTeksta(n, int(sirina*1.15), 14, 0))
 	}
@@ -723,10 +723,33 @@ func napomeneLetava(stupci []stupacJutra) []string {
 	if len(pragovi) > 0 {
 		out = append(out, "Prag nije upisan u cm, pa se po njemu ne boja: "+strings.Join(pragovi, ", ")+".")
 	}
-	if imena := imenaLetava(stupci, func(s stupacJutra) bool { return s.Letva.KotaNM }); imena != "" {
-		out = append(out, "Vrijednosti su kota u cm n. m., a ne vodostaj: "+imena+".")
+	return out
+}
+
+// napomeneNule navode letve čiji je vodostaj zapravo kota vode: one s nulom na
+// razini mora i one kojima je nula ondje samo dok se letva ne ugradi.
+func napomeneNule(stupci []stupacJutra) []string {
+	var out []string
+	if imena := imenaLetava(stupci, func(s stupacJutra) bool { return privremenaNula(s.Letva) }); imena != "" {
+		out = append(out, "Kota nule je privremeno 0 m n. J. m., pa je vodostaj kota vode u cm: "+saTockom(imena))
+	}
+	if imena := imenaLetava(stupci, func(s stupacJutra) bool { return s.Letva.KotaNM && !privremenaNula(s.Letva) }); imena != "" {
+		out = append(out, "Vrijednosti su kota u cm n. m., a ne vodostaj: "+saTockom(imena))
 	}
 	return out
+}
+
+// privremenaNula javlja da je kota nule u Trstu točno 0: letva na akumulaciji
+// ili retenciji još nije ugrađena.
+func privremenaNula(st models.Station) bool {
+	kota, ima := kotaNuleTrst(st)
+	return ima && kota == 0
+}
+
+// kotaNuleTrst je kota nule kad je u tablici napisana u Trstu.
+func kotaNuleTrst(st models.Station) (float64, bool) {
+	kota, sustav, ima := kotaNuleISustav(st)
+	return kota, ima && strings.EqualFold(sustav, "TRST")
 }
 
 func imenaLetava(stupci []stupacJutra, koja func(stupacJutra) bool) string {

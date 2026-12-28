@@ -191,7 +191,8 @@ type letvaJutra struct {
 	Stalna    bool // ima stupac i kad nema nijedno jutro
 	// Par je isti letvama s dvije strane iste ustave ili crpne stanice: u
 	// tablici stoje jedna do druge
-	Par string
+	Par     string
+	Preljev *float64 // kota preljeva akumulacije ili retencije, kad je letva na njoj
 }
 
 // odaberiLetve su letve odabrane tablice. Područne su letve odabranog područja,

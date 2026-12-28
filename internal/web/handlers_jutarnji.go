@@ -167,7 +167,16 @@ func (h *StationsHandler) letvePodrucja(ctx context.Context, izbor izborJutra, p
 		return nil, errRegistarJutra
 	}
 	poPodrucjima := izbor.Tablica == tablicaMali && p.Podrucje == 0
-	return podrucneLetve(postaje, dionice, objekti, vode, poPodrucjima), nil
+	letve := podrucneLetve(postaje, dionice, objekti, vode, poPodrucjima)
+	if izbor.Tablica == tablicaMali || izbor.Tablica == tablicaMjerodavne {
+		preljevi := kotePreljeva(dionice)
+		for i := range letve {
+			if kota, ima := preljevi[letve[i].Letva.ID.String()]; ima {
+				letve[i].Preljev = &kota
+			}
+		}
+	}
+	return letve, nil
 }
 
 // objektiJutra su crpne stanice i ustave odabranog područja; za tablicu
