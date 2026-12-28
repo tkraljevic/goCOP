@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/csv"
@@ -21,6 +22,7 @@ import (
 	"github.com/google/uuid"
 	"gocop/internal/models"
 	"gocop/internal/repository"
+	"gocop/internal/service"
 	"golang.org/x/text/encoding/charmap"
 )
 
@@ -634,10 +636,10 @@ func razlike(staro, novo models.Reading) []Izmjena {
 			staro.LocalTime().Format("2.1.2006. 15:04"), novo.LocalTime().Format("2.1.2006. 15:04")})
 	}
 	if !istiCm(staro.LevelCm, novo.LevelCm) {
-		out = append(out, Izmjena{"vodostaj", cmIliCrta(staro.LevelCm), cmIliCrta(novo.LevelCm)})
+		out = append(out, Izmjena{"vodostaj", tekstIliCrta(staro.VodostajTekst()), tekstIliCrta(novo.VodostajTekst())})
 	}
 	if !istiCm(staro.Level2Cm, novo.Level2Cm) {
-		out = append(out, Izmjena{"nizvodni", cmIliCrta(staro.Level2Cm), cmIliCrta(novo.Level2Cm)})
+		out = append(out, Izmjena{"nizvodni", tekstIliCrta(staro.Vodostaj2Tekst()), tekstIliCrta(novo.Vodostaj2Tekst())})
 	}
 	if !istaDecimala(staro.TempC, novo.TempC) {
 		out = append(out, Izmjena{"temperatura", decimalaIliCrta(staro.TempC), decimalaIliCrta(novo.TempC)})
@@ -671,12 +673,7 @@ func istiCm(a, b *int) bool {
 	return *a == *b
 }
 
-func cmIliCrta(v *int) string {
-	if v == nil {
-		return "—"
-	}
-	return strconv.Itoa(*v) + " cm"
-}
+func tekstIliCrta(s string) string { return cmp.Or(s, "—") }
 
 // da prepoznaje potvrdu onako kako je ljudi pišu u tablici.
 func da(s string) bool {
@@ -791,7 +788,7 @@ func (h *ReadingsHandler) HandleOcitanjaUvoz(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	objasniNepoznata(redci, bezArhive)
-	oznaciIzvanRasponaIspravaka(redci, station, time.Now())
+	oznaciIzvanRasponaIspravaka(redci, h.letveIspravaka(r, station, structure), time.Now())
 	ctx := r.Context()
 	oznaciRetkeBezPrava(redci,
 		func(rd *models.Reading) bool { return h.readingService.CanDelete(ctx, perms, rd) },
@@ -816,6 +813,14 @@ func (h *ReadingsHandler) HandleOcitanjaUvoz(w http.ResponseWriter, r *http.Requ
 		}
 	}
 	h.pokaziPregledIspravaka(w, r, &data)
+}
+
+// letveIspravaka su letve očitanja koja datoteka ispravlja
+func (h *ReadingsHandler) letveIspravaka(r *http.Request, station *models.Station, structure *models.Structure) service.LetveOcitanja {
+	if structure != nil {
+		return h.readingService.LetveOcitanja(r.Context(), &models.Reading{StructureID: structure.ID.String()})
+	}
+	return service.LetveOcitanja{station}
 }
 
 // pokaziPregledIspravaka iscrtava pregled na stranici letve ili objekta, na
@@ -857,6 +862,7 @@ func (h *ReadingsHandler) HandleOcitanjaPotvrda(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	letve := h.letveIspravaka(r, station, structure)
 	var promijenjeno, obrisano int
 	var preskoceno, greske []string
 	for i, sirovID := range r.Form["id"] {
@@ -887,6 +893,10 @@ func (h *ReadingsHandler) HandleOcitanjaPotvrda(w http.ResponseWriter, r *http.R
 			continue
 		}
 		if len(razlike(staro, novo)) == 0 {
+			continue
+		}
+		if err := jedinicaIspravka(letve, staro, &novo); err != nil {
+			greske = append(greske, err.Error())
 			continue
 		}
 		if err := h.readingService.Update(r.Context(), perms, &novo); err != nil {

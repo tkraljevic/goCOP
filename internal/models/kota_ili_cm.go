@@ -268,7 +268,7 @@ func (r Reading) VodostajTekst() string {
 	case r.JeKota():
 		return KotaTekst(*r.LevelCm)
 	}
-	return cijeliHR(*r.LevelCm) + " cm"
+	return strconv.Itoa(*r.LevelCm) + " cm"
 }
 
 // Vodostaj2Tekst je drugi vodostaj objekta, pisan kao VodostajTekst.
@@ -279,7 +279,7 @@ func (r Reading) Vodostaj2Tekst() string {
 	case r.Jedinica2 == JedinicaM && JeKota(*r.Level2Cm):
 		return KotaTekst(*r.Level2Cm)
 	}
-	return cijeliHR(*r.Level2Cm) + " cm"
+	return strconv.Itoa(*r.Level2Cm) + " cm"
 }
 
 // VodostajSPredznakom piše vodostaj s predznakom, kako se piše uz pragove:
@@ -323,7 +323,7 @@ func (s Station) CmIzUnosa(v float64, decimala int) (int, error) {
 	switch {
 	case decimala > 0 && JeKota(int(math.Round(v*100))):
 		return 0, errors.New(upisano + " cm izgleda kao kota vode. " + s.uputaZaKotu(int(math.Round(v*100))))
-	case decimala > 0:
+	case v != math.Trunc(v):
 		return 0, errors.New("vodostaj u cm upisuje se bez decimala, a upisano je " + upisano + ".")
 	case JeKota(cm):
 		return 0, errors.New(upisano + " cm izgleda kao kota vode. " + s.uputaZaKotu(cm))

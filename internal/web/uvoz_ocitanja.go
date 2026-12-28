@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -49,6 +50,8 @@ var (
 type ZalijepljenoOcitanje struct {
 	Kad     time.Time
 	Vrijedi float64
+	// Upisano je vodostaj kako piše u ispisu, za letvu kojoj se bira jedinica
+	Upisano string
 	Redak   int
 	Greska  string
 	// Ispis je vrijeme iz ispisa kad ima minute („07:25”); upisuje se puni sat,
@@ -150,7 +153,7 @@ func citajRedak(r string, redak int) (ZalijepljenoOcitanje, bool, bool) {
 		z.Greska = "vrijednost nije broj: " + v
 		return z, h != "", true
 	}
-	z.Vrijedi = x
+	z.Vrijedi, z.Upisano = x, v
 	return z, h != "", true
 }
 
@@ -189,6 +192,26 @@ type PregledUvoza struct {
 	Razlicitih int
 	Greske     int
 	Od, Do     time.Time
+	// Jedinica je jedinica vodostaja u ispisu; prazna na letvi koja kotu ne prima
+	Jedinica string
+}
+
+// Vodostaj je vodostaj u pregledu: „638 cm”, a na letvi bez kote nule kota
+// vode
+func (p PregledUvoza) Vodostaj(v float64) string {
+	if cm := int(math.Round(v)); p.Station != nil && p.Station.UpisujeKotu() && models.JeKota(cm) {
+		return models.KotaTekst(cm)
+	}
+	return brojHRf(v, 0) + " cm"
+}
+
+// IzIspisa je vodostaj kako piše u ispisu, kad se u pregledu vidi preračunat
+// ili kad redak nije prošao
+func (p PregledUvoza) IzIspisa(r ZalijepljenoOcitanje) string {
+	if p.Jedinica == "" || r.Upisano == "" || p.Jedinica == models.JedinicaCm && r.Greska == "" {
+		return ""
+	}
+	return "u ispisu " + r.Upisano + " " + NatpisJedinice(p.Jedinica)
 }
 
 // Zaokruzenih broji retke čije je vrijeme u ispisu imalo minute.

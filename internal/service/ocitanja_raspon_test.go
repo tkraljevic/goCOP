@@ -98,7 +98,7 @@ func TestKotaLetveBezPostaje(t *testing.T) {
 		kota(models.Reading{}), kota(models.Reading{StationID: "nije-uuid"}), kota(models.Reading{StationID: uuid.NewString()}),
 		kota(models.Reading{StationID: o.primjerovo.ID.String()}), kota(models.Reading{StructureID: o.csProbni.ID.String()}),
 	} {
-		if izvan := o.rs.LetveOcitanja(ctx, rd).izvanRaspona(*rd); len(izvan) != 1 {
+		if izvan := o.rs.LetveOcitanja(ctx, rd).IzvanRaspona(*rd); len(izvan) != 1 {
 			t.Errorf("letva %q, objekt %q: kota prolazi", rd.StationID, rd.StructureID)
 		}
 	}

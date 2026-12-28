@@ -369,12 +369,15 @@
   {{if .Station}}
   <section class="letva-ploca letva-ploca-siroka">
     <h2>Unesi više očitanja odjednom</h2>
-    <p class="letva-uputa">Zalijepi ispis s letva.voda.hr ili stupce iz Excela (vrijeme i vodostaj u cm), ili odaberi
+    <p class="letva-uputa">Zalijepi ispis s letva.voda.hr ili stupce iz Excela (vrijeme i vodostaj{{if not .Unos.Jedinice}} u cm{{end}}), ili odaberi
       datoteku — tekst, CSV (i s točkom-zarezom) ili Excel (.xlsx). Program prvo pokaže što bi se upisalo; već upisana očitanja se preskaču.</p>
     <form method="POST" action="/readings/station/{{.Station.ID}}/zalijepi" enctype="multipart/form-data" class="letva-polje" data-max-datoteka="{{granicaDatoteke "/readings/station/{id}/zalijepi"}}" data-zadrzi-upisano>
       <label for="tekst">Zalijepi ovdje</label>
       <textarea id="tekst" name="tekst" class="form-control letva-zalijepi" rows="6" spellcheck="false"
                 placeholder="07.09.2026. 00 h    -118&#10;07.09.2026. 01 h    -118&#10;07.09.2026. 02 h    -119"></textarea>
+      {{with .Unos}}{{if .Jedinice}}<p class="form-help">{{if eq (len .Jedinice) 1}}Vodostaji u ispisu moraju biti u jedinici: {{natpisJedinice .Jedinica}}.{{else}}Vodostaji u ispisu su u jedinici:{{end}}</p>
+      {{template "izborJedinice" .}}
+      {{with .Napomena}}<p class="form-help">{{.}}</p>{{end}}{{end}}{{end}}
       <div class="letva-gumbi">
         <input type="file" name="datoteka" accept=".csv,.txt,.xlsx,text/plain,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="form-control max-w-18" aria-label="Datoteka s očitanjima">
         <button type="submit" class="btn btn-primary">Pogledaj što bi se upisalo</button>
@@ -422,6 +425,7 @@
   {{else if .Zaokruzenih}}<p class="pun-uputa">Očitanja se upisuju na puni sat, pa se minute iz ispisa ne čuvaju. {{brojHR .Zaokruzenih}} {{uzBroj .Zaokruzenih "redak ima" "retka imaju" "redaka ima"}} minute; vrijeme koje se upisuje piše u stupcu Stanje.</p>{{end}}
 
   <form method="POST" action="/readings/station/{{.Station.ID}}/zalijepi/potvrdi">
+    {{with .Jedinica}}<input type="hidden" name="jedinica" value="{{.}}">{{end}}
     <div class="form-group pun-podrijetlo">
       <label class="form-label" for="podrijetlo">Odakle su očitanja</label>
       <input id="podrijetlo" name="podrijetlo" class="form-control" value="letva.voda.hr — zalijepljeno">
@@ -445,10 +449,10 @@
         <tr data-vrsta="{{if .Greska}}greska{{else if .Razlicit}}razlicit{{else if .Postoji}}postoji{{else}}novo{{end}}" class="{{if .Greska}}pun-greska{{else if .Razlicit}}pun-razlicit{{else if .Postoji}}pun-postoji{{end}}">
           <td class="mono">{{.Redak}}</td>
           <td class="mono">{{if or (not .Greska) .IzvanRaspona}}{{formatDate (localTime .Kad)}}{{else}}—{{end}}</td>
-          <td class="mono text-right">{{if or (not .Greska) .IzvanRaspona}}<strong>{{brojHRf .Vrijedi 0}}</strong> cm{{else}}—{{end}}</td>
+          <td class="mono text-right">{{if $.Jedinica}}{{if .Greska}}—{{else}}<strong>{{$.Vodostaj .Vrijedi}}</strong>{{end}}{{with $.IzIspisa .}}<span class="pun-sat">{{.}}</span>{{end}}{{else if or (not .Greska) .IzvanRaspona}}<strong>{{brojHRf .Vrijedi 0}}</strong> cm{{else}}—{{end}}</td>
           <td>
             {{if .Greska}}<span class="pun-poruka">{{.Greska}}</span>
-            {{else if .Razlicit}}<span class="pun-znacka">bilo {{brojHRf .Staro 0}} cm</span>
+            {{else if .Razlicit}}<span class="pun-znacka">bilo {{$.Vodostaj .Staro}}</span>
             {{else if .Postoji}}već upisano
             {{else}}<span class="pun-znacka pun-novo">novo</span>{{end}}
             {{if and .Ispis (not .Greska)}}<span class="pun-sat">{{.Ispis}} → upisuje se {{(localTime .Kad).Format "15:04"}}</span>{{end}}
@@ -544,7 +548,7 @@
       {{range .Redci}}
       <tr class="{{if .Greska}}pun-greska{{else if .Brisati}}pun-razlicit{{else if not .Izmjene}}pun-postoji pis-netaknut{{end}}"{{if and (not .Greska) (not .Brisati) (not .Izmjene)}} hidden{{end}}>
         <td class="mono">{{.Redak}}.</td>
-        <td class="mono">{{if .Staro.MeasuredAt.IsZero}}—{{else}}{{formatDate .Staro.LocalTime}} · <strong>{{if .Staro.LevelCm}}{{intOf .Staro.LevelCm}} cm{{else}}—{{end}}</strong>{{end}}</td>
+        <td class="mono">{{if .Staro.MeasuredAt.IsZero}}—{{else}}{{formatDate .Staro.LocalTime}} · <strong>{{or .Staro.VodostajTekst "—"}}</strong>{{end}}</td>
         <td>
           {{if .Greska}}<span class="pun-poruka">{{.Greska}}</span>
           {{else if .Brisati}}<span class="pun-znacka">briše se</span>

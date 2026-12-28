@@ -194,10 +194,7 @@ func porukaVodostaja(sto string, err error) error {
 // nadogradnje) vrijedi ona koju letva prima, a kad prima obje, cm. staro je
 // vodostaj koji se ispravlja, nil za novi.
 func vodostajIzUnosa(st models.Station, upisano, jedinica string, staro *int) (int, string, error) {
-	jedinice := st.JediniceUpisa()
-	if jedinica != models.JedinicaCm && jedinica != models.JedinicaM {
-		jedinica = jedinice[0]
-	}
+	jedinica = jedinicaUnosa(st, jedinica)
 	v, ok := parseBroj(upisano)
 	if !ok {
 		return 0, "", fmt.Errorf("vodostaj: „%s“ nije broj", strings.TrimSpace(upisano))
@@ -208,6 +205,14 @@ func vodostajIzUnosa(st models.Station, upisano, jedinica string, staro *int) (i
 	}
 	cm, err := st.RazinaIzUnosa(v, decimalaU(upisano), jedinica)
 	return cm, jedinica, err
+}
+
+// jedinicaUnosa je poslana jedinica, a kad nije poslana, prva koju letva prima
+func jedinicaUnosa(st models.Station, poslana string) string {
+	if poslana == models.JedinicaCm || poslana == models.JedinicaM {
+		return poslana
+	}
+	return st.JediniceUpisa()[0]
 }
 
 // decimalaU broji decimale u zapisu koji je parseBroj pročitao

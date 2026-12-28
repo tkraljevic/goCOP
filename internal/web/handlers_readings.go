@@ -378,7 +378,9 @@ type ReadingHistoryData struct {
 	// LetvaStranica govori zajedničkom izborniku gdje se stoji. Prazno kad
 	// stranica nije o letvi nego o vodnoj građevini.
 	LetvaStranica string
-	Followed      bool // čvor drži cijelu povijest ove letve
+	// Unos je izbor jedinice za skupni unos, na letvi koja smije primiti kotu
+	Unos     PoljeVodostaja
+	Followed bool // čvor drži cijelu povijest ove letve
 	// CuvanjePovijesti: osoba smije mijenjati drži li ovo računalo cijelu
 	// povijest letve; to je postavka ovog računala (Odluke (30. 10. 2026.), 10)
 	CuvanjePovijesti bool
@@ -800,6 +802,9 @@ func (h *ReadingsHandler) ShowUvozIzvoz(w http.ResponseWriter, r *http.Request) 
 	}
 	data.BriseNaLetvi = h.briseNaLetvi(data.Permissions, station)
 	data.LetvaStranica = "uvoz"
+	if station != nil && station.UpisujeKotu() {
+		data.Unos = poljeVodostaja("jedinica", station, nil, "", h.readingService.ZadnjaJedinica(r.Context(), station.ID.String()))
+	}
 	posaljiStranicu(w, h.tmplHistory, "reading_history.html", data, "stranica letve")
 }
 
@@ -1738,8 +1743,13 @@ func (h *ReadingsHandler) HandleZalijepiPregled(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	oznaciIzvanRasponaUnosa(redci, station.KotaNM, time.Now())
 	data := PregledUvoza{Station: station, GaugeName: station.Name, Satni: satni, Redci: redci}
+	if station.UpisujeKotu() {
+		data.Jedinica = jedinicaUnosa(*station, r.FormValue("jedinica"))
+		procitajJedinicuUnosa(redci, *station, data.Jedinica, time.Now())
+	} else {
+		oznaciIzvanRasponaUnosa(redci, station.KotaNM, time.Now())
+	}
 	data.Od, data.Do, data.Greske = rasponRedaka(redci)
 	postojece, err := h.postojecaOcitanjaZaPregled(r.Context(), station, data.Od, data.Do)
 	if err != nil {
@@ -1834,6 +1844,10 @@ func (h *ReadingsHandler) HandleZalijepiPotvrda(w http.ResponseWriter, r *http.R
 	if podrijetlo == "" {
 		podrijetlo = "letva.voda.hr — zalijepljeno"
 	}
+	jedinica := ""
+	if station.UpisujeKotu() {
+		jedinica = jedinicaUnosa(*station, r.FormValue("jedinica"))
+	}
 	var ocitanja []models.Reading
 	for i, kad := range r.Form["kad"] {
 		t, err := time.Parse(time.RFC3339, kad)
@@ -1851,6 +1865,7 @@ func (h *ReadingsHandler) HandleZalijepiPotvrda(w http.ResponseWriter, r *http.R
 			StationID:  station.ID.String(),
 			MeasuredAt: t.UTC(),
 			LevelCm:    &cm,
+			Jedinica:   jedinica,
 			Source:     models.ReadingSourceImport,
 			Origin:     podrijetlo,
 			SourceRef:  ref,

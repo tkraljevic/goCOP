@@ -561,7 +561,7 @@ func (s *ReadingService) validate(rd *models.Reading, letve LetveOcitanja) error
 	if !rd.ImaSadrzaj() {
 		return fmt.Errorf("upiši vodostaj, temperaturu, protok ili led, ili bar napomenu zašto nije očitano")
 	}
-	if izvan := letve.izvanRaspona(*rd); len(izvan) > 0 {
+	if izvan := letve.IzvanRaspona(*rd); len(izvan) > 0 {
 		return izvan[0]
 	}
 	switch rd.Source {
@@ -692,10 +692,10 @@ func (s *ReadingService) LetveOcitanja(ctx context.Context, rd *models.Reading) 
 	return letve
 }
 
-// izvanRaspona su vrijednosti očitanja izvan raspona. Kota vode prolazi samo
+// IzvanRaspona su vrijednosti očitanja izvan raspona. Kota vode prolazi samo
 // na letvi koja je prima (models.Station.UpisujeKotu), i kad se upisuje preko
 // objekta.
-func (l LetveOcitanja) izvanRaspona(rd models.Reading) []models.IzvanRaspona {
+func (l LetveOcitanja) IzvanRaspona(rd models.Reading) []models.IzvanRaspona {
 	if rd.StructureID == "" && l[0] != nil {
 		return l[0].VrijednostiIzvanRaspona(rd)
 	}
