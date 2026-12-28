@@ -594,6 +594,15 @@ func (a Akt) vodostajDrugogDana() bool {
 	return a.VodostajKad.In(Zagreb).Format(time.DateOnly) != a.Vrijedi.In(Zagreb).Format(time.DateOnly)
 }
 
+// VodostajTekst je vodostaj akta s jedinicom: „412 cm” ili, s letve bez kote
+// nule, kota „112,50 m n. J. m.”; prazno bez vodostaja.
+func (a Akt) VodostajTekst() string {
+	if a.VodostajCm == nil {
+		return ""
+	}
+	return VodostajIliKota(*a.VodostajCm)
+}
+
 // osnova je Osnova sa zadanim vremenom očitanja, npr. „u 19:00”
 func (a Akt) osnova(kad string) string {
 	voda := a.Watercourse
@@ -606,7 +615,11 @@ func (a Akt) osnova(kad string) string {
 	if a.VodostajCm == nil {
 		return "a vezano na stanje vodostaja " + voda + " na mjerodavnom vodomjeru " + a.StationName
 	}
-	s := fmt.Sprintf("a vezano na visinu vodostaja %s na mjerodavnom vodomjeru %s, na kojem je zabilježen vodostaj od %d cm", voda, a.StationName, *a.VodostajCm)
+	zabiljezeno := "zabilježen vodostaj od "
+	if JeKota(*a.VodostajCm) {
+		zabiljezeno = "zabilježena kota vode "
+	}
+	s := fmt.Sprintf("a vezano na visinu vodostaja %s na mjerodavnom vodomjeru %s, na kojem je %s%s", voda, a.StationName, zabiljezeno, a.VodostajTekst())
 	if kad != "" {
 		s += " " + kad + " sati"
 	}

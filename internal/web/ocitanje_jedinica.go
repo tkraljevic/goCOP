@@ -195,6 +195,9 @@ func porukaVodostaja(sto string, err error) error {
 // vodostaj koji se ispravlja, nil za novi.
 func vodostajIzUnosa(st models.Station, upisano, jedinica string, staro *int) (int, string, error) {
 	jedinica = jedinicaUnosa(st, jedinica)
+	if jedinica == models.JedinicaCm {
+		upisano = strings.TrimSuffix(strings.TrimSpace(upisano), "cm")
+	}
 	v, ok := parseBroj(upisano)
 	if !ok {
 		return 0, "", fmt.Errorf("vodostaj: „%s“ nije broj", strings.TrimSpace(upisano))

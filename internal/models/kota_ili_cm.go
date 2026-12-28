@@ -348,6 +348,15 @@ func (r Reading) Vodostaj2Tekst() string {
 	return strconv.Itoa(*r.Level2Cm) + " cm"
 }
 
+// VodostajIliKota piše vodostaj s jedinicom ondje gdje uz broj nema očitanja:
+// broj u rasponu kote je kota vode.
+func VodostajIliKota(cm int) string {
+	if JeKota(cm) {
+		return KotaTekst(cm)
+	}
+	return strconv.Itoa(cm) + " cm"
+}
+
 // VodostajSPredznakom piše vodostaj s predznakom, kako se piše uz pragove:
 // „+412 cm”; kota se piše u metrima.
 func VodostajSPredznakom(cm int, kota bool) string {

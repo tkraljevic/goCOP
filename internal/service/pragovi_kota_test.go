@@ -28,3 +28,12 @@ func TestRedoslijedPragovaUKoti(t *testing.T) {
 		t.Errorf("kota i cm bez nule: %v", err)
 	}
 }
+
+// Akt je sastavljen s kotom dok letva nije imala nulu; poslije je očitanje
+// preračunato, a i dalje se zna da ga je upisala osoba.
+func TestVodostajAktaNakonUpisaneNule(t *testing.T) {
+	rds := []models.Reading{{LevelCm: cmP(638), KotaCm: cmP(21638), Jedinica: models.JedinicaM, Source: models.ReadingSourceManual}}
+	if uredjaj, rucno := tkoJeDaoVodostaj(rds, 21638); uredjaj || !rucno {
+		t.Errorf("uređaj %v, ručno %v", uredjaj, rucno)
+	}
+}

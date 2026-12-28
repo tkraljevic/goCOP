@@ -135,7 +135,7 @@ func NewObjavaAkta(journals *JournalService, vodocuvar *VodocuvarService) *Objav
 func TekstObjave(a *models.Akt) string {
 	t := opisAkta(a) + ", vrijedi od " + a.Vrijedi.In(models.Zagreb).Format("02.01.2006. u 15:04")
 	if a.VodostajCm != nil {
-		t += fmt.Sprintf("; vodomjer %s %d cm", a.StationName, *a.VodostajCm)
+		t += fmt.Sprintf("; vodomjer %s %s", a.StationName, a.VodostajTekst())
 		if a.Tendencija != "" {
 			t += " " + strings.ToLower(models.TendencijaLabel(a.Tendencija))
 		}

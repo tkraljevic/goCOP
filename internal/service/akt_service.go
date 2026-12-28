@@ -202,6 +202,9 @@ type ZahtjevAkta struct {
 	// u to vrijeme ne pokazuje dobro; imaju prednost pred OcitanjeID
 	RucniCm  *int
 	RucnoKad time.Time
+	// RucnaJedinica je jedinica u kojoj je RucniCm upisan (models.Reading.Jedinica),
+	// na letvi koja smije primiti kotu
+	RucnaJedinica string
 	// PrekidaAktID je akt o uspostavi koji prekid stavlja izvan snage;
 	// prazno = akti istog stupnja, po bilo kojem vodomjeru, koji na
 	// dionicama prekida još traju
@@ -302,7 +305,7 @@ func (s *AktService) vodostajAkta(ctx context.Context, a *models.Akt, st *models
 		if err != nil {
 			log.Printf("akt: očitanja letve %s se ne daju pročitati, tendencija se ne računa: %v", st.Name, err)
 		}
-		return rucniVodostaj(a, *z.RucniCm, z.RucnoKad, samaOcitanja(izbor.Ocitanja), time.Now())
+		return rucniVodostaj(a, st, *z.RucniCm, z.RucnoKad, samaOcitanja(izbor.Ocitanja), time.Now())
 	}
 	if err != nil {
 		return err
@@ -519,12 +522,13 @@ func napomenaVodostajaAkta(s StanjeOcitanja) string {
 // (24. 11. 2026.)): dojavljen vodostaj, uvijek, i kad mjerni uređaj u to
 // vrijeme ne pokazuje dobro. Vrijeme je obavezno i ne smije biti u
 // budućnosti; tendencija je prema zadnjem očitanju letve prije tog vremena.
-func rucniVodostaj(a *models.Akt, cm int, kad time.Time, izbor []models.Reading, sad time.Time) error {
+func rucniVodostaj(a *models.Akt, st *models.Station, cm int, kad time.Time, izbor []models.Reading, sad time.Time) error {
 	switch {
 	case kad.IsZero():
 		return fmt.Errorf("uz rukom upisan vodostaj upiši i vrijeme očitanja")
 	case kad.After(sad.Add(5 * time.Minute)):
 		return fmt.Errorf("vrijeme rukom upisanog očitanja je u budućnosti; upiši kad je vodostaj izmjeren")
+	case st.UpisujeKotu() && models.JeKota(cm): // kota vode
 	case cm < -1000 || cm > 3000:
 		return fmt.Errorf("vodostaj %d cm nije moguć; upiši ga u centimetrima", cm)
 	}
@@ -535,13 +539,14 @@ func rucniVodostaj(a *models.Akt, cm int, kad time.Time, izbor []models.Reading,
 }
 
 // tendencijaPrema je porast, opadanje ili stagnacija prema prvom (najnovijem)
-// očitanju iz prije; bez njega prazno, pa tendenciju bira onaj tko piše akt
+// očitanju iz prije, a kota se uspoređuje samo s kotom; bez njega prazno, pa tendenciju bira onaj tko piše akt
 // (stagnacija se ne upisuje sama samo zato što podataka nema)
 func tendencijaPrema(cm int, prije []models.Reading) string {
-	if len(prije) == 0 {
+	i := slices.IndexFunc(prije, func(o models.Reading) bool { return models.JeKota(*o.LevelCm) == models.JeKota(cm) })
+	if i < 0 {
 		return ""
 	}
-	switch d := cm - *prije[0].LevelCm; {
+	switch d := cm - *prije[i].LevelCm; {
 	case d > 0:
 		return models.TendencijaPorast
 	case d < 0:
