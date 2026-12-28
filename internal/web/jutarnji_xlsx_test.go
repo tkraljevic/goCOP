@@ -272,6 +272,23 @@ func TestRasponJutara(t *testing.T) {
 	}
 }
 
+// U stupac jedine letve na vodi stane i ime vode; kad je letava više, ime je
+// spojeno preko njih i stupac ne širi.
+func TestSirinaStupcaPremaVodi(t *testing.T) {
+	letva := func(voda string) stupacJutra {
+		return stupacJutra{letvaJutra: letvaJutra{Voda: voda, Letva: models.Station{Name: "Luka"}}}
+	}
+	tab := tablicaJutra{Stupci: []stupacJutra{letva("Primjerskobrodski"), letva("Zamišljenopoljski"), letva("Zamišljenopoljski"), letva("Bara")}}
+	if got := tab.sirinaStupca(0); got < 17*1.15 {
+		t.Errorf("ime vode ne stane u stupac širine %g", got)
+	}
+	for i := 1; i < len(tab.Stupci); i++ {
+		if got := tab.sirinaStupca(i); got != najuzaLetva {
+			t.Errorf("stupac %d (%s): širina %g, želim %g", i, tab.Stupci[i].Voda, got, najuzaLetva)
+		}
+	}
+}
+
 // Tablica s puno letava ide na više stranica jednu do druge, sa stupcem dana
 // na svakoj, a naslov i napomene stanu na prvu.
 func TestSirokaTablicaIdeNaViseStranica(t *testing.T) {

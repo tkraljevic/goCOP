@@ -72,7 +72,7 @@ const najmanjeStupacaJutra = 9
 
 const (
 	sirinaDana    = 13.0
-	najuzaLetva   = 7.5
+	najuzaLetva   = 8.0    // u uži stupac ne stane kota nule s tri decimale
 	najviseTocaka = 1000.0 // viša tablica ide na više stranica: sabijena na jednu ne bi se dala čitati
 	najviseZnaka  = 270.0  // isto za širinu, u znakovima širine stupca
 	visinaRetka   = 13.5
@@ -85,8 +85,8 @@ func (t tablicaJutra) noviList(k *xlsxw.Knjiga, z ZaglavljeIzvoza, naziv, objasn
 	l := k.NoviList(naziv)
 	l.Vodoravno = true
 	l.Sirine = []float64{sirinaDana}
-	for _, s := range t.Stupci {
-		l.Sirine = append(l.Sirine, sirinaStupcaJutra(s, t.Dionice))
+	for i := range t.Stupci {
+		l.Sirine = append(l.Sirine, t.sirinaStupca(i))
 	}
 	for len(l.Sirine) < najmanjeStupacaJutra {
 		l.Sirine = append(l.Sirine, 9)
@@ -123,17 +123,27 @@ func stranicaUSirinu(sirine []float64) int {
 	return int(math.Ceil(letve / (najviseZnaka - sirine[0])))
 }
 
-// sirinaStupcaJutra je širina stupca u koju stane najdulja riječ imena i dionica.
-func sirinaStupcaJutra(s stupacJutra, dionice bool) float64 {
-	najdulja := 0
+// sirinaStupca je širina stupca letve i u koju stane najdulja riječ imena i
+// dionica, a kad je letva jedina na svojoj vodi, i imena vode.
+func (t tablicaJutra) sirinaStupca(i int) float64 {
+	s, najdulja := t.Stupci[i], 0
 	rijeci := strings.Fields(imeLetveJutra(s.Letva))
-	if dionice {
+	if t.jedinaNaVodi(i) {
+		rijeci = append(rijeci, strings.Fields(s.Voda)...)
+	}
+	if t.Dionice {
 		rijeci = append(rijeci, sazmiDionice(s.Dionice)...)
 	}
 	for _, r := range rijeci {
 		najdulja = max(najdulja, utf8.RuneCountInString(r))
 	}
 	return max(najuzaLetva, float64(najdulja)*1.15+1)
+}
+
+// jedinaNaVodi javlja da ni prethodna ni sljedeća letva nije na istoj vodi.
+func (t tablicaJutra) jedinaNaVodi(i int) bool {
+	ista := func(j int) bool { return j >= 0 && j < len(t.Stupci) && istaVodaJutra(t.Stupci[i], t.Stupci[j]) }
+	return !ista(i-1) && !ista(i+1)
 }
 
 // imeLetveJutra je ime letve bez zemlje u zagradi.
