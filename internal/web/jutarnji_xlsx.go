@@ -534,9 +534,16 @@ func (t tablicaJutra) napomene(l *xlsxw.List, od, do int) {
 	sirina := zbrojSirina(l.Sirine[l.PonovljenihStupaca():stupaca])
 	sve := slices.Concat(t.napomeneIzostavljenih(), zamjeneJutara(t.Stupci, t.Razdoblje.Dani, od, do), napomeneRupa(t.Stupci), t.Napomene, napomenaPreljeva(t.Stupci), napomeneNule(t.Stupci), napomeneLetava(t.Stupci))
 	for _, n := range sve {
-		napomenaLista(l, n, stupaca, visinaTeksta(n, int(sirina*1.15), 14, 0))
+		napomenaLista(l, n, stupaca, visinaNapomene(n, sirina))
 	}
 	t.raspored.postaviIspis(l)
+}
+
+// visinaNapomene je visina retka u koji stane napomena preko zadane širine.
+// Slova su joj od 8 točaka, pa su i redci niži nego u visinaTeksta.
+func visinaNapomene(tekst string, sirina float64) float64 {
+	redaka := len([]rune(tekst))/int(sirina*1.15) + 1
+	return max(14, float64(redaka)*11+3)
 }
 
 // napomeneIzostavljenih navode letve bez stupca, svaku jednom: prvo one bez
