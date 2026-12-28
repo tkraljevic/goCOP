@@ -335,6 +335,151 @@ func TestDugaTablicaIdeNaVisestranica(t *testing.T) {
 	}
 }
 
+// imenaStupaca su imena letava iz zaglavlja lista.
+func imenaStupaca(t *testing.T, l *xlsxw.List) string {
+	t.Helper()
+	var imena []string
+	for _, c := range celijeRetka(t, l, "Letva")[1:] {
+		imena = append(imena, c.Tekst)
+	}
+	return strings.Join(imena, "|")
+}
+
+// Letva bez ijednog jutra u cijeloj godini nema stupac ni na jednom listu, a
+// ona s jednim jutrom ima ga na svima. Ispod tablice svaka izostavljena piše
+// jednom, a kad je razlog kvar, uz njega.
+func TestIzostaviPrazne(t *testing.T) {
+	r, err := razdobljeIz("godina", danP(3, 10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab := tablicaP(r, func(stupac, dan int) jutroDana {
+		switch {
+		case stupac == 1 && dan == 40: // 10. 2.
+			return jutroDana{Ima: true, Cm: 150, Kad: uDanu(r.Dani[dan], 7, 0)}
+		case stupac == 2 && (dan == 9 || dan == 10):
+			return jutroDana{Izuzeto: true}
+		}
+		return jutroDana{}
+	})
+	if err := tab.izostaviPrazne(true); err != nil {
+		t.Fatal(err)
+	}
+	k := knjigaJutara(tab, ZaglavljeIzvoza{})
+	if len(k.Listovi) != 4 {
+		t.Fatalf("listova %d", len(k.Listovi))
+	}
+	for _, l := range k.Listovi {
+		if got := imenaStupaca(t, l); got != "Gornji Primjerski Brod" {
+			t.Errorf("%s: stupci %s", l.Naziv, got)
+		}
+		tekst := tekstLista(l)
+		for _, zeli := range []string{
+			"Bez jutarnjeg vodostaja u 2026. godini: Mali Most.|",
+			"Bez jutarnjeg vodostaja u 2026. godini, jer je mjerni uređaj bio u kvaru ili vodostaj nije pouzdan: Luka 10.–11. 1.|",
+		} {
+			if !strings.Contains(tekst, zeli) {
+				t.Errorf("%s: nema „%s” u:\n%s", l.Naziv, zeli, tekst)
+			}
+		}
+		if strings.Count(tekst, "Mali Most") != 1 || strings.Count(tekst, "Luka") != 1 {
+			t.Errorf("%s: izostavljena letva mora pisati jednom:\n%s", l.Naziv, tekst)
+		}
+	}
+}
+
+// Za letvu čiji se vodostaji nisu dali pročitati ili provjeriti ne zna se da
+// ih nema, pa zadržava stupac i svoju napomenu.
+func TestIzostaviPrazneNeZnaSe(t *testing.T) {
+	r, err := razdobljeIz("2026-01", danP(3, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab := tablicaP(r, func(int, int) jutroDana { return jutroDana{} })
+	tab.Stupci[0].Rupe.Citanje, tab.Stupci[1].Rupe.Kvar = true, true
+	if err := tab.izostaviPrazne(true); err != nil {
+		t.Fatal(err)
+	}
+	l := knjigaJutara(tab, ZaglavljeIzvoza{}).Listovi[0]
+	if got := imenaStupaca(t, l); got != "Mali Most|Gornji Primjerski Brod" {
+		t.Errorf("stupci %s", got)
+	}
+	if tekst := tekstLista(l); !strings.Contains(tekst, "Bez jutarnjeg vodostaja u ovom razdoblju: Luka.|") || !strings.Contains(tekst, "nije se dao pročitati (Mali Most)") {
+		t.Errorf("napomene:\n%s", tekst)
+	}
+}
+
+// Dvije letve istog imena ispod tablice razlikuje voda.
+func TestDvojniciUNapomeni(t *testing.T) {
+	r, err := razdobljeIz("2026-01", danP(3, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab := tablicaP(r, func(stupac, dan int) jutroDana {
+		return jutroDana{Ima: stupac == 2, Cm: 150, Kad: uDanu(r.Dani[dan], 7, 0)}
+	})
+	tab.Stupci[1].Letva.Name = "Mali Most"
+	oznaciDvojnike(tab.Stupci)
+	if err := tab.izostaviPrazne(true); err != nil {
+		t.Fatal(err)
+	}
+	if tekst := tekstLista(knjigaJutara(tab, ZaglavljeIzvoza{}).Listovi[0]); !strings.Contains(tekst, "Bez jutarnjeg vodostaja u ovom razdoblju: Mali Most (Mala), Mali Most (Velika).|") ||
+		!strings.Contains(tekst, "Trst: Luka (") {
+		t.Errorf("napomene:\n%s", tekst)
+	}
+}
+
+// Kad nijedna letva nema jutro, tablice nema, a rečenica kaže zašto.
+func TestIzostaviPrazneSve(t *testing.T) {
+	r, err := razdobljeIz("2026-01", danP(3, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const nema = "u tom razdoblju nijedna od odabranih letava nema jutarnji vodostaj"
+	for _, x := range []struct {
+		kvar, arhiva bool
+		zeli         string
+	}{
+		{false, true, nema},
+		{false, false, nema + ", a arhiva vodostaja na ovom računalu nije otvorena"},
+		{true, true, nema + ". Mjerni uređaj bio je u kvaru ili vodostaj nije pouzdan: Mali Most, Gornji Primjerski Brod, Luka"},
+	} {
+		tab := tablicaP(r, func(int, int) jutroDana { return jutroDana{Izuzeto: x.kvar} })
+		if err := tab.izostaviPrazne(x.arhiva); err == nil || err.Error() != x.zeli {
+			t.Errorf("%v, želim %s", err, x.zeli)
+		}
+	}
+}
+
+// Broj stranica, naslov i napomene računaju se od stupaca koji ostanu.
+func TestIzostaviPrazneSuzavaTablicu(t *testing.T) {
+	r, err := razdobljeIz("2026-01", danP(3, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab := tablicaP(r, func(stupac, dan int) jutroDana {
+		return jutroDana{Ima: stupac == 1, Cm: 150, Kad: uDanu(r.Dani[dan], 7, 0)}
+	})
+	prazna, puna := tab.Stupci[0], tab.Stupci[1]
+	tab.Stupci = nil
+	samoPune := tab
+	for range 40 {
+		tab.Stupci = append(tab.Stupci, prazna, puna)
+		samoPune.Stupci = append(samoPune.Stupci, puna)
+	}
+	prije := knjigaJutara(tab, ZaglavljeIzvoza{}).Listovi[0].USirinu
+	if err := tab.izostaviPrazne(true); err != nil {
+		t.Fatal(err)
+	}
+	l, zeli := knjigaJutara(tab, ZaglavljeIzvoza{}).Listovi[0], knjigaJutara(samoPune, ZaglavljeIzvoza{}).Listovi[0]
+	if l.USirinu != zeli.USirinu || l.USirinu < 2 || l.USirinu >= prije || len(l.Sirine) != 41 {
+		t.Errorf("stranica u širinu %d, želim %d (prije %d), stupaca %d", l.USirinu, zeli.USirinu, prije, len(l.Sirine))
+	}
+	if stupacaPrveStranice(l.Sirine) != stupacaPrveStranice(zeli.Sirine) {
+		t.Error("naslov i napomene ne računaju se od preostalih stupaca")
+	}
+}
+
 // okolinaJutara je rukovatelj letava nad probnom bazom: sektor P s
 // područjima 1 (dvije letve na dionicama) i 2 (dionica bez letve).
 type okolinaJutara struct {
@@ -437,7 +582,10 @@ func TestJutarnjiXLSX(t *testing.T) {
 	o.h.SetArhiva(func() *repository.ArhivaRepository { return nil })
 	w = o.trazi("P", tablicaRijeke, razdobljeGodina)
 	x = xlsxTekst(t, w.Body.Bytes())
-	for _, zeli := range []string{"Mura, Drava i Dunav", "Batina", "Arhiva vodostaja na ovom računalu nije otvorena", "U registru nema letava sa šiframa: gornja-radgona,"} {
+	if strings.Contains(x, "Bez jutarnjeg vodostaja") {
+		t.Error("tablica rijeka ima stalne stupce, i prazne")
+	}
+	for _, zeli := range []string{"Mura, Drava i Dunav", "Batina", "Arhiva vodostaja na ovom računalu nije otvorena, pa starijih dana u tablici", "U registru nema letava sa šiframa: gornja-radgona,"} {
 		if !strings.Contains(x, zeli) {
 			t.Errorf("tablica rijeka: nema „%s”", zeli)
 		}
@@ -447,9 +595,32 @@ func TestJutarnjiXLSX(t *testing.T) {
 	}
 }
 
+// U tablici područja letva bez jutra nema stupac, a kad ga nema nijedna,
+// tablica se ne slaže.
+func TestJutarnjiXLSXBezPraznihLetava(t *testing.T) {
+	o := novaOkolinaJutara(t)
+	x := xlsxTekst(t, o.trazi("1", tablicaMjerodavne, razdoblje30Dana).Body.Bytes())
+	for _, zeli := range []string{"<v>217</v>", "Bez jutarnjeg vodostaja u ovom razdoblju: Primjerska Luka.", "pa starijih dana i letava u tablici"} {
+		if !strings.Contains(x, zeli) {
+			t.Errorf("nema „%s”", zeli)
+		}
+	}
+	if n := strings.Count(x, "Primjerska Luka"); n != 1 {
+		t.Errorf("Primjerska Luka piše %d puta, želim samo ispod tablice", n)
+	}
+	w := o.trazi("1", tablicaMjerodavne, "2025")
+	if u, err := url.Parse(w.Header().Get("Location")); err != nil || w.Code != http.StatusSeeOther ||
+		!strings.Contains(u.Query().Get("error"), "Tablica nije složena: u tom razdoblju nijedna od odabranih letava nema jutarnji vodostaj") {
+		t.Errorf("%d %s", w.Code, w.Header().Get("Location"))
+	}
+}
+
 // Cijela prošla godina ide u datoteku s oznakom te godine.
 func TestJutarnjiXLSXProslaGodina(t *testing.T) {
-	w := novaOkolinaJutara(t).trazi("1", tablicaMjerodavne, "2025")
+	o := novaOkolinaJutara(t)
+	arh := arhivaJutara(t, satniZapis{"p-luka", time.Date(2025, 6, 3, 7, 0, 0, 0, models.Zagreb), 88, "p"})
+	o.h.SetArhiva(func() *repository.ArhivaRepository { return arh })
+	w := o.trazi("1", tablicaMjerodavne, "2025")
 	if ime := w.Header().Get("Content-Disposition"); !strings.Contains(ime, "jutarnji-vodostaji-bp-1-2025.xlsx") {
 		t.Fatalf("%d, ime datoteke %s", w.Code, ime)
 	}

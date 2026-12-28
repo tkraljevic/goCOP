@@ -55,17 +55,33 @@ func (h *StationsHandler) JutarnjiXLSX(w http.ResponseWriter, r *http.Request) {
 	}
 	iz := h.izvoriJutra()
 	if iz.arhiva == nil {
-		t.Napomene = append(t.Napomene, "Arhiva vodostaja na ovom računalu nije otvorena, pa starijih dana u tablici može nedostajati.")
+		t.Napomene = append(t.Napomene, napomenaBezArhive(t.Stalna))
 	}
 	procitajJutra(ctx, iz, &t)
 	if ctx.Err() != nil {
 		return // preglednik je odustao
+	}
+	if !t.Stalna {
+		if err := t.izostaviPrazne(iz.arhiva != nil); err != nil {
+			redirectWith(w, r, "/stations", "error", "Tablica nije složena: "+err.Error()+".")
+			return
+		}
 	}
 	var sektor *models.Sector
 	if h.sektor != nil && izbor.Podrucje.Sektor != "" {
 		sektor = h.sektor(ctx, izbor.Podrucje.Sektor)
 	}
 	posaljiXLSX(w, imeJutara(izbor), knjigaJutara(t, zaglavljeIzvozaLetve(models.Terms(), sektor)))
+}
+
+// napomenaBezArhive kaže što u tablici može nedostajati kad arhiva nije
+// otvorena; bez stalnih stupaca to može biti i cijela letva.
+func napomenaBezArhive(stalna bool) string {
+	nedostaje := "starijih dana i letava"
+	if stalna {
+		nedostaje = "starijih dana"
+	}
+	return "Arhiva vodostaja na ovom računalu nije otvorena, pa " + nedostaje + " u tablici može nedostajati."
 }
 
 // izborJutra čita obrazac. Greška je rečenica za korisnika.
@@ -102,7 +118,7 @@ func (h *StationsHandler) tablicaJutra(ctx context.Context, izbor izborJutra) (t
 	if izbor.Tablica == tablicaRijeke {
 		var nema []string
 		letve, nema = letveNaRijekama(postaje)
-		t.Podnaslov = "Mura, Drava i Dunav"
+		t.Podnaslov, t.Stalna = "Mura, Drava i Dunav", true
 		if len(nema) > 0 {
 			t.Napomene = append(t.Napomene, "U registru nema letava sa šiframa: "+strings.Join(nema, ", ")+".")
 		}
@@ -115,6 +131,7 @@ func (h *StationsHandler) tablicaJutra(ctx context.Context, izbor izborJutra) (t
 	for _, l := range letve {
 		t.Stupci = append(t.Stupci, stupacJutra{letvaJutra: l})
 	}
+	oznaciDvojnike(t.Stupci)
 	h.upisiNeradne(ctx, &t)
 	return t, nil
 }

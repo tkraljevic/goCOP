@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -24,8 +25,9 @@ const napomenaGodineJutara = "Vrijednosti su samo iz jutarnjih vodostaja. Voda j
 // stupacJutra je jedna letva u tablici s vodostajem za svaki dan razdoblja.
 type stupacJutra struct {
 	letvaJutra
-	Jutra []jutroDana
-	Rupe  rupeNiza
+	Jutra   []jutroDana
+	Rupe    rupeNiza
+	Dvojnik bool // u tablici je još jedna letva istog imena
 	zabiljezeno
 }
 
@@ -35,8 +37,49 @@ type tablicaJutra struct {
 	Razdoblje razdobljeJutra
 	Stupci    []stupacJutra
 	Dionice   bool // redak s dionicama
+	Stalna    bool // letva ima stupac i kad nema nijedno jutro
 	Neradni   func(time.Time) bool
 	Napomene  []string // napomene o cijeloj tablici
+	// Izostavljeni su letve bez ijednog jutra: nemaju stupac, nego pišu ispod
+	// tablice
+	Izostavljeni []stupacJutra
+}
+
+// bezJutra javlja da letva u cijelom razdoblju nema nijedan jutarnji vodostaj.
+// Kad se vodostaji nisu dali pročitati ili provjeriti, to se ne zna.
+func (s stupacJutra) bezJutra() bool {
+	return !s.Rupe.Citanje && !s.Rupe.Kvar && !slices.ContainsFunc(s.Jutra, func(j jutroDana) bool { return j.Ima })
+}
+
+// imaIzuzeto javlja da je vodostaja bilo, ali iz kvara ili nepouzdanih.
+func (s stupacJutra) imaIzuzeto() bool {
+	return slices.ContainsFunc(s.Jutra, func(j jutroDana) bool { return j.Izuzeto })
+}
+
+// izostaviPrazne miče stupce letava bez ijednog jutra. Gleda cijelo razdoblje,
+// pa svi listovi knjige imaju iste stupce. Kad ne ostane nijedna letva, vraća
+// grešku: rečenicu za korisnika.
+func (t *tablicaJutra) izostaviPrazne(imaArhive bool) error {
+	var ostaju []stupacJutra
+	for _, s := range t.Stupci {
+		if s.bezJutra() {
+			t.Izostavljeni = append(t.Izostavljeni, s)
+		} else {
+			ostaju = append(ostaju, s)
+		}
+	}
+	t.Stupci = ostaju
+	if len(ostaju) > 0 {
+		return nil
+	}
+	razlog := "u tom razdoblju nijedna od odabranih letava nema jutarnji vodostaj"
+	if !imaArhive {
+		razlog += ", a arhiva vodostaja na ovom računalu nije otvorena"
+	}
+	if imena := imenaLetava(t.Izostavljeni, stupacJutra.imaIzuzeto); imena != "" {
+		razlog += ". Mjerni uređaj bio je u kvaru ili vodostaj nije pouzdan: " + imena
+	}
+	return errors.New(razlog)
 }
 
 // knjigaJutara slaže listove: za godinu po jedan za svaki mjesec i godišnji
@@ -161,6 +204,26 @@ func (t tablicaJutra) jedinaNaVodi(i int) bool {
 func imeLetveJutra(st models.Station) string {
 	ime, _ := kratkoIme(st.Name)
 	return ime
+}
+
+// imeUNapomeni je ime letve, s vodom u zagradi kad je u tablici više letava
+// tog imena.
+func (s stupacJutra) imeUNapomeni() string {
+	if !s.Dvojnik {
+		return imeLetveJutra(s.Letva)
+	}
+	return imeLetveJutra(s.Letva) + " (" + s.Voda + ")"
+}
+
+// oznaciDvojnike označava letve čije ime u tablici ima još neka.
+func oznaciDvojnike(stupci []stupacJutra) {
+	koliko := map[string]int{}
+	for _, s := range stupci {
+		koliko[imeLetveJutra(s.Letva)]++
+	}
+	for i := range stupci {
+		stupci[i].Dvojnik = koliko[imeLetveJutra(stupci[i].Letva)] > 1
+	}
 }
 
 // zaglavljeLetava piše vodu, ime letve i podatke o njoj.
@@ -427,7 +490,7 @@ func (t tablicaJutra) napomene(l *xlsxw.List, stupaca, od, do int) {
 	for _, s := range l.Sirine[:stupaca] {
 		sirina += s
 	}
-	sve := slices.Concat(zamjeneJutara(t.Stupci, t.Razdoblje.Dani, od, do), napomeneRupa(t.Stupci), t.Napomene, napomeneLetava(t.Stupci))
+	sve := slices.Concat(t.napomeneIzostavljenih(), zamjeneJutara(t.Stupci, t.Razdoblje.Dani, od, do), napomeneRupa(t.Stupci), t.Napomene, napomeneLetava(t.Stupci))
 	for _, n := range sve {
 		napomenaLista(l, n, stupaca, visinaTeksta(n, int(sirina*1.15), 14, 0))
 	}
@@ -440,6 +503,24 @@ func (t tablicaJutra) napomene(l *xlsxw.List, stupaca, od, do int) {
 		visina += h
 	}
 	l.NaStranicu = visina <= najviseTocaka
+}
+
+// napomeneIzostavljenih navode letve bez stupca, svaku jednom: prvo one bez
+// ikakvog jutarnjeg vodostaja, pa one kojima ga nema zbog kvara, s danima.
+func (t tablicaJutra) napomeneIzostavljenih() []string {
+	bez := "Bez jutarnjeg vodostaja u ovom razdoblju"
+	if t.Razdoblje.Godina { // na listu mjeseca „ovo razdoblje” čitalo bi se kao mjesec
+		bez = "Bez jutarnjeg vodostaja u " + t.Razdoblje.Naziv + " godini"
+	}
+	var out []string
+	if imena := imenaLetava(t.Izostavljeni, func(s stupacJutra) bool { return !s.imaIzuzeto() }); imena != "" {
+		out = append(out, bez+": "+saTockom(imena))
+	}
+	dani := t.Razdoblje.Dani
+	if popis := daniPoLetvama(t.Izostavljeni, dani, 0, len(dani), func(j jutroDana) (string, bool) { return "", j.Izuzeto }); popis != "" {
+		out = append(out, bez+", jer je mjerni uređaj bio u kvaru ili vodostaj nije pouzdan: "+saTockom(popis))
+	}
+	return out
 }
 
 // zamjeneJutara navodi dane za koje oko 7 h nije bilo očitanja, pa je upisano
@@ -486,7 +567,7 @@ func daniPoLetvama(stupci []stupacJutra, dani []time.Time, od, do int, uzmi func
 			i = j
 		}
 		if len(dijelovi) > 0 {
-			poLetvi = append(poLetvi, imeLetveJutra(s.Letva)+" "+strings.Join(dijelovi, ", "))
+			poLetvi = append(poLetvi, s.imeUNapomeni()+" "+strings.Join(dijelovi, ", "))
 		}
 	}
 	return strings.Join(poLetvi, "; ")
@@ -525,7 +606,7 @@ func napomeneRupa(stupci []stupacJutra) []string {
 func napomeneLetava(stupci []stupacJutra) []string {
 	var kote, pragovi []string
 	for _, s := range stupci {
-		ime := imeLetveJutra(s.Letva)
+		ime := s.imeUNapomeni()
 		if _, sustav, ima := kotaNuleISustav(s.Letva); ima && !strings.EqualFold(sustav, "TRST") {
 			kote = append(kote, ime+" ("+sustav+")")
 		}
@@ -553,7 +634,7 @@ func imenaLetava(stupci []stupacJutra, koja func(stupacJutra) bool) string {
 	var imena []string
 	for _, s := range stupci {
 		if koja(s) {
-			imena = append(imena, imeLetveJutra(s.Letva))
+			imena = append(imena, s.imeUNapomeni())
 		}
 	}
 	return strings.Join(imena, ", ")
