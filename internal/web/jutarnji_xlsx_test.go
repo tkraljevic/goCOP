@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -203,6 +204,47 @@ func TestKnjigaGodineJutara(t *testing.T) {
 	}
 }
 
+// Na Novu godinu knjiga „godine do danas” ima samo siječanj i godišnji list,
+// a knjiga prošle godine svih dvanaest mjeseci, svaki sa svojim danima.
+func TestKnjigaNaNovuGodinu(t *testing.T) {
+	sada := time.Date(2027, 1, 1, 9, 0, 0, 0, models.Zagreb)
+	for _, x := range []struct {
+		polje, listovi, prviDan, zadnjiDan, ukupno string
+	}{
+		{"godina", "Siječanj 2027.|Godina 2027.", "pet 1. 1.", "pet 1. 1.", "Do danas"},
+		{"2026", "Siječanj 2026.|Veljača 2026.|Ožujak 2026.|Travanj 2026.|Svibanj 2026.|Lipanj 2026.|Srpanj 2026.|Kolovoz 2026.|" +
+			"Rujan 2026.|Listopad 2026.|Studeni 2026.|Prosinac 2026.|Godina 2026.", "čet 1. 1.", "čet 31. 12.", "Cijela godina"},
+	} {
+		r, err := razdobljeIz(x.polje, sada)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// prva letva nema nijedno jutro, ostale imaju 150 cm, a zadnji dan 160
+		k := knjigaJutara(tablicaP(r, func(stupac, dan int) jutroDana {
+			j := jutroDana{Ima: stupac > 0, Cm: 150, Kad: uDanu(r.Dani[dan], 7, 0)}
+			if dan == len(r.Dani)-1 {
+				j.Cm = 160
+			}
+			return j
+		}), ZaglavljeIzvoza{})
+		var nazivi []string
+		for _, l := range k.Listovi {
+			nazivi = append(nazivi, l.Naziv)
+		}
+		if got := strings.Join(nazivi, "|"); got != x.listovi {
+			t.Fatalf("%s: listovi %s", x.polje, got)
+		}
+		n := len(k.Listovi)
+		celijeRetka(t, k.Listovi[0], x.prviDan)
+		if red := celijeRetka(t, k.Listovi[n-2], x.zadnjiDan); red[1].JeBroj || red[2].Broj != 160 {
+			t.Errorf("%s: zadnji dan %+v", x.polje, red)
+		}
+		if red := celijeRetka(t, k.Listovi[n-1], x.ukupno); red[1].JeBroj || red[2].Broj != 160 {
+			t.Errorf("%s: redak „%s” %+v", x.polje, x.ukupno, red)
+		}
+	}
+}
+
 func TestRasponJutara(t *testing.T) {
 	for _, x := range []struct {
 		od, do time.Time
@@ -343,6 +385,23 @@ func TestJutarnjiXLSX(t *testing.T) {
 	}
 }
 
+// Cijela prošla godina ide u datoteku s oznakom te godine.
+func TestJutarnjiXLSXProslaGodina(t *testing.T) {
+	w := novaOkolinaJutara(t).trazi("1", tablicaMjerodavne, "2025")
+	if ime := w.Header().Get("Content-Disposition"); !strings.Contains(ime, "jutarnji-vodostaji-bp-1-2025.xlsx") {
+		t.Fatalf("%d, ime datoteke %s", w.Code, ime)
+	}
+	x := xlsxTekst(t, w.Body.Bytes())
+	for _, zeli := range []string{"Siječanj 2025.", "Prosinac 2025.", "Godina 2025.", "Cijela godina"} {
+		if !strings.Contains(x, zeli) {
+			t.Errorf("nema „%s”", zeli)
+		}
+	}
+	if strings.Contains(x, "Do danas") || strings.Contains(x, "2026.") {
+		t.Error("u tablici prošle godine stoji nešto iz tekuće")
+	}
+}
+
 // Što se ne može složiti vraća na Letve s rečenicom što učiniti.
 func TestJutarnjiXLSXBezTablice(t *testing.T) {
 	o := novaOkolinaJutara(t)
@@ -382,6 +441,9 @@ func TestJutarnjiVodostajiKrozServer(t *testing.T) {
 		if !strings.Contains(stranica, zeli) {
 			t.Errorf("na stranici Letve nema %s", zeli)
 		}
+	}
+	if !regexp.MustCompile(`do danas</option>\s*<option value="\d{4}">Cijela \d{4}\.</option>`).MatchString(stranica) {
+		t.Error("iza godine do danas ne nudi se cijela prošla godina")
 	}
 	x := xlsxTekst(t, p.dohvati(t, "/stations/jutarnji.xlsx?podrucje=91&tablica=rijeke&razdoblje=30"))
 	if !strings.Contains(x, "U registru nema letava sa šiframa") {

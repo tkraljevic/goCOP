@@ -68,6 +68,7 @@
         <label class="form-label" for="j-razdoblje">Razdoblje</label>
         <select id="j-razdoblje" name="razdoblje" class="form-control">
           <option value="godina">Godina {{.Godina}}. do danas</option>
+          <option value="{{.Prosla.Vrijednost}}">{{.Prosla.Naziv}}</option>
           <option value="30">Zadnjih 30 dana</option>
           {{range .Mjeseci}}<option value="{{.Vrijednost}}">{{.Naziv}}</option>{{end}}
         </select>

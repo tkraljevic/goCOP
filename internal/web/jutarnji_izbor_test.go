@@ -17,6 +17,8 @@ func TestRazdobljeJutra(t *testing.T) {
 	}{
 		{"godina", "2026-01-01", "2026-03-10", "2026.", "2026", 69, true},
 		{"30", "2026-02-09", "2026-03-10", "Zadnjih 30 dana", "30-dana-do-2026-03-10", 30, false},
+		{"2025", "2025-01-01", "2025-12-31", "2025.", "2025", 365, true},
+		{"2024", "2024-01-01", "2024-12-31", "2024.", "2024", 366, true},
 		{"2026-03", "2026-03-01", "2026-03-10", "Ožujak 2026.", "2026-03", 10, false},
 		{"2025-10", "2025-10-01", "2025-10-31", "Listopad 2025.", "2025-10", 31, false},
 	} {
@@ -32,10 +34,36 @@ func TestRazdobljeJutra(t *testing.T) {
 			t.Errorf("%s: zadnji dan nije ponoć: %s", x.polje, zadnji)
 		}
 	}
-	for _, polje := range []string{"", "2026-04", "2026", "sutra"} {
+	for _, polje := range []string{"", "2026-04", "2026", "2027", "sutra"} {
 		if _, err := razdobljeIz(polje, sada); err == nil {
 			t.Errorf("%q: primljeno, a nije razdoblje koje se može složiti", polje)
 		}
+	}
+}
+
+// Na Novu godinu „godina do danas” ima jedan dan, a stara se bira cijela.
+// U UTC-u je tada još 31. prosinca.
+func TestRazdobljeNaNovuGodinu(t *testing.T) {
+	sada := time.Date(2026, 12, 31, 23, 30, 0, 0, time.UTC)
+	for _, x := range []struct {
+		polje, od, do, ukupno string
+		dana                  int
+	}{
+		{"godina", "2027-01-01", "2027-01-01", "Do danas", 1},
+		{"2026", "2026-01-01", "2026-12-31", "Cijela godina", 365},
+	} {
+		r, err := razdobljeIz(x.polje, sada)
+		if err != nil || len(r.Dani) != x.dana {
+			t.Fatalf("%s: %d dana, %v", x.polje, len(r.Dani), err)
+		}
+		if od, do := r.Dani[0].Format("2006-01-02"), r.Dani[x.dana-1].Format("2006-01-02"); od != x.od || do != x.do || !r.Godina || r.Ukupno != x.ukupno {
+			t.Errorf("%s: %s do %s, %q", x.polje, od, do, r.Ukupno)
+		}
+	}
+	o := obrazacJutra(nil, nil, nil, sada)
+	if o.Godina != 2027 || o.Prosla != (OpcijaJutra{"2026", "Cijela 2026."}) || len(o.Mjeseci) != 13 ||
+		o.Mjeseci[0].Naziv != "Siječanj 2027." || o.Mjeseci[12].Vrijednost != "2026-01" {
+		t.Errorf("obrazac na Novu godinu: %+v", o)
 	}
 }
 
@@ -177,7 +205,7 @@ func TestObrazacJutra(t *testing.T) {
 		}
 	}
 	o := obrazacJutra(nil, sektori, podrucja, sada)
-	if o.Odabrano != "" || o.Godina != 2026 || len(o.Mjeseci) != 15 || o.Mjeseci[0].Naziv != "Ožujak 2026." || o.Mjeseci[14].Vrijednost != "2025-01" {
+	if o.Odabrano != "" || o.Godina != 2026 || o.Prosla != (OpcijaJutra{"2025", "Cijela 2025."}) || len(o.Mjeseci) != 15 || o.Mjeseci[0].Naziv != "Ožujak 2026." || o.Mjeseci[14].Vrijednost != "2025-01" {
 		t.Errorf("obrazac bez prava %+v", o)
 	}
 }

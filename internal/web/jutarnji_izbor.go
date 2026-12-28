@@ -67,23 +67,30 @@ func podrucjeIz(polje string, sektori []models.Sector, podrucja []models.Area) (
 type razdobljeJutra struct {
 	Dani   []time.Time
 	Godina bool   // list za svaki mjesec i godišnji list
+	Ukupno string // zadnji redak blokova godišnjeg lista: „Do danas” ili „Cijela godina”
 	Naziv  string // naziv lista i podnaslov: „Prosinac 2026.”
 	Oznaka string // za ime datoteke
 }
 
 var errRazdobljeJutra = errors.New("razdoblje nije odabrano")
 
-// razdobljeIz čita polje obrasca: godina do danas, zadnjih 30 dana ili
-// mjesec („2026-12”). Dani poslije današnjeg ne ulaze.
+// razdobljeIz čita polje obrasca: godina do danas, zadnjih 30 dana, cijela
+// završena godina („2025”) ili mjesec („2026-12”). Dani poslije današnjeg ne
+// ulaze.
 func razdobljeIz(polje string, sada time.Time) (razdobljeJutra, error) {
 	danas := naSat(sada.In(models.Zagreb), 0)
 	switch polje {
 	case razdobljeGodina:
 		od := time.Date(danas.Year(), 1, 1, 0, 0, 0, 0, models.Zagreb)
-		return razdobljeJutra{Dani: daniOdDo(od, danas), Godina: true, Naziv: danas.Format("2006."), Oznaka: danas.Format("2006")}, nil
+		return razdobljeJutra{Dani: daniOdDo(od, danas), Godina: true, Ukupno: "Do danas",
+			Naziv: danas.Format("2006."), Oznaka: danas.Format("2006")}, nil
 	case razdoblje30Dana:
 		return razdobljeJutra{Dani: daniOdDo(danas.AddDate(0, 0, -29), danas), Naziv: "Zadnjih 30 dana",
 			Oznaka: "30-dana-do-" + danas.Format("2006-01-02")}, nil
+	}
+	if od, err := time.ParseInLocation("2006", polje, models.Zagreb); err == nil && od.Year() < danas.Year() {
+		return razdobljeJutra{Dani: daniOdDo(od, od.AddDate(1, 0, -1)), Godina: true, Ukupno: "Cijela godina",
+			Naziv: od.Format("2006."), Oznaka: polje}, nil
 	}
 	od, err := time.ParseInLocation("2006-01", polje, models.Zagreb)
 	if err != nil || od.After(danas) {
@@ -259,13 +266,16 @@ type ObrazacJutra struct {
 	Podrucja []SkupinaJutra
 	Odabrano string // područje prema dužnosti prijavljene osobe
 	Godina   int
+	Prosla   OpcijaJutra // cijela prošla godina
 	Mjeseci  []OpcijaJutra
 }
 
 // obrazacJutra slaže izbore obrasca. Sektor bez branjenih područja nema
 // dionica, pa ga nema ni u izboru.
 func obrazacJutra(perms *models.UserPermissions, sektori []models.Sector, podrucja []models.Area, sada time.Time) ObrazacJutra {
-	o := ObrazacJutra{Godina: sada.In(models.Zagreb).Year(), Mjeseci: mjeseciZaIzbor(sada)}
+	godina := sada.In(models.Zagreb).Year()
+	prosla := strconv.Itoa(godina - 1)
+	o := ObrazacJutra{Godina: godina, Prosla: OpcijaJutra{prosla, "Cijela " + prosla + "."}, Mjeseci: mjeseciZaIzbor(sada)}
 	ponudeno := map[string]bool{}
 	for _, sp := range izborPracenja(sektori, podrucja) {
 		if len(sp.Podrucja) == 0 {

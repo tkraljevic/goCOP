@@ -333,7 +333,7 @@ func celijaMjere(m mjereJutara, uzmi func(mjereJutara) float64, stil int) xlsxw.
 }
 
 // listGodine je godišnji list: najviši, najniži i srednji jutarnji vodostaj
-// po mjesecima, pa za godinu do danas.
+// po mjesecima, pa za godinu do danas ili cijelu.
 func (t tablicaJutra) listGodine(k *xlsxw.Knjiga, z ZaglavljeIzvoza) {
 	l, stupaca := t.noviList(k, z, "Godina "+t.Razdoblje.Naziv, napomenaGodineJutara)
 	mjeseci := map[time.Month][2]int{}
@@ -359,7 +359,7 @@ func (t tablicaJutra) listGodine(k *xlsxw.Knjiga, z ZaglavljeIzvoza) {
 			}
 			l.Dodaj(red...)
 		}
-		red := []xlsxw.Celija{xlsxw.T("Do danas", xlsxw.TablicaPod)}
+		red := []xlsxw.Celija{xlsxw.T(t.Razdoblje.Ukupno, xlsxw.TablicaPod)}
 		for _, s := range t.Stupci {
 			red = append(red, celijaMjere(izmjeriJutra(s.Jutra), m.Uzmi, xlsxw.SazetakBroj))
 		}
