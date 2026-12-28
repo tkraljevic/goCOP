@@ -306,8 +306,12 @@ func TestSirokaTablicaIdeNaViseStranica(t *testing.T) {
 		t.Errorf("uska tablica ide na %d stranice u širinu", n)
 	}
 	l := siroka.Listovi[0]
-	if n := stupacaPrveStranice(l.Sirine); l.USirinu < 3 || n < 10 || n > 35 {
-		t.Errorf("80 letava: stranica u širinu %d, na prvoj %d stupaca", l.USirinu, n)
+	n, prva := stupacaPrveStranice(l.Sirine), 0.0
+	for _, s := range l.Sirine[:n] {
+		prva += s
+	}
+	if jednako := l.Sirine[0] + sirinaLetava(l.Sirine)/float64(l.USirinu); l.USirinu < 3 || n < 10 || prva > jednako {
+		t.Errorf("80 letava: stranica u širinu %d, na prvoj %d stupaca širine %g, a sigurno stane %g", l.USirinu, n, prva, jednako)
 	}
 	var datoteka bytes.Buffer
 	if err := siroka.Zapisi(&datoteka); err != nil {

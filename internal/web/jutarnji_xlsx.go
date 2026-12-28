@@ -101,26 +101,37 @@ func (t tablicaJutra) noviList(k *xlsxw.Knjiga, z ZaglavljeIzvoza, naziv, objasn
 	return l, stupaca
 }
 
-// stupacaPrveStranice je koliko stupaca stane na jednu stranicu a da se
-// tablica još da čitati.
+// stupacaPrveStranice je koliko stupaca sigurno stane na prvu stranicu.
+// Program za tablice smanji ispis samo koliko treba da sve stane na zadani
+// broj stranica, pa se računa s jednakim dijelom letava na svakoj.
 func stupacaPrveStranice(sirine []float64) int {
+	stranica := stranicaUSirinu(sirine)
+	if stranica < 2 {
+		return len(sirine)
+	}
+	stane := sirine[0] + sirinaLetava(sirine)/float64(stranica)
 	zbroj := 0.0
 	for i, s := range sirine {
-		if zbroj += s; zbroj > najviseZnaka {
+		if zbroj += s; zbroj > stane {
 			return i
 		}
 	}
 	return len(sirine)
 }
 
-// stranicaUSirinu je na koliko stranica jednu do druge ide preširoka tablica;
-// stupac s danima ponavlja se na svakoj.
+// stranicaUSirinu je na koliko stranica jednu do druge ide tablica a da se
+// još da čitati; stupac s danima ponavlja se na svakoj.
 func stranicaUSirinu(sirine []float64) int {
-	letve := 0.0
+	return int(math.Ceil(sirinaLetava(sirine) / (najviseZnaka - sirine[0])))
+}
+
+// sirinaLetava je zbroj širina stupaca bez stupca s danima.
+func sirinaLetava(sirine []float64) float64 {
+	zbroj := 0.0
 	for _, s := range sirine[1:] {
-		letve += s
+		zbroj += s
 	}
-	return int(math.Ceil(letve / (najviseZnaka - sirine[0])))
+	return zbroj
 }
 
 // sirinaStupca je širina stupca letve i u koju stane najdulja riječ imena i
