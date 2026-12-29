@@ -237,7 +237,7 @@
     {{end}}
     {{if .URL}}
     <div class="prog-graf-okvir">
-      <a href="{{.URL}}" class="btn btn-link btn-sm prog-graf-gumb" data-graf-url="{{.URL}}/graf" aria-expanded="false" aria-controls="graf-{{$ti}}-{{$li}}">Prikaži graf</a>
+      <a href="{{.URL}}" class="btn btn-link btn-sm prog-graf-gumb" data-graf-url="{{.URL}}/graf"{{if $.Izdano}} data-izdanje="{{$.Izdano}}"{{end}}{{if .ImaNasuPrognozu}} data-ima-prognozu="1"{{end}} aria-expanded="false" aria-controls="graf-{{$ti}}-{{$li}}">Prikaži graf</a>
       <div id="graf-{{$ti}}-{{$li}}" class="prog-graf-prostor" hidden></div>
     </div>
     {{end}}

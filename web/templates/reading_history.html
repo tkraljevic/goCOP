@@ -595,7 +595,7 @@
 {{/* Graf vodostaja i prognoze: koriste ga i stranica letve i izvadak na
      stranici Prognoze (GET /readings/station/{id}/graf). */}}
 {{define "letvaGraf"}}
-{{if .SamoGraf}}<div class="prog-graf-izvadak" data-graf-izvadak>{{end}}
+{{if .SamoGraf}}<div class="prog-graf-izvadak" data-graf-izvadak{{if and .Chart .Chart.ImaPrognozu}} data-graf-izdano="{{.Chart.PrognozaIzdano}}"{{else if and .Chart .Chart.PrognozaNatpis}} data-graf-bez-prognoze="greska"{{else}} data-graf-bez-prognoze="nema"{{end}}>{{end}}
   <div class="ocitanja-cipovi letva-razdoblje" role="group" aria-label="Razdoblje grafa">
     <a class="ocitanja-cip" href="{{if .URLPogled7}}{{.URLPogled7}}{{else}}?pogled=7{{end}}" data-pogled="7" aria-pressed="{{if eq .Pogled "7"}}true{{else}}false{{end}}">{{if eq .Pogled "7"}}{{icon "check"}}{{end}}7 dana</a>
     <a class="ocitanja-cip" href="{{if .URLPogled30}}{{.URLPogled30}}{{else}}?pogled=30{{end}}" data-pogled="30" aria-pressed="{{if eq .Pogled "30"}}true{{else}}false{{end}}">{{if eq .Pogled "30"}}{{icon "check"}}{{end}}30 dana</a>

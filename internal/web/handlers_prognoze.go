@@ -218,6 +218,22 @@ type LetvaPrognoze struct {
 	Odvojena bool
 }
 
+// ImaNasuPrognozu javlja prikazuje li kartica letve ijednu vrijednost naše
+// prognoze, pa gumb grafa zna kad graf bez prognoze znači obrisano izdanje.
+func (l LetvaPrognoze) ImaNasuPrognozu() bool {
+	for _, v := range l.Vrijednosti {
+		if v.Ima {
+			return true
+		}
+	}
+	for _, d := range l.Dani {
+		if d.Cm != "" {
+			return true
+		}
+	}
+	return false
+}
+
 // ulaziLanca su ulazi po kojima se slažu letve: letva iz zapisa modela nikad ne
 // pomiče glavne, iako ih čita.
 func (l LetvaPrognoze) ulaziLanca() []string {
