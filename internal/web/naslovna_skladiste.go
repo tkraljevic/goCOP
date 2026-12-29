@@ -59,25 +59,50 @@ func podrucjeSkladista(d models.Duty) int {
 // sa stanjem na 31. 12.
 const PopisOdMjeseca = time.December
 
-// karticaSkladistara slaže spore kartice skladištara
+// karticaSkladistara slaže spore kartice skladištara, svaku po svojoj
+// dužnosti
 func (h *DashboardHandler) karticaSkladistara(r *http.Request, perms *models.UserPermissions, id string, sad time.Time) KarticaNaslovne {
-	d := duznostSkladista(&perms.User, sad)
-	if d == nil || h.izvori.Skladista == nil {
-		return nedostupna(id, "Sredstva trenutačno nisu dostupna.")
+	u, uz := upitKarticeSkladista(&perms.User, id, sad)
+	if id = osnovaKartice(id); u == nil || h.izvori.Skladista == nil {
+		return uz(nedostupna(id, "Sredstva trenutačno nisu dostupna."))
 	}
 	ctx := r.Context()
-	sektor, area := *d.SectorID, podrucjeSkladista(*d)
+	sektor, area := u.sektor, u.area
 	if id == kSredstvaTeren {
-		return h.sredstvaNaTerenu(ctx, sektor, area)
+		return uz(h.sredstvaNaTerenu(ctx, sektor, area))
 	}
 	skladista, err := h.izvori.Skladista(ctx, sektor, area)
 	if err != nil {
-		return nedostupna(id, "Sredstva trenutačno nisu dostupna.")
+		return uz(nedostupna(id, "Sredstva trenutačno nisu dostupna."))
 	}
 	if id == kPrometSredstva {
-		return h.prometSkladista(ctx, skladista, sektor, sad)
+		return uz(h.prometSkladista(ctx, skladista, sektor, sad))
 	}
-	return h.skladiste(ctx, skladista)
+	return uz(h.skladiste(ctx, skladista))
+}
+
+// brojSkladistaKartica je koliko kartica svake vrste skladištara osoba ima:
+// po jedna za svako područje ili sektor, bez ponavljanja, a područje unutar
+// sektora čija su sva skladišta već na kartici ne dobiva svoju
+// (upitiSkladistaDuznosti)
+func brojSkladistaKartica(u *models.User, sad time.Time) int {
+	return len(upitiSkladistaDuznosti(duznostiSkladista(u, sad)))
+}
+
+// upitKarticeSkladista je skladište (sektor i područje) po kojem se slaže
+// kartica id i naslov s područjem ili sektorom kad ih osoba ima više; nil
+// kad je dužnost istekla
+func upitKarticeSkladista(u *models.User, id string, sad time.Time) (*upitSkladista, func(KarticaNaslovne) KarticaNaslovne) {
+	upiti := upitiSkladistaDuznosti(duznostiSkladista(u, sad))
+	i := rbDuznosti(id)
+	if i >= len(upiti) {
+		return nil, naslovDuznosti(0, "")
+	}
+	oznaka := "Sektor " + upiti[i].sektor
+	if upiti[i].area != 0 {
+		oznaka = fmt.Sprintf("BP %d", upiti[i].area)
+	}
+	return &upiti[i], naslovDuznosti(len(upiti), oznaka)
 }
 
 type upitSkladista struct {
