@@ -585,22 +585,16 @@ func napomenaSada(letve []LetvaPrognoze) string {
 			polazi = append(polazi, ime+" ("+x.SadaPolaziOdKvara+")")
 		}
 	}
-	var b strings.Builder
-	if len(ranije) > 0 {
-		b.WriteString("\nU satu izdanja nisu izmjerene sve letve, pa je u retku „Sada” zadnje mjerenje. " +
-			strings.Join(ranije, "; ") + ".")
+	return recenicaPopisa("U satu izdanja nisu izmjerene sve letve, pa je u retku „Sada” zadnje mjerenje. ", ranije) +
+		recenicaPopisa("U retku „Sada” je broj od kojeg prognoza polazi, a ne potvrđeno mjerenje, za letve: ", bez) +
+		recenicaPopisa("Prognoza polazi od očitanja mjernog uređaja, a ne od mjerenja, za letve: ", polazi) +
+		recenicaPopisa("Vrijednosti mjernog uređaja prognoza ne uzima, pa je u retku „Sada” zadnje dobro očitanje. ", uredjaj)
+}
+
+// recenicaPopisa je redak napomene s popisom letava; bez letava ga nema
+func recenicaPopisa(uvod string, letve []string) string {
+	if len(letve) == 0 {
+		return ""
 	}
-	if len(bez) > 0 {
-		b.WriteString("\nU retku „Sada” je broj od kojeg prognoza polazi, a ne potvrđeno mjerenje, za letve: " +
-			strings.Join(bez, "; ") + ".")
-	}
-	if len(polazi) > 0 {
-		b.WriteString("\nPrognoza polazi od očitanja mjernog uređaja, a ne od mjerenja, za letve: " +
-			strings.Join(polazi, "; ") + ".")
-	}
-	if len(uredjaj) > 0 {
-		b.WriteString("\nVrijednosti mjernog uređaja prognoza ne uzima, pa je u retku „Sada” zadnje dobro očitanje. " +
-			strings.Join(uredjaj, "; ") + ".")
-	}
-	return b.String()
+	return "\n" + uvod + strings.Join(letve, "; ") + "."
 }
