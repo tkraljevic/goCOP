@@ -574,3 +574,13 @@ func TestZabiljezenoJutara(t *testing.T) {
 		t.Errorf("uz vodostaje iz tablice: %d i %d", *z.Najvisi, *z.Najnizi)
 	}
 }
+
+// Arhiva iz koje se jutarnji vodostaji COP-a ne daju pročitati javlja grešku,
+// da tablica ne ostane bez tih dana kao da ih nema.
+func TestDnevniArhiveBezTabliceCOP(t *testing.T) {
+	iz := izvoriJutra{arhiva: probnaArhivaNula(t, nil)} // nema tablicu očitanja
+	if _, err := iz.dnevniArhive(context.Background(), models.Station{Code: "primjerovo"}, []time.Time{danP(2, 3)}); err == nil ||
+		!strings.Contains(err.Error(), "jutarnji vodostaji COP-a iz arhive") {
+		t.Errorf("greška: %v", err)
+	}
+}
