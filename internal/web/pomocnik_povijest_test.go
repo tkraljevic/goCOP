@@ -218,12 +218,12 @@ func TestZadnjeLetve(t *testing.T) {
 	arh := arhivaPovijesti(t)
 	s, st := posluziteljPovijesti(t, arh)
 	ctx := context.Background()
-	if v := zadnjeLetve(ctx, s.stationsH, arh, st); v == nil || v.Cm != 340 || v.Izvor != "očitanja" {
+	if v, err := zadnjeLetve(ctx, s.stationsH, arh, st); err != nil || v == nil || v.Cm != 340 || v.Izvor != "očitanja" {
 		t.Errorf("novije očitanje: %+v", v)
 	}
 	staro := st
 	staro.ID = uuid.New() // bez očitanja
-	if v := zadnjeLetve(ctx, s.stationsH, arh, staro); v == nil || v.Cm != 345 || !strings.HasPrefix(v.Izvor, "arhiva") {
+	if v, err := zadnjeLetve(ctx, s.stationsH, arh, staro); err != nil || v == nil || v.Cm != 345 || !strings.HasPrefix(v.Izvor, "arhiva") {
 		t.Errorf("samo arhiva: %+v", v)
 	}
 	zatvorena, err := db.OpenDB(filepath.Join(t.TempDir(), "zatvorena.db"))
@@ -232,12 +232,13 @@ func TestZadnjeLetve(t *testing.T) {
 	}
 	zatvorena.Close()
 	s.stationsH.readingService = service.NewReadingService(repository.NewReadingRepository(zatvorena, nil), nil, nil, nil, nil)
-	if v := zadnjeLetve(ctx, s.stationsH, arh, st); v == nil || v.Cm != 345 {
-		t.Errorf("greška očitanja: %+v", v)
+	// uz grešku čitanja ostaje arhiva, a greška se javlja
+	if v, err := zadnjeLetve(ctx, s.stationsH, arh, st); err == nil || v == nil || v.Cm != 345 {
+		t.Errorf("greška očitanja: %+v, %v", v, err)
 	}
 	// letva koje nema u arhivi: zadnje očitanje
 	s2, st2 := posluziteljPovijesti(t, arh)
-	if v := zadnjeLetve(ctx, s2.stationsH, arh, models.Station{ID: st2.ID, Code: "nema-u-arhivi"}); v == nil || v.Cm != 340 {
+	if v, err := zadnjeLetve(ctx, s2.stationsH, arh, models.Station{ID: st2.ID, Code: "nema-u-arhivi"}); err != nil || v == nil || v.Cm != 340 {
 		t.Errorf("letva bez arhive s očitanjem: %+v", v)
 	}
 }
@@ -288,7 +289,7 @@ func TestZadnjeOcitanjePreskaceKvarUredjaja(t *testing.T) {
 	h.SetProvjeraKvara(func() *service.ProvjeraKvara {
 		return service.NovaProvjeraKvara(kv, nil, nil)
 	})
-	if v := zadnjeOcitanje(ctx, h, st); v == nil || v.Cm != 330 {
+	if v, err := zadnjeOcitanje(ctx, h, st); err != nil || v == nil || v.Cm != 330 {
 		t.Fatalf("uz prepoznati kvar: %+v, očekivano 330", v)
 	}
 
@@ -297,16 +298,16 @@ func TestZadnjeOcitanjePreskaceKvarUredjaja(t *testing.T) {
 	h.SetProvjeraKvara(func() *service.ProvjeraKvara {
 		return service.NovaProvjeraKvara(kvErr, nil, nil)
 	})
-	if v := zadnjeOcitanje(ctx, h, st); v != nil {
+	if v, err := zadnjeOcitanje(ctx, h, st); err != nil || v != nil {
 		t.Fatalf("uz grešku provjere: %+v, očekivano nil", v)
 	}
-	if v := zadnjeLetve(ctx, h, arh, st); v == nil || !strings.HasPrefix(v.Izvor, "arhiva") {
+	if v, err := zadnjeLetve(ctx, h, arh, st); err != nil || v == nil || !strings.HasPrefix(v.Izvor, "arhiva") {
 		t.Fatalf("zadnjeLetve uz grešku provjere: %+v", v)
 	}
 
 	// 3. Najnovije je ručno (335 cm): prolazi i kad provjera kvara ne radi
 	upisi(10*time.Minute, 335, models.ReadingSourceManual)
-	if v := zadnjeOcitanje(ctx, h, st); v == nil || v.Cm != 335 {
+	if v, err := zadnjeOcitanje(ctx, h, st); err != nil || v == nil || v.Cm != 335 {
 		t.Fatalf("najnovije ručno uz grešku provjere: %+v, očekivano 335", v)
 	}
 }
@@ -478,5 +479,43 @@ func TestProfilSadaBezMjerenja(t *testing.T) {
 	letve[0].BezMjerenja = ""
 	if p := uzduzniProfili(postaje, letve, map[string]nizPrikaza{}, izdano, nil, nil, nil, nula, jutro, nil); strings.Contains(string(p[0].Niz), `"bez"`) {
 		t.Errorf("niz bez letve bez mjerenja: %s", p[0].Niz)
+	}
+}
+
+// Letva profila čija prognoza polazi od očitanja iz kvara: oblačić to kaže
+// („prognoza polazi od …”), pa razlog dobiva i alat; letva čiji je broj
+// izračunat iz uzvodnih letvi razloga nema. Letve i brojevi su izmišljeni.
+func TestProfilRacunIzKvaraZaAlat(t *testing.T) {
+	kota := 80.0
+	postaje := map[string]models.Station{}
+	for kod, km := range map[string]string{"x-gornja": "rkm 200,0", "x-donja": "rkm 100,0"} {
+		postaje[kod] = models.Station{ID: uuid.New(), Code: kod, Name: "Letva " + kod, Watercourse: "Primjerica",
+			WatercourseCode: "primjerica", Stationing: km, ZeroDatum: &kota}
+	}
+	izdano := time.Date(2026, 10, 12, 5, 0, 0, 0, time.UTC)
+	letve := []PregledLetve{
+		{Letva: "x-gornja", Sada: map[string]float64{"vodostaj": 120}, SadaKad: izdano.Add(-3 * time.Hour),
+			Izracunato: map[string]float64{"vodostaj": 1400}, PolaziOdKvara: BezMjerenjaKvar},
+		{Letva: "x-donja", Sada: map[string]float64{"vodostaj": 300}, SadaKad: izdano.Add(-2 * time.Hour),
+			Izracunato: map[string]float64{"vodostaj": 305}},
+	}
+	jutro := Jutro{Cm: map[string]float64{"x-gornja": 120, "x-donja": 280}}
+	nula := NulaProfila{Cm: map[string]float64{"x-gornja": 110, "x-donja": 270}}
+	profili := uzduzniProfili(postaje, letve, map[string]nizPrikaza{}, izdano, nil, nil, nil, nula, jutro, nil)
+	if len(profili) != 1 {
+		t.Fatalf("%d profila", len(profili))
+	}
+	za := map[string]pomocnik.LetvaUzduznog{}
+	for _, l := range profili[0].Letve {
+		za[l.Letva] = letvaUzduznog(l)
+		if l.Letva == "x-gornja" && l.SadaIzracunato != "prognoza polazi od 1.400 cm, "+BezMjerenjaKvar {
+			t.Errorf("oblačić gornje: %q", l.SadaIzracunato)
+		}
+	}
+	if g := za["x-gornja"]; g.RacunIzKvara != BezMjerenjaKvar || g.SadaRacunCm == nil || *g.SadaRacunCm != 1400 {
+		t.Errorf("gornja za alat: razlog %q, broj %v", g.RacunIzKvara, g.SadaRacunCm)
+	}
+	if d := za["x-donja"]; d.RacunIzKvara != "" || d.SadaRacunCm == nil || *d.SadaRacunCm != 305 {
+		t.Errorf("donja za alat: razlog %q, broj %v", d.RacunIzKvara, d.SadaRacunCm)
 	}
 }

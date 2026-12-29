@@ -255,6 +255,10 @@ func (h *IzvjescaHandler) vratiSukobSektorskog(w http.ResponseWriter, r *http.Re
 	h.popuniSUnosom(r, &data, iz, izvjesca, zapisi)
 	data.ZatecenSektorsko, data.Zatekao = zatecen, verzijaIzvjesca(zatecen.UpdatedAt)
 	data.Razlike = razlikePolja(poljaSektorskogIzvjesca, zatecen, iz)
+	// dnevnik COP-a samo za prikaz, kao pri otvaranju obrasca; obrazac ga ne
+	// nosi, a spremljeno izvješće i njegov kanal razmjene ostaju kakvi jesu
+	iz.JournalID = zatecen.JournalID
+	svc.DopuniDnevnikSektorskog(r.Context(), iz)
 	data.ErrorMessage = sukob.Error()
 	w.WriteHeader(http.StatusUnprocessableEntity)
 	h.renderSektorsko(w, h.tmplSektObr, "sektorsko_form.html", data)

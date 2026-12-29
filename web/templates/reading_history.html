@@ -184,9 +184,9 @@
       {{if and $.Profil $.Profil.Spojen}}Presjek spojen iz {{len $.Profil.Sastav}} {{uzBroj (len $.Profil.Sastav) "snimke" "snimke" "snimaka"}}:
         {{range $i, $d := $.Profil.Sastav}}{{if $i}}, {{end}}{{datumHR $d.Datum}} ({{brojHRf $d.OdM 0}}–{{brojHRf $d.DoM 0}} m){{end}}
       {{else}}Presjek snimljen {{.Datum}}{{end}} ·
-      voda ucrtana po {{$.KoritoOpis}}{{if .Sustav}} · kote uz desni rub u sustavu {{.Sustav}}{{end}}</p>
+      {{with $.KoritoBezVode}}voda nije ucrtana: {{.}}{{else}}voda ucrtana po {{$.KoritoOpis}}{{end}}{{if .Sustav}} · kote uz desni rub u sustavu {{.Sustav}}{{end}}</p>
     <div class="korito-brojke">
-      <span>dubina nad dnom <strong>{{brojHRf .DubinaM 2}} m</strong></span>
+      {{if not $.KoritoBezVode}}<span>dubina nad dnom <strong>{{brojHRf .DubinaM 2}} m</strong></span>{{end}}
       {{if gt .SirinaVodeM 0.0}}<span>širina vode <strong>{{brojHRf .SirinaVodeM 0}} m</strong></span>{{end}}
       <span>dno korita <strong>{{brojHR .DnoCm}} cm</strong></span>
       <span>obale snimka <strong>{{brojHR .LijevaCm}}</strong> / <strong>{{brojHR .DesnaCm}} cm</strong></span>

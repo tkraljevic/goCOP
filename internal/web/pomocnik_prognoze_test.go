@@ -523,6 +523,8 @@ func razlogRetka(redak string) string {
 	switch {
 	case strings.HasPrefix(redak, "računa se"):
 		return ""
+	case strings.HasPrefix(redak, "vrh lanca; u ovom izdanju dalje od mjerenja ide po tuđoj prognozi"):
+		return pomocnik.BezRacunaTudiVrh
 	case strings.HasPrefix(redak, "vrh lanca;"):
 		return pomocnik.BezRacunaVrhModela
 	case strings.HasPrefix(redak, "dnevni model:"):
@@ -558,7 +560,7 @@ func TestBezRacunaKaoKartica(t *testing.T) {
 		{PregledLetve{Letva: ulaz, UlazLanca: true}, nil, pomocnik.BezRacunaVrh},
 		{PregledLetve{Letva: cilj}, nil, pomocnik.BezRacunaDnevni},
 		{PregledLetve{Letva: "x-vrh"}, vrh(1), pomocnik.BezRacunaVrhModela},
-		{PregledLetve{Letva: "x-vrh", Racuna: "vodostaj"}, vrh(2), pomocnik.BezRacunaVrhModela},
+		{PregledLetve{Letva: "x-vrh", Racuna: "vodostaj"}, vrh(2), pomocnik.BezRacunaTudiVrh},
 		{PregledLetve{Letva: "x-vrh"}, vrh(3), pomocnik.BezRacunaVrhModela},
 		{PregledLetve{Letva: "x-vrh", Racuna: "vodostaj"}, vrh(1), ""},
 		{PregledLetve{Letva: pregledna}, prenesena, ""},
