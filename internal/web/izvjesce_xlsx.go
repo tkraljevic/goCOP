@@ -152,28 +152,35 @@ func (x listLetve) osnovno(iz IzvjesceLetve) {
 	}
 }
 
+// pragovi je tablica pragova obrane; bez pragova je nema. Prag koji je kota
+// piše se samo u stupcu s kotom, da ga nitko ne pročita kao cm na letvi.
+func (x listLetve) pragovi(pragovi []PragKota) {
+	if len(pragovi) == 0 {
+		return
+	}
+	x.naslov("Pragovi obrane od poplava")
+	var rows [][]string
+	for _, p := range pragovi {
+		kote := make([]string, 0, len(p.Kote))
+		for _, k := range p.Kote {
+			kote = append(kote, brojHRf(k.Kota, 2)+" m "+k.Sustav)
+		}
+		q := ""
+		if p.Q != nil {
+			q = brojProtoka(*p.Q) + " m³/s"
+		}
+		cm := strconv.Itoa(p.Cm)
+		if models.JeKota(p.Cm) {
+			cm, kote = "", []string{p.Tekst}
+		}
+		rows = append(rows, []string{p.Naziv, cm, strings.Join(kote, "\n"), q})
+	}
+	x.tablica([]string{"Stadij", "Vodostaj (cm)", "Kota vodne plohe", "Protok"}, rows)
+}
+
 func (x listLetve) kartica(iz IzvjesceLetve) {
 	st := iz.Station
-	if len(iz.PragoviKote) > 0 {
-		x.naslov("Pragovi obrane od poplava")
-		var rows [][]string
-		for _, p := range iz.PragoviKote {
-			kote := make([]string, 0, len(p.Kote))
-			for _, k := range p.Kote {
-				kote = append(kote, brojHRf(k.Kota, 2)+" m "+k.Sustav)
-			}
-			q := ""
-			if p.Q != nil {
-				q = brojProtoka(*p.Q) + " m³/s"
-			}
-			cm := strconv.Itoa(p.Cm)
-			if models.JeKota(p.Cm) {
-				cm, kote = "", []string{p.Tekst}
-			}
-			rows = append(rows, []string{p.Naziv, cm, strings.Join(kote, "\n"), q})
-		}
-		x.tablica([]string{"Stadij", "Vodostaj (cm)", "Kota vodne plohe", "Protok"}, rows)
-	}
+	x.pragovi(iz.PragoviKote)
 	if st.ImaKotuNule() || st.ZeroDatumBaltic != nil {
 		x.naslov("Kota nule vodomjera")
 		for _, k := range st.Kote(0) {
@@ -462,6 +469,58 @@ func visinaUStupcu(tekst string, znakova int) float64 {
 	return float64(redaka)*13.5 + 5
 }
 
+// celijaVodostaja je ćelija s vodostajem u cm, prazna kad ga nema
+func celijaVodostaja(cm *int) xlsxw.Celija {
+	if cm == nil {
+		return xlsxw.T("", xlsxw.Tablica)
+	}
+	return xlsxw.N(float64(*cm), xlsxw.Tablica)
+}
+
+// celijaMjerenja je ćelija s protokom ili temperaturom, prazna kad ih nema
+func celijaMjerenja(v *float64) xlsxw.Celija {
+	if v == nil {
+		return xlsxw.T("", xlsxw.Tablica)
+	}
+	return xlsxw.N(*v, xlsxw.TablicaBroj)
+}
+
+// vodostajUStupcuCm je vodostaj očitanja za stupac s cm; kota ide u svoj stupac
+func vodostajUStupcuCm(o models.Reading) *int {
+	if o.JeKota() {
+		return nil
+	}
+	return o.LevelCm
+}
+
+// koteOcitanja su kote vode za očitanje, svaka u svom retku ćelije
+func koteOcitanja(st models.Station, o models.Reading) string {
+	if o.LevelCm == nil {
+		return ""
+	}
+	var kote []string
+	for _, k := range st.Kote(*o.LevelCm) {
+		kote = append(kote, brojHRf(k.Kota, 3)+" m "+k.Sustav)
+	}
+	return strings.Join(kote, "\n")
+}
+
+// protokPoKrivulji je protok po krivulji koja je vrijedila u vrijeme
+// očitanja; nil bez vodostaja, bez krivulje i izvan njezina raspona
+func protokPoKrivulji(krivulje []models.HQKrivulja, o models.Reading) *float64 {
+	if o.LevelCm == nil {
+		return nil
+	}
+	kr := krivuljaZa(krivulje, o.LocalTime())
+	if kr == nil {
+		return nil
+	}
+	if q, ok := kr.Protok(*o.LevelCm); ok {
+		return &q
+	}
+	return nil
+}
+
 func (x listLetve) ocitanja(iz IzvjesceLetve) {
 	naslov := "Očitanja"
 	if iz.OcitanjaOpis != "" {
@@ -505,54 +564,21 @@ func (x listLetve) ocitanja(iz IzvjesceLetve) {
 	x.l.Dodaj(zaglavlje...)
 	for _, o := range iz.Ocitanja {
 		row := []xlsxw.Celija{xlsxw.T(vrijemeXLSX(o.LocalTime()), xlsxw.TablicaTekst)}
-		if o.LevelCm != nil && !o.JeKota() {
-			row = append(row, xlsxw.N(float64(*o.LevelCm), xlsxw.Tablica))
-		} else {
-			row = append(row, xlsxw.T("", xlsxw.Tablica))
-		}
+		row = append(row, celijaVodostaja(vodostajUStupcuCm(o)))
 		if imaNizvodni {
-			if o.Level2Cm != nil {
-				row = append(row, xlsxw.N(float64(*o.Level2Cm), xlsxw.Tablica))
-			} else {
-				row = append(row, xlsxw.T("", xlsxw.Tablica))
-			}
+			row = append(row, celijaVodostaja(o.Level2Cm))
 		}
 		if kote {
-			var vrijednosti []string
-			if o.LevelCm != nil {
-				for _, k := range iz.Station.Kote(*o.LevelCm) {
-					vrijednosti = append(vrijednosti, brojHRf(k.Kota, 3)+" m "+k.Sustav)
-				}
-			}
-			row = append(row, xlsxw.T(strings.Join(vrijednosti, "\n"), xlsxw.TablicaTekst))
+			row = append(row, xlsxw.T(koteOcitanja(iz.Station, o), xlsxw.TablicaTekst))
 		}
 		if len(iz.Krivulje) > 0 {
-			q, imaQ := 0.0, false
-			if o.LevelCm != nil {
-				if kr := krivuljaZa(iz.Krivulje, o.LocalTime()); kr != nil {
-					if v, ok := kr.Protok(*o.LevelCm); ok {
-						q, imaQ = v, true
-					}
-				}
-			}
-			if imaQ {
-				row = append(row, xlsxw.N(q, xlsxw.TablicaBroj))
-			} else {
-				row = append(row, xlsxw.T("", xlsxw.Tablica))
-			}
+			row = append(row, celijaMjerenja(protokPoKrivulji(iz.Krivulje, o)))
 		}
-		for _, d := range []struct {
-			ima bool
-			v   *float64
-		}{{imaTemp, o.TempC}, {imaIzmjeren, o.FlowM3s}} {
-			if !d.ima {
-				continue
-			}
-			if d.v != nil {
-				row = append(row, xlsxw.N(*d.v, xlsxw.TablicaBroj))
-			} else {
-				row = append(row, xlsxw.T("", xlsxw.Tablica))
-			}
+		if imaTemp {
+			row = append(row, celijaMjerenja(o.TempC))
+		}
+		if imaIzmjeren {
+			row = append(row, celijaMjerenja(o.FlowM3s))
 		}
 		odakle := o.OriginLabel()
 		if odakle == "" {

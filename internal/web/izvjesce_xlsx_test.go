@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -294,5 +295,60 @@ func TestExcelHistorijataZnakPlusNaRubuVala(t *testing.T) {
 	// Stupanj koji nije dosegnut nema znak +.
 	if strings.Contains(s, "— +") {
 		t.Error("nedosegnuti stupanj ne smije dobiti znak +")
+	}
+}
+
+// U Excelu s očitanjima protok po krivulji stoji samo uz vodostaj koji je u
+// rasponu krivulje važeće tog dana; inače je ćelija prazna. Prazna je i
+// temperatura koje nema.
+func TestExcelOcitanjaProtokPoKrivulji(t *testing.T) {
+	krivulje := []models.HQKrivulja{{VrijediOd: "2026-01-01", Odsjecci: []models.HQOdsjecak{
+		{OdCm: 0, DoCm: 300, Oblik: models.OblikPotencija, P1: 10, P2: 1, P3: 1}}}}
+	cm := func(v int) *int { return &v }
+	temp := 4.5
+	jutro := time.Date(2026, 6, 1, 5, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		opis    string
+		o       models.Reading
+		protok  bool // 30 m³/s
+		ocekuje []string
+	}{
+		{"u rasponu", models.Reading{MeasuredAt: jutro, LevelCm: cm(200), TempC: &temp}, true, []string{"200", "4.5"}},
+		{"iznad krivulje", models.Reading{MeasuredAt: jutro, LevelCm: cm(301)}, false, []string{"301"}},
+		{"prije krivulje", models.Reading{MeasuredAt: jutro.AddDate(-1, 0, 0), LevelCm: cm(200)}, false, []string{"200"}},
+		{"bez vodostaja", models.Reading{MeasuredAt: jutro, TempC: &temp}, false, []string{"4.5"}},
+	} {
+		iz := probnoIzvjesce(t)
+		iz.Dio, iz.Krivulje, iz.Ocitanja = izvjesceOcitanja, krivulje, []models.Reading{c.o, {MeasuredAt: jutro, LevelCm: cm(100), TempC: &temp}}
+		tekst := strings.Split(tekstKnjigeLetve(t, iz), "\n")
+		for _, x := range append(c.ocekuje, "Protok (m³/s)", "20") { // 20 m³/s je drugi redak
+			if !slices.Contains(tekst, x) {
+				t.Errorf("%s: u Excelu nema ćelije %q", c.opis, x)
+			}
+		}
+		if ima := slices.Contains(tekst, "30"); ima != c.protok {
+			t.Errorf("%s: protok 30 m³/s u Excelu: %v", c.opis, ima)
+		}
+	}
+}
+
+// Prag upisan kao kota u Excelu stoji u stupcu s kotom, a stupac s cm je
+// prazan. Bez pragova tablice nema.
+func TestExcelPragKaoKota(t *testing.T) {
+	iz := probnoIzvjesce(t)
+	iz.Dio = izvjesceKartica
+	kota, cm := 21600, 520
+	bezNule := models.Station{Name: "Jezerce", AkumulacijaRetencija: true, Prep: models.Threshold{Cm: &kota}}
+	iz.PragoviKote = append(pragoviUKotama(bezNule), pragoviUKotama(models.Station{Name: "Brestik", Regular: models.Threshold{Cm: &cm}})...)
+	s := tekstKnjigeLetve(t, iz)
+	if !strings.Contains(s, models.PhasePrep.Label()+"\n\n216,00 m n. J. m.") || strings.Contains(s, "21600") {
+		t.Errorf("prag kao kota: %s", s)
+	}
+	if !strings.Contains(s, models.PhaseRegular.Label()+"\n520\n") {
+		t.Errorf("prag u cm: %s", s)
+	}
+	iz.PragoviKote = nil
+	if s := tekstKnjigeLetve(t, iz); strings.Contains(s, "Pragovi obrane od poplava") {
+		t.Error("bez pragova nema ni tablice")
 	}
 }
