@@ -43,6 +43,7 @@ func TestJediniceUpisaPoLetvi(t *testing.T) {
 		{"pragovi kao kota bez oznake", jezerce(bezOznake, sPragom(21350)), metri, true, "Letva nema kotu nule"},
 		{"kanal, ustava ili crpna stanica bez nule", jezerce(bezOznake), centimetri, false, ""},
 		{"obična letva s nulom", jezerce(bezOznake, sNulom(80), sPragom(400)), centimetri, false, ""},
+		{"nula u HVRS71 bez oznake sustava", jezerce(func(s *Station) { s.ZeroDatumNew = mK(209.7) }), metri, true, "Letva ima kotu nule samo u HVRS71."},
 		{"letva HEP-a", Station{Code: "gvb-izmisljena", KotaNM: true, AkumulacijaRetencija: true}, centimetri, false, ""},
 	} {
 		if j := c.st.JediniceUpisa(); !slices.Equal(j, c.jedinice) {
@@ -111,6 +112,11 @@ func TestRazinaIzUnosa(t *testing.T) {
 		{"kota na milimetar", bezNuleSt, 216.383, 3, JedinicaM, 0, "najviše dvije decimale"},
 		{"kota daleko od nule", sNulomSt, 112.5, 2, JedinicaM, 0, "bila bi −9750 cm na letvi"},
 		{"kota na letvi s uređajem bez nule", sUredjajemSt, 216.38, 2, JedinicaM, 0, "na ovoj letvi vodostaj se upisuje u cm. Letva nema kotu nule."},
+		{"cm bez nule", bezNuleSt, 638, 0, JedinicaCm, 0, "na ovoj letvi vodostaj se upisuje kao kota u m n. J. m., npr. 112,50. Letva nema kotu nule. Da možeš upisivati i centimetre na letvi"},
+		{"cm bez nule, a prag upisan", jezerce(sPragom(21350)), 638, 0, JedinicaCm, 0, "kao kota u m n. J. m., npr. 213,50."},
+		{"cm uz privremenu nulu", jezerce(bezOznake, sNulom(0)), 638, 0, JedinicaCm, 0, "vodostaj se upisuje kao kota u m n. J. m."},
+		{"kota na običnoj letvi", jezerce(bezOznake, sNulom(210)), 216.38, 2, JedinicaM, 0, "vodostaj se upisuje u cm. Kotu prima samo letva s uključenom kvačicom „Akumulacija ili retencija”."},
+		{"kota na letvi HEP-a", jezerce(letvaHEP), 216.38, 2, JedinicaM, 0, "na ovoj letvi vodostaj se upisuje u cm."},
 		{"decimale na letvi s uređajem bez nule", sUredjajemSt, 216.38, 2, JedinicaCm, 0, "samo centimetri na letvi, bez decimala, jer nema kotu nule u Trstu."},
 	} {
 		cm, err := c.st.RazinaIzUnosa(c.v, c.decimala, c.jedinica)
@@ -142,6 +148,61 @@ func TestDrugaJedinica(t *testing.T) {
 	}
 	if d := jezerce().DrugaJedinica(21638, JedinicaM); d != "" {
 		t.Errorf("bez kote nule nema drugog broja, a piše %q", d)
+	}
+}
+
+// Obrazac za ispravak kotu piše u metrima, na dvije decimale. Vodostaj u cm na
+// letvi bez kote nule nema svoje kote, pa ostaje u cm.
+func TestVodostajUMetrima(t *testing.T) {
+	for _, c := range []struct {
+		opis  string
+		st    Station
+		cm    int
+		metri string
+		ima   bool
+	}{
+		{"vodostaj uz nulu", jezerce(sNulom(210)), 638, "216,38", true},
+		{"vodostaj ispod nule", jezerce(sNulom(210)), -10, "209,90", true},
+		{"kota bez nule", jezerce(), 21630, "216,30", true},
+		{"najniža kota", jezerce(), 5000, "50,00", true},
+		{"vodostaj bez nule", jezerce(), 638, "", false},
+		{"vodostaj uz privremenu nulu", jezerce(sNulom(0)), 638, "", false},
+	} {
+		if m, ima := c.st.UMetrima(c.cm); m != c.metri || ima != c.ima {
+			t.Errorf("%s: %q, %v; treba %q, %v", c.opis, m, ima, c.metri, c.ima)
+		}
+	}
+}
+
+// Vodostaj se svugdje piše sa svojom jedinicom, a kota u metrima.
+func TestVodostajSJedinicom(t *testing.T) {
+	kota := Reading{LevelCm: cmK(21638), Jedinica: JedinicaM}
+	kota.NaPovrsinu(jezerce())
+	uCm := Reading{LevelCm: cmK(638)}
+	for _, c := range []struct{ opis, tekst, treba string }{
+		{"bez vodostaja", Reading{}.VodostajTekst(), ""},
+		{"vodostaj", uCm.VodostajTekst(), "638 cm"},
+		{"kota", kota.VodostajTekst(), "216,38 m n. J. m."},
+		{"druga strana bez vodostaja", Reading{}.Vodostaj2Tekst(), ""},
+		{"druga strana", Reading{Level2Cm: cmK(-12)}.Vodostaj2Tekst(), "-12 cm"},
+		{"druga strana kao kota", Reading{Level2Cm: cmK(21590), Jedinica2: JedinicaM}.Vodostaj2Tekst(), "215,90 m n. J. m."},
+		{"kvar uređaja na drugoj strani", Reading{Level2Cm: cmK(21590)}.Vodostaj2Tekst(), "21590 cm"},
+		{"akt bez vodostaja", Akt{}.VodostajTekst(), ""},
+		{"akt", Akt{VodostajCm: cmK(638)}.VodostajTekst(), "638 cm"},
+		{"akt s kotom", Akt{VodostajCm: cmK(21638)}.VodostajTekst(), "216,38 m n. J. m."},
+		{"najviši vodostaj", VodostajIliKota(3000), "3000 cm"},
+		{"ispod najniže kote", VodostajIliKota(4999), "4999 cm"},
+		{"najniža kota", VodostajIliKota(5000), "50,00 m n. J. m."},
+	} {
+		if c.tekst != c.treba {
+			t.Errorf("%s: %q, a treba %q", c.opis, c.tekst, c.treba)
+		}
+	}
+	if m := kota.KotaVode(); m == nil || *m != 216.38 {
+		t.Errorf("kota vode u metrima: %v", m)
+	}
+	if m := uCm.KotaVode(); m != nil {
+		t.Errorf("vodostaj u cm nije kota, a daje %v m", *m)
 	}
 }
 
