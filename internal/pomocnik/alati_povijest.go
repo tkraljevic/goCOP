@@ -11,7 +11,7 @@ import (
 	"gocop/internal/models"
 )
 
-// Alati povijesti letve i uzdužnog profila (modul Očitanja, u kojem su i
+// Alati povijesti letve, nizova arhive i uzdužnog profila (modul Očitanja, u kojem su i
 // Prognoze; plan „Pomoćnik i MCP”, PR 6). Brojke daju historijat letve i
 // stranica Prognoze istim putem kao na webu (web.PovijestPomocnika i
 // web.PrognozePomocnika); ovdje se samo čita ulaz i slaže odgovor.
@@ -29,20 +29,26 @@ type Profili interface {
 }
 
 // IzvoriPovijesti su servisi alata povijesti i profila: letve iz registra
-// (letva se zadaje id-om, šifrom ili imenom), povijest i profili
+// (letva se zadaje id-om, šifrom ili imenom), povijest i profili. Arhiva
+// daje nizove za get_archive_series; vraća nil dok na ovom računalu nije
+// otvorena. Oznake smiju biti prazne: tada vrijedi samo kvar koji je
+// arhiva već izdvojila.
 type IzvoriPovijesti struct {
 	Letve    Letve
 	Povijest Povijest
 	Profili  Profili
+	Arhiva   func() NizoviArhive
+	Oznake   OznakeKvara
 	Sat      func() time.Time // prazno: time.Now
 }
 
-// AlatiPovijesti su get_history i get_longitudinal_profile
+// AlatiPovijesti su get_history, get_archive_series i
+// get_longitudinal_profile
 func AlatiPovijesti(iz IzvoriPovijesti) []Alat {
 	if iz.Sat == nil {
 		iz.Sat = time.Now
 	}
-	return []Alat{alatGetHistory(iz), alatGetLongitudinalProfile(iz)}
+	return []Alat{alatGetHistory(iz), alatGetArchiveSeries(iz), alatGetLongitudinalProfile(iz)}
 }
 
 // ErrNemaProfila: za traženi vodotok stranica Prognoze ne crta uzdužni
@@ -124,7 +130,7 @@ func alatGetHistory(iz IzvoriPovijesti) Alat {
 		Ime: "get_history",
 		Opis: "Zovi za daleku prošlost letve: povratne vodostaje, kad je zadnji put bilo ovoliko i valove iz arhive; " +
 			"uz sadašnji vodostaj (now) stoje age_hours i stale (kasni). " +
-			"Za zadnje dane get_readings, za najviši i najniži vodostaj get_station; val iz arhive nije proglašena obrana.",
+			"Za vodostaje po danima ili satima get_archive_series, za zadnje dane get_readings, za najviši i najniži vodostaj get_station; val iz arhive nije proglašena obrana.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"station":{"type":"string","description":"šifra ili ime letve"},` +

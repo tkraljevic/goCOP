@@ -49,12 +49,15 @@ func TestPokreniPomocnika(t *testing.T) {
 	if strings.Join(imena, ",") != "search_knowledge,whoami,read_help,calculate,list_stations,get_station,get_readings,get_latest_readings,get_device_status,"+
 		"get_forecast,get_forecasts_summary,compare_forecasts,get_rain,get_snow,get_ice,"+
 		"list_sections,get_section,read_section_rows,list_structures,get_structure,get_defense_status,list_events,list_watercourses,list_areas,check_completeness,get_geometry,check_sections,"+
-		"get_history,get_longitudinal_profile,search_regulations,get_regulation_part,get_regulation_history,get_node_status,"+
+		"get_history,get_archive_series,get_longitudinal_profile,search_regulations,get_regulation_part,get_regulation_history,get_node_status,"+
 		"list_bug_reports,update_station,set_watercourse_line,correct_journal_entries,record_manual_readings,correct_station_readings" {
 		t.Errorf("alati na čvoru: %v", imena)
 	}
 	if _, ok, err := zadnjeIzdanjeServera(&web.Server{})(); ok || err != nil {
 		t.Error("izdanje prognoze bez baze prognoza")
+	}
+	if a := nizoviServera(&web.Server{})(); a != nil {
+		t.Errorf("nizovi bez otvorene arhive: %v", a) // alat tada javi da arhive nema
 	}
 	if w := p.Web(); w.MCP == nil || w.Kljucevi == nil {
 		t.Errorf("web bez MCP-a ili ključeva: %+v", w)

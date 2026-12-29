@@ -4,6 +4,12 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## Neizdano
+
+- **Pomoćnik: stari vodostaji i protoci.** Na pitanje kao „koliki je bio vodostaj u lipnju
+  2013.” pomoćnik sad pročita arhivu po danima ili satima. Kaže i odakle su vrijednosti i za
+  koje dane podatka nema.
+
 ## 0.0.100-alfa — 29. 12. 2026.
 
 Jutarnji vodostaji više letava mogu se preuzeti u jednoj Excel tablici. Na akumulacijama
