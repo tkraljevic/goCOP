@@ -5229,7 +5229,11 @@ table.akt-poveznice { margin-top: 0.75rem; }
   background: var(--md-sys-color-surface, var(--surface));
   text-align: center; font-variant-numeric: tabular-nums; line-height: 1.25;
 }
-.prog-termin-naslov { font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; }
+.prog-termin-naslov { font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; max-width: 100%; }
+.prog-termin-profil {
+  position: relative; display: block; height: 14px; font-size: 0.6875rem; line-height: 14px; font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+}
 .prog-vr { font-size: 1.375rem; font-weight: 500; line-height: 28px; white-space: nowrap; }
 .prog-nema { color: var(--text-muted); }
 .prog-oznaka { font-size: 11px; font-weight: 500; color: var(--text-muted); margin-left: 1px; }
@@ -5281,6 +5285,7 @@ table.akt-poveznice { margin-top: 0.75rem; }
   .prog-termini::-webkit-scrollbar { display: none; }
   .prog-termin { scroll-snap-align: start; gap: 2px; padding: 10px 4px; }
   .prog-termin[class*="dan-moguce-"] { padding: 9px 3px; }
+  .prog-termin-profil { height: 13px; font-size: 0.625rem; line-height: 13px; }
   .prog-oznaka { font-size: 10px; }
   .prog-vr { font-size: 1.25rem; line-height: 26px; }
   .prog-termin .prog-raspon, .prog-termin .prog-druga, .prog-termin .prog-tuda { font-size: 0.75rem; }
@@ -5380,11 +5385,13 @@ table.akt-poveznice { margin-top: 0.75rem; }
 .uzd-redak-naslov { font-size: 1rem; font-weight: 500; }
 .uzd-redak-opis { font-size: 0.75rem; color: var(--text-muted); }
 /* Odabrani stupac u kartici letve: siva ploha kao čip, a pločica s fazom
-   obrane zadrži boju faze i dobije obrub u primarnoj boji. */
+   obrane zadrži boju faze i dobije unutarnji obrub u primarnoj boji (da ga
+   vodoravno listanje na uskom zaslonu ne odreže). */
 .prog-termin.prog-odabran:not(.dan-prep, .dan-regular, .dan-emerg, .dan-crit) { background: var(--md-sys-color-ploha-odabrano); }
 .prog-termin.prog-odabran:not(.dan-prep, .dan-regular, .dan-emerg, .dan-crit) :is(.prog-termin-naslov, .prog-vr, .prog-raspon, .prog-druga) {
   color: var(--md-sys-color-naplohi-odabrano); }
-.prog-termin.prog-odabran:is(.dan-prep, .dan-regular, .dan-emerg, .dan-crit) { box-shadow: 0 0 0 2px var(--md-sys-color-primary, var(--primary)); }
+.prog-termin.prog-odabran:is(.dan-prep, .dan-regular, .dan-emerg, .dan-crit) { box-shadow: inset 0 0 0 2px var(--md-sys-color-primary, var(--primary)); }
+.prog-termin.prog-odabran:is(.dan-prep, .dan-regular, .dan-emerg) .prog-termin-profil { color: var(--md-sys-color-primary, var(--primary)); }
 @media (max-width: 599px) {
   /* sklopljen profil nije kartica: redak je sam svoja kartica, čipovi ispod */
   .uzd-profil.uzd-sklopivo:not(.uzd-puni-zaslon):not(:fullscreen) { padding: 0; border: 0; border-radius: 0; background: none; }

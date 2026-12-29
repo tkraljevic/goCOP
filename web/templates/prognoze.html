@@ -210,9 +210,10 @@
     {{if .ImaTermina}}
     <div class="prog-termini">
       {{range .Vrijednosti}}
-      <div class="prog-termin{{with .Razina}} dan-{{.}}{{end}}{{with .Moguce}} dan-moguce-{{.}}{{end}}{{if .Slabija}} prog-slabija{{end}}{{if eq (printf "%dh" .DosegH) $.Termin.Oznaka}} prog-odabran{{end}}"
+      {{$odabran := eq (printf "%dh" .DosegH) $.Termin.Oznaka}}
+      <div class="prog-termin{{with .Razina}} dan-{{.}}{{end}}{{with .Moguce}} dan-moguce-{{.}}{{end}}{{if .Slabija}} prog-slabija{{end}}{{if $odabran}} prog-odabran{{end}}"
            data-termin="{{.DosegH}}h"{{if .Slabija}} title="Ovdje je zadnje mjerenje pouzdanije od prognoze"{{else if .Moguce}} title="Gornja granica raspona doseže prag obrane"{{end}}>
-        <div class="prog-termin-naslov">+{{.DosegH}} h</div>
+        <div class="prog-termin-naslov">+{{.DosegH}} h<span class="prog-termin-profil">{{if $odabran}}<span aria-hidden="true">na profilu</span><span class="sr-only"> — odabran na profilu</span>{{end}}</span></div>
         {{if .Ima}}
           {{if .Cm}}<div class="prog-vr">{{.Cm}}{{with .Oznaka}}{{if .Tekst}}<sup class="prog-oznaka" title="{{.Naslov}}">{{.Tekst}}</sup>{{end}}{{end}}</div>{{if .CmRaspon}}<div class="prog-raspon">{{.CmRaspon}}</div>{{end}}{{end}}
           {{if .Q}}<div class="prog-druga"{{if .QRaspon}} title="protok {{.QRaspon}} m³/s"{{end}}>{{.Q}} m³/s</div>{{end}}
@@ -220,9 +221,10 @@
       </div>
       {{end}}
       {{range .Dani}}
-      <div class="prog-termin dan-{{.Razina}}{{if .Moguce}} dan-moguce-{{.Moguce}}{{end}}{{if .Slabija}} prog-slabija{{end}}{{if and .Termin (eq .Termin $.Termin.Oznaka)}} prog-odabran{{end}}"
+      {{$odabran := and .Termin (eq .Termin $.Termin.Oznaka)}}
+      <div class="prog-termin dan-{{.Razina}}{{if .Moguce}} dan-moguce-{{.Moguce}}{{end}}{{if .Slabija}} prog-slabija{{end}}{{if $odabran}} prog-odabran{{end}}"
            {{with .Termin}}data-termin="{{.}}"{{end}}{{if .Moguce}} title="Gornja granica raspona doseže prag obrane"{{end}}>
-        <div class="prog-termin-naslov">{{.Naslov}}</div>
+        <div class="prog-termin-naslov">{{.Naslov}}<span class="prog-termin-profil">{{if $odabran}}<span aria-hidden="true">na profilu</span><span class="sr-only"> — odabran na profilu</span>{{end}}</span></div>
         {{if .Cm}}<div class="prog-vr">{{.Cm}}{{with .Oznaka}}{{if .Tekst}}<sup class="prog-oznaka{{if .Upozorenje}} prog-oznaka-satna{{end}}" title="{{.Naslov}}">{{.Tekst}}</sup>{{end}}{{end}}</div>
           {{if .Raspon}}<div class="prog-raspon">{{.Raspon}}</div>{{end}}
           {{if .Q}}<div class="prog-druga"{{if .QRaspon}} title="protok {{.QRaspon}} m³/s"{{end}}>{{.Q}} m³/s</div>{{end}}
@@ -303,6 +305,23 @@
     });
   });
 
+  // postaviOznakuProfila upisuje ili briše kratki vidljivi i čitaču zaslona
+  // dostupan natpis koji objašnjava da je pločica odabrana na profilu.
+  function postaviOznakuProfila(el, jest) {
+    var natpis = el.querySelector('.prog-termin-profil');
+    if (!natpis) { return; }
+    natpis.textContent = '';
+    if (!jest) { return; }
+    var vid = document.createElement('span');
+    vid.setAttribute('aria-hidden', 'true');
+    vid.textContent = 'na profilu';
+    var citac = document.createElement('span');
+    citac.className = 'sr-only';
+    citac.textContent = ' — odabran na profilu';
+    natpis.appendChild(vid);
+    natpis.appendChild(citac);
+  }
+
   // Odabrani termin: plava crta i njezin raspon na svakom profilu, istaknuta
   // pločica istog termina u svim karticama letvi i opis u legendi. Adresa
   // pamti odabir (?dan=), da ga osvježavanje i ispis ne izgube.
@@ -322,7 +341,9 @@
       if (legenda) { legenda.textContent = ima ? 'plavo: ' + cip.dataset.opis : cip.textContent + ': za taj termin na profilu nema prognoze'; }
     });
     document.querySelectorAll('.prog-termin[data-termin]').forEach(function (el) {
-      el.classList.toggle('prog-odabran', el.dataset.termin === oznaka);
+      var jest = el.dataset.termin === oznaka;
+      el.classList.toggle('prog-odabran', jest);
+      postaviOznakuProfila(el, jest);
     });
     var adresa = new URL(window.location.href);
     if (oznaka === 'sada') { adresa.searchParams.delete('dan'); } else { adresa.searchParams.set('dan', oznaka); }
