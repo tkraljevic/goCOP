@@ -207,12 +207,31 @@ type LetvaPrognoze struct {
 	// SadaUredjaj je rečenica uz ručno očitanje u „sada” kad se mjerni
 	// uređaj s njim ne slaže (PregledLetve.UredjajNeSlaze)
 	SadaUredjaj string
+	// SadaStanjeUredjaja kaže zašto prognoza vrijednosti mjernog uređaja ne
+	// uzima, npr. da je u kvaru (PregledLetve.StanjeUredjaja)
+	SadaStanjeUredjaja string
 	// SadaOblacic i SadaIzracunatoOblacic su oblačići uz te natpise
 	// (bezMjerenjaOblacic, izracunatoOblacic).
 	SadaOblacic, SadaIzracunatoOblacic string
 	// Odvojena: letva pripada računu iz zapisa modela. Svoje Ulazi pokazuje samo
 	// na kartici, a poredak glavnih letvi po njima se ne mijenja (ulaziLanca).
 	Odvojena bool
+}
+
+// ImaNasuPrognozu javlja prikazuje li kartica letve ijednu vrijednost naše
+// prognoze, pa gumb grafa zna kad graf bez prognoze znači obrisano izdanje.
+func (l LetvaPrognoze) ImaNasuPrognozu() bool {
+	for _, v := range l.Vrijednosti {
+		if v.Ima {
+			return true
+		}
+	}
+	for _, d := range l.Dani {
+		if d.Cm != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // ulaziLanca su ulazi po kojima se slažu letve: letva iz zapisa modela nikad ne
@@ -1387,6 +1406,11 @@ type PregledLetve struct {
 	// uređaj iz istog sata javlja broj koji se od njega razlikuje više od
 	// models.NajveciIspravak (uredjajUzRucno).
 	UredjajNeSlaze string
+	// SadaRucno: u Sada je ručno očitanje.
+	SadaRucno bool
+	// StanjeUredjaja je rečenica kad je u Sada mjerenje, a vrijednosti
+	// mjernog uređaja prognoza ne uzima (stanjeUredjaja).
+	StanjeUredjaja string
 }
 
 // Pregled čita najnovije izdanje: za svaku letvu vrijednost u satu izdavanja i

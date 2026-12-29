@@ -282,6 +282,21 @@ func TestKarticaRedakOUredjaju(t *testing.T) {
 	}
 }
 
+// Kartica uz ručno očitanje kaže od kada je mjerni uređaj u kvaru.
+func TestKarticaRedakOKvaru(t *testing.T) {
+	x := LetvaPrognoze{Naziv: "Izmišljena Srednja", SadaCm: "400", SadaIzmjereno: "ručno očitanje u 10:10",
+		SadaStanjeUredjaja: "mjerni uređaj je u kvaru od 20. 9. u 0 h"}
+	html := stdhtml.UnescapeString(iscrtaj(t, "prognoze.html", PrognozePageData{
+		CurrentUser: &models.User{FullName: "P"}, ActiveNav: "prognoze", Izdano: "23.9.2026. u 11:00",
+		Tablice: []TablicaPrognoza{{Naslov: "Potok", Letve: []LetvaPrognoze{x}}}}))
+	for _, zelim := range []string{`<div class="prog-druga">ručno očitanje u 10:10</div>`,
+		`<div class="prog-druga prog-polazi">mjerni uređaj je u kvaru od 20. 9. u 0 h</div>`} {
+		if !strings.Contains(html, zelim) {
+			t.Errorf("na kartici nema %q", zelim)
+		}
+	}
+}
+
 // Lanac smije krenuti od kvara kad poslije kvara nije stiglo dobro
 // očitanje koje je lanac mogao uzeti. A: dobro očitanje je iz sata izdanja,
 // pa lanac od njega nije krenuo. B: dobro očitanje iz ranijeg sata

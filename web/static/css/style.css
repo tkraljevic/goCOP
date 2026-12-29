@@ -5231,7 +5231,11 @@ table.akt-poveznice { margin-top: 0.75rem; }
   background: var(--md-sys-color-surface, var(--surface));
   text-align: center; font-variant-numeric: tabular-nums; line-height: 1.25;
 }
-.prog-termin-naslov { font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; }
+.prog-termin-naslov { font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; max-width: 100%; }
+.prog-termin-profil {
+  position: relative; display: block; height: 14px; font-size: 0.6875rem; line-height: 14px; font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+}
 .prog-vr { font-size: 1.375rem; font-weight: 500; line-height: 28px; white-space: nowrap; }
 .prog-nema { color: var(--text-muted); }
 .prog-oznaka { font-size: 11px; font-weight: 500; color: var(--text-muted); margin-left: 1px; }
@@ -5259,6 +5263,10 @@ table.akt-poveznice { margin-top: 0.75rem; }
 .prog-graf-prostor .graf-niza { border: 0; box-shadow: none; background: none; }
 .prog-graf-poruka { margin: 8px 0 0; font-size: 0.875rem; color: var(--text-muted); }
 .prog-graf-greska { color: var(--danger); }
+.prog-graf-izdanje { margin: 0 0 8px; padding: 8px 12px; border-left: 4px solid var(--upozorenje-tehnicko-rub);
+  border-radius: 8px; background: var(--upozorenje-tehnicko-ploha); color: var(--md-sys-color-on-surface, var(--text));
+  font-size: 0.8125rem; line-height: 18px; }
+.btn.btn-sm.btn-link.prog-graf-osvjezi { border: 0; padding: 0; font: inherit; vertical-align: baseline; }
 /* Mobitel: termini u jednom redu, oko četiri vidljiva, ostali povlačenjem */
 @media (max-width: 599px) {
   .prog-kartica { padding: 14px; }
@@ -5283,6 +5291,7 @@ table.akt-poveznice { margin-top: 0.75rem; }
   .prog-termini::-webkit-scrollbar { display: none; }
   .prog-termin { scroll-snap-align: start; gap: 2px; padding: 10px 4px; }
   .prog-termin[class*="dan-moguce-"] { padding: 9px 3px; }
+  .prog-termin-profil { height: 13px; font-size: 0.625rem; line-height: 13px; }
   .prog-oznaka { font-size: 10px; }
   .prog-vr { font-size: 1.25rem; line-height: 26px; }
   .prog-termin .prog-raspon, .prog-termin .prog-druga, .prog-termin .prog-tuda { font-size: 0.75rem; }
@@ -5382,11 +5391,13 @@ table.akt-poveznice { margin-top: 0.75rem; }
 .uzd-redak-naslov { font-size: 1rem; font-weight: 500; }
 .uzd-redak-opis { font-size: 0.75rem; color: var(--text-muted); }
 /* Odabrani stupac u kartici letve: siva ploha kao čip, a pločica s fazom
-   obrane zadrži boju faze i dobije obrub u primarnoj boji. */
+   obrane zadrži boju faze i dobije unutarnji obrub u primarnoj boji (da ga
+   vodoravno listanje na uskom zaslonu ne odreže). */
 .prog-termin.prog-odabran:not(.dan-prep, .dan-regular, .dan-emerg, .dan-crit) { background: var(--md-sys-color-ploha-odabrano); }
 .prog-termin.prog-odabran:not(.dan-prep, .dan-regular, .dan-emerg, .dan-crit) :is(.prog-termin-naslov, .prog-vr, .prog-raspon, .prog-druga) {
   color: var(--md-sys-color-naplohi-odabrano); }
-.prog-termin.prog-odabran:is(.dan-prep, .dan-regular, .dan-emerg, .dan-crit) { box-shadow: 0 0 0 2px var(--md-sys-color-primary, var(--primary)); }
+.prog-termin.prog-odabran:is(.dan-prep, .dan-regular, .dan-emerg, .dan-crit) { box-shadow: inset 0 0 0 2px var(--md-sys-color-primary, var(--primary)); }
+.prog-termin.prog-odabran:is(.dan-prep, .dan-regular, .dan-emerg) .prog-termin-profil { color: var(--md-sys-color-primary, var(--primary)); }
 @media (max-width: 599px) {
   /* sklopljen profil nije kartica: redak je sam svoja kartica, čipovi ispod */
   .uzd-profil.uzd-sklopivo:not(.uzd-puni-zaslon):not(:fullscreen) { padding: 0; border: 0; border-radius: 0; background: none; }
@@ -5437,7 +5448,7 @@ table.akt-poveznice { margin-top: 0.75rem; }
   .uzd-profil.uzd-puni-zaslon .uzd-legenda, .uzd-profil:fullscreen .uzd-legenda, .uzd-profil:-webkit-full-screen .uzd-legenda { display: none; }
 }
 body.uzd-puni-zaslon-otvoren { overflow: hidden; }
-@media print { .uzd-gumbi, .uzd-termini, .uzd-redak, .prog-graf-gumb, .prog-graf-prostor .letva-razdoblje { display: none; } .prog-graf-okvir:has(> .prog-graf-prostor[hidden]) { display: none; } }
+@media print { .uzd-gumbi, .uzd-termini, .uzd-redak, .prog-graf-gumb, .prog-graf-osvjezi, .prog-graf-prostor .letva-razdoblje { display: none; } .prog-graf-okvir:has(> .prog-graf-prostor[hidden]) { display: none; } }
 .uzd-oblacic { position: absolute; z-index: 3; background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
   box-shadow: var(--shadow); padding: 0.4rem 0.6rem; font-size: 0.8rem; line-height: 1.55; pointer-events: none; white-space: nowrap; }
 .uzd-prag { fill: none; stroke-width: 1.5; stroke-dasharray: 4 3; }

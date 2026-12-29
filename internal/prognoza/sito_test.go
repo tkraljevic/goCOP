@@ -226,6 +226,12 @@ func TestProsijanoOznacenKvar(t *testing.T) {
 		t.Errorf("OznacenKvar: 8=%v 11=%v 14=%v 20=%v",
 			p.OznacenKvar(satDB(8)), p.OznacenKvar(satDB(11)), p.OznacenKvar(satDB(14)), p.OznacenKvar(satDB(20)))
 	}
+	if _, ima := p.OznakaKvaraOd(satDB(14)); ima {
+		t.Error("između oznaka nema kvara")
+	}
+	if od, ima := p.OznakaKvaraOd(satDB(20)); !ima || !od.Equal(satDB(18)) {
+		t.Errorf("otvorena oznaka od %v %v, želim 18 h", od, ima)
+	}
 }
 
 // ocitanjaDonjegBroda su očitanja Donjeg Broda iz donjiBrodUKvaru kao popis

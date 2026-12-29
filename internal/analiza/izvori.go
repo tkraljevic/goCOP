@@ -3,6 +3,8 @@ package analiza
 import (
 	"slices"
 	"strings"
+
+	"gocop/internal/arhiva"
 )
 
 // praviloIzvora pogađa izvor po imenu: točno ime, početak ili kraj imena.
@@ -31,6 +33,8 @@ func prvoPravilo(pravila []praviloIzvora, izvor, inace string) string {
 // mjerenje uživo, ovjereni niz, ručno očitanje, mjerenje, reanaliza i
 // popunjeni niz. Redoslijed odlučuje: arso-uzivo je mjerenje uživo, a ne
 // ovjereni niz. Ispravljeno nije preračun: mjereno je na istoj letvi.
+// Izvor cop nosi „izmjereno” (satni niz i srednjak), dok mu jutarnji niz
+// u kakvoca ostaje „rucno”.
 var kakvoce = []praviloIzvora{
 	{sufiksi: []string{"-kvar"}, vrijednost: "u_kvaru"},
 	{sufiksi: []string{"-ispravljeno"}, vrijednost: "ispravljeno"},
@@ -38,15 +42,37 @@ var kakvoce = []praviloIzvora{
 	{sufiksi: []string{"-uzivo"}, vrijednost: "izmjereno"},
 	{tocno: []string{"rhmz", "vituki", "vizugy-ddvizig", "ehyd", "gkd", "danubehis"},
 		prefiksi: []string{"his2000", "arso"}, vrijednost: "ovjereno"},
-	{tocno: []string{"cop", "cop-rucno"}, vrijednost: "rucno"},
-	{tocno: []string{"hep-he-dubrava", "pegelonline", "viadonau"},
+	{tocno: []string{"cop-rucno"}, vrijednost: "rucno"},
+	{tocno: []string{"cop", "hep-he-dubrava", "pegelonline", "viadonau"},
 		prefiksi: []string{"letva-", "geolux", "kisomjer-"}, vrijednost: "izmjereno"},
 	{tocno: []string{"snowgrid"}, prefiksi: []string{"openmeteo"}, vrijednost: "reanaliza"},
 	{tocno: []string{"hibrid-era5"}, vrijednost: "popunjeno"},
 }
 
-// kakvoca je vrsta podatka po izvoru; nepoznat izvor ostaje prazan.
-func kakvoca(izvor string) string { return prvoPravilo(kakvoce, izvor, "") }
+// kakvoca je vrsta podatka po izvoru i vrsti niza; nepoznat izvor ostaje
+// prazan. Izvor cop nosi „izmjereno” za satni niz (i srednjak iz njega),
+// a „rucno” za jutarnji niz; izvor cop-rucno je uvijek „rucno”.
+func kakvoca(izvor, vrsta string) string {
+	if izvor == "cop" && vrsta == "jutarnji" {
+		return "rucno"
+	}
+	return prvoPravilo(kakvoce, izvor, "")
+}
+
+const napomenaCop = "satni niz nosi oznaku izmjereno (dojavljena očitanja), a jutarnji rucno"
+
+// napomenaIzvora je napomena izvora u izvori.csv, uz pojašnjenje za izvor cop
+// da mu satni i jutarnji niz nose različitu oznaku kakvoće.
+func napomenaIzvora(i arhiva.Izvor) string {
+	n := jedanRed(i.Napomena)
+	if i.Naziv != "cop" {
+		return n
+	}
+	if n == "" {
+		return napomenaCop
+	}
+	return n + "; " + napomenaCop
+}
 
 // licence prepisuju uvjete onako kako su zapisani u programu (NOTICE,
 // napomene zadanih izvora i Pomoć). Preračun nosi uvjete niza iz kojeg je

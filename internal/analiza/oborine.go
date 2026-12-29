@@ -119,7 +119,7 @@ func (s *slaganje) oborinaTocaka(p *pisac) error {
 			return fmt.Errorf("točka %s: %w", kod, err)
 		}
 		for _, d := range dani {
-			p.red(kod, datum(d.t), d.velicina, broj(d.v), d.izvor, d.vrsta, broj(d.tocnost), kakvoca(d.izvor))
+			p.red(kod, datum(d.t), d.velicina, broj(d.v), d.izvor, d.vrsta, broj(d.tocnost), kakvoca(d.izvor, d.vrsta))
 			s.uIzvozu[d.izvor] = true
 		}
 		s.ob.dodajTocku(kod, dani, *s.u.Snijeg)

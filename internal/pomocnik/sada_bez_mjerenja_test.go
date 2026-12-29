@@ -86,6 +86,26 @@ func TestRazlikaUredjajaIRucnog(t *testing.T) {
 	}
 }
 
+// Uz uređaj koji prognoza ne uzima now_device_note kaže zašto i je li broj u
+// now_level_cm ručno očitanje.
+func TestNapomenaUredjajaUKvaru(t *testing.T) {
+	const kvar = "mjerni uređaj je u kvaru od 20. 9. u 0 h"
+	for _, s := range []struct {
+		izd   IzdanjeLetve
+		zelim string
+	}{
+		{IzdanjeLetve{}, ""},
+		{IzdanjeLetve{StanjeUredjaja: kvar, SadaRucno: true}, kvar + ", prognoza ga ne uzima, a now_level_cm je ručno očitanje"},
+		{IzdanjeLetve{StanjeUredjaja: kvar}, kvar + ", prognoza ga ne uzima, a now_level_cm je zadnje dobro mjerenje"},
+		{IzdanjeLetve{StanjeUredjaja: kvar, SadaRucno: true, UredjajNeSlaze: "uređaj javlja drugo"},
+			"uređaj javlja drugo; " + kvar + ", prognoza ga ne uzima, a now_level_cm je ručno očitanje"},
+	} {
+		if g := s.izd.napomenaUredjaja(); g != s.zelim {
+			t.Errorf("%q, želim %q", g, s.zelim)
+		}
+	}
+}
+
 // Na profilu letva bez mjerenja u terminu sada nema level_cm ni
 // threshold_reached: broj od kojeg prognoza polazi ide kao computed_cm, a
 // not_measured kaže zašto. U terminu prognoze i izmjerena letva ostaju kakve

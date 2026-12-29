@@ -214,7 +214,7 @@ func (h *DashboardHandler) kartice(r *http.Request, perms *models.UserPermission
 }
 
 // karticaKojaPostoji slaže karticu po oznaci; Snijeg u Alpama postoji samo
-// dok ima puno snijega, a Led na rijekama samo u sezoni leda dok je hladno
+// dok ima puno snijega, a Led na rijekama samo u sezoni leda kad zbroj hladnih dana krene
 func (h *DashboardHandler) karticaKojaPostoji(r *http.Request, perms *models.UserPermissions, data *DashboardViewData, id string) (KarticaNaslovne, bool) {
 	if id == kSnijeg {
 		return h.karticaSnijega(data.Modules)
