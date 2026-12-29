@@ -564,7 +564,6 @@
         Čeka tebe, Dnevnik COP-a, Nalozi koje sam dao, Vodostaji, Vrijeme, Jača kiša.</li>
       <li><strong>Glavni rukovoditelj, voditelj Glavnog centra i zamjenici</strong>: Stanje obrane,
         Čeka tebe, Vodostaji, Vrijeme, Jača kiša, Događanja, Sustav.</li>
-      <li><strong>Globalni administrator</strong>: iste kartice kao glavni rukovoditelj.</li>
       <li><strong>Ovlaštenik za praćenje ugovora A.2 i A.3</strong>: Ugovor, Čeka tebe, Nalozi,
         Vodostaji, Vrijeme, Jača kiša.</li>
       <li><strong>Izvođač</strong>: voditelj usluga ima Dnevnik radova, Nalozi, Na terenu danas i
@@ -582,7 +581,7 @@
     {{template "pomocUloga" (list "naslovna-uloga-dionica" "Naslovna rukovoditelja dionice. Prva je kartica Moje dionice sa stadijem svake dionice, a slijede Čeka tebe, Objekti na dionicama, Nalozi koje sam dao, Vodostaji, Vrijeme i Jača kiša." "Rukovoditelj dionice i zamjenik" "892")}}
     {{template "pomocUloga" (list "naslovna-uloga-dezurni" "Naslovna dežurnog operatera. Prva je kartica Moje dežurstvo, a slijede Čeka tebe, Stanje obrane sektora, Dnevnik COP-a, Vodostaji, Vrijeme i Jača kiša." "Dežurni operater" "892")}}
     {{template "pomocUloga" (list "naslovna-uloga-sektor" "Naslovna rukovoditelja sektora i voditelja COP-a. Prva je kartica Stanje obrane sektora po branjenim područjima, a slijede Čeka tebe, Dnevnik COP-a, Nalozi koje sam dao, Vodostaji, Vrijeme i Jača kiša." "Rukovoditelj sektora, voditelj COP-a i zamjenici" "892")}}
-    {{template "pomocUloga" (list "naslovna-uloga-glavni" "Naslovna glavnog rukovoditelja. Prva je kartica Stanje obrane po sektorima, a slijede Čeka tebe, Vodostaji, Vrijeme, Jača kiša, Događanja i Sustav." "Glavni rukovoditelj, voditelj Glavnog centra, zamjenici i globalni administrator" "892")}}
+    {{template "pomocUloga" (list "naslovna-uloga-glavni" "Naslovna glavnog rukovoditelja. Prva je kartica Stanje obrane po sektorima, a slijede Čeka tebe, Vodostaji, Vrijeme, Jača kiša, Događanja i Sustav." "Glavni rukovoditelj, voditelj Glavnog centra i zamjenici" "892")}}
     {{template "pomocUloga" (list "naslovna-uloga-ugovor" "Naslovna ovlaštenika za praćenje ugovora. Prva je kartica ugovora s izvođačem, a slijede Čeka tebe, Nalozi, Vodostaji, Vrijeme i Jača kiša." "Ovlaštenik za praćenje ugovora" "892")}}
     {{template "pomocUloga" (list "naslovna-uloga-izvodjac" "Naslovna voditelja usluga izvođača. Na vrhu je stanje obrane, a ispod kartice Dnevnik radova, Nalozi, Na terenu danas i Vrijeme." "Izvođač: voditelj usluga" "892")}}
     {{template "pomocUloga" (list "naslovna-uloga-izvodjac-obrana" "Naslovna rukovoditelja obrane izvođača. Na vrhu je stanje obrane područja, a ispod kartice Stanje obrane, Dnevnik radova, Nalozi, Na terenu danas, Vodostaji, Vrijeme i Jača kiša." "Izvođač: rukovoditelj obrane i zamjenik" "892")}}
@@ -1318,7 +1317,7 @@
 
     <h3 id="letva-korito">Korito i voda u njemu</h3>
     <p>Crtež korita pokazuje poprečni presjek korita na letvi, snimljen geodetski, s vodom
-      ucrtanom po zadnjem vodostaju. Presjeka nema za svaku letvu.</p>
+      ucrtanom po zadnjem dobrom očitanju. Presjeka nema za svaku letvu.</p>
     <p>Presjek se <strong>spaja iz svih snimaka</strong>. Novija snimka ima prednost svugdje gdje
       seže, a starija popunjava ono što novija ne pokriva. Gdje se snimke glatko nastavljaju,
       tako se dobiva cijela visina korita bez miješanja dna kroz godine. Snimke se prije toga
@@ -1326,12 +1325,14 @@
     <p>Crtež ima <strong>dvije osi</strong>: s jedne strane apsolutna kota, s druge vodostaj koji
       bi toj visini na letvi odgovarao. Kote se prikazuju u novom visinskom sustavu, preračunate
       iz onoga u kojem je profil snimljen. Razlika se računa iz kota nule same letve.</p>
-    <p>Na sredini vode stoji zadnje očitanje s kotom vodne plohe. Isprekidane crte su stadiji
+    <p>Na sredini vode stoji zadnje dobro očitanje s kotom vodne plohe. Kad u prikazanom razdoblju
+      dobrog očitanja nema, npr. zbog kvara mjernog uređaja, voda nije ucrtana, a ispod crteža
+      piše zašto. Isprekidane crte su stadiji
       obrane ucrtani na korito. Po njima se vidi ono što se iz brojke ne vidi: koliko korita
       ostaje iznad izvanrednog stanja. Osjenčani pojas je raspon kroz koji je voda išla u
       prikazanom razdoblju. Stacionaža se mjeri od <strong>lijeve obale</strong>.</p>
     <p>Na stranici očitanja letve ispod crteža stoji <strong>dubina nad dnom</strong>. To je
-      razlika između razine vode po zadnjem očitanju i najniže točke snimljenog presjeka. Dno
+      razlika između razine vode po zadnjem dobrom očitanju i najniže točke snimljenog presjeka. Dno
       korita i obale snimka pišu se u centimetrima na letvi, kao vodostaj.</p>
     <p><strong>Stepenica na spoju.</strong> Starija snimka popunjava samo ondje gdje se na spoju
       glatko nastavlja na već nacrtani presjek. Gdje bi na spoju nastala stepenica, više od pola
@@ -1542,7 +1543,7 @@
       označen ručno ili ga je prepoznao program. Ispod grafa piše koliko ih je. Ručna očitanja iz
       istog vremena ostaju, a u tablici se vide sva.</p>
     <p>Ispod grafa stoji <a href="#letva-korito">presjek korita</a> s vodom ucrtanom po zadnjem
-      očitanju razdoblja.</p>
+      dobrom očitanju razdoblja.</p>
 
     <h3 id="ocitanja-popis">Upis i popis očitanja</h3>
     <p>Vodostaj letve upisuje se ovim redom:</p>
