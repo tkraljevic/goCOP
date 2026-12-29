@@ -115,6 +115,9 @@ type OdgovorOcitanja struct {
 	Readings        []OcitanjeJa `json:"readings"`
 	Note            string       `json:"note,omitempty"` // napomena uz prazan, skraćen ili kvarom okrnjen popis
 	kvarNeprovjeren bool
+	// arhivirano javlja da razdoblje počinje prije nego što baza sigurno drži
+	// sva očitanja, pa ih dio može biti samo u arhivi
+	arhivirano bool
 }
 
 // SazetakJa je ono što model inače računa iz redaka, izračunato iz svih
@@ -212,6 +215,10 @@ type OcitanjeJa struct {
 	Ice string `json:"ice,omitempty"`
 }
 
+// danaUBazi je koliko dana baza sigurno drži sva očitanja. Starija javna
+// očitanja program briše čim ih preuzme arhiva, a ovaj alat arhivu ne čita.
+const danaUBazi = 90
+
 // getReadings: očitanja letve za razdoblje, kao stranica letve
 func (iz IzvoriOcitanja) getReadings(ctx context.Context, _ Korisnik, ulaz json.RawMessage) (any, error) {
 	var u upitOcitanja
@@ -231,7 +238,7 @@ func (iz IzvoriOcitanja) getReadings(ctx context.Context, _ Korisnik, ulaz json.
 		return nil, err
 	}
 	out := OdgovorOcitanja{Station: letvaKratko(*st), From: od.In(models.Zagreb), To: do.In(models.Zagreb),
-		Total: len(sva), Readings: []OcitanjeJa{}}
+		Total: len(sva), Readings: []OcitanjeJa{}, arhivirano: od.Before(iz.Sat().AddDate(0, 0, -danaUBazi))}
 	k, bez := iz.kvarLetveZa(ctx, st, od)
 	out.Summary, out.FaultExcluded, out.kvarNeprovjeren = sazetakOcitanja(sva, k)
 	for _, rd := range sva[:min(len(sva), u.granica())] {
@@ -284,14 +291,25 @@ func napomenaOcitanja(out OdgovorOcitanja) string {
 	if s := napomenaSkupaOcitanja(out); s != "" {
 		dijelovi = append(dijelovi, s)
 	}
+	if out.arhivirano && out.Total > 0 {
+		dijelovi = append(dijelovi, "Popis može biti nepotpun: "+starijeUArhivi(out.Station))
+	}
 	if s := napomenaKvaraSazetka(out); s != "" {
 		dijelovi = append(dijelovi, s)
 	}
 	return strings.Join(dijelovi, " ")
 }
 
+// starijeUArhivi kaže gdje su očitanja koja baza više ne drži
+func starijeUArhivi(l LetvaKratko) string {
+	return fmt.Sprintf("očitanja starija od %d dana su u arhivi, koju ovaj alat ne čita. Najviše i najniže vodostaje i valove daje get_history, a korisnika uputi na historijat letve: /stations/%s/historijat.", danaUBazi, l.ID)
+}
+
 // napomenaSkupaOcitanja je napomena o praznom ili skraćenom popisu očitanja.
 func napomenaSkupaOcitanja(out OdgovorOcitanja) string {
+	if out.Total == 0 && out.arhivirano {
+		return "U bazi za to razdoblje nema očitanja, ali to ne znači da podataka nema: " + starijeUArhivi(out.Station) + " Isti upit ne ponavljaj."
+	}
 	if !out.Truncated {
 		return napomenaPraznog(out.Total, "proširi razdoblje (najviše 31 dan)")
 	}
