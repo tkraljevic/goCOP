@@ -100,7 +100,7 @@ func oznaciIzvanRasponaIspravaka(redci []RedakOcitanja, letve service.LetveOcita
 			red.Greska = err.Error()
 			continue
 		}
-		if izvan := letve.IzvanRaspona(red.Novo); len(izvan) > 0 {
+		if izvan := letve.IzvanRaspona(red.Novo, &red.Staro); len(izvan) > 0 {
 			red.Greska = izvan[0].Error()
 			continue
 		}

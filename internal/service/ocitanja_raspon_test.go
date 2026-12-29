@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -43,7 +44,7 @@ func TestRucniUpisNaLetvuSKotom(t *testing.T) {
 		{19089, false, "vodostaj 19089 cm je izvan raspona: program prima od −500 do 3000 cm."},
 		{300, false, ""},
 	} {
-		err := o.rs.validate(ocitanje(akumulacija, s.cm), LetveOcitanja{{KotaNM: s.kota}})
+		err := o.rs.validate(ocitanje(akumulacija, s.cm), LetveOcitanja{{KotaNM: s.kota}}, nil)
 		if (s.greska == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), s.greska)) {
 			t.Errorf("%d cm, kota %v: %v, očekivano %q", s.cm, s.kota, err, s.greska)
 		}
@@ -98,7 +99,7 @@ func TestKotaLetveBezPostaje(t *testing.T) {
 		kota(models.Reading{}), kota(models.Reading{StationID: "nije-uuid"}), kota(models.Reading{StationID: uuid.NewString()}),
 		kota(models.Reading{StationID: o.primjerovo.ID.String()}), kota(models.Reading{StructureID: o.csProbni.ID.String()}),
 	} {
-		if izvan := o.rs.LetveOcitanja(ctx, rd).IzvanRaspona(*rd); len(izvan) != 1 {
+		if izvan := o.rs.LetveOcitanja(ctx, rd).IzvanRaspona(*rd, nil); len(izvan) != 1 {
 			t.Errorf("letva %q, objekt %q: kota prolazi", rd.StationID, rd.StructureID)
 		}
 	}
@@ -127,7 +128,7 @@ func TestKotaPrekoObjektaPoStrani(t *testing.T) {
 		{"previsok vodostaj na akumulaciji", LetveOcitanja{akumulacija, obicna}, 3001, 120, 1},
 	} {
 		rd := models.Reading{StructureID: uuid.NewString(), LevelCm: &c.gore, Level2Cm: &c.dolje}
-		if izvan := c.letve.IzvanRaspona(rd); len(izvan) != c.izvan {
+		if izvan := c.letve.IzvanRaspona(rd, nil); len(izvan) != c.izvan {
 			t.Errorf("%s: izvan raspona %v, a treba ih biti %d", c.opis, izvan, c.izvan)
 		}
 		if rd.LevelCm == nil || *rd.LevelCm != c.gore || rd.Level2Cm == nil || *rd.Level2Cm != c.dolje {
@@ -158,7 +159,7 @@ func TestZadnjaJedinicaKrozServis(t *testing.T) {
 	}
 	kota := 21638
 	rd := models.Reading{StationID: letva, LevelCm: &kota}
-	if letve := o.rs.LetveOcitanja(ctx, &rd); letve[0] != nil || len(letve.IzvanRaspona(rd)) != 1 {
+	if letve := o.rs.LetveOcitanja(ctx, &rd); letve[0] != nil || len(letve.IzvanRaspona(rd, nil)) != 1 {
 		t.Errorf("letva koja se ne da pročitati ne propušta kotu: %+v", letve)
 	}
 }
@@ -190,14 +191,44 @@ func TestProvjeraUpisaneKote(t *testing.T) {
 	letve := LetveOcitanja{jezero, jezero}
 	rd := &models.Reading{StructureID: uuid.NewString(), MeasuredAt: time.Now().Add(-time.Hour),
 		LevelCm: cmP(21638), Jedinica: models.JedinicaM, Level2Cm: cmP(21150), Jedinica2: models.JedinicaM}
-	if err := o.rs.validate(rd, letve); err != nil {
+	if err := o.rs.validate(rd, letve, nil); err != nil {
 		t.Fatal(err)
 	}
 	if *rd.LevelCm != 638 || *rd.KotaCm != 21638 || *rd.Level2Cm != 150 || *rd.Kota2Cm != 21150 {
 		t.Errorf("na letvama %d i %d, a treba 638 i 150", *rd.LevelCm, *rd.Level2Cm)
 	}
 	rd.Level2Cm, rd.Kota2Cm = cmP(3500), nil
-	if err := o.rs.validate(rd, letve); err == nil || !strings.Contains(err.Error(), "3500 cm") {
+	if err := o.rs.validate(rd, letve, nil); err == nil || !strings.Contains(err.Error(), "3500 cm") {
 		t.Errorf("nemoguć drugi vodostaj: %v", err)
+	}
+}
+
+// Uz ispravak se nepromijenjen vodostaj ne odbija ni kad ga letva više ne
+// prima, na obje strane objekta, a promijenjen se provjerava kao i dosad.
+func TestRasponNepromijenjenogVodostaja(t *testing.T) {
+	letve := LetveOcitanja{{}, {}}
+	staro := &models.Reading{StructureID: uuid.NewString(), LevelCm: cmP(21638), Level2Cm: cmP(21150)}
+	for _, c := range []struct {
+		opis        string
+		prvi, drugi *int
+		izvan       []string
+	}{
+		{"isti", cmP(21638), cmP(21150), nil},
+		{"promijenjen prvi", cmP(21640), cmP(21150), []string{models.PoljeVodostaj}},
+		{"promijenjen drugi", cmP(21638), cmP(21160), []string{models.PoljeNizvodni}},
+		{"zamijenjeni", cmP(21150), cmP(21638), []string{models.PoljeVodostaj, models.PoljeNizvodni}},
+		{"obrisani", nil, nil, nil},
+	} {
+		var polja []string
+		for _, o := range letve.IzvanRaspona(models.Reading{StructureID: staro.StructureID, LevelCm: c.prvi, Level2Cm: c.drugi}, staro) {
+			polja = append(polja, o.Polje)
+		}
+		if !slices.Equal(polja, c.izvan) {
+			t.Errorf("%s: izvan raspona %v, a treba %v", c.opis, polja, c.izvan)
+		}
+	}
+	bezVodostaja := &models.Reading{StructureID: staro.StructureID}
+	if izvan := letve.IzvanRaspona(*staro, bezVodostaja); len(izvan) != 2 {
+		t.Errorf("vodostaj dopisan u ispravku mora se provjeriti: %v", izvan)
 	}
 }

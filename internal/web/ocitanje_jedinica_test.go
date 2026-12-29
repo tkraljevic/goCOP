@@ -318,6 +318,61 @@ func TestObrazacObjektaKaoKota(t *testing.T) {
 	}
 }
 
+// Letva bez kote nule kojoj se makne kvačica akumulacije i dalje ima stara
+// očitanja s kotom. Napomena se uz njih može dopisati, i obrascem i iz
+// datoteke, a kota ostaje kakva je upisana. Nova kota se ne prima.
+func TestIspravakKotePoslijeMaknuteKvacice(t *testing.T) {
+	o := novaOkolinaPrava(t)
+	st := letvaJezerce(t, o, 0)
+	if adresa, q := o.upisiObrascem(t, ocitanjeJezerca(st, "2026-06-01T07:00", "216,38", "m")); q.Get("error") != "" {
+		t.Fatal(adresa)
+	}
+	st.AkumulacijaRetencija = false
+	if err := o.stanice.UpdateStation(t.Context(), st); err != nil {
+		t.Fatal(err)
+	}
+	rd := zadnjeOcitanjeLetve(t, o, st)
+	if s := o.obrazac(t, "/readings/edit/"+rd.ID.String()); !strings.Contains(s, `value="21638"`) || strings.Contains(s, `name="jedinica"`) {
+		t.Fatal("obrazac obične letve mora imati broj u cm, bez izbora jedinice")
+	}
+	polja := ocitanjeJezerca(st, "2026-06-01T07:00", "21638", "")
+	polja.Del("jedinica")
+	polja.Set("id", rd.ID.String())
+	polja.Set("note", "dopuna")
+	if _, q := o.upisiObrascem(t, polja); q.Get("error") != "" {
+		t.Errorf("napomena uz nepromijenjen vodostaj: %s", q.Get("error"))
+	}
+	nakon := zadnjeOcitanjeLetve(t, o, st)
+	if nakon.Note != "dopuna" || *nakon.LevelCm != 21638 || nakon.KotaCm == nil || *nakon.KotaCm != 21638 || nakon.Jedinica != models.JedinicaM {
+		t.Errorf("poslije dopune: %+v", nakon)
+	}
+
+	izDatoteke := func(cm int) string {
+		novo := nakon
+		novo.LevelCm, novo.Note = &cm, "iz datoteke"
+		redci := []RedakOcitanja{{Staro: nakon, Novo: novo, Izmjene: razlike(nakon, novo)}}
+		oznaciIzvanRasponaIspravaka(redci, service.LetveOcitanja{st}, time.Now())
+		return redci[0].Greska
+	}
+	if g := izDatoteke(21638); g != "" {
+		t.Errorf("napomena iz datoteke: %s", g)
+	}
+	if g := izDatoteke(21640); !strings.Contains(g, "21640 cm je izvan raspona") {
+		t.Errorf("nova kota iz datoteke: %q", g)
+	}
+	polja.Set("level_cm", "21640")
+	if _, q := o.upisiObrascem(t, polja); !strings.Contains(q.Get("error"), "21640 cm je izvan raspona") {
+		t.Errorf("nova kota na običnoj letvi: %v", q)
+	}
+	polja.Set("level_cm", "140")
+	if _, q := o.upisiObrascem(t, polja); q.Get("error") != "" {
+		t.Errorf("centimetri umjesto kote: %v", q)
+	}
+	if nakon = zadnjeOcitanjeLetve(t, o, st); *nakon.LevelCm != 140 || nakon.KotaCm != nil {
+		t.Errorf("poslije ispravka u cm: %+v", nakon)
+	}
+}
+
 // zalijepi šalje ispis u pregled skupnog unosa i vraća stranicu pregleda
 func (o *okolinaPrava) zalijepi(st *models.Station, ispis, jedinica string) string {
 	return naLetvi(o.h.HandleZalijepiPregled, obicniObrazac("/", url.Values{"tekst": {ispis}, "jedinica": {jedinica}}.Encode()),
