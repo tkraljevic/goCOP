@@ -156,6 +156,11 @@ func TestZadnjaJedinicaKrozServis(t *testing.T) {
 	if j := o.rs.ZadnjaJedinica(ctx, letva); j != "" {
 		t.Errorf("zatvorena baza: %q", j)
 	}
+	kota := 21638
+	rd := models.Reading{StationID: letva, LevelCm: &kota}
+	if letve := o.rs.LetveOcitanja(ctx, &rd); letve[0] != nil || len(letve.IzvanRaspona(rd)) != 1 {
+		t.Errorf("letva koja se ne da pročitati ne propušta kotu: %+v", letve)
+	}
 }
 
 // Stranica letve čita odbačene vrijednosti kroz servis
