@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -198,7 +199,71 @@ func karticeUloge(perms *models.UserPermissions) []string {
 	if i := slices.Index(out, kZaRijesiti); i > 0 && !slices.Contains(karticeZaUlogu[ulogaNaslovne(perms, time.Now())], kZaRijesiti) {
 		out = slices.Insert(slices.Delete(out, i, i+1), 0, kZaRijesiti)
 	}
+	return dodajKarticeDuznosti(out, perms, time.Now())
+}
+
+// brojDuznostiKartice: kartice koje se slažu po jednoj dužnosti, i koliko
+// osoba ima takvih dužnosti (bez ponavljanja istog područja ili ugovora).
+// Osoba s više njih dobije karticu za svaku (dodajKarticeDuznosti).
+var brojDuznostiKartice = map[string]func(*models.User, time.Time) int{
+	kPodrucje: brojPodrucjaKartica, kZadaciPodrucja: brojPodrucjaKartica, kCrpneStanice: brojPodrucjaKartica, kUstave: brojPodrucjaKartica,
+	kUgovor: brojUgovoraKartica, kNalozi: brojUgovoraKartica,
+	kDnevnikRadova: brojUslugaKartica, kNaloziOvl: brojUslugaKartica, kLjudiNaTerenu: brojUslugaKartica,
+	kSkladiste: brojSkladistaKartica, kSredstvaTeren: brojSkladistaKartica, kPrometSredstva: brojSkladistaKartica,
+}
+
+// dodajKarticeDuznosti iza svake kartice koja se slaže po dužnosti dodaje
+// istu karticu za drugu i svaku daljnju dužnost, redom kojim su upisane:
+// „podrucje@2”, „podrucje@3”. Prva ostaje bez broja, pa osobi s jednom
+// dužnošću Naslovna ostaje ista.
+func dodajKarticeDuznosti(ids []string, perms *models.UserPermissions, sad time.Time) []string {
+	var out []string
+	for _, id := range ids {
+		out = append(out, id)
+		if broj, ima := brojDuznostiKartice[id]; ima {
+			for n := 2; n <= broj(&perms.User, sad); n++ {
+				out = append(out, id+"@"+strconv.Itoa(n))
+			}
+		}
+	}
 	return out
+}
+
+// osnovaKartice je vrsta kartice bez rednog broja dužnosti
+func osnovaKartice(id string) string {
+	osnova, _, _ := strings.Cut(id, "@")
+	return osnova
+}
+
+// rbDuznosti je indeks dužnosti po kojoj se kartica slaže: 0 bez broja,
+// n-1 za „…@n”
+func rbDuznosti(id string) int {
+	_, broj, ima := strings.Cut(id, "@")
+	n, err := strconv.Atoi(broj)
+	if !ima || err != nil || n < 1 {
+		return 0
+	}
+	return n - 1
+}
+
+// duznostKartice je dužnost po kojoj se slaže kartica id iz dužnosti te
+// vrste; nil kad je u međuvremenu istekla
+func duznostKartice(svi []models.Duty, id string) *models.Duty {
+	if i := rbDuznosti(id); i < len(svi) {
+		return &svi[i]
+	}
+	return nil
+}
+
+// naslovDuznosti dopisuje naslovu kartice područje ili ugovor dužnosti kad
+// osoba ima više dužnosti te vrste; s jednom naslov ostaje kakav jest
+func naslovDuznosti(broj int, oznaka string) func(KarticaNaslovne) KarticaNaslovne {
+	return func(k KarticaNaslovne) KarticaNaslovne {
+		if broj > 1 && !strings.Contains(k.Naslov, oznaka) {
+			k.Naslov += " · " + oznaka
+		}
+		return k
+	}
 }
 
 // kartice slaže kartice Naslovne za osobu. Spore kartice dobiju samo glavu i
@@ -282,7 +347,7 @@ func ocistiPovezniceKise(p KisaNaslovne) KisaNaslovne {
 
 // kartica slaže jednu karticu po oznaci
 func (h *DashboardHandler) kartica(r *http.Request, perms *models.UserPermissions, data *DashboardViewData, id string) KarticaNaslovne {
-	switch id {
+	switch osnovaKartice(id) {
 	case kStanjeObrane:
 		return h.karticaStanja(perms, data)
 	case kDogadjanja:
@@ -292,7 +357,7 @@ func (h *DashboardHandler) kartica(r *http.Request, perms *models.UserPermission
 	case kMojeDezurstvo, kDnevnikCOP, kStanjeSektora:
 		return h.karticaDezurnog(r, perms, data, id)
 	case kPodrucje:
-		return lijenaKarticaPodrucja(perms)
+		return lijenaKarticaPodrucja(perms, id)
 	}
 	return lijenaKartica(id)
 }
@@ -375,7 +440,7 @@ var glaveKartica = map[string]KarticaNaslovne{
 
 // lijenaKartica je glava spore kartice s adresom tijela
 func lijenaKartica(id string) KarticaNaslovne {
-	k := glaveKartica[id]
+	k := glaveKartica[osnovaKartice(id)]
 	k.ID, k.Lijeno = id, "/naslovna/kartica/"+id
 	return k
 }
@@ -385,7 +450,7 @@ func lijenaKartica(id string) KarticaNaslovne {
 func (h *DashboardHandler) ShowKartica(w http.ResponseWriter, r *http.Request) {
 	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
 	id := r.PathValue("id")
-	if !slices.Contains(karticeUloge(perms), id) || glaveKartica[id].Naslov == "" {
+	if !slices.Contains(karticeUloge(perms), id) || glaveKartica[osnovaKartice(id)].Naslov == "" {
 		http.NotFound(w, r)
 		return
 	}
@@ -402,13 +467,21 @@ func (h *DashboardHandler) ShowKartica(w http.ResponseWriter, r *http.Request) {
 	_, _ = b.WriteTo(w) // greška znači samo da je preglednik otišao
 }
 
-// sporaKartica računa tijelo spore kartice
+// sporaKartica računa tijelo spore kartice; kartica druge i daljnje
+// dužnosti nosi svoju oznaku (dodajKarticeDuznosti)
 func (h *DashboardHandler) sporaKartica(r *http.Request, perms *models.UserPermissions, id string) KarticaNaslovne {
+	k := h.tijeloSporeKartice(r, perms, id)
+	k.ID = id
+	return k
+}
+
+// tijeloSporeKartice bira po vrsti kartice tko slaže njezino tijelo
+func (h *DashboardHandler) tijeloSporeKartice(r *http.Request, perms *models.UserPermissions, id string) KarticaNaslovne {
 	sad := time.Now()
-	if ulogaKartice(perms, id, sad) == uDionica && !slices.Contains(zajednickeKartice, id) {
+	if ulogaKartice(perms, osnovaKartice(id), sad) == uDionica && !slices.Contains(zajednickeKartice, id) {
 		return h.karticaRukovoditeljaDionice(r, perms, id, sad)
 	}
-	if f, ima := sporeKartice[id]; ima {
+	if f, ima := sporeKartice[osnovaKartice(id)]; ima {
 		return f(h, r, perms, id, sad)
 	}
 	return h.sustav(r.Context(), sad)

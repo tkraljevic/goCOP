@@ -83,38 +83,66 @@ func duznostIzvodjaca(u *models.User, sad time.Time, uvjet func(models.Role) boo
 	return nil
 }
 
-// duznostUsluge je dužnost po kojoj se slaže kartica dnevnika radova:
-// izvođača (voditelj usluga, rukovoditelj obrane izvođača) za njegove
-// kartice, inače ovlaštenika
-func duznostUsluge(perms *models.UserPermissions, id string, sad time.Time) *models.Duty {
-	if u := ulogaKartice(perms, id, sad); u == uUsluga || u == uIzvObrana {
-		return duznostUsluga(&perms.User, sad)
+// uslugeKartica su dužnosti izvođača po kojima se slažu njegove kartice,
+// redom kojim su upisane, a isto područje iz dviju dužnosti jednom
+func uslugeKartica(u *models.User, sad time.Time) []models.Duty {
+	vidjeno := map[int]bool{}
+	var out []models.Duty
+	for _, d := range models.VazecaZaduzenja(u.Duties, sad) {
+		if d.Role.Izvodjac() && d.AreaID != nil && d.SectorID != nil && !vidjeno[*d.AreaID] {
+			vidjeno[*d.AreaID] = true
+			out = append(out, d)
+		}
 	}
-	return duznostUgovora(&perms.User, sad)
+	return out
 }
 
-// karticaUsluga slaže spore kartice ovlaštenika i voditelja usluga
+// brojUgovoraKartica je koliko kartica Ugovor i Nalozi osoba ima
+func brojUgovoraKartica(u *models.User, sad time.Time) int { return len(duznostiUgovora(u, sad)) }
+
+// brojUslugaKartica je koliko kartica svake vrste izvođača osoba ima
+func brojUslugaKartica(u *models.User, sad time.Time) int { return len(uslugeKartica(u, sad)) }
+
+// duznostKarticeUsluge je dužnost po kojoj se slaže kartica id i naslov s
+// ugovorom ili područjem kad ih osoba ima više; nil kad je istekla
+func duznostKarticeUsluge(perms *models.UserPermissions, id string, sad time.Time) (*models.Duty, func(KarticaNaslovne) KarticaNaslovne) {
+	svi := duznostiUgovora(&perms.User, sad)
+	oznaka := func(d models.Duty) string { return fmt.Sprintf("%s · BP %d", d.Role.ProgramUgovora(), *d.AreaID) }
+	if u := ulogaKartice(perms, osnovaKartice(id), sad); u == uUsluga || u == uIzvObrana {
+		svi = uslugeKartica(&perms.User, sad)
+		oznaka = func(d models.Duty) string { return fmt.Sprintf("BP %d", *d.AreaID) }
+	}
+	d := duznostKartice(svi, id)
+	if d == nil {
+		return nil, naslovDuznosti(0, "")
+	}
+	return d, naslovDuznosti(len(svi), oznaka(*d))
+}
+
+// karticaUsluga slaže spore kartice ovlaštenika i voditelja usluga, svaku
+// po svojoj dužnosti
 func (h *DashboardHandler) karticaUsluga(r *http.Request, perms *models.UserPermissions, id string, sad time.Time) KarticaNaslovne {
 	if id == kZaRijesiti {
 		return h.zaRijesitiUgovora(r.Context(), perms, sad)
 	}
-	d := duznostUsluge(perms, id, sad)
+	d, uz := duznostKarticeUsluge(perms, id, sad)
+	id = osnovaKartice(id)
 	if d == nil || h.izvori.DnevniciUsluga == nil {
-		return nedostupna(id, "Dnevnik radova trenutačno nije dostupan.")
+		return uz(nedostupna(id, "Dnevnik radova trenutačno nije dostupan."))
 	}
 	d2, err := h.pripremiDnevnikUsluga(r.Context(), perms, *d, id, sad)
 	if err != nil {
-		return nedostupna(id, "Dnevnik radova trenutačno nije dostupan.")
+		return uz(nedostupna(id, "Dnevnik radova trenutačno nije dostupan."))
 	}
 	switch id {
 	case kUgovor:
-		return karticaUgovora(d2, sad)
+		return uz(karticaUgovora(d2, sad))
 	case kNalozi, kNaloziOvl:
-		return karticaNaloga(d2, id, sad)
+		return uz(karticaNaloga(d2, id, sad))
 	case kDnevnikRadova:
-		return karticaDnevnikaRadova(d2, sad)
+		return uz(karticaDnevnikaRadova(d2, sad))
 	}
-	return karticaLjudiNaTerenu(d2, sad)
+	return uz(karticaLjudiNaTerenu(d2, sad))
 }
 
 // zaRijesitiUgovora skuplja posao svih važećih dužnosti ovlaštenika za
