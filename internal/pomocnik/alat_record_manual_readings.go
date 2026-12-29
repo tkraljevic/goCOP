@@ -43,14 +43,17 @@ const daniIspravka = 10
 
 // ulazRucnih je ulaz alata record_manual_readings
 type ulazRucnih struct {
-	Station  string `json:"station"`
-	Readings []struct {
-		At         string   `json:"at"`
-		Cm         *int     `json:"cm"`
-		ElevationM *float64 `json:"elevation_m"` // kota vode umjesto cm
-	} `json:"readings"`
-	Observer string `json:"observer"`
+	Station  string       `json:"station"`
+	Readings []rucniUlaza `json:"readings"`
+	Observer string       `json:"observer"`
 	PotvrdaUpisa
+}
+
+// rucniUlaza je jedno očitanje iz ulaza: vodostaj u cm ili kota vode
+type rucniUlaza struct {
+	At         string   `json:"at"`
+	Cm         *int     `json:"cm"`
+	ElevationM *float64 `json:"elevation_m"`
 }
 
 // RucnoJa je jedno ručno očitanje u prijedlogu
@@ -222,37 +225,51 @@ func (iz IzvoriUpisa) procitajRucna(st *models.Station, u ulazRucnih) ([]RucnoJa
 	out := make([]RucnoJa, 0, len(u.Readings))
 	vidjena := map[time.Time]bool{}
 	for i, r := range u.Readings {
-		if r.Cm == nil && r.ElevationM == nil {
-			return nil, upita("Očitanje %d nema vodostaj: pošalji cm ili kotu vode (elevation_m). Ništa nije upisano.", i+1)
-		}
-		if r.Cm != nil && r.ElevationM != nil {
-			return nil, upita("Očitanje %d ima i cm i elevation_m; pošalji samo ono što piše u poruci. Ništa nije upisano.", i+1)
-		}
-		t, err := procitajTrenutak(r.At, false)
+		novo, err := procitajRucno(st, i+1, r, sad)
 		if err != nil {
 			return nil, err
 		}
-		t = t.UTC().Truncate(time.Minute)
-		novo, err := rucnoIzUlaza(st, r.Cm, r.ElevationM)
-		if err != nil {
-			return nil, upitaZbog(err, "Očitanje %d (%s): %s. Ništa nije upisano.", i+1, r.At, bezTocke(err))
-		}
-		novo.At = t
-		rd := models.Reading{StationID: st.ID.String(), MeasuredAt: t, LevelCm: &novo.ManualCm, Source: models.ReadingSourceManual}
-		if o := models.VrijemeIzvanRaspona(t, sad); o != nil {
-			return nil, upitaZbog(o, "Očitanje %d (%s): %s. Ništa nije upisano.", i+1, r.At, bezTocke(o))
-		}
-		if izvan := st.VrijednostiIzvanRaspona(rd); len(izvan) > 0 {
-			return nil, upitaZbog(izvan[0], "Očitanje %d (%s): %s. Ništa nije upisano.", i+1, r.At, bezTocke(izvan[0]))
-		}
-		if vidjena[t] {
+		if vidjena[novo.At] {
 			return nil, upita("Vrijeme %s je dvaput u popisu. Ništa nije upisano; pošalji svako vrijeme jednom.", r.At)
 		}
-		vidjena[t] = true
+		vidjena[novo.At] = true
 		out = append(out, novo)
 	}
 	slices.SortFunc(out, func(a, b RucnoJa) int { return a.At.Compare(b.At) })
 	return out, nil
+}
+
+// procitajRucno provjerava jedno očitanje iz ulaza; redni je njegov broj u
+// popisu, za poruku
+func procitajRucno(st *models.Station, redni int, r rucniUlaza, sad time.Time) (RucnoJa, error) {
+	if r.Cm == nil && r.ElevationM == nil {
+		return RucnoJa{}, upita("Očitanje %d nema vodostaj: pošalji cm ili kotu vode (elevation_m). Ništa nije upisano.", redni)
+	}
+	if r.Cm != nil && r.ElevationM != nil {
+		return RucnoJa{}, upita("Očitanje %d ima i cm i elevation_m; pošalji samo ono što piše u poruci. Ništa nije upisano.", redni)
+	}
+	t, err := procitajTrenutak(r.At, false)
+	if err != nil {
+		return RucnoJa{}, err
+	}
+	novo, err := rucnoIzUlaza(st, r.Cm, r.ElevationM)
+	if err != nil {
+		return RucnoJa{}, neispravnoRucno(redni, r.At, err)
+	}
+	novo.At = t.UTC().Truncate(time.Minute)
+	if o := models.VrijemeIzvanRaspona(novo.At, sad); o != nil {
+		return RucnoJa{}, neispravnoRucno(redni, r.At, o)
+	}
+	rd := models.Reading{StationID: st.ID.String(), MeasuredAt: novo.At, LevelCm: &novo.ManualCm, Source: models.ReadingSourceManual}
+	if izvan := st.VrijednostiIzvanRaspona(rd); len(izvan) > 0 {
+		return RucnoJa{}, neispravnoRucno(redni, r.At, izvan[0])
+	}
+	return novo, nil
+}
+
+// neispravnoRucno je greška uz koju piše koje očitanje iz popisa ne valja
+func neispravnoRucno(redni int, kad string, zbog error) error {
+	return upitaZbog(zbog, "Očitanje %d (%s): %s. Ništa nije upisano.", redni, kad, bezTocke(zbog))
 }
 
 // rucnoIzUlaza je jedno očitanje iz ulaza: cm na letvi ili kota vode, uz istu

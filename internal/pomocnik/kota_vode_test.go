@@ -50,8 +50,9 @@ func TestRecordManualReadingsKotaVode(t *testing.T) {
 	for _, x := range []struct{ sifra, vrijednost, poruka string }{
 		{"p-jezerce", `"cm":21638`, "izgleda kao kota vode"},
 		{"p-jezerce", `"elevation_m":638`, "je izvan raspona"},
-		{"p-jezerce", `"elevation_m":216.385`, "najviše dvije decimale"},
-		{"p-jezerce", `"cm":638,"elevation_m":216.38`, "ima i cm i elevation_m"},
+		{"p-jezerce", `"elevation_m":216.385`, "): kota vode upisuje se s najviše dvije decimale, npr. 216,39. Ništa nije upisano."},
+		{"p-jezerce", `"cm":638,"elevation_m":216.38`, "Očitanje 1 ima i cm i elevation_m; pošalji samo ono što piše u poruci. Ništa nije upisano."},
+		{"p-jezerce", `"cm":3500`, "vodostaj 3500 cm"},
 		{"p-jezerce-2", `"cm":638`, "vodostaj se upisuje kao kota"},
 		{"p-ravnica", `"elevation_m":216.38`, "Kotu prima samo letva s uključenom kvačicom"},
 	} {
