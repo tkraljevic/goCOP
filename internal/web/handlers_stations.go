@@ -995,6 +995,8 @@ func (f stationForm) primijeniKarticu(st *models.Station) {
 	st.Emergency = pragIzUnosa(za, st.Emergency, f.Emergency)
 	st.State = pragIzUnosa(za, st.State, f.State)
 	st.Record = zadrziPrag(st.Record, f.Record)
+	*st = st.ZaKnjigu() // pragovi po koti nule iz obrasca, a ne po prijašnjoj
+	st.PreracunajPragove()
 	st.Extremes = parseExtremes(f.Extremes)
 	st.ZeroDatumBaltic = zadrziBroj(st.ZeroDatumBaltic, f.ZeroDatumBaltic, 3)
 	st.ZeroDatumBalticSystem = strings.TrimSpace(f.ZeroDatumBalticSystem)
@@ -1252,12 +1254,8 @@ func parseThresholdInput(value string) models.Threshold {
 }
 
 // pragIzUnosa čita prag obrane letve st. Na letvi koja smije primiti kotu
-// prag upisan u m n. J. m. sprema se kao cm na letvi, a bez kote nule kao kota
-// u cm. Nedirnuto polje ostavlja prag kakav jest.
+// prag upisan u m n. J. m. sprema se kao kota u cm, i kad letva ima kotu nule.
 func pragIzUnosa(st models.Station, stari models.Threshold, unos string) models.Threshold {
-	if strings.TrimSpace(unos) == stari.ZaPolje() {
-		return stari
-	}
 	if v, uMetrima, ok := brojPraga(unos); ok && uMetrima && st.PragUKoti() {
 		if cm, err := st.PragIzUnosa(v, uMetrima); err == nil {
 			unos = strconv.Itoa(cm)
@@ -1269,14 +1267,18 @@ func pragIzUnosa(st models.Station, stari models.Threshold, unos string) models.
 // zadrziPrag čita prag iz obrasca, a da ne izgubi ono što obrazac ne prikazuje.
 // Polje pokazuje samo broj, a uz njega u zapisu može stajati i opis (datum,
 // izvor). Spremanje šalje sva polja, pa bi isti broj inače pregazio opis. Upis
-// koji počinje istim brojem mijenja samo opis, a broj ostaje.
+// koji počinje istim brojem mijenja samo opis, a broj ostaje. Nedirnuto polje
+// ostavlja prag kakav jest.
 func zadrziPrag(stari models.Threshold, unos string) models.Threshold {
+	if strings.TrimSpace(unos) == stari.ZaPolje() {
+		return stari
+	}
 	novi := parseThresholdInput(unos)
 	if stari.Cm == nil {
 		return novi
 	}
 	if novi.Cm != nil {
-		if *novi.Cm == *stari.Cm {
+		if *novi.Cm == *stari.UKnjizi() {
 			return stari
 		}
 		return novi

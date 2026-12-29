@@ -12,9 +12,9 @@ import (
 	"gocop/internal/models"
 )
 
-// Kvačica „Akumulacija ili retencija” i pragovi upisani kao kota: bez kote
-// nule sprema se kota, s njom cm na letvi, a raniji pragovi vrijede i poslije
-// upisane nule. Zahtjev bez kvačice ne mijenja je.
+// Kvačica „Akumulacija ili retencija” i pragovi upisani kao kota: sprema se
+// kota, a uz kotu nule prag je po njoj u cm na letvi, i kad se nula poslije
+// ispravi. Zahtjev bez kvačice ne mijenja je.
 func TestKvacicaAkumulacijeIPragoviUKoti(t *testing.T) {
 	l := novaLetvaSPravima(t)
 	h := NewStationsHandler(l.stations, nil)
@@ -73,6 +73,16 @@ func TestKvacicaAkumulacijeIPragoviUKoti(t *testing.T) {
 	if st = l.ucitaj(t); prag(st.Prep) != 638 || prag(st.Regular) != 750 || prag(st.Emergency) != 820 {
 		t.Errorf("cm i kota zajedno: %d, %d, %d", prag(st.Prep), prag(st.Regular), prag(st.Emergency))
 	}
+	polja := url.Values{"zero_datum": {"210,500"}, "prep": {st.Prep.ZaPolje()}, "regular": {st.Regular.ZaPolje()}, "emergency": {st.Emergency.ZaPolje()}}
+	uspjelo("ispravljena nula", posalji(polja))
+	if st = l.ucitaj(t); st.Regular.ZaPolje() != "217,50" || prag(st.Prep) != 638 || prag(st.Regular) != 700 || prag(st.Emergency) != 820 {
+		t.Errorf("ispravljena nula: %d, %d (%s), %d; mijenja se samo prag upisan kao kota", prag(st.Prep), prag(st.Regular), st.Regular.ZaPolje(), prag(st.Emergency))
+	}
+	uspjelo("cm umjesto kote", posalji(url.Values{"zero_datum": {"210,000"}, "prep": {"+638"}, "regular": {"750"}, "emergency": {"820"}}))
+	if st = l.ucitaj(t); st.Regular.ZaPolje() != "+750" {
+		t.Errorf("prag upisan u cm preko kote: u polju %q", st.Regular.ZaPolje())
+	}
+	uspjelo("kota natrag", posalji(url.Values{"zero_datum": {"210,000"}, "prep": {"+638"}, "regular": {"217,50"}, "emergency": {"820"}}))
 	for unos, zeli := range map[string]string{
 		"216,3":  "mora biti viši od praga za pripremno stanje (638 cm)",
 		"21750":  "Kotu upiši u metrima, npr. 217,50",

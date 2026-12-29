@@ -547,8 +547,10 @@ func (s *ReadingService) postajaOcitanja(ctx context.Context, stationID string) 
 
 // validate provjerava očitanje iz obrasca. Raspon vremena i vrijednosti je
 // zajednički sa svim ostalim putovima upisa (models, Odluke (8. 10. 2026.),
-// pitanje 21), a raspon vodostaja ovisi o letvama očitanja.
+// pitanje 21), a raspon vodostaja ovisi o letvama očitanja. Upisana kota se
+// prije toga preračuna u vodostaj na letvi.
 func (s *ReadingService) validate(rd *models.Reading, letve LetveOcitanja) error {
+	letve.NaPovrsinu(rd)
 	if (rd.StationID == "") == (rd.StructureID == "") {
 		return fmt.Errorf("očitanje mora pripadati ili letvi ili objektu")
 	}
@@ -707,6 +709,16 @@ func (s *ReadingService) letvaPoOznaci(ctx context.Context, oznaka string) *mode
 		return nil
 	}
 	return st
+}
+
+// NaPovrsinu preračuna vodostaje upisane kao kota za letve na kojima stoje.
+func (l LetveOcitanja) NaPovrsinu(rd *models.Reading) {
+	if l[0] != nil {
+		rd.NaPovrsinu(*l[0])
+	}
+	if l[1] != nil {
+		rd.NaPovrsinu2(*l[1])
+	}
 }
 
 // IzvanRaspona su vrijednosti očitanja izvan raspona. Kota vode prolazi samo

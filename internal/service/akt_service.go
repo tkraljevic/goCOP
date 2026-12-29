@@ -202,9 +202,10 @@ type ZahtjevAkta struct {
 	// u to vrijeme ne pokazuje dobro; imaju prednost pred OcitanjeID
 	RucniCm  *int
 	RucnoKad time.Time
-	// RucnaJedinica je jedinica u kojoj je RucniCm upisan (models.Reading.Jedinica),
-	// na letvi koja smije primiti kotu
+	// RucnaJedinica i RucnaKota su jedinica u kojoj je RucniCm upisan i upisana
+	// kota (models.Reading.Jedinica i KotaCm), na letvi koja smije primiti kotu
 	RucnaJedinica string
+	RucnaKota     *int
 	// PrekidaAktID je akt o uspostavi koji prekid stavlja izvan snage;
 	// prazno = akti istog stupnja, po bilo kojem vodomjeru, koji na
 	// dionicama prekida još traju

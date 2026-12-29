@@ -29,10 +29,10 @@ func TestPragIzUnosa(t *testing.T) {
 		{"kota u cm na običnoj letvi", obicna, 21350, false, 0, "a to izgleda kao kota vode. Prag se uspoređuje s vodostajem na letvi, pa po koti nema stadija obrane: " +
 			uCm + ". Kotu prima samo letva s uključenom kvačicom „Akumulacija ili retencija”"},
 
-		{"kota na akumulaciji s nulom", sNulomSt, 213.5, true, 350, ""},
-		{"kota ispod nule", sNulomSt, 209.8, true, -20, ""},
+		{"kota na akumulaciji s nulom", sNulomSt, 213.5, true, 21350, ""},
+		{"kota ispod nule", sNulomSt, 209.8, true, 20980, ""},
 		{"cm na akumulaciji s nulom", sNulomSt, 350, false, 350, ""},
-		{"najviši vodostaj", sNulomSt, 240, true, 3000, ""},
+		{"najviši vodostaj", sNulomSt, 240, true, 24000, ""},
 		{"kota iznad najvišeg vodostaja", sNulomSt, 240.01, true, 0, "a to bi bilo 3001 cm na letvi, što nije moguće. Provjeri broj i kotu nule letve (210,00 m n. J. m.)"},
 		{"kota daleko ispod nule", sNulomSt, 112.5, true, 0, "a to bi bilo −9750 cm na letvi, što nije moguće. Provjeri broj i kotu nule letve (210,00 m n. J. m.)"},
 		{"kota u cm uz nulu", sNulomSt, 21350, false, 0, "a to izgleda kao kota vode. Kotu upiši u metrima, npr. 213,50"},
@@ -98,6 +98,11 @@ func TestPragZaPolje(t *testing.T) {
 		if p := prag.ZaPolje(); p != treba {
 			t.Errorf("polje %q, a treba %q", p, treba)
 		}
+	}
+	uzNulu := jezerce(sNulom(210), sPragom(21350))
+	uzNulu.PreracunajPragove()
+	if *uzNulu.Prep.Cm != 350 || uzNulu.Prep.ZaPolje() != "213,50" {
+		t.Errorf("uz nulu prag je %d cm, u polju %q; treba 350 i 213,50", *uzNulu.Prep.Cm, uzNulu.Prep.ZaPolje())
 	}
 }
 

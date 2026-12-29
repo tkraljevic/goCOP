@@ -42,6 +42,7 @@ type stranaObjekta struct {
 	broj      int
 	letva     string          // letva objekta za tu stranu; prazno kad je nema
 	cm        *int            // vodostaj iz obrasca
+	kota      *int            // upisana kota (models.Reading.KotaCm)
 	jedinica  string          // u čemu je upisan (models.Reading.Jedinica)
 	naLetvi   *models.Reading // očitanje letve već upisano preko objekta
 	naObjektu bool            // vodostaj je dosad stajao na objektu
@@ -80,8 +81,8 @@ func straneObjekta(ctx context.Context, tx *sql.Tx, rd, staro *models.Reading) (
 	if err != nil && err != sql.ErrNoRows {
 		return [2]stranaObjekta{}, err
 	}
-	strane := [2]stranaObjekta{{broj: prvaStrana, letva: gore, cm: rd.LevelCm, jedinica: rd.Jedinica},
-		{broj: drugaStrana, letva: dolje, cm: rd.Level2Cm, jedinica: rd.Jedinica2}}
+	strane := [2]stranaObjekta{{broj: prvaStrana, letva: gore, cm: rd.LevelCm, kota: rd.KotaCm, jedinica: rd.Jedinica},
+		{broj: drugaStrana, letva: dolje, cm: rd.Level2Cm, kota: rd.Kota2Cm, jedinica: rd.Jedinica2}}
 	if staro != nil {
 		strane[0].naObjektu, strane[1].naObjektu = staro.LevelCm != nil, staro.Level2Cm != nil
 	}
@@ -164,8 +165,8 @@ func (r *ReadingRepository) prepisi(ctx context.Context, tx *sql.Tx, rd *models.
 	if err != nil {
 		return nil, err
 	}
-	if staro != nil { // upisana kota ostaje dok se vodostaj ne promijeni
-		rd.StationID, rd.KotaCm = staro.StationID, staro.KotaCm
+	if staro != nil {
+		rd.StationID, rd.KotaCm = staro.StationID, iliStaraKota(rd.KotaCm, staro)
 	}
 	if err := naPovrsinu(ctx, tx, rd); err != nil {
 		return nil, err
@@ -201,11 +202,17 @@ func (r *ReadingRepository) upisiStranu(ctx context.Context, tx *sql.Tx, objekt 
 		return r.obrisiVezana(ctx, tx, idPrekoObjekta(objekt.ID, s.broj))
 	}
 	o := vodostajNaLetvi(objekt, idPrekoObjekta(objekt.ID, s.broj), s.letvaUpisa(), s.cm)
-	o.PrekoObjekta, o.Jedinica = objekt.StructureID, s.jedinica
-	if s.naLetvi != nil { // upisana kota ostaje dok se vodostaj ne promijeni
-		o.KotaCm = s.naLetvi.KotaCm
-	}
+	o.PrekoObjekta, o.Jedinica, o.KotaCm = objekt.StructureID, s.jedinica, iliStaraKota(s.kota, s.naLetvi)
 	return r.upisiNaLetvu(ctx, tx, &o)
+}
+
+// iliStaraKota je kota iz izmjene, a kad je izmjena ne nosi, ona koju očitanje
+// već ima: upisana kota ostaje dok se vodostaj ne promijeni (Reading.NaPovrsinu).
+func iliStaraKota(kota *int, staro *models.Reading) *int {
+	if kota != nil || staro == nil {
+		return kota
+	}
+	return staro.KotaCm
 }
 
 // vodostajNaLetvi je očitanje letve s vodostajem cm iz očitanja objekta: isto
@@ -335,7 +342,7 @@ func postaviSLetava(rd *models.Reading, vodostaji map[string]vodostajLetve) {
 		rd.LevelCm, rd.KotaCm, rd.KotaVrijedi, rd.Jedinica = v.cm, v.kota, v.kotaVrijedi, v.jedinica
 	}
 	if v, ok := vodostaji[idPrekoObjekta(rd.ID, drugaStrana).String()]; ok {
-		rd.Level2Cm, rd.Jedinica2 = v.cm, v.jedinica
+		rd.Level2Cm, rd.Kota2Cm, rd.Jedinica2 = v.cm, v.kota, v.jedinica
 	}
 }
 

@@ -18,15 +18,15 @@ func (o *okolinaRegistara) jezerce(t *testing.T, sifra string, nula *float64) *m
 		AkumulacijaRetencija: true, ZeroDatum: nula})
 }
 
-// Poruka čuvara jezera ima kotu vode: alat je sprema kao cm na letvi, a bez
-// kote nule kao kotu. Kriva jedinica se odbije, a isto očitanje poslano drugi
+// Poruka čuvara jezera ima kotu vode: alat je upiše kao kotu, a u prijedlogu
+// pokaže vodostaj na letvi. Kriva jedinica se odbije, a isto očitanje poslano drugi
 // put u centimetrima ne upisuje se ponovno.
 func TestRecordManualReadingsKotaVode(t *testing.T) {
 	o := novaOkolinaRegistara(t)
 	s := o.servisRucnih(t, nil)
 	k := upisniKorisnik(korisnik("admin", true))
 	jutro := time.Now().Truncate(time.Minute).Add(-3 * time.Hour)
-	o.jezerce(t, "p-jezerce", new(210.0))
+	sNulom := o.jezerce(t, "p-jezerce", new(210.0))
 	bezNule := o.jezerce(t, "p-jezerce-2", nil)
 
 	ulaz := func(sifra, vrijednost string) string {
@@ -61,7 +61,11 @@ func TestRecordManualReadingsKotaVode(t *testing.T) {
 		}
 	}
 
-	rds, err := o.ocitanja.List(context.Background(), repository.ReadingFilter{StationID: bezNule.ID.String()})
+	rds, err := o.ocitanja.List(context.Background(), repository.ReadingFilter{StationID: sNulom.ID.String()})
+	if err != nil || len(rds) != 1 || *rds[0].LevelCm != 638 || *rds[0].ZaKnjigu().LevelCm != 21638 || rds[0].Jedinica != models.JedinicaM {
+		t.Errorf("uz kotu nule mora ostati upisana kota: %+v, %v", rds, err)
+	}
+	rds, err = o.ocitanja.List(context.Background(), repository.ReadingFilter{StationID: bezNule.ID.String()})
 	if err != nil || len(rds) != 1 {
 		t.Fatal(rds, err)
 	}

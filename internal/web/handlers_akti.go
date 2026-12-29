@@ -785,20 +785,33 @@ func rucnoOcitanje(z *service.ZahtjevAkta, st *models.Station, f url.Values) err
 	if cm == "" {
 		return nil
 	}
-	var v int
-	var err error
-	if st != nil && st.UpisujeKotu() {
-		if v, z.RucnaJedinica, err = vodostajIzUnosa(*st, cm, f.Get("vodostaj_jedinica"), nil); err != nil {
-			return err
-		}
-	} else if v, err = strconv.Atoi(strings.TrimSpace(strings.TrimSuffix(cm, "cm"))); err != nil {
-		return fmt.Errorf("vodostaj „%s” nije cijeli broj centimetara", cm)
+	rd, err := rucnoNaLetvi(st, cm, f.Get("vodostaj_jedinica"))
+	if err != nil {
+		return err
 	}
-	z.RucniCm = &v
+	z.RucniCm, z.RucnaKota, z.RucnaJedinica = rd.LevelCm, rd.KotaCm, rd.Jedinica
 	if t, err := vrijemeIzPolja(f.Get("vodostaj_kad")); err == nil {
 		z.RucnoKad = t
 	}
 	return nil
+}
+
+// rucnoNaLetvi je rukom upisan vodostaj na letvi st: vodostaj u cm, a uz njega
+// jedinica i upisana kota kad letva kotu smije primiti
+func rucnoNaLetvi(st *models.Station, upisano, jedinica string) (rd models.Reading, err error) {
+	var v int
+	if st == nil || !st.UpisujeKotu() {
+		if v, err = strconv.Atoi(strings.TrimSpace(strings.TrimSuffix(upisano, "cm"))); err != nil {
+			return rd, fmt.Errorf("vodostaj „%s” nije cijeli broj centimetara", upisano)
+		}
+		return models.Reading{LevelCm: &v}, nil
+	}
+	if v, jedinica, err = vodostajIzUnosa(*st, upisano, jedinica, nil); err != nil {
+		return rd, err
+	}
+	rd = models.Reading{LevelCm: &v, Jedinica: jedinica}
+	rd.NaPovrsinu(*st)
+	return rd, nil
 }
 
 // letvaAkta je letva akta, da se zna u kojoj se jedinici upisuje vodostaj; nil
@@ -963,7 +976,7 @@ func (h *AktiHandler) upisiRucnoOcitanje(ctx context.Context, perms *models.User
 		return ""
 	}
 	cm := *z.RucniCm
-	rd := &models.Reading{StationID: z.StationID, MeasuredAt: z.RucnoKad.UTC(), LevelCm: &cm, Jedinica: z.RucnaJedinica, Source: models.ReadingSourceManual,
+	rd := &models.Reading{StationID: z.StationID, MeasuredAt: z.RucnoKad.UTC(), LevelCm: &cm, KotaCm: z.RucnaKota, Jedinica: z.RucnaJedinica, Source: models.ReadingSourceManual,
 		Observer: u.FullName, Note: "upisano uz nacrt akta"}
 	if err := h.ocitanja.Create(ctx, perms, rd); err != nil {
 		return "Vodostaj nije upisan u Očitanja: " + err.Error() + ". "

@@ -121,6 +121,27 @@ func TestIspravakNecitljivogOcitanja(t *testing.T) {
 	})
 }
 
+// Ispravak preuzetog očitanja s kotom i njegovo vraćanje čitaju letvu: kad se
+// ne da pročitati, sve ostaje kako je bilo.
+func TestIspravakKoteBezLetve(t *testing.T) {
+	c := noviCvor(t, "cop-proba-a")
+	st := jezerceNa(t, c)
+	rd := ocitanjeJezerca(t, c, st.ID, 21638, func(r *models.Reading) { r.Source, r.Origin = models.ReadingSourceImport, "proba" })
+	repo := NewReadingRepository(c.db, c.rec)
+	nova := 21640.0
+	ispravi := func(stara float64, nova *float64) error {
+		return repo.IspraviPreuzeta(ctxRaz, IspravakOcitanja{Radnja: RadnjaZamijeni, Uvjet: UvjetSve},
+			[]StavkaIspravka{{ID: rd.ID.String(), Letva: st.Code, Kad: rd.MeasuredAt, Stara: stara, Nova: nova}}, "p-proba", time.Now())
+	}
+	nuzno(t, ispravi(21638, &nova))
+	pokvariLetvu(t, c.db, st.ID.String())
+	ostaloIsto(t, "ispravak", c.db, "letva očitanja: ", func() error { return ispravi(21640, &nova) })
+	ostaloIsto(t, "vraćanje", c.db, "letva očitanja: ", func() error {
+		_, _, err := repo.PlanVracanja(ctxRaz, []LetvaIspravka{{ID: st.ID.String(), Sifra: st.Code}}, kadJezerce.Add(-time.Hour), kadJezerce.Add(time.Hour), false, "")
+		return err
+	})
+}
+
 // Kota nule i preračunata očitanja upisuju se zajedno: kad preračun ne prođe,
 // ni letva ne dobije nulu.
 func TestNulaSeNeUpisujeBezPreracuna(t *testing.T) {

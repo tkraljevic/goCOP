@@ -17,12 +17,18 @@ import (
 
 // naPovrsinu preračuna vodostaj očitanja za letvu na kojoj stoji. Letva se
 // čita samo kad je upisana kota, pa ostala očitanja ne plaćaju upit.
-func naPovrsinu(ctx context.Context, tx *sql.Tx, rd *models.Reading) error {
-	if rd.KotaCm == nil && (rd.LevelCm == nil || !models.JeKota(*rd.LevelCm)) || rd.StationID == "" {
+func naPovrsinu(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, rd *models.Reading) error {
+	switch {
+	case rd.StationID == "":
 		rd.KotaCm, rd.KotaVrijedi = nil, false
 		return nil
+	case rd.KotaCm == nil && (rd.LevelCm == nil || !models.JeKota(*rd.LevelCm)):
+		rd.NaPovrsinu(models.Station{}) // vodostaj u cm ne ovisi o letvi
+		return nil
 	}
-	st, err := getStationTx(ctx, tx, rd.StationID)
+	st, err := getStationTx(ctx, q, rd.StationID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("letva očitanja: %w", err)
 	}
@@ -30,9 +36,11 @@ func naPovrsinu(ctx context.Context, tx *sql.Tx, rd *models.Reading) error {
 	return nil
 }
 
-// kotaUzVodostaj je upisana kota u UPDATE-u kojem je novi vodostaj ?1: ostaje
-// uz isti vodostaj, a promijenjen je zamijeni.
-const kotaUzVodostaj = `CASE WHEN level_cm IS ?1 THEN kota_cm END`
+// kotaUzVodostaj postavi upisanu kotu i jedinicu u UPDATE-u ispravka mjernog
+// uređaja, kojem je novi vodostaj ?1 u cm: ostaju uz isti vodostaj, a
+// promijenjen ih zamijeni.
+const kotaUzVodostaj = `jedinica = CASE WHEN kota_cm IS NOT NULL AND level_cm IS NOT ?1 THEN '` + models.JedinicaCm + `' ELSE jedinica END,
+		kota_cm = CASE WHEN level_cm IS ?1 THEN kota_cm END`
 
 // preracunajOcitanja uskladi vodostaje upisane kao kota s kotom nule letve
 // id: s nulom u Trstu to su centimetri na letvi, bez nje kota. Verzije ne

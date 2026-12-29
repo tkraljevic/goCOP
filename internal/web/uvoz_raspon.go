@@ -36,8 +36,8 @@ func oznaciIzvanRasponaUnosa(redci []ZalijepljenoOcitanje, kota bool, sada time.
 }
 
 // procitajJedinicuUnosa čita vodostaje skupnog unosa na letvi koja smije
-// primiti kotu: svi su u jedinici odabranoj uz ispis, a pregled pokazuje što
-// se sprema. Excel kotu 216,00 zna zapisati kao 216, pa je cijeli broj kota
+// primiti kotu: svi su u jedinici odabranoj uz ispis, a pregled pokazuje
+// vodostaj na letvi. Excel kotu 216,00 zna zapisati kao 216, pa je cijeli broj kota
 // kad drugi redci imaju decimale.
 func procitajJedinicuUnosa(redci []ZalijepljenoOcitanje, st models.Station, jedinica string, sada time.Time) {
 	koteSDecimalama := jedinica == models.JedinicaM && slices.ContainsFunc(redci, func(r ZalijepljenoOcitanje) bool { return decimalaU(r.Upisano) > 0 })
@@ -52,8 +52,9 @@ func procitajJedinicuUnosa(redci []ZalijepljenoOcitanje, st models.Station, jedi
 	}
 }
 
-// uJedinici preračuna vodostaj retka upisan u zadanoj jedinici u ono što se
-// sprema na letvu st. koteSDecimalama znači da ispis kote piše s decimalama.
+// uJedinici čita vodostaj retka upisan u zadanoj jedinici na letvi st: kotu
+// zapamti za upis, a uz nju izračuna vodostaj na letvi. koteSDecimalama znači
+// da ispis kote piše s decimalama.
 func (red *ZalijepljenoOcitanje) uJedinici(st models.Station, jedinica string, koteSDecimalama bool, sada time.Time) error {
 	if o := models.VrijemeIzvanRaspona(red.Kad, sada); o != nil {
 		return o
@@ -66,8 +67,10 @@ func (red *ZalijepljenoOcitanje) uJedinici(st models.Station, jedinica string, k
 	if err != nil {
 		return err
 	}
-	red.Vrijedi = float64(cm)
-	if izvan := st.VrijednostiIzvanRaspona(models.Reading{LevelCm: &cm}); len(izvan) > 0 {
+	rd := models.Reading{LevelCm: &cm, Jedinica: jedinica}
+	rd.NaPovrsinu(st)
+	red.Vrijedi, red.Kota = float64(*rd.LevelCm), rd.KotaCm
+	if izvan := st.VrijednostiIzvanRaspona(rd); len(izvan) > 0 {
 		return izvan[0]
 	}
 	return nil
@@ -107,7 +110,8 @@ func oznaciIzvanRasponaIspravaka(redci []RedakOcitanja, letve service.LetveOcita
 
 // jedinicaIspravka uz vodostaj promijenjen u datoteci zabilježi je li kota. U
 // datoteci su svi vodostaji u cm: na letvi bez kote nule to su cm kote (21638
-// za 216,38 m n. J. m.), a na ostalima cm na letvi.
+// za 216,38 m n. J. m.), a na ostalima cm na letvi, pa takav broj zamijeni
+// upisanu kotu.
 func jedinicaIspravka(letve service.LetveOcitanja, staro models.Reading, novo *models.Reading) error {
 	jedinica, err := jedinicaIzDatoteke(letve[0], staro.LevelCm, novo.LevelCm)
 	if err != nil {
@@ -115,11 +119,11 @@ func jedinicaIspravka(letve service.LetveOcitanja, staro models.Reading, novo *m
 	}
 	if jedinica != "" {
 		novo.Jedinica = jedinica
-		novo.NaPovrsinu(*letve[0]) // da pregled kotu piše u metrima
 	}
 	if jedinica, err = jedinicaIzDatoteke(letve[1], staro.Level2Cm, novo.Level2Cm); jedinica != "" {
 		novo.Jedinica2 = jedinica
 	}
+	letve.NaPovrsinu(novo) // da pregled kotu piše u metrima
 	return err
 }
 

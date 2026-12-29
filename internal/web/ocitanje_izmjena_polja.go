@@ -47,10 +47,10 @@ func dopuniNeposlanaPolja(polja url.Values, rd, staro *models.Reading) {
 
 func dopuniVrijednosti(polja url.Values, rd, staro *models.Reading) {
 	if !polja.Has("level_cm") {
-		rd.LevelCm, rd.Jedinica = staro.LevelCm, staro.Jedinica
+		rd.LevelCm, rd.KotaCm, rd.Jedinica = staro.LevelCm, staro.KotaCm, staro.Jedinica
 	}
 	if !polja.Has("level2_cm") {
-		rd.Level2Cm, rd.Jedinica2 = staro.Level2Cm, staro.Jedinica2
+		rd.Level2Cm, rd.Kota2Cm, rd.Jedinica2 = staro.Level2Cm, staro.Kota2Cm, staro.Jedinica2
 	}
 	if !polja.Has("oborina_mm") {
 		rd.RainMm = staro.RainMm

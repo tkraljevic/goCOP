@@ -83,8 +83,8 @@ const (
 	odabranoM  = `name="jedinica" value="m" checked`
 )
 
-// Na akumulaciji s nulom vodostaj se upiše u cm ili kao kota, sprema se cm, a
-// obrazac idući put ponudi istu jedinicu. Obična letva izbora nema.
+// Na akumulaciji s nulom vodostaj se upiše u cm ili kao kota, na letvi je u
+// cm, a obrazac idući put ponudi istu jedinicu. Obična letva izbora nema.
 func TestObrazacVodostajKaoKota(t *testing.T) {
 	o := novaOkolinaPrava(t)
 	st := letvaJezerce(t, o, 210)
@@ -129,6 +129,46 @@ func TestObrazacVodostajKaoKota(t *testing.T) {
 	if s := o.obrazac(t, novo); !strings.Contains(s, odabranoCm) {
 		t.Error("poslije upisa u cm mora biti ponuđen cm")
 	}
+}
+
+// Kota upisana dok letva ima nulu ostaje upisana kota i kad se nula poslije
+// ispravi: mijenja se samo vodostaj na letvi. Izmjena napomene ne mijenja ni
+// kotu ni jedinicu.
+func TestUpisanaKotaPoslijeIspravkaNule(t *testing.T) {
+	o := novaOkolinaPrava(t)
+	st := letvaJezerce(t, o, 210)
+	if adresa, q := o.upisiObrascem(t, ocitanjeJezerca(st, "2026-06-01T07:00", "216,38", "m")); q.Get("error") != "" {
+		t.Fatal(adresa)
+	}
+	provjeri := func(opis string, naLetvi int) {
+		t.Helper()
+		rd := zadnjeOcitanjeLetve(t, o, st)
+		if *rd.LevelCm != naLetvi || *rd.ZaKnjigu().LevelCm != 21638 || rd.Jedinica != models.JedinicaM {
+			t.Errorf("%s: na letvi %d, upisano %d, jedinica %q; treba %d i 21638", opis, *rd.LevelCm, *rd.ZaKnjigu().LevelCm, rd.Jedinica, naLetvi)
+		}
+		if s := o.obrazac(t, "/readings/edit/"+rd.ID.String()); !strings.Contains(s, odabranoM) || !strings.Contains(s, `value="216,38"`) {
+			t.Errorf("%s: u polju ne piše upisana kota", opis)
+		}
+	}
+	provjeri("upis", 638)
+	bezVodostaja := url.Values{"id": {zadnjeOcitanjeLetve(t, o, st).ID.String()}, "measured_at": {"2026-06-01T07:00"}, "note": {"led uz obalu"}, "source": {"RUČNO"}}
+	if adresa, q := o.upisiObrascem(t, bezVodostaja); q.Get("error") != "" {
+		t.Fatal(adresa)
+	}
+	provjeri("samo napomena", 638)
+	nula := 210.5
+	st.ZeroDatum = &nula
+	if err := o.stanice.UpdateStation(t.Context(), st); err != nil {
+		t.Fatal(err)
+	}
+	provjeri("ispravljena nula", 588)
+	cijeli := ocitanjeJezerca(st, "2026-06-01T07:00", "216,38", "m")
+	cijeli.Set("id", bezVodostaja.Get("id"))
+	cijeli.Set("note", "led se otopio")
+	if adresa, q := o.upisiObrascem(t, cijeli); q.Get("error") != "" {
+		t.Fatal(adresa)
+	}
+	provjeri("napomena poslije ispravljene nule", 588)
 }
 
 func zadnjeOcitanjeLetve(t *testing.T, o *okolinaPrava, st *models.Station) models.Reading {
@@ -285,7 +325,7 @@ func (o *okolinaPrava) zalijepi(st *models.Station, ispis, jedinica string) stri
 }
 
 // Skupni unos na akumulaciji: jedinica se bira za cijeli ispis, pregled pokaže
-// i vodostaj iz ispisa i ono što se sprema, a isti vodostaj već upisan u cm
+// i vodostaj iz ispisa i vodostaj na letvi, a upisuje se kota iz ispisa. Isti vodostaj već upisan u cm
 // prepozna se i kad je u ispisu kota.
 func TestSkupniUnosKaoKota(t *testing.T) {
 	o := novaOkolinaPrava(t)
@@ -305,7 +345,7 @@ func TestSkupniUnosKaoKota(t *testing.T) {
 	s := o.zalijepi(st, ispis, "m")
 	for _, x := range []string{"<strong>2</strong><span>nova</span>", "<strong>1</strong><span>već upisano</span>", "<strong>0</strong><span>s drugom vrijednošću</span>",
 		"<strong>640 cm</strong>", "u ispisu 216,40 m n. J. m.", "<strong>700 cm</strong>", "kota 640 m n. J. m. je izvan raspona",
-		`name="vrijednost" value="640"`, `name="jedinica" value="m"`} {
+		`name="vrijednost" value="21640"`, `name="jedinica" value="m"`} {
 		if !strings.Contains(s, x) {
 			t.Errorf("pregled nema %q", x)
 		}
@@ -314,12 +354,12 @@ func TestSkupniUnosKaoKota(t *testing.T) {
 		t.Error("kota čitana kao cm mora se odbiti u pregledu")
 	}
 
-	potvrda := url.Values{"jedinica": {"m"}, "kad": {"2026-06-01T06:00:00Z"}, "vrijednost": {"640"}, "podrijetlo": {"ispis"}}
+	potvrda := url.Values{"jedinica": {"m"}, "kad": {"2026-06-01T06:00:00Z"}, "vrijednost": {"21640"}, "podrijetlo": {"ispis"}}
 	if _, p := naLetvi(o.h.HandleZalijepiPotvrda, obicniObrazac("/", potvrda.Encode()), st.ID.String(), o.pero, o.peroOvl).poruka(t, "success"); !strings.Contains(p, "Upisano 1 od 1") {
 		t.Fatalf("potvrda: %q", p)
 	}
-	if rd := zadnjeOcitanjeLetve(t, o, st); *rd.LevelCm != 640 || rd.Jedinica != models.JedinicaM {
-		t.Errorf("spremljeno %d, jedinica %q", *rd.LevelCm, rd.Jedinica)
+	if rd := zadnjeOcitanjeLetve(t, o, st); *rd.LevelCm != 640 || *rd.ZaKnjigu().LevelCm != 21640 || rd.Jedinica != models.JedinicaM {
+		t.Errorf("na letvi %d, upisano %d, jedinica %q", *rd.LevelCm, *rd.ZaKnjigu().LevelCm, rd.Jedinica)
 	}
 }
 
@@ -362,11 +402,15 @@ func TestIspravakIzDatotekeKota(t *testing.T) {
 		{"kota u kotu", bezNule, 21638, 21640, "m", "m", "", "216,40 m n. J. m."},
 		{"kota u cm", bezNule, 21638, 640, "m", "", "letva nema kotu nule", ""},
 		{"staro očitanje u cm", bezNule, 412, 415, "", "", "", "415 cm"},
-		{"cm s nulom", sNulom, 638, 640, "m", "m", "", "640 cm"},
+		{"cm umjesto upisane kote", sNulom, 638, 640, "m", "cm", "", "640 cm"},
+		{"cm s nulom", sNulom, 638, 640, "cm", "cm", "", "640 cm"},
 		{"kota s nulom", sNulom, 638, 21640, "cm", "", "izgleda kao kota vode", ""},
 		{"obična letva", &models.Station{}, 412, 21640, "", "", "izvan raspona", ""},
 	} {
 		staro := models.Reading{StationID: "x", MeasuredAt: kad, LevelCm: cm(c.staro), Jedinica: c.stara}
+		if c.stara == models.JedinicaM {
+			staro.KotaCm = cm(21638)
+		}
 		novo := staro
 		novo.LevelCm = cm(c.novo)
 		redci := []RedakOcitanja{{Staro: staro, Novo: novo, Izmjene: razlike(staro, novo)}}

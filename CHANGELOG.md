@@ -15,7 +15,8 @@ može se označiti na svakoj letvi koja se sama očitava.
   mjerodavne letve područja. Razdoblje je zadnjih 30 dana, jedan mjesec ili godina.
 - **Očitanja: cm ili m n. J. m.** Na letvi s oznakom „Akumulacija ili retencija” uz polje
   biraš jedinicu, a program odmah pokaže isti vodostaj u drugoj. Tako se može upisati i
-  kota vode na letvi koja još nema kotu nule.
+  kota vode na letvi koja još nema kotu nule. Upisana kota ostaje ista i kad se kota nule
+  poslije ispravi.
 - **Kvar mjernog uređaja.** Gumb „Označi kvar uređaja” sad stoji na svakoj letvi čija se
   očitanja preuzimaju, a ne samo na letvama iz prognoze.
 - **Prognoze: ručno očitanje.** Uz letvu kojoj je uređaj u kvaru piše da je zadnji broj
@@ -36,8 +37,9 @@ može se označiti na svakoj letvi koja se sama očitava.
   profilu kaže kad prognoza polazi od uređaja u kvaru.
 - **Paket za analizu.** Očitanja koja je COP zapisao nose oznaku „izmjereno”.
 
-**Uz nadogradnju:** kotu vode u m n. J. m. ne upisuj dok sva računala nisu na ovom izdanju.
-Starije izdanje takvo očitanje pokazuje kao golem vodostaj u centimetrima.
+**Uz nadogradnju:** kotu vode u m n. J. m., kao vodostaj ili kao prag, ne upisuj dok sva
+računala nisu na ovom izdanju. Starije izdanje takvo očitanje pokazuje kao golem vodostaj u
+centimetrima, a po takvom pragu ne vidi obranu.
 
 ## 0.0.99-alfa — 27. 12. 2026.
 

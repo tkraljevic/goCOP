@@ -458,7 +458,7 @@
             {{if and .Ispis (not .Greska)}}<span class="pun-sat">{{.Ispis}} → upisuje se {{(localTime .Kad).Format "15:04"}}</span>{{end}}
             {{if and (not .Greska) (not .Postoji)}}
             <input type="hidden" name="kad" value="{{.Kad.Format "2006-01-02T15:04:05Z07:00"}}">
-            <input type="hidden" name="vrijednost" value="{{unos .Vrijedi 0}}">
+            <input type="hidden" name="vrijednost" value="{{unos .ZaUpis 0}}">
             {{end}}
           </td>
         </tr>

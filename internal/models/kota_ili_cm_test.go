@@ -95,12 +95,12 @@ func TestRazinaIzUnosa(t *testing.T) {
 	}{
 		{"cm", sNulomSt, 638, 0, JedinicaCm, 638, ""},
 		{"negativan cm", sNulomSt, -12, 0, JedinicaCm, -12, ""},
-		{"kota s nulom", sNulomSt, 216.38, 2, JedinicaM, 638, ""},
+		{"kota s nulom", sNulomSt, 216.38, 2, JedinicaM, 21638, ""},
 		{"kota bez nule", bezNuleSt, 216.38, 2, JedinicaM, 21638, ""},
 		{"kota s jednom decimalom", bezNuleSt, 216.9, 1, JedinicaM, 21690, ""},
 		{"najniža kota", bezNuleSt, 50, 2, JedinicaM, 5000, ""},
 		{"najviša kota", bezNuleSt, 400, 2, JedinicaM, 40000, ""},
-		{"cijela kota s decimalama", sNulomSt, 216, 2, JedinicaM, 600, ""},
+		{"cijela kota s decimalama", sNulomSt, 216, 2, JedinicaM, 21600, ""},
 		{"kota upisana kao cm", sNulomSt, 216.38, 2, JedinicaCm, 0, "216,38 cm izgleda kao kota vode. Ako je to kota, odaberi m n. J. m. i upiši 216,38."},
 		{"kota u cm upisana kao cm", sNulomSt, 21638, 0, JedinicaCm, 0, "odaberi m n. J. m. i upiši 216,38."},
 		{"decimale u cm", sNulomSt, 12.5, 1, JedinicaCm, 0, "bez decimala, a upisano je 12,5."},
@@ -285,6 +285,41 @@ func TestOcitanjeNaPovrsini(t *testing.T) {
 	hep.NaPovrsinu(Station{Code: "gvb-izmisljena", KotaNM: true})
 	if hep.KotaCm != nil || !hep.VodostajURacunu() || hep.VodostajTekst() != "21638 cm" {
 		t.Errorf("letva HEP-a se ne mijenja, a sada je %q", hep.VodostajTekst())
+	}
+}
+
+// Izmjena vodostaja na letvi s nulom 210: isti vodostaj ostavlja upisanu kotu,
+// druga kota je zamijeni, a vodostaj u cm zamijeni i nju i jedinicu. Oba
+// vodostaja objekta čitaju se jednako, a drugi prolaz ne mijenja ništa.
+func TestIzmjenaVodostajaSKotom(t *testing.T) {
+	st := jezerce(sNulom(210))
+	for _, c := range []struct {
+		opis             string
+		kota             *int
+		vodostaj         int
+		jedinica         string
+		naLetvi, uKnjigu int
+		upisano          string
+	}{
+		{"nova kota", nil, 21638, JedinicaM, 638, 21638, JedinicaM},
+		{"isti vodostaj", cmK(21638), 638, JedinicaM, 638, 21638, JedinicaM},
+		{"isti vodostaj bez jedinice", cmK(21638), 638, "", 638, 21638, JedinicaM},
+		{"druga kota", cmK(21638), 21640, JedinicaM, 640, 21640, JedinicaM},
+		{"drugi vodostaj u cm", cmK(21638), 640, JedinicaM, 640, 640, JedinicaCm},
+		{"odabrani centimetri", cmK(21638), 638, JedinicaCm, 638, 638, JedinicaCm},
+	} {
+		prvi := Reading{LevelCm: cmK(c.vodostaj), KotaCm: c.kota, Jedinica: c.jedinica}
+		drugi := Reading{Level2Cm: cmK(c.vodostaj), Kota2Cm: c.kota, Jedinica2: c.jedinica}
+		for range 2 {
+			prvi.NaPovrsinu(st)
+			drugi.NaPovrsinu2(st)
+			if *prvi.LevelCm != c.naLetvi || *prvi.ZaKnjigu().LevelCm != c.uKnjigu || prvi.Jedinica != c.upisano {
+				t.Errorf("%s: na letvi %d, u knjizi %d, jedinica %q", c.opis, *prvi.LevelCm, *prvi.ZaKnjigu().LevelCm, prvi.Jedinica)
+			}
+			if *drugi.Level2Cm != *prvi.LevelCm || (drugi.Kota2Cm == nil) != (prvi.KotaCm == nil) || drugi.Jedinica2 != prvi.Jedinica || drugi.LevelCm != nil {
+				t.Errorf("%s: drugi vodostaj %d, jedinica %q", c.opis, *drugi.Level2Cm, drugi.Jedinica2)
+			}
+		}
 	}
 }
 

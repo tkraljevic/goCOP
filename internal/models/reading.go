@@ -105,16 +105,17 @@ type Reading struct {
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 
-	// KotaCm je vodostaj iz knjige kad je upisan kao kota (kota_ili_cm.go), a
+	// KotaCm je vodostaj kakav je u knjizi kad je upisan kao kota (kota_ili_cm.go), a
 	// LevelCm iz njega izveden: vodostaj na letvi kad letva ima kotu nule u
 	// Trstu, inače ista kota. KotaVrijedi kaže da po toj koti ide stadij, jer
 	// letva kotu vodi umjesto vodostaja. Oboje je samo na površini i ne putuje.
 	KotaCm      *int `json:"-"`
 	KotaVrijedi bool `json:"-"`
-	// Jedinica2 je jedinica drugog vodostaja u očitanju objekta (Level2Cm).
-	// Oba vodostaja objekta stoje na svojim letvama, pa se svaka jedinica
-	// sprema uz očitanje svoje letve.
+	// Jedinica2 i Kota2Cm su jedinica i upisana kota drugog vodostaja u
+	// očitanju objekta (Level2Cm). Oba vodostaja objekta stoje na svojim
+	// letvama, pa se to sprema uz očitanje svoje letve.
 	Jedinica2 string `json:"-"`
+	Kota2Cm   *int   `json:"-"`
 
 	// Izvedeno pri čitanju, ne putuje između čvorova
 	GaugeName string       `json:"-"`

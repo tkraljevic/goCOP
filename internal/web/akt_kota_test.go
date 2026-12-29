@@ -14,8 +14,8 @@ import (
 )
 
 // Akt na akumulaciji s kotom nule: uz rukom upisan vodostaj bira se jedinica,
-// kriva jedinica se odbije, a upisano i odabrano ostaju u obrascu. Kota se u
-// aktu i u Očitanjima sprema kao cm na letvi.
+// kriva jedinica se odbije, a upisano i odabrano ostaju u obrascu. U aktu piše
+// vodostaj na letvi, a u Očitanja ide upisana kota.
 func TestAktRucniVodostajKaoKota(t *testing.T) {
 	o := novaOkolinaSastavljaca(t)
 	if _, err := o.baza.Exec(`UPDATE stations SET akumulacija_retencija = 1, zero_datum = 210, zero_datum_system = 'TRST' WHERE id = ?`, o.letva.ID.String()); err != nil {
@@ -52,7 +52,7 @@ func TestAktRucniVodostajKaoKota(t *testing.T) {
 		t.Error("u aktu mora pisati 638 cm")
 	}
 	rds, err := o.readings.List(context.Background(), repository.ReadingFilter{StationID: o.letva.ID.String(), Limit: 1})
-	if err != nil || len(rds) != 1 || *rds[0].LevelCm != 638 || rds[0].Jedinica != models.JedinicaM {
+	if err != nil || len(rds) != 1 || *rds[0].LevelCm != 638 || *rds[0].ZaKnjigu().LevelCm != 21638 || rds[0].Jedinica != models.JedinicaM {
 		t.Errorf("očitanje: %+v, %v", rds, err)
 	}
 }

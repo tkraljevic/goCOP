@@ -180,3 +180,24 @@ func TestSazetakOdbacenihKrozServis(t *testing.T) {
 		t.Errorf("sažetak: %+v, %v", s, err)
 	}
 }
+
+// Upisana kota provjerava se kao vodostaj na letvi, i na drugoj letvi
+// objekta, a upisani broj ostaje uz očitanje.
+func TestProvjeraUpisaneKote(t *testing.T) {
+	o := novaOkolinaCitanja(t)
+	nula := 210.0
+	jezero := &models.Station{AkumulacijaRetencija: true, ZeroDatum: &nula, ZeroDatumSystem: models.ZeroDatumSystemOld}
+	letve := LetveOcitanja{jezero, jezero}
+	rd := &models.Reading{StructureID: uuid.NewString(), MeasuredAt: time.Now().Add(-time.Hour),
+		LevelCm: cmP(21638), Jedinica: models.JedinicaM, Level2Cm: cmP(21150), Jedinica2: models.JedinicaM}
+	if err := o.rs.validate(rd, letve); err != nil {
+		t.Fatal(err)
+	}
+	if *rd.LevelCm != 638 || *rd.KotaCm != 21638 || *rd.Level2Cm != 150 || *rd.Kota2Cm != 21150 {
+		t.Errorf("na letvama %d i %d, a treba 638 i 150", *rd.LevelCm, *rd.Level2Cm)
+	}
+	rd.Level2Cm, rd.Kota2Cm = cmP(3500), nil
+	if err := o.rs.validate(rd, letve); err == nil || !strings.Contains(err.Error(), "3500 cm") {
+		t.Errorf("nemoguć drugi vodostaj: %v", err)
+	}
+}

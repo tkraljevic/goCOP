@@ -510,7 +510,7 @@ func (r *ReadingRepository) ispraviPreuzeto(ctx context.Context, tx *sql.Tx, i m
 	p.M3s = nullFloat(q)
 	p = p.UzVodostaj(krivulje, kad, i.LevelCm, i.PomakCm != 0)
 	if err := pazeciNaArhivu(ctx, tx, i.ID.String(), func() error {
-		_, err := tx.ExecContext(ctx, `UPDATE readings SET level_cm = ?1, kota_cm = `+kotaUzVodostaj+`, sirovo_cm = ?2, flow_m3s = ?3, flow_method = ?4, flow_note = ?5,
+		_, err := tx.ExecContext(ctx, `UPDATE readings SET level_cm = ?1, `+kotaUzVodostaj+`, sirovo_cm = ?2, flow_m3s = ?3, flow_method = ?4, flow_note = ?5,
 		updated_at = ?6 WHERE id = ?7`, i.LevelCm, i.SirovoCm, p.M3s, p.Metoda, p.Biljeska, sada, i.ID.String())
 		return err
 	}); err != nil {
@@ -524,9 +524,13 @@ func (r *ReadingRepository) ispraviPreuzeto(ctx context.Context, tx *sql.Tx, i m
 // Kad se promijeni vodostaj ili protok, očitanje gubi oznaku izdanja
 // (pazeciNaArhivu).
 func (r *ReadingRepository) isprazniUTx(ctx context.Context, tx *sql.Tx, rd models.Reading, sada time.Time) error {
+	if err := naPovrsinu(ctx, tx, &rd); err != nil {
+		return err
+	}
 	err := pazeciNaArhivu(ctx, tx, rd.ID.String(), func() error {
-		_, err := tx.ExecContext(ctx, `UPDATE readings SET level_cm = ?1, kota_cm = `+kotaUzVodostaj+`, level2_cm = ?2, sirovo_cm = ?3, flow_m3s = ?4, flow_method = ?5, flow_note = ?6,
-		updated_at = ?7 WHERE id = ?8`, rd.LevelCm, rd.Level2Cm, rd.SirovoCm, rd.FlowM3s, rd.FlowMethod, rd.FlowNote, sada.UTC(), rd.ID.String())
+		_, err := tx.ExecContext(ctx, `UPDATE readings SET level_cm = ?, kota_cm = ?, kota_vrijedi = ?, jedinica = ?, level2_cm = ?, sirovo_cm = ?,
+		flow_m3s = ?, flow_method = ?, flow_note = ?, updated_at = ? WHERE id = ?`, rd.LevelCm, rd.KotaCm, rd.KotaVrijedi, rd.Jedinica, rd.Level2Cm, rd.SirovoCm,
+			rd.FlowM3s, rd.FlowMethod, rd.FlowNote, sada.UTC(), rd.ID.String())
 		return err
 	})
 	if err == nil {

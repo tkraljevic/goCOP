@@ -65,6 +65,7 @@ type RucnoJa struct {
 	DifferCm   *int      `json:"manual_minus_device_cm,omitempty"`
 	SkipReason string    `json:"reason,omitempty"`
 	jedinica   string    // models.Reading.Jedinica
+	kota       *int      // upisana kota u cm; ona se upisuje, a ManualCm je po njoj vodostaj na letvi
 }
 
 // IspravakUpisaJa je učinak upisa na ispravak mjernog uređaja
@@ -282,7 +283,7 @@ func rucnoIzUlaza(st *models.Station, cm *int, kota *float64) (RucnoJa, error) {
 			decimala = 3
 		}
 		v, err := st.RazinaIzUnosa(*kota, decimala, models.JedinicaM)
-		return RucnoJa{ManualCm: v, ElevationM: kota, jedinica: models.JedinicaM}, err
+		return RucnoJa{ManualCm: st.NaLetvu(v), ElevationM: kota, jedinica: models.JedinicaM, kota: &v}, err
 	}
 	if !st.UpisujeKotu() {
 		return RucnoJa{ManualCm: *cm}, nil
@@ -368,6 +369,9 @@ func (iz IzvoriUpisa) upisiRucna(ctx context.Context, k Korisnik, oznaka string)
 	out := &UpisRucnihJa{Station: z.Letva.Name, Code: z.Letva.Code, Added: []RucnoJa{}, Skipped: z.Preskocena + len(preskocena)}
 	for _, r := range nove {
 		cm := r.ManualCm
+		if r.kota != nil {
+			cm = *r.kota // vodostaj na letvi izračuna servis, po nuli kakva je pri upisu
+		}
 		rd := &models.Reading{StationID: z.Letva.ID.String(), MeasuredAt: r.At, LevelCm: &cm, Jedinica: r.jedinica, Source: models.ReadingSourceManual,
 			Origin: models.ReadingOriginPomocnik, Observer: z.Observer}
 		if err := iz.Ocitanja.Create(ctx, k.Perms, rd); err != nil {

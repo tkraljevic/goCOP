@@ -12,11 +12,16 @@ import (
 // Vodostaj na akumulaciji i retenciji (Odluke (28. 12. 2026.)). Čuvar javi
 // centimetre na letvi ili kotu vode u m n. J. m., a program prima oboje.
 //
-// Uz upisanu kotu nule u Trstu sprema se vodostaj u cm, kao i drugdje. Dok
-// letva nule nema, u knjizi stoji kota u cm (112,50 m je 11250), a tako i
-// pragovi. Kad se nula upiše, ni jedno se u knjizi ne mijenja: površina
-// (tablica readings) i pragovi pri čitanju preračunaju se iz broja u knjizi,
-// pa vrijedi i kad se nula poslije promijeni ili makne.
+// U knjigu ide broj kakav je upisan, imala letva kotu nule ili ne: vodostaj u
+// cm, a kota kao kota u cm (112,50 m je 11250) s jedinicom „m”. Isto vrijedi
+// za pragove. Program taj broj nikad ne mijenja. Vodostaj na letvi izvede se
+// iz njega po koti nule u Trstu: očitanjima na površini (tablica readings), a
+// pragovima pri čitanju. Zato se poslije upisane, ispravljene ili maknute nule
+// promijeni samo izvedeni vodostaj. Dok letva nule nema, i on je kota.
+//
+// Kroz program očitanje putuje kako stoji na površini: LevelCm je vodostaj na
+// letvi, pa raspon, stadij i usporedba s mjernim uređajem rade u cm, a KotaCm
+// uz njega je upisana kota. NaPovrsinu i ZaKnjigu prelaze iz jednog u drugo.
 //
 // Rasponi se ne preklapaju: vodostaj ide do 3000 cm, a kota od 5000 cm
 // (RasponVodostaja). Prag od 5000 cm naviše zato je uvijek kota, a očitanje
@@ -211,16 +216,17 @@ func (t Threshold) UKnjizi() *int {
 	return t.Cm
 }
 
-// ZaPolje je prag kako stoji u polju obrasca: „+350”, kota kao „112,50”, a bez
-// broja izvorni zapis.
+// ZaPolje je prag kako stoji u polju obrasca, onakav kakav je upisan: „+350”,
+// kota kao „112,50”, a bez broja izvorni zapis.
 func (t Threshold) ZaPolje() string {
+	cm := t.UKnjizi()
 	switch {
-	case t.Cm == nil:
+	case cm == nil:
 		return t.Raw
-	case JeKota(*t.Cm):
-		return metri(*t.Cm)
+	case JeKota(*cm):
+		return metri(*cm)
 	}
-	return fmt.Sprintf("%+d", *t.Cm)
+	return fmt.Sprintf("%+d", *cm)
 }
 
 // PragUKoti javlja smije li prag letve biti kota vode
@@ -228,8 +234,8 @@ func (s Station) PragUKoti() bool {
 	return s.KotaNM || s.JeAkumulacija() || s.UpisujeKotu() && slices.Contains(s.JediniceUpisa(), JedinicaM)
 }
 
-// PragIzUnosa provjeri broj upisan u polje praga i vrati prag koji se sprema:
-// cm na letvi, a bez kote nule kotu u cm. uMetrima znači da je upisan s
+// PragIzUnosa provjeri broj upisan u polje praga i vrati ga za knjigu: cm na
+// letvi ili kotu u cm, kako je upisan. uMetrima znači da je upisan s
 // decimalama ili s oznakom metara. Kota smije stajati samo na letvi koja je i
 // za vodostaj prima, inače se s vodostajem ne da usporediti.
 func (s Station) PragIzUnosa(v float64, uMetrima bool) (int, error) {
@@ -248,8 +254,8 @@ func (s Station) PragIzUnosa(v float64, uMetrima bool) (int, error) {
 	return s.pragIzCm(cm)
 }
 
-// pragIzKote je prag upisan u metrima na letvi koja kotu prima: cm na letvi,
-// a bez kote nule kota u cm.
+// pragIzKote je prag upisan u metrima na letvi koja kotu prima: kota u cm. Uz
+// kotu nule vodostaj po njoj mora biti moguć.
 func (s Station) pragIzKote(kota int) (int, error) {
 	if !JeKota(kota) {
 		return 0, errors.New("a kota vode je od 50 do 400 m")
@@ -261,7 +267,7 @@ func (s Station) pragIzKote(kota int) (int, error) {
 	if cm := kota - nula; !VodostajURasponu(float64(cm), false) {
 		return 0, fmt.Errorf("a to bi bilo %s cm na letvi, što nije moguće. Provjeri broj i kotu nule letve (%s)", cijeliHR(cm), KotaTekst(nula))
 	}
-	return kota - nula, nil
+	return kota, nil
 }
 
 // pragIzCm je prag upisan kao cijeli broj na letvi koja kotu prima. Uz kotu
@@ -315,7 +321,8 @@ func (r Reading) ZaKnjigu() *Reading {
 // stoji. LevelCm je broj iz knjige ili iz obrasca. Kad je uz njega već KotaCm
 // iz koje je izveden, vodostaj nije mijenjan, pa upisana kota ostaje; inače je
 // zamijenjen i stara kota više ne vrijedi, kao ni kad su odabrani centimetri.
-// Broj u rasponu kote koji nije upisan u m n. J. m. ostaje kakav jest.
+// Jedinica „m” stoji samo uz kotu, pa uz broj u cm koji je zamijeni postaje
+// „cm”. Broj u rasponu kote koji nije upisan u m n. J. m. ostaje kakav jest.
 func (r *Reading) NaPovrsinu(st Station) {
 	kota := r.KotaCm
 	r.KotaCm, r.KotaVrijedi = nil, false
@@ -327,13 +334,24 @@ func (r *Reading) NaPovrsinu(st Station) {
 	} else {
 		kota = r.LevelCm
 	}
-	if r.Jedinica != JedinicaM || !JeKota(*kota) {
+	switch {
+	case r.Jedinica != JedinicaM:
+		return
+	case !JeKota(*kota):
+		r.Jedinica = JedinicaCm
 		return
 	}
 	upisano := *kota
 	cm := st.NaLetvu(upisano)
 	r.KotaCm, r.LevelCm = &upisano, &cm
 	r.KotaVrijedi = cm == upisano && st.VodiKotuBezNule()
+}
+
+// NaPovrsinu2 je NaPovrsinu za drugi vodostaj objekta, na letvi st.
+func (r *Reading) NaPovrsinu2(st Station) {
+	drugi := Reading{LevelCm: r.Level2Cm, KotaCm: r.Kota2Cm, Jedinica: r.Jedinica2}
+	drugi.NaPovrsinu(st)
+	r.Level2Cm, r.Kota2Cm, r.Jedinica2 = drugi.LevelCm, drugi.KotaCm, drugi.Jedinica
 }
 
 // ZaKnjigu je letva s pragovima kakvi su upisani, bez preračuna.
@@ -395,8 +413,9 @@ func VodostajSPredznakom(cm int, kota bool) string {
 	return fmt.Sprintf("%+d cm", cm)
 }
 
-// RazinaIzUnosa provjeri upisani broj i vrati vodostaj koji se sprema: cm na
-// letvi, a bez kote nule kotu u cm. decimala je koliko je decimala napisano.
+// RazinaIzUnosa provjeri upisani broj i vrati ga za knjigu: cm na letvi, a uz
+// m n. J. m. kotu u cm, imala letva kotu nule ili ne. Vodostaj na letvi iz kote
+// izvede Reading.NaPovrsinu. decimala je koliko je decimala napisano.
 // Broj koji ne odgovara odabranoj jedinici ne mijenja se, nego vraća grešku s
 // uputom: „112,50” uz cm i „230” uz m n. J. m. najčešće znače da jedinica
 // nije odabrana.
@@ -466,7 +485,7 @@ func (s Station) kotaIzUnosa(v float64, decimala int) (int, error) {
 		return 0, fmt.Errorf("kota %s bila bi %s cm na letvi, a to nije moguće. Provjeri broj i kotu nule letve (%s)",
 			KotaTekst(kota), cijeliHR(cm), KotaTekst(nula))
 	}
-	return kota - nula, nil
+	return kota, nil
 }
 
 // uputaZaCm kaže što kad su upisani centimetri; na letvi koja cm ne prima
