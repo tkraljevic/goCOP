@@ -352,3 +352,27 @@ func TestExcelPragKaoKota(t *testing.T) {
 		t.Error("bez pragova nema ni tablice")
 	}
 }
+
+// Kartica u Excelu nosi i baltičku kotu nule s izvorom, najniži vodostaj i
+// napomenu uz letvu. Ono čega na letvi nema ne dobiva ni naslov.
+func TestExcelKarticaBaltickaKotaINapomena(t *testing.T) {
+	iz := probnoIzvjesce(t)
+	iz.Dio = izvjesceKartica
+	baltik, cm := 89.575, -35
+	iz.Station.ZeroDatumBaltic, iz.Station.ZeroDatumBalticSystem, iz.Station.ZeroDatumBalticSource = &baltik, "mBf", "izmišljeni elaborat"
+	iz.Station.Extremes = []models.StationExtreme{{Kind: models.ExtremeMin, LevelCm: &cm, OnDate: "2012-08-30"}}
+	iz.Station.Notes = "Letva je na lijevoj obali."
+	s := tekstKnjigeLetve(t, iz)
+	for _, x := range []string{"Baltička\n89,575 m", "Baltički sustav\nmBf", "Izvor baltičke kote\nizmišljeni elaborat", "najniži\n", "Napomena\n", "Letva je na lijevoj obali."} {
+		if !strings.Contains(s, x) {
+			t.Errorf("kartica nema %q", x)
+		}
+	}
+	iz.Station = models.Station{Name: "Brestik"}
+	s = tekstKnjigeLetve(t, iz)
+	for _, x := range []string{"Kota nule vodomjera", "Zabilježeni ekstremi", "Baltička", "Letva je na lijevoj obali."} {
+		if strings.Contains(s, x) {
+			t.Errorf("letva bez tih podataka ima %q", x)
+		}
+	}
+}
