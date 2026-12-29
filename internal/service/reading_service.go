@@ -676,20 +676,37 @@ type LetveOcitanja [2]*models.Station
 
 // LetveOcitanja nalazi letve očitanja rd.
 func (s *ReadingService) LetveOcitanja(ctx context.Context, rd *models.Reading) (letve LetveOcitanja) {
-	ids := [2]string{rd.StationID}
-	if id, err := uuid.Parse(rd.StructureID); err == nil && s.structureRepo != nil {
-		if objekt, err := s.structureRepo.GetStructure(ctx, id); err == nil && objekt != nil {
-			ids = [2]string{objekt.StationID, objekt.StationDownID}
-		}
-	}
-	for i := range ids {
-		if id, err := uuid.Parse(ids[i]); err == nil {
-			if st, err := s.stationRepo.GetStationByID(ctx, id); err == nil {
-				letve[i] = st
-			}
-		}
+	for i, id := range s.oznakeLetava(ctx, rd) {
+		letve[i] = s.letvaPoOznaci(ctx, id)
 	}
 	return letve
+}
+
+// oznakeLetava su oznake letava očitanja: uz očitanje objekta letve objekta, a
+// inače letva samog očitanja. Prazna je oznaka letve koje nema.
+func (s *ReadingService) oznakeLetava(ctx context.Context, rd *models.Reading) [2]string {
+	id, err := uuid.Parse(rd.StructureID)
+	if err != nil || s.structureRepo == nil {
+		return [2]string{rd.StationID}
+	}
+	objekt, err := s.structureRepo.GetStructure(ctx, id)
+	if err != nil || objekt == nil {
+		return [2]string{rd.StationID}
+	}
+	return [2]string{objekt.StationID, objekt.StationDownID}
+}
+
+// letvaPoOznaci čita letvu; nil je letva koje nema ili se ne da pročitati.
+func (s *ReadingService) letvaPoOznaci(ctx context.Context, oznaka string) *models.Station {
+	id, err := uuid.Parse(oznaka)
+	if err != nil {
+		return nil
+	}
+	st, err := s.stationRepo.GetStationByID(ctx, id)
+	if err != nil {
+		return nil
+	}
+	return st
 }
 
 // IzvanRaspona su vrijednosti očitanja izvan raspona. Kota vode prolazi samo
@@ -699,12 +716,17 @@ func (l LetveOcitanja) IzvanRaspona(rd models.Reading) []models.IzvanRaspona {
 	if rd.StructureID == "" && l[0] != nil {
 		return l[0].VrijednostiIzvanRaspona(rd)
 	}
-	for i, cm := range []**int{&rd.LevelCm, &rd.Level2Cm} {
-		if *cm != nil && models.JeKota(**cm) && l[i] != nil && l[i].UpisujeKotu() {
-			*cm = nil
-		}
-	}
+	rd.LevelCm, rd.Level2Cm = bezPrimljeneKote(l[0], rd.LevelCm), bezPrimljeneKote(l[1], rd.Level2Cm)
 	return models.VrijednostiIzvanRaspona(rd, false)
+}
+
+// bezPrimljeneKote je vodostaj koji se provjerava rasponom u cm: kota na letvi
+// koja je prima izostavlja se.
+func bezPrimljeneKote(st *models.Station, cm *int) *int {
+	if cm != nil && st != nil && models.JeKota(*cm) && st.UpisujeKotu() {
+		return nil
+	}
+	return cm
 }
 
 // ZadnjaJedinica je jedinica u kojoj je na letvi zadnji put upisan vodostaj,

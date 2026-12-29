@@ -110,6 +110,54 @@ func TestKotaLetveBezPostaje(t *testing.T) {
 	}
 }
 
+// Preko objekta kota prolazi samo na strani čija je letva prima; drugoj strani
+// ostaje granica u cm.
+func TestKotaPrekoObjektaPoStrani(t *testing.T) {
+	akumulacija, obicna := &models.Station{Name: "Jezerce", AkumulacijaRetencija: true}, &models.Station{Name: "Brestik"}
+	for _, c := range []struct {
+		opis        string
+		letve       LetveOcitanja
+		gore, dolje int
+		izvan       int
+	}{
+		{"kota gore", LetveOcitanja{akumulacija, obicna}, 21638, 120, 0},
+		{"kota dolje", LetveOcitanja{obicna, akumulacija}, 120, 21638, 0},
+		{"kota na krivoj strani", LetveOcitanja{akumulacija, obicna}, 120, 21638, 1},
+		{"kota bez letve", LetveOcitanja{akumulacija, nil}, 21638, 21590, 1},
+		{"previsok vodostaj na akumulaciji", LetveOcitanja{akumulacija, obicna}, 3001, 120, 1},
+	} {
+		rd := models.Reading{StructureID: uuid.NewString(), LevelCm: &c.gore, Level2Cm: &c.dolje}
+		if izvan := c.letve.IzvanRaspona(rd); len(izvan) != c.izvan {
+			t.Errorf("%s: izvan raspona %v, a treba ih biti %d", c.opis, izvan, c.izvan)
+		}
+		if rd.LevelCm == nil || *rd.LevelCm != c.gore || rd.Level2Cm == nil || *rd.Level2Cm != c.dolje {
+			t.Errorf("%s: provjera je promijenila očitanje", c.opis)
+		}
+	}
+}
+
+// Obrazac nudi jedinicu u kojoj je na letvi zadnji put upisan vodostaj. Kad se
+// ne da pročitati, obrazac se otvara bez nje.
+func TestZadnjaJedinicaKrozServis(t *testing.T) {
+	o := novaOkolinaCitanja(t)
+	ctx := context.Background()
+	letva := o.primjerovo.ID.String()
+	if j := o.rs.ZadnjaJedinica(ctx, letva); j != "" {
+		t.Errorf("bez očitanja: %q", j)
+	}
+	if err := o.readings.Create(ctx, &models.Reading{StationID: letva, MeasuredAt: time.Now().Add(-time.Hour), LevelCm: cmP(120),
+		Jedinica: models.JedinicaCm, Source: models.ReadingSourceManual}); err != nil {
+		t.Fatal(err)
+	}
+	if j := o.rs.ZadnjaJedinica(ctx, letva); j != models.JedinicaCm {
+		t.Errorf("poslije upisa u cm: %q", j)
+	}
+	o.baza.Close()
+	if j := o.rs.ZadnjaJedinica(ctx, letva); j != "" {
+		t.Errorf("zatvorena baza: %q", j)
+	}
+}
+
 // Stranica letve čita odbačene vrijednosti kroz servis
 func TestSazetakOdbacenihKrozServis(t *testing.T) {
 	o := novaOkolinaCitanja(t)
