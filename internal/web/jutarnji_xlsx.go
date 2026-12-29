@@ -532,7 +532,7 @@ func (t tablicaJutra) napomene(l *xlsxw.List, od, do int) {
 	l.Visina(l.Redak()-1, 6)
 	stupaca := t.raspored.prvaStranica()
 	sirina := zbrojSirina(l.Sirine[l.PonovljenihStupaca():stupaca])
-	sve := slices.Concat(t.napomeneIzostavljenih(), zamjeneJutara(t.Stupci, t.Razdoblje.Dani, od, do), napomeneRupa(t.Stupci), t.Napomene, napomenaPreljeva(t.Stupci), napomeneNule(t.Stupci), napomeneLetava(t.Stupci))
+	sve := slices.Concat(t.napomeneIzostavljenih(), zamjeneJutara(t.Stupci, t.Razdoblje.Dani, od, do), napomeneRupa(t.Stupci), t.Napomene, napomenaPreljeva(t.Stupci), napomeneNule(t.Stupci), napomenaPrijelaza(t.Stupci, t.Razdoblje.Dani), napomeneLetava(t.Stupci))
 	for _, n := range sve {
 		napomenaLista(l, n, stupaca, visinaNapomene(n, sirina))
 	}
@@ -748,14 +748,15 @@ func napomeneLetava(stupci []stupacJutra) []string {
 }
 
 // napomeneNule navode letve čiji je vodostaj zapravo kota vode: one s nulom na
-// razini mora i one kojima je nula ondje samo dok se letva ne ugradi.
+// razini mora i one kojima je nula ondje samo dok se letva ne ugradi. Letva
+// koja u istoj tablici ima i centimetre piše u napomenaPrijelaza.
 func napomeneNule(stupci []stupacJutra) []string {
 	var out []string
-	if imena := imenaLetava(stupci, func(s stupacJutra) bool { return s.Letva.PrivremenaNula() }); imena != "" {
+	if imena := imenaLetava(stupci, func(s stupacJutra) bool { return s.Letva.PrivremenaNula() && !s.mijesana() }); imena != "" {
 		out = append(out, "Kota nule je privremeno 0 m n. J. m., pa je vodostaj kota vode u cm: "+saTockom(imena))
 	}
 	bezNule := func(s stupacJutra) bool {
-		return s.Letva.VodiKotuBezNule() && !s.Letva.PrivremenaNula() && !s.Letva.CitaSeSUredjaja()
+		return s.Letva.VodiKotuBezNule() && !s.Letva.PrivremenaNula() && !s.Letva.CitaSeSUredjaja() && !s.imaCm()
 	}
 	if imena := imenaLetava(stupci, bezNule); imena != "" {
 		out = append(out, "Letva nema kotu nule, pa je vodostaj kota vode u cm: "+saTockom(imena))
@@ -764,6 +765,54 @@ func napomeneNule(stupci []stupacJutra) []string {
 		out = append(out, "Vrijednosti su kota u cm n. m., a ne vodostaj: "+saTockom(imena))
 	}
 	return out
+}
+
+// imaCm javlja da je bar jedan vodostaj letve u cm na letvi, a ne kota.
+func (s stupacJutra) imaCm() bool {
+	return slices.ContainsFunc(s.Jutra, func(j jutroDana) bool { return j.Ima && !j.kota() })
+}
+
+// mijesana javlja da letva u tablici ima i centimetre na letvi i kotu vode.
+func (s stupacJutra) mijesana() bool {
+	return s.imaCm() && slices.ContainsFunc(s.Jutra, func(j jutroDana) bool { return j.Ima && j.kota() })
+}
+
+// napomenaPrijelaza navodi letve koje u tablici imaju i centimetre na letvi i
+// kotu vode, s danima prijelaza u cijelom razdoblju, pa je ista na svim
+// listovima.
+func napomenaPrijelaza(stupci []stupacJutra, dani []time.Time) []string {
+	var out []string
+	for _, s := range stupci {
+		if s.mijesana() {
+			out = append(out, s.imeUNapomeni()+": "+s.prijelaz(dani))
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return []string{strings.Join(out, "; ") + ". Najviši, najniži i srednjak računaju se samo iz onoga u čemu je zadnji vodostaj."}
+}
+
+// prijelaz kaže do kojeg je dana upisivano jedno, a od kojeg drugo.
+func (s stupacJutra) prijelaz(dani []time.Time) string {
+	prvi, zadnji := map[bool]int{}, map[bool]int{} // dan po tome je li vodostaj kota
+	for i, j := range s.Jutra {
+		if !j.Ima {
+			continue
+		}
+		if _, ima := prvi[j.kota()]; !ima {
+			prvi[j.kota()] = i
+		}
+		zadnji[j.kota()] = i
+	}
+	dan := func(i int) string { return dani[i].Format("2. 1.") }
+	switch {
+	case zadnji[false] < prvi[true]:
+		return "do " + dan(zadnji[false]) + " upisivani su centimetri na letvi, a od " + dan(prvi[true]) + " kota vode u cm"
+	case zadnji[true] < prvi[false]:
+		return "do " + dan(zadnji[true]) + " upisivana je kota vode u cm, a od " + dan(prvi[false]) + " centimetri na letvi"
+	}
+	return "neki su dani centimetri na letvi, a neki kota vode u cm (brojevi od 5000 naviše)"
 }
 
 // kotaNuleTrst je kota nule kad je u tablici napisana u Trstu.

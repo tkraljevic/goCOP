@@ -216,6 +216,72 @@ func TestKnjigaGodineJutara(t *testing.T) {
 	}
 }
 
+// Letva bez kote nule koja je prije vodila centimetre, a sad vodi kotu: svi
+// dani ostaju, a ni jedna mjera ne miješa jedno i drugo. Zabilježeni su iz iste
+// vrste kao zadnji vodostaj, a ispod tablice piše do kada su bili centimetri.
+func TestJutraPrijeUCmPoslijeKota(t *testing.T) {
+	r, err := razdobljeIz(razdobljeGodina, danP(2, 6))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := models.Station{ID: uuid.New(), Code: "p-jezerce", Name: "Jezerce", AkumulacijaRetencija: true, Record: models.Threshold{Cm: cmPtr(21790)}, Extremes: []models.StationExtreme{
+		{Kind: models.ExtremeMax, LevelCm: cmPtr(240)}, {Kind: models.ExtremeMin, LevelCm: cmPtr(15)}, {Kind: models.ExtremeMax, LevelCm: cmPtr(21800)}}}
+	slozi := func(cm map[time.Time]int) (*xlsxw.Knjiga, string) {
+		var rs []models.Reading
+		for dan, v := range cm {
+			rs = append(rs, ocitanjeP(uDanu(dan, 7, 0), v, models.ReadingSourceManual))
+		}
+		tab := tablicaJutra{Razdoblje: r, Neradni: func(time.Time) bool { return false }, Stupci: []stupacJutra{{letvaJutra: letvaJutra{Letva: st}}}}
+		procitajJutra(t.Context(), izvoriJutra{ocitanja: popisOcitanja(rs...)}, &tab)
+		k := knjigaJutara(tab, ZaglavljeIzvoza{})
+		return k, tekstLista(k.Listovi[0])
+	}
+	k, _ := slozi(map[time.Time]int{danP(1, 30): 120, danP(2, 3): 130, danP(2, 4): 21638, danP(2, 6): 21641})
+	sij, velj, god := k.Listovi[0], k.Listovi[1], k.Listovi[2]
+	for _, x := range []struct {
+		l     *xlsxw.List
+		redak string
+		zeli  float64
+	}{
+		{velj, "uto 3. 2.", 130}, {velj, "sri 4. 2.", 21638},
+		{velj, "Najviši", 21641}, {velj, "Najniži", 21638}, {velj, "Srednjak", 21640},
+		{sij, "Najviši", 120}, {sij, "Najniži", 120}, {sij, "Srednjak", 120},
+		{god, "Do danas", 21641}, {god, "Siječanj", 120},
+		{velj, "Najviši zabilježeni", 21800}, {velj, "Najniži zabilježeni", 21638}, {sij, "Najniži zabilježeni", 21638},
+	} {
+		if c := celijeRetka(t, x.l, x.redak)[1]; !c.JeBroj || c.Broj != x.zeli {
+			t.Errorf("%s, %s: %+v, a treba %g", x.l.Naziv, x.redak, c, x.zeli)
+		}
+	}
+	const prijelaz = "Jezerce: do 3. 2. upisivani su centimetri na letvi, a od 4. 2. kota vode u cm. Najviši, najniži i srednjak računaju se samo iz onoga u čemu je zadnji vodostaj."
+	for _, l := range k.Listovi {
+		if s := tekstLista(l); !strings.Contains(s, prijelaz) || strings.Contains(s, "pa je vodostaj kota vode u cm") {
+			t.Errorf("%s: %s", l.Naziv, s)
+		}
+	}
+
+	for opis, x := range map[string]struct {
+		cm         map[time.Time]int
+		ima, nema  string
+		najvisi    float64
+		zabiljezen float64
+	}{
+		"samo kota":  {map[time.Time]int{danP(1, 5): 21638}, "Letva nema kotu nule, pa je vodostaj kota vode u cm: Jezerce.", "centimetri", 21638, 21800},
+		"samo cm":    {map[time.Time]int{danP(1, 5): 120}, "", "kota vode", 120, 240},
+		"kota pa cm": {map[time.Time]int{danP(1, 5): 21638, danP(1, 8): 120}, "Jezerce: do 5. 1. upisivana je kota vode u cm, a od 8. 1. centimetri na letvi.", "nema kotu nule", 120, 240},
+		"izmjenjuju se": {map[time.Time]int{danP(1, 5): 21638, danP(1, 8): 120, danP(1, 9): 21630}, "Jezerce: neki su dani centimetri na letvi, a neki kota vode u cm (brojevi od 5000 naviše).",
+			"nema kotu nule", 21638, 21800},
+	} {
+		k, tekst := slozi(x.cm)
+		if !strings.Contains(tekst, x.ima) || strings.Contains(tekst, x.nema) {
+			t.Errorf("%s: %s", opis, tekst)
+		}
+		if a, b := celijeRetka(t, k.Listovi[0], "Najviši")[1].Broj, celijeRetka(t, k.Listovi[0], "Najviši zabilježeni")[1].Broj; a != x.najvisi || b != x.zabiljezen {
+			t.Errorf("%s: najviši %g, zabilježeni %g; treba %g i %g", opis, a, b, x.najvisi, x.zabiljezen)
+		}
+	}
+}
+
 // Na Novu godinu knjiga „godine do danas” ima samo siječanj i godišnji list,
 // a knjiga prošle godine svih dvanaest mjeseci, svaki sa svojim danima.
 func TestKnjigaNaNovuGodinu(t *testing.T) {

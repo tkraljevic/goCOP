@@ -52,13 +52,18 @@ type rupeNiza struct {
 }
 
 // zabiljezeno su najviši i najniži zabilježeni vodostaj letve; nil kad ga
-// nema.
-type zabiljezeno struct{ Najvisi, Najnizi *int }
+// nema. Letva koja vodi kotu mogla je prije voditi centimetre, pa se uzima samo
+// jedno: kota ili vodostaj, što je u tablici zadnje.
+type zabiljezeno struct {
+	Najvisi, Najnizi *int
+	kota             bool
+}
 
 // zabiljezeno uzima krajnosti iz registra i one izmjerene u nizu, kad ih
 // nadmašuju: registar ne prati svaki novi rekord, pa bi u tablici inače
 // mogao stajati vodostaj niži od najnižeg zabilježenog.
-func (iz izvoriJutra) zabiljezeno(ctx context.Context, st models.Station) (z zabiljezeno, ok bool) {
+func (iz izvoriJutra) zabiljezeno(ctx context.Context, st models.Station, kota bool) (z zabiljezeno, ok bool) {
+	z.kota, st = kota, samoVrsta(st, kota)
 	if cm, ima := st.NajvisiZabiljezeniCm(); ima {
 		z.dodaj(models.ExtremeMax, cm)
 	}
@@ -79,6 +84,17 @@ func (iz izvoriJutra) zabiljezeno(ctx context.Context, st models.Station) (z zab
 	return z, ok
 }
 
+// samoVrsta je letva sa zabilježenim vodostajima samo jedne vrste: kota vode ili
+// centimetri na letvi.
+func samoVrsta(st models.Station, kota bool) models.Station {
+	druga := func(cm *int) bool { return cm != nil && models.JeKota(*cm) != kota }
+	st.Extremes = slices.DeleteFunc(slices.Clone(st.Extremes), func(e models.StationExtreme) bool { return druga(e.LevelCm) })
+	if druga(st.Record.Cm) {
+		st.Record = models.Threshold{}
+	}
+	return st
+}
+
 // dodajJutra uzima i vodostaje koje je operater ili COP zapisao, iz same
 // tablice: niz krajnosti ih ne zna sve, pa bi u njoj stajao vodostaj viši od
 // najvišeg zabilježenog. Vodostaji uređaja se ne uzimaju, jer bi nemoguć broj
@@ -96,6 +112,8 @@ func (z *zabiljezeno) dodajJutra(jutra []jutroDana) {
 // dodaj uzima vodostaj koji nadmašuje dosadašnji najviši ili najniži.
 func (z *zabiljezeno) dodaj(vrsta string, cm int) {
 	switch {
+	case models.JeKota(cm) != z.kota:
+		return
 	case vrsta == models.ExtremeMax && (z.Najvisi == nil || cm > *z.Najvisi):
 		z.Najvisi = &cm
 	case vrsta == models.ExtremeMin && (z.Najnizi == nil || cm < *z.Najnizi):
@@ -115,6 +133,20 @@ type jutroDana struct {
 	Izuzeto bool // vodostaj postoji, a ne ulazi: kvar uređaja ili nepouzdan
 
 	BezUredjaja bool // uređaj taj dan nije ništa poslao
+}
+
+// kota javlja da je vodostaj kota vode u cm, a ne centimetri na letvi.
+func (j jutroDana) kota() bool { return models.JeKota(int(math.Round(j.Cm))) }
+
+// vodiKotu javlja je li zadnji jutarnji vodostaj kota vode; bez ijednog se
+// gleda što letva vodi.
+func vodiKotu(st models.Station, jutra []jutroDana) bool {
+	for _, j := range slices.Backward(jutra) {
+		if j.Ima {
+			return j.kota()
+		}
+	}
+	return st.KotaNM || st.VodiKotuBezNule()
 }
 
 // jutraLetve su jutarnji vodostaji letve za zadane dane (lokalne ponoći,
@@ -582,7 +614,8 @@ func najblize(ocitanja []ocitanje, t, od, do time.Time) *ocitanje {
 }
 
 // mjereJutara su najviši, najniži i srednji od jutarnjih vodostaja; N je
-// koliko ih je. Prazan dan ne ulazi.
+// koliko ih je. Prazan dan ne ulazi, a ni kota kad je zadnji vodostaj u cm na
+// letvi, i obrnuto.
 type mjereJutara struct {
 	Max, Min, Sred float64
 	N              int
@@ -590,9 +623,9 @@ type mjereJutara struct {
 
 func izmjeriJutra(jutra []jutroDana) mjereJutara {
 	var m mjereJutara
-	zbroj := 0.0
+	zbroj, kota := 0.0, vodiKotu(models.Station{}, jutra)
 	for _, j := range jutra {
-		if !j.Ima {
+		if !j.Ima || j.kota() != kota {
 			continue
 		}
 		if m.N == 0 || j.Cm > m.Max {

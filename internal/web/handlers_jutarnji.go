@@ -247,7 +247,7 @@ func procitajJutra(ctx context.Context, iz izvoriJutra, t *tablicaJutra) {
 			s := &t.Stupci[i]
 			s.Jutra, s.Rupe = iz.jutraLetve(ctx, s.Letva, t.Razdoblje.Dani)
 			var ok bool
-			if s.zabiljezeno, ok = iz.zabiljezeno(ctx, s.Letva); ok {
+			if s.zabiljezeno, ok = iz.zabiljezeno(ctx, s.Letva, vodiKotu(s.Letva, s.Jutra)); ok {
 				s.dodajJutra(s.Jutra)
 			}
 			s.Rupe.Krajnosti = !ok

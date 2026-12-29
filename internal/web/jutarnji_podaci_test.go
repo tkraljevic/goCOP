@@ -561,11 +561,11 @@ func TestZabiljezenoJutara(t *testing.T) {
 		"više krajnosti": {models.Station{}, []models.KrajnostIzNiza{k(models.ExtremeMax, 300, "p"), k(models.ExtremeMin, 20, "p"), k(models.ExtremeMax, 310, ""), k(models.ExtremeMin, 15, "")}, 310, 15},
 	} {
 		iz := izvoriJutra{krajnosti: func(context.Context, models.Station) ([]models.KrajnostIzNiza, bool) { return x.niz, true }}
-		if z, ok := iz.zabiljezeno(context.Background(), x.st); !ok || z.Najvisi == nil || z.Najnizi == nil || *z.Najvisi != x.max || *z.Najnizi != x.min {
+		if z, ok := iz.zabiljezeno(context.Background(), x.st, false); !ok || z.Najvisi == nil || z.Najnizi == nil || *z.Najvisi != x.max || *z.Najnizi != x.min {
 			t.Errorf("%s: %+v", ime, z)
 		}
 	}
-	if z, ok := (izvoriJutra{}).zabiljezeno(context.Background(), models.Station{}); !ok || z != (zabiljezeno{}) {
+	if z, ok := (izvoriJutra{}).zabiljezeno(context.Background(), models.Station{}, false); !ok || z != (zabiljezeno{}) {
 		t.Errorf("letva bez ičega: %+v", z)
 	}
 	z := zabiljezeno{Najvisi: cmPtr(0), Najnizi: cmPtr(0)}
