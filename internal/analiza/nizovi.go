@@ -53,7 +53,7 @@ func (s *slaganje) satniRedak(p *pisac, r *sql.Rows, letva, vel string) error {
 		s.izostaviSat(letva, vel, t)
 		return nil
 	}
-	p.red(letva, vel, utc(t), broj(v), izvor, "satni", broj(toc), kakvoca(izvor))
+	p.red(letva, vel, utc(t), broj(v), izvor, "satni", broj(toc), kakvoca(izvor, "satni"))
 	s.uIzvozu[izvor] = true
 	return nil
 }
@@ -81,7 +81,7 @@ func (s *slaganje) dnevniRedak(p *pisac, r *sql.Rows, letva, vel string) error {
 		return err
 	}
 	p.red(letva, vel, datum(d.t), danPo(d.zapis.Valid && d.poDanu == 1, d.zona), broj(d.v), d.izvor, d.vrsta,
-		broj(d.tocnost), kakvoca(d.izvor))
+		broj(d.tocnost), kakvoca(d.izvor, d.vrsta))
 	s.uIzvozu[d.izvor] = true
 	return nil
 }

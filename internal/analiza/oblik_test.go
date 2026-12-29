@@ -1,6 +1,8 @@
 package analiza
 
 import (
+	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,12 +64,39 @@ func joinRazmak(s []string) string {
 	return out
 }
 
-// Svaki zadani izvor programa ima kakvoću; novi izvor bez nje ruši test.
+// Svaki zadani izvor programa ima očekivanu kakvoću; za izvor cop satni niz i
+// srednjak nose „izmjereno”, a jutarnji niz „rucno”, dok svi ostali izvori
+// ostaju jednaki bez obzira na vrstu niza.
 func TestKakvocaZadanihIzvora(t *testing.T) {
-	for _, i := range arhiva.ZadaniIzvori() {
-		if kakvoca(i.Naziv) == "" {
-			t.Errorf("izvor %s nema kakvoću", i.Naziv)
+	ocekivane := map[string]string{
+		"his2000": "ovjereno", "his2000-cs": "ovjereno", "his2000-spojeno": "ovjereno",
+		"his2000-ukinuta-nizv": "ovjereno", "his2000-ukinuto": "ovjereno",
+		"vituki": "ovjereno", "vizugy-ddvizig": "ovjereno",
+		"arso": "ovjereno", "arso-borl": "ovjereno", "arso-borl-i": "ovjereno",
+		"ehyd": "ovjereno", "gkd": "ovjereno", "danubehis": "ovjereno", "rhmz": "ovjereno",
+		"openmeteo-era5": "reanaliza", "openmeteo-era5land": "reanaliza",
+		"openmeteo-cerra": "reanaliza", "openmeteo": "reanaliza", "snowgrid": "reanaliza",
+		"hibrid-era5": "popunjeno", "preracun-bezdan": "preracunato",
+		"cop-rucno": "rucno", "cop": "izmjereno",
+		"letva-dhmz": "izmjereno", "letva-hv": "izmjereno",
+		"geolux-seba": "izmjereno", "geolux": "izmjereno", "geolux-radar": "izmjereno",
+		"pegelonline": "izmjereno", "viadonau": "izmjereno", "hep-he-dubrava": "izmjereno",
+		"kisomjer-dhmz": "izmjereno", "kisomjer-pljusak": "izmjereno", "kisomjer-danubehis": "izmjereno",
+		"geolux-uzivo": "izmjereno", "hv-uzivo": "izmjereno", "mletva-uzivo": "izmjereno",
+		"rhmz-uzivo": "izmjereno", "arso-uzivo": "izmjereno", "ehyd-uzivo": "izmjereno",
+		"gkd-uzivo": "izmjereno", "shmu-uzivo": "izmjereno", "noel-uzivo": "izmjereno",
+	}
+	zadani := arhiva.ZadaniIzvori()
+	if len(zadani) != len(ocekivane) {
+		t.Fatalf("zadani izvori (%d) ne poklapaju tablicu u testu (%d)", len(zadani), len(ocekivane))
+	}
+	for _, i := range zadani {
+		zeli, ima := ocekivane[i.Naziv]
+		if !ima {
+			t.Errorf("izvor %s nedostaje u očekivanim kakvoćama", i.Naziv)
+			continue
 		}
+		provjeriKakvocuIzvora(t, i.Naziv, zeli)
 	}
 	slucajevi := map[string][2]string{
 		"geolux-kvar":          {"u_kvaru", "podaci Hrvatskih voda"},
@@ -84,8 +113,26 @@ func TestKakvocaZadanihIzvora(t *testing.T) {
 		"sasvim-novi":          {"", "licenca nepoznata"},
 	}
 	for izvor, zeli := range slucajevi {
-		if k, l := kakvoca(izvor), licenca(izvor); k != zeli[0] || l != zeli[1] {
+		if k, l := kakvoca(izvor, "satni"), licenca(izvor); k != zeli[0] || l != zeli[1] {
 			t.Errorf("%s: %q, %q", izvor, k, l)
+		}
+	}
+	if got := napomenaIzvora(arhiva.Izvor{Naziv: "cop", Napomena: "vlastita\nbilješka"}); got != "vlastita bilješka; "+napomenaCop {
+		t.Errorf("napomenaIzvora(cop s tekstom) = %q", got)
+	}
+}
+
+// provjeriKakvocuIzvora provjerava kakvoću izvora kroz sve vrste nizova; jedino
+// izvor cop mijenja oznaku na „rucno” za jutarnji niz.
+func provjeriKakvocuIzvora(t *testing.T, izvor, osnovna string) {
+	t.Helper()
+	for _, vrsta := range []string{"", "satni", "srednjak", "jutarnji"} {
+		zeli := osnovna
+		if izvor == "cop" && vrsta == "jutarnji" {
+			zeli = "rucno"
+		}
+		if got := kakvoca(izvor, vrsta); got != zeli {
+			t.Errorf("%s (%q): %q, želim %q", izvor, vrsta, got, zeli)
 		}
 	}
 }
@@ -100,6 +147,58 @@ func TestPostavkaIzvora(t *testing.T) {
 	for zeli, i := range slucajevi {
 		if got := postavka(i, zadani); got != zeli {
 			t.Errorf("%+v: %q", i, got)
+		}
+	}
+}
+
+// Satni niz izvora cop (i iz njega izveden dnevni srednjak) nosi „izmjereno”,
+// jutarnji niz izvora cop i svi nizovi izvora cop-rucno nose „rucno”, a
+// izvori.csv to opisuje uz izvor cop.
+func TestKakvocaCopUPaketu(t *testing.T) {
+	programProbe(t)
+	sqlCop := `
+INSERT INTO nizovi (id, zona, sliv, letva, izvor, velicina, vrsta, po_danu) VALUES
+	(1, 'Europe/Zagreb', 'drava', 'alfa', 'cop', 'vodostaj', 'satni', 0),
+	(2, 'Europe/Zagreb', 'drava', 'alfa', 'cop', 'vodostaj', 'jutarnji', 1),
+	(3, 'Europe/Zagreb', 'drava', 'alfa', 'cop-rucno', 'vodostaj', 'satni', 0),
+	(4, 'Europe/Zagreb', 'drava', 'alfa', 'cop-rucno', 'vodostaj', 'jutarnji', 1);
+INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (2, 0, 110), (4, 86400, 115);
+INSERT INTO spoj (letva, velicina, korak, vrijeme, vrijednost, izvor, vrsta, tocnost) VALUES
+	('alfa', 'vodostaj', 'satni', 32400, 101, 'cop', 'trenutna', 3),
+	('alfa', 'vodostaj', 'satni', 36000, 102, 'cop-rucno', 'trenutna', 1),
+	('alfa', 'vodostaj', 'dnevni', 0, 110, 'cop', 'jutarnji', 3),
+	('alfa', 'vodostaj', 'dnevni', 86400, 115, 'cop-rucno', 'jutarnji', 1),
+	('alfa', 'vodostaj', 'dnevni', 172800, 120, 'cop', 'srednjak', 3);
+`
+	mapa := t.TempDir()
+	u := Ulaz{
+		Arhiva: novaArhiva(t, sqlCop), Stablo: novoStablo(t),
+		Letve:       []Letva{{Sifra: "alfa", Naziv: "Alfa", Rijeka: "Drava", Drzava: "HR"}},
+		BezPrognoza: true, Snijeg: snijegProbe(),
+	}
+	if _, err := Slozi(context.Background(), u, mapa); err != nil {
+		t.Fatal(err)
+	}
+	zeliSatni := "letva,velicina,vrijeme_utc,vrijednost,izvor,vrsta,tocnost,kakvoca\n" +
+		"alfa,vodostaj,1970-01-01T09:00:00Z,101,cop,satni,3,izmjereno\n" +
+		"alfa,vodostaj,1970-01-01T10:00:00Z,102,cop-rucno,satni,1,rucno\n"
+	if got := procitaj(t, mapa, "satni.csv.gz"); got != zeliSatni {
+		t.Errorf("satni.csv.gz:\n%s\nželim:\n%s", got, zeliSatni)
+	}
+	zeliDnevni := "letva,velicina,datum,dan_po,vrijednost,izvor,vrsta,tocnost,kakvoca\n" +
+		"alfa,vodostaj,1970-01-01,lokalni,110,cop,jutarnji,3,rucno\n" +
+		"alfa,vodostaj,1970-01-02,lokalni,115,cop-rucno,jutarnji,1,rucno\n" +
+		"alfa,vodostaj,1970-01-03,utc,120,cop,srednjak,3,izmjereno\n"
+	if got := procitaj(t, mapa, "dnevni.csv.gz"); got != zeliDnevni {
+		t.Errorf("dnevni.csv.gz:\n%s\nželim:\n%s", got, zeliDnevni)
+	}
+	izvori := procitaj(t, mapa, "izvori.csv")
+	for _, want := range []string{
+		"\ncop,3,20,TRUE,izmjereno,podaci Hrvatskih voda,zadano u programu,TRUE,\"satni niz nosi oznaku izmjereno (dojavljena očitanja), a jutarnji rucno\"",
+		"\ncop-rucno,1,15,TRUE,rucno,podaci Hrvatskih voda,zadano u programu,TRUE,",
+	} {
+		if !strings.Contains(izvori, want) {
+			t.Errorf("izvori.csv nema %q:\n%s", want, izvori)
 		}
 	}
 }
