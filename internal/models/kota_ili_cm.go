@@ -237,22 +237,41 @@ func (s Station) PragIzUnosa(v float64, uMetrima bool) (int, error) {
 	if uMetrima {
 		cm = int(math.Round(v * 100))
 	}
-	nula, imaNulu := s.NulaTrstCm()
 	switch {
 	case s.KotaNM || s.JeAkumulacija():
 		return cm, nil
 	case !s.PragUKoti():
 		return cm, s.pragNijeKota(cm, uMetrima)
-	case uMetrima && !JeKota(cm):
+	case uMetrima:
+		return s.pragIzKote(cm)
+	}
+	return s.pragIzCm(cm)
+}
+
+// pragIzKote je prag upisan u metrima na letvi koja kotu prima: cm na letvi,
+// a bez kote nule kota u cm.
+func (s Station) pragIzKote(kota int) (int, error) {
+	if !JeKota(kota) {
 		return 0, errors.New("a kota vode je od 50 do 400 m")
-	case uMetrima && imaNulu:
-		if !VodostajURasponu(float64(cm-nula), false) {
-			return 0, fmt.Errorf("a to bi bilo %s cm na letvi, što nije moguće. Provjeri broj i kotu nule letve (%s)", cijeliHR(cm-nula), KotaTekst(nula))
-		}
-		return cm - nula, nil
-	case JeKota(cm) && imaNulu:
+	}
+	nula, ima := s.NulaTrstCm()
+	if !ima {
+		return kota, nil
+	}
+	if cm := kota - nula; !VodostajURasponu(float64(cm), false) {
+		return 0, fmt.Errorf("a to bi bilo %s cm na letvi, što nije moguće. Provjeri broj i kotu nule letve (%s)", cijeliHR(cm), KotaTekst(nula))
+	}
+	return kota - nula, nil
+}
+
+// pragIzCm je prag upisan kao cijeli broj na letvi koja kotu prima. Uz kotu
+// nule to su centimetri na letvi, a bez nje mora biti kota u cm.
+func (s Station) pragIzCm(cm int) (int, error) {
+	_, imaNulu := s.NulaTrstCm()
+	switch {
+	case imaNulu && JeKota(cm):
 		return 0, errors.New("a to izgleda kao kota vode. Kotu upiši u metrima, npr. " + metri(cm))
-	case !JeKota(cm) && !imaNulu:
+	case !imaNulu && !JeKota(cm):
 		return 0, errors.New("a letva nema kotu nule, pa se prag upisuje kao kota vode u " + JedinicaKote + ", npr. " + s.primjerKote())
 	}
 	return cm, nil
