@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"strings"
@@ -99,5 +100,35 @@ func TestPokreniPomocnika(t *testing.T) {
 	}
 	if err := p.Zatvori(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Čitač arhive uzima se pri svakom pozivu alata: arhiva otvorena poslije
+// pokretanja pomoćnika odmah je na raspolaganju.
+func TestNizoviServeraCitajuOtvorenuArhivu(t *testing.T) {
+	put := filepath.Join(t.TempDir(), "vodostaji.db")
+	baza, err := sql.Open("sqlite", put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`CREATE TABLE nizovi (id INTEGER PRIMARY KEY)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := baza.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s := &web.Server{}
+	nizovi := nizoviServera(s)
+	if a := nizovi(); a != nil {
+		t.Fatalf("nizovi prije otvaranja arhive: %v", a)
+	}
+	arhiva, err := repository.OpenArhiva(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer arhiva.Close()
+	s.SetArhiva(arhiva)
+	if a := nizovi(); a != pomocnik.NizoviArhive(arhiva) {
+		t.Errorf("čitač nije otvorena arhiva: %v", a)
 	}
 }
