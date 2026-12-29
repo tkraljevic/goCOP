@@ -89,23 +89,39 @@ func brojPraga(upisano string) (v float64, uMetrima, ok bool) {
 // uputa iz Plana, ostaje dok ga nitko ne promijeni.
 func (p *provjeraBrojeva) prag(polje, upisano string, spremljeno models.Threshold, st models.Station) {
 	upisano = strings.TrimSpace(upisano)
-	if upisano == "" || upisano == strings.TrimSpace(spremljeno.ZaPolje()) || spremljeno.Cm != nil && pocinjePragom(upisano, spremljeno) {
+	if upisano == "" || vecSpremljenPrag(upisano, spremljeno) {
 		return
+	}
+	if greska := greskaPraga(upisano, st); greska != "" {
+		p.dodaj(polje, upisano, greska)
+	}
+}
+
+// vecSpremljenPrag javlja da u polju piše prag koji letva već ima
+func vecSpremljenPrag(upisano string, spremljeno models.Threshold) bool {
+	if upisano == strings.TrimSpace(spremljeno.ZaPolje()) {
+		return true
+	}
+	if spremljeno.Cm == nil {
+		return false
 	}
 	v, uMetrima, ok := brojPraga(upisano)
-	if ok && !uMetrima && spremljeno.Cm != nil && v == float64(*spremljeno.Cm) {
-		return
-	}
+	return pocinjePragom(upisano, spremljeno) || ok && !uMetrima && v == float64(*spremljeno.Cm)
+}
+
+// greskaPraga kaže zašto se upisano ne prima kao prag; prazno kad je u redu
+func greskaPraga(upisano string, st models.Station) string {
+	v, uMetrima, ok := brojPraga(upisano)
 	switch {
 	case !ok && st.PragUKoti():
-		p.dodaj(polje, upisano, "a prag je broj centimetara na letvi, npr. 350, ili kota vode u "+models.JedinicaKote+", npr. 112,50")
+		return "a prag je broj centimetara na letvi, npr. 350, ili kota vode u " + models.JedinicaKote + ", npr. 112,50"
 	case !ok || !uMetrima && v != math.Trunc(v):
-		p.dodaj(polje, upisano, "a prag je cijeli broj centimetara na letvi, npr. 350")
-	default:
-		if _, err := st.PragIzUnosa(v, uMetrima); err != nil {
-			p.dodaj(polje, upisano, err.Error())
-		}
+		return "a prag je cijeli broj centimetara na letvi, npr. 350"
 	}
+	if _, err := st.PragIzUnosa(v, uMetrima); err != nil {
+		return err.Error()
+	}
+	return ""
 }
 
 // stacionaza provjerava polje ili tekst s kilometrom koji čita hydro. Zapis
