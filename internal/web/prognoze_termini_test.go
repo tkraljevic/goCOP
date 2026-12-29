@@ -2,13 +2,18 @@ package web
 
 import (
 	"encoding/json"
+	"io/fs"
 	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"gocop/internal/models"
+	webassets "gocop/web"
 )
 
 // Čipovi profila su sada, +12 h i isti dani kao stupci kartica letvi, s
@@ -238,5 +243,264 @@ func TestNaslovProfila(t *testing.T) {
 		if got := (&UzduzniProfil{Ime: ime}).Naslov(); got != want {
 			t.Errorf("%q: %q, želim %q", ime, got, want)
 		}
+	}
+}
+
+// Odabrani termin na profilu nosi vidljiv natpis i opis za čitač zaslona na
+// pločici u kartici letve, a ostale pločice drže prazan slot iste visine.
+func TestOdabraniTerminOznaka(t *testing.T) {
+	termini := []TerminProfila{
+		{Oznaka: "sada", Naslov: "sada", Opis: "sada, zadnje mjerenje"},
+		{Oznaka: "12h", Naslov: "+12 h", Opis: "za 12 h", Doseg: 12},
+		{Oznaka: "1", Naslov: "pon 2. 11.", Opis: "odabrani dan, pon 2. 11. u 7 h", Doseg: 24},
+		{Oznaka: "2", Naslov: "uto 3. 11.", Opis: "odabrani dan, uto 3. 11. u 7 h", Doseg: 48},
+	}
+	stranica := func(oznaka string) string {
+		return iscrtaj(t, "prognoze.html", PrognozePageData{
+			CurrentUser: &models.User{FullName: "Ivka Proba"}, Permissions: &models.UserPermissions{IsGlobalAdmin: true},
+			ActiveNav: "prognoze", Izdano: "2.11.2026. u 08:00", Udio: 90, Bliski: BliziDosezi,
+			Termini: termini, Termin: odabraniTermin(termini, oznaka),
+			Tablice: []TablicaPrognoza{{Naslov: "Drava", Letve: []LetvaPrognoze{{
+				Kod: "primjerovo", Naziv: "Primjerovo", Voda: "Drava", Racuna: "vodostaj", SadaCm: "210", ImaTermina: true,
+				Vrijednosti: []VrijednostPrognoze{{DosegH: 6, Ima: true, Cm: "212"}, {DosegH: 12, Ima: true, Cm: "214", Razina: "prep"}},
+				Dani: []CelijaDana{
+					{Naslov: "pon 2. 11.", Termin: "1", Cm: "236", Razina: "prep"},
+					{Naslov: "uto 3. 11.", Termin: "2", Cm: "247", Razina: "regular"},
+				},
+			}}}},
+		})
+	}
+	reOznaka := regexp.MustCompile(`<span class="prog-termin-profil">([^<]*(?:<span[^>]*>[^<]*</span>)*)</span>`)
+	for oznaka, ocekivaniIndeks := range map[string]int{"2": 3, "12h": 1, "sada": -1} {
+		polja := reOznaka.FindAllStringSubmatch(stranica(oznaka), -1)
+		if len(polja) != 4 {
+			t.Fatalf("?dan=%s: očekujem 4 slota .prog-termin-profil, dobio %d", oznaka, len(polja))
+		}
+		provjeriSlotoveProfila(t, oznaka, polja, ocekivaniIndeks)
+	}
+}
+
+// provjeriSlotoveProfila potvrđuje da je samo na odabranoj pločici natpis za
+// oči i za čitač zaslona, a da su svi ostali slotovi prazni.
+func provjeriSlotoveProfila(t *testing.T, oznaka string, polja [][]string, ocekivani int) {
+	t.Helper()
+	for i, m := range polja {
+		if i == ocekivani {
+			if !strings.Contains(m[1], "na profilu") || !strings.Contains(m[1], `class="sr-only"`) || !strings.Contains(m[1], "odabran na profilu") {
+				t.Errorf("?dan=%s pločica %d: nedostaje vidljivi natpis ili tekst za čitač zaslona: %q", oznaka, i, m[1])
+			}
+			continue
+		}
+		if m[1] != "" {
+			t.Errorf("?dan=%s neodabrana pločica %d mora imati prazan slot, ima %q", oznaka, i, m[1])
+		}
+	}
+}
+
+// Okvir odabrane pločice u boji stadija crta se unutar pločice (inset), da se
+// na uskom zaslonu s vodoravnim listanjem ne reže, a .prog-termin-profil drži
+// stalnu visinu da kartica ne skače.
+func TestOkvirOdabranogTerminaUnutarPlocice(t *testing.T) {
+	cssBytes, err := fs.ReadFile(webassets.Files, "static/css/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(cssBytes)
+	reOkvir := regexp.MustCompile(`\.prog-termin\.prog-odabran:is\([^\)]+\)\s*\{([^}]+)\}`)
+	m := reOkvir.FindStringSubmatch(css)
+	if len(m) < 2 || !strings.Contains(m[1], "inset") {
+		t.Errorf("okvir odabrane pločice mora biti nacrtan unutar pločice (inset): %v", m)
+	}
+	if !strings.Contains(css, ".prog-termin-profil") {
+		t.Error("nedostaje stil .prog-termin-profil koji drži stalnu visinu pločice")
+	}
+}
+
+// Skripta odabira termina na profilu seli i klasu prog-odabran i natpis u
+// .prog-termin-profil, te ih uklanja kad se odabere „sada”.
+func TestOdaberiPremjestaOznakuProfila(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nije dostupan; skripta se ne izvodi")
+	}
+	b, err := fs.ReadFile(webassets.Files, "templates/prognoze.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	predlozak := string(b)
+	poc := strings.Index(predlozak, "// Uzdužni profil: kartice po vodotoku")
+	if poc < 0 {
+		t.Fatal("nisam našao skriptu uzdužnog profila u prognoze.html")
+	}
+	skripta := predlozak[poc:]
+	kraj := strings.Index(skripta, "</script>")
+	if kraj < 0 {
+		t.Fatal("nisam našao kraj skripte uzdužnog profila")
+	}
+	skripta = skripta[:kraj]
+
+	proba := `
+const greske = [];
+const jednako = (sto, je, zeli) => { if (JSON.stringify(je) !== JSON.stringify(zeli)) greske.push(sto + ": " + JSON.stringify(je) + ", želim " + JSON.stringify(zeli)); };
+
+function klase(pocetne) {
+  const s = new Set(pocetne || []);
+  return {
+    add: (k) => s.add(k),
+    remove: (k) => s.delete(k),
+    contains: (k) => s.has(k),
+    toggle: (k, v) => { const jest = v === undefined ? !s.has(k) : Boolean(v); if (jest) s.add(k); else s.delete(k); return jest; },
+  };
+}
+function el(tag) {
+  const atr = {};
+  const node = {
+    tagName: tag, className: "", children: [], _text: "",
+    setAttribute(k, v) { atr[k] = String(v); },
+    getAttribute(k) { return k in atr ? atr[k] : null; },
+    removeAttribute(k) { delete atr[k]; },
+    appendChild(c) { this.children.push(c); return c; },
+    get textContent() { return this.children.length ? this.children.map((c) => c.textContent).join("") : this._text; },
+    set textContent(v) { this.children = []; this._text = String(v); },
+  };
+  return node;
+}
+function cip(termin, doseg, naslov, opis, odabran) {
+  const atr = {};
+  if (odabran) atr["aria-current"] = "true";
+  const slusaci = {};
+  return {
+    dataset: { termin, doseg: String(doseg), opis },
+    textContent: naslov,
+    setAttribute(k, v) { atr[k] = String(v); },
+    getAttribute(k) { return k in atr ? atr[k] : null; },
+    removeAttribute(k) { delete atr[k]; },
+    addEventListener(v, f) { (slusaci[v] = slusaci[v] || []).push(f); },
+    klik() { (slusaci.click || []).forEach((f) => f({ preventDefault() {} })); },
+  };
+}
+function plocica(termin, odabrana) {
+  const profil = el("span");
+  if (odabrana) {
+    const v = el("span"); v.setAttribute("aria-hidden", "true"); v.textContent = "na profilu";
+    const s = el("span"); s.className = "sr-only"; s.textContent = " — odabran na profilu";
+    profil.appendChild(v); profil.appendChild(s);
+  }
+  return {
+    dataset: { termin },
+    classList: klase(odabrana ? ["prog-termin", "prog-odabran"] : ["prog-termin"]),
+    profil,
+    querySelector(sel) { return sel === ".prog-termin-profil" ? profil : null; },
+  };
+}
+
+const cipovi = [
+  cip("sada", 0, "sada", "sada, zadnje mjerenje", false),
+  cip("12h", 12, "+12 h", "za 12 h", false),
+  cip("1", 24, "pon 2. 11.", "odabrani dan, pon 2. 11. u 7 h", false),
+  cip("2", 48, "uto 3. 11.", "odabrani dan, uto 3. 11. u 7 h", true),
+];
+const plocice = [
+  plocica("6h", false),
+  plocica("12h", false),
+  plocica("1", false),
+  plocica("2", true),
+];
+const legenda = { textContent: "" };
+const crte = [
+  { dataset: { doseg: "0" }, classList: klase(["uzd-crta"]) },
+  { dataset: { doseg: "12" }, classList: klase(["uzd-crta"]) },
+  { dataset: { doseg: "24" }, classList: klase(["uzd-crta"]) },
+  { dataset: { doseg: "48" }, classList: klase(["uzd-crta", "uzd-odabrana"]) },
+];
+const odjeljak = {
+  querySelector(sel) {
+    const m = sel.match(/\.uzd-cip\[data-termin="([^"]+)"\]/);
+    if (m) return cipovi.find((c) => c.dataset.termin === m[1]) || null;
+    return null;
+  },
+  querySelectorAll(sel) {
+    if (sel === ".kartica-gumb") return [];
+    if (sel === ".uzd-cip") return cipovi;
+    if (sel === ".uzd-crta, .uzd-pojas") return crte;
+    if (sel === ".uzd-profil") return [{
+      querySelector(s) {
+        if (s === ".uzd-legenda-termin") return legenda;
+        const m = s.match(/\.uzd-crta\[data-doseg="([^"]+)"\]/);
+        if (m) return crte.find((c) => c.dataset.doseg === m[1]) || null;
+        return null;
+      },
+      classList: klase(["uzd-profil"]),
+      hidden: true,
+    }];
+    return [];
+  },
+};
+// profil() u skripti treba .uzd-svg itd., pa izbjegnemo njegov poziv praznim drugim prolazom
+let pozivaProfila = 0;
+const origQSA = odjeljak.querySelectorAll;
+odjeljak.querySelectorAll = function (sel) {
+  if (sel === ".uzd-profil") {
+    pozivaProfila++;
+    if (pozivaProfila === 1) return []; // preskoči pokretanje profil(panel) pri učitavanju
+  }
+  return origQSA.call(this, sel);
+};
+
+globalThis.window = { location: { href: "http://127.0.0.1/prognoze?dan=2" } };
+globalThis.location = { hash: "" };
+globalThis.history = { state: null, replaceState(s, t, u) { this.url = u; } };
+globalThis.document = {
+  createElement: (tag) => el(tag),
+  querySelector: (sel) => (sel === ".prog-profili" ? odjeljak : null),
+  querySelectorAll: (sel) => (sel === ".prog-termin[data-termin]" ? plocice : []),
+};
+
+` + skripta + `
+
+const stanje = () => plocice.map((p) => [
+  p.dataset.termin,
+  p.classList.contains("prog-odabran"),
+  p.profil.children.some((c) => c.getAttribute("aria-hidden") === "true" && c.textContent === "na profilu"),
+  p.profil.children.some((c) => c.className === "sr-only" && /odabran na profilu/.test(c.textContent)),
+  p.profil.textContent,
+]);
+
+cipovi[2].klik(); // pon 2. 11. (termin "1")
+jednako("nakon izbora dana 1", stanje(), [
+  ["6h", false, false, false, ""],
+  ["12h", false, false, false, ""],
+  ["1", true, true, true, "na profilu — odabran na profilu"],
+  ["2", false, false, false, ""],
+]);
+
+cipovi[1].klik(); // +12 h (termin "12h")
+jednako("nakon izbora +12 h", stanje(), [
+  ["6h", false, false, false, ""],
+  ["12h", true, true, true, "na profilu — odabran na profilu"],
+  ["1", false, false, false, ""],
+  ["2", false, false, false, ""],
+]);
+
+cipovi[0].klik(); // sada (uklanja odabir s pločica)
+jednako("nakon povratka na sada", stanje(), [
+  ["6h", false, false, false, ""],
+  ["12h", false, false, false, ""],
+  ["1", false, false, false, ""],
+  ["2", false, false, false, ""],
+]);
+
+console.log(greske.length ? greske.join("\n") : "sve u redu");
+`
+	put := filepath.Join(t.TempDir(), "prognoze_odaberi_proba.js")
+	if err := os.WriteFile(put, []byte(proba), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	izlaz, err := exec.Command(node, put).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, izlaz)
+	}
+	if s := strings.TrimSpace(string(izlaz)); s != "sve u redu" {
+		t.Error(s)
 	}
 }

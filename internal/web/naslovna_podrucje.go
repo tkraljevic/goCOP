@@ -50,29 +50,59 @@ func duznostPodrucja(u *models.User, sad time.Time) *models.Duty {
 }
 
 // lijenaKarticaPodrucja je glava kartice područja s brojem područja, dok
-// se tijelo ne učita
-func lijenaKarticaPodrucja(perms *models.UserPermissions) KarticaNaslovne {
-	k := lijenaKartica(kPodrucje)
-	if d := duznostPodrucja(&perms.User, time.Now()); d != nil {
+// se tijelo ne učita; za karticu druge i daljnje dužnosti njezino područje
+func lijenaKarticaPodrucja(perms *models.UserPermissions, id string) KarticaNaslovne {
+	k := lijenaKartica(id)
+	if d, _ := duznostKarticePodrucja(&perms.User, id, time.Now()); d != nil {
 		k.Naslov = fmt.Sprintf("BP %d", *d.AreaID)
 	}
 	return k
 }
 
-// karticaRukovoditeljaBP slaže spore kartice rukovoditelja područja
-func (h *DashboardHandler) karticaRukovoditeljaBP(r *http.Request, perms *models.UserPermissions, id string, sad time.Time) KarticaNaslovne {
-	d := duznostPodrucja(&perms.User, sad)
+// podrucjaKartica su dužnosti po kojima se slažu kartice područja: svaka
+// dužnost svoje, redom kojim su upisane, a isto područje iz dviju dužnosti
+// (rukovoditelj i zamjenik) jednom
+func podrucjaKartica(u *models.User, sad time.Time) []models.Duty {
+	vidjeno := map[int]bool{}
+	var out []models.Duty
+	for _, d := range duznostiPodrucja(u, sad) {
+		if !vidjeno[*d.AreaID] {
+			vidjeno[*d.AreaID] = true
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// brojPodrucjaKartica je koliko kartica svake vrste područja osoba ima
+func brojPodrucjaKartica(u *models.User, sad time.Time) int { return len(podrucjaKartica(u, sad)) }
+
+// duznostKarticePodrucja je dužnost po kojoj se slaže kartica područja id
+// i naslov s područjem kad ih osoba ima više; nil kad je istekla
+func duznostKarticePodrucja(u *models.User, id string, sad time.Time) (*models.Duty, func(KarticaNaslovne) KarticaNaslovne) {
+	svi := podrucjaKartica(u, sad)
+	d := duznostKartice(svi, id)
 	if d == nil {
-		return nedostupna(id, "Dužnost na branjenom području je u međuvremenu istekla.")
+		return nil, nil
+	}
+	return d, naslovDuznosti(len(svi), fmt.Sprintf("BP %d", *d.AreaID))
+}
+
+// karticaRukovoditeljaBP slaže spore kartice rukovoditelja područja, svaku
+// po svojoj dužnosti
+func (h *DashboardHandler) karticaRukovoditeljaBP(r *http.Request, perms *models.UserPermissions, id string, sad time.Time) KarticaNaslovne {
+	d, uz := duznostKarticePodrucja(&perms.User, id, sad)
+	if d == nil {
+		return nedostupna(osnovaKartice(id), "Dužnost na branjenom području je u međuvremenu istekla.")
 	}
 	ctx := r.Context()
-	switch id {
+	switch osnovaKartice(id) {
 	case kZadaciPodrucja:
-		return h.zadaciPodrucja(ctx, perms, *d, sad)
+		return uz(h.zadaciPodrucja(ctx, perms, *d, sad))
 	case kCrpneStanice, kUstave:
-		return h.objektiPodrucja(ctx, id, *d, sad)
+		return uz(h.objektiPodrucja(ctx, osnovaKartice(id), *d, sad))
 	}
-	return h.podrucje(ctx, perms, *d, sad)
+	return uz(h.podrucje(ctx, perms, *d, sad))
 }
 
 // podaciPodrucja su podaci kartice područja
@@ -319,8 +349,11 @@ func vodostajObjekta(g models.GaugeSummary) (string, bool) {
 	if g.Latest.VodostajIzvanStadija() {
 		return g.Latest.VrstaIzvanRacuna(), true
 	}
-	if cm := dovodniVodostaj(g); cm != nil {
-		return fmt.Sprintf("%d cm", *cm), false
+	if dovodniVodostaj(g) != nil {
+		if g.SamoNavodnjava {
+			return g.Latest.Vodostaj2Tekst(), false
+		}
+		return g.Latest.VodostajTekst(), false
 	}
 	return "", false
 }
@@ -472,7 +505,7 @@ func redakOznacenogMjesta(g models.GaugeSummary, sad time.Time) (RedakKartice, b
 		r.Sporedno, r.Vrijednost, r.Staro = "nema dobrog očitanja · "+g.Kvar.Razlog, "—", true
 		return r, true
 	}
-	r.Sporedno, r.Vrijednost = satOcitanja(d.MeasuredAt, sad)+" · "+g.Kvar.Razlog, fmt.Sprintf("%d cm", *d.LevelCm)
+	r.Sporedno, r.Vrijednost = satOcitanja(d.MeasuredAt, sad)+" · "+g.Kvar.Razlog, d.VodostajTekst()
 	r.Staro = sad.Sub(d.MeasuredAt) > StaroOcitanje
 	return r, true
 }

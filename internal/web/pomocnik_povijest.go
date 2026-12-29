@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"strings"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"gocop/internal/models"
 	"gocop/internal/pomocnik"
 	"gocop/internal/repository"
+	"gocop/internal/service"
 )
 
 // PovijestPomocnika je izvor alata get_history (pomocnik.Povijest) nad
@@ -42,8 +44,9 @@ func (p PovijestPomocnika) Povijest(ctx context.Context, st models.Station, u po
 		sazetak, _ = a.SazetakZapamcen(ctx, st.Code) // bez arhive povijest je samo iz registra i očitanja, kao na kartici
 	}
 	krajnosti, napomena := h.krajnostiLetve(ctx, st, sazetak)
+	sada, neprocitano := sadaPovijesti(ctx, h, a, st)
 	out := pomocnik.PovijestLetve{Krajnosti: krajnosti, KrajnostiNapomena: napomena, VisiVrh: visiVrhIzSazetka(sazetak),
-		Sada: zadnjeLetve(ctx, h, a, st)}
+		Sada: sada, SadaNapomena: neprocitano}
 	out.ImaArhive, out.Niz = nizIzSazetka(sazetak)
 	out.Razina = u.Razina
 	if out.Razina == nil && out.Sada != nil {
@@ -82,14 +85,34 @@ func (h *StationsHandler) dopuniIzArhive(ctx context.Context, a *repository.Arhi
 	return nil
 }
 
-// zadnjeLetve je zadnji vodostaj letve: zadnje očitanje ili zadnja vrijednost
-// arhive (kao na historijatu), što je novije
-func zadnjeLetve(ctx context.Context, h *StationsHandler, a *repository.ArhivaRepository, st models.Station) *pomocnik.VrijednostLetve {
-	out := zadnjeIzArhive(ctx, a, st)
-	if rd := zadnjeOcitanje(ctx, h, st); rd != nil && (out == nil || rd.Kad.After(out.Kad)) {
-		return rd
+// sadaPovijesti je sadašnji vodostaj za povijest letve (zadnjeLetve) i
+// napomena kad se očitanja ne daju pročitati; tekst greške ide samo u
+// dnevnik programa.
+func sadaPovijesti(ctx context.Context, h *StationsHandler, a *repository.ArhivaRepository, st models.Station) (*pomocnik.VrijednostLetve, string) {
+	sada, err := zadnjeLetve(ctx, h, a, st)
+	if err != nil {
+		log.Printf("povijest letve %s: očitanja se ne daju pročitati: %v", st.Code, err)
+		return sada, napomenaNeprocitanihOcitanja
 	}
-	return out
+	return sada, ""
+}
+
+// napomenaNeprocitanihOcitanja je unread_note get_history kad se očitanja
+// letve ne daju pročitati: tada se ne zna ima li vodostaja novijeg od
+// arhive, pa to ne smije izgledati kao da ga nema.
+const napomenaNeprocitanihOcitanja = "Očitanja letve sad se ne daju pročitati, pa se sadašnji vodostaj ne zna; " +
+	"now, kad stoji, zadnja je vrijednost iz arhive."
+
+// zadnjeLetve je zadnji vodostaj letve: zadnje očitanje ili zadnja vrijednost
+// arhive (kao na historijatu), što je novije. Greška čitanja očitanja vraća
+// se uz vrijednost arhive.
+func zadnjeLetve(ctx context.Context, h *StationsHandler, a *repository.ArhivaRepository, st models.Station) (*pomocnik.VrijednostLetve, error) {
+	out := zadnjeIzArhive(ctx, a, st)
+	rd, err := zadnjeOcitanje(ctx, h, st)
+	if rd != nil && (out == nil || rd.Kad.After(out.Kad)) {
+		return rd, nil
+	}
+	return out, err
 }
 
 // zadnjeIzArhive je zadnja satna, inače dnevna vrijednost spojenog niza
@@ -107,23 +130,39 @@ func zadnjeIzArhive(ctx context.Context, a *repository.ArhivaRepository, st mode
 
 // zadnjeOcitanje je najnovije očitanje letve s vodostajem koji ide u račun
 // (procjena, nepouzdano i vrijednost mjernog uređaja u kvaru se preskaču).
-// Kad se kvar uređaja ne da provjeriti, neprovjerena vrijednost uređaja se
-// ne uzima, dok ručno očitanje prolazi uvijek.
-func zadnjeOcitanje(ctx context.Context, h *StationsHandler, st models.Station) *pomocnik.VrijednostLetve {
+// Traži se istim čitanjem kao u alatu za letvu (ZadnjeZaStadij), pa ga ne
+// skriju novija očitanja bez vodostaja (samo temperatura ili kiša); kvar se
+// gleda među zadnjih 20 očitanja do njega. Kad se kvar uređaja ne da
+// provjeriti, neprovjerena vrijednost uređaja se ne uzima, dok ručno
+// očitanje prolazi uvijek. Greška čitanja vraća se, da ne izgleda kao da
+// vodostaja nema.
+func zadnjeOcitanje(ctx context.Context, h *StationsHandler, st models.Station) (*pomocnik.VrijednostLetve, error) {
 	if h.readingService == nil {
-		return nil
+		return nil, nil
 	}
-	ocitanja, err := h.readingService.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), Limit: 20})
+	kandidati, err := kandidatiZadnjeg(ctx, h.readingService, st)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	kandidati := doPrvogRucnogZaStadij(ocitanja)
 	dobra, ok := h.provjeraKvara().BezKvara(ctx, st.Code, st.Umjerenje(), kandidati)
 	if !ok || len(dobra) == 0 {
-		return nil
+		return nil, nil
 	}
 	rd := dobra[0]
-	return &pomocnik.VrijednostLetve{Cm: float64(*rd.LevelCm), Kad: rd.MeasuredAt, Izvor: "očitanja"}
+	return &pomocnik.VrijednostLetve{Cm: float64(*rd.LevelCm), Kad: rd.MeasuredAt, Izvor: "očitanja"}, nil
+}
+
+// kandidatiZadnjeg su očitanja za zadnji vodostaj: zadnje koje diže stadij
+// (ZadnjeZaStadij, isto čitanje kao alat za letvu) i do 20 očitanja do
+// njega, za kvar uređaja, do prvog ručnog (doPrvogRucnogZaStadij); prazno
+// kad vodostaja nema.
+func kandidatiZadnjeg(ctx context.Context, rs *service.ReadingService, st models.Station) ([]models.Reading, error) {
+	zadnje, err := rs.ZadnjeZaStadij(ctx, models.Reading{StationID: st.ID.String()})
+	if err != nil || zadnje == nil {
+		return nil, err
+	}
+	ocitanja, err := rs.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), To: zadnje.MeasuredAt, Limit: 20})
+	return doPrvogRucnogZaStadij(ocitanja), err
 }
 
 // doPrvogRucnogZaStadij izdvaja očitanja koja prolaze VodostajZaStadij do
@@ -275,7 +314,7 @@ func profilVodotoka(profili []*UzduzniProfil, voda string) (*UzduzniProfil, erro
 func letvaUzduznog(l LetvaProfila) pomocnik.LetvaUzduznog {
 	out := pomocnik.LetvaUzduznog{Sifra: l.Letva, Ime: l.Naziv, Rkm: l.Rkm, Akumulacija: l.Akumulacija, JutroCm: l.JutroCm,
 		NulaCm: l.UobicajenoCm, DugiMedijanCm: l.DugiMedijanCm, SrednjakCm: l.SrednjakCm, Razina: l.Razina,
-		Termini: map[int]pomocnik.VrijednostTermina{}, SadaRacunCm: l.sadaRacun, BezMjerenja: l.SadaBezMjerenja}
+		Termini: map[int]pomocnik.VrijednostTermina{}, SadaRacunCm: l.sadaRacun, RacunIzKvara: l.sadaIzKvara, BezMjerenja: l.SadaBezMjerenja}
 	if !l.sadaKad.IsZero() {
 		kad := l.sadaKad
 		out.SadaKad = &kad

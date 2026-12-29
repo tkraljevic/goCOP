@@ -62,7 +62,7 @@ const stationColumns = `
 	s.latitude, s.longitude, s.created_at, s.updated_at, s.javni_url, s.javni_uvoz,
 	s.telemetrija_site, s.telemetrija_uvoz,
 	s.povijest, s.opis_vodokaza, s.datum_osnivanja, s.kota_nm,
-	s.prate_sektori, s.prate_podrucja, s.umjerenje_odsjecak, s.umjerenje_nagib
+	s.prate_sektori, s.prate_podrucja, s.umjerenje_odsjecak, s.umjerenje_nagib, s.akumulacija_retencija
 `
 
 // scanStation čita jedan redak registra postaja
@@ -107,7 +107,7 @@ func scanStation(scanner interface{ Scan(...any) error }) (models.Station, error
 		&lat, &lon, &st.CreatedAt, &st.UpdatedAt, &st.JavniURL, &javniUvoz,
 		&st.TelemetrijaSite, &telUvoz,
 		&st.Povijest, &st.OpisVodokaza, &st.DatumOsnivanja, &kotaNM,
-		&prateSek, &pratePod, &umjOds, &umjNag,
+		&prateSek, &pratePod, &umjOds, &umjNag, &st.AkumulacijaRetencija,
 	)
 	if err != nil {
 		return st, err
@@ -139,6 +139,7 @@ func scanStation(scanner interface{ Scan(...any) error }) (models.Station, error
 	st.Emergency.Cm = nullIntPtr(emgCm)
 	st.State.Cm = nullIntPtr(stateCm)
 	st.Record.Cm = nullIntPtr(recordCm)
+	st.PreracunajPragove()
 
 	return st, nil
 }
@@ -430,8 +431,8 @@ func (r *StationRepository) upisiRedakLetveTx(ctx context.Context, tx *sql.Tx, s
 			latitude, longitude, created_at, updated_at, javni_url, javni_uvoz,
 			telemetrija_site, telemetrija_uvoz,
 			povijest, opis_vodokaza, datum_osnivanja, kota_nm, prate_sektori, prate_podrucja,
-			umjerenje_odsjecak, umjerenje_nagib
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			umjerenje_odsjecak, umjerenje_nagib, akumulacija_retencija
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`,
 		st.ID.String(), st.Code, st.Name, st.Watercourse, st.WatercourseCode, st.WatercourseSource, st.WaterArea, st.Stationing,
 		st.ZeroDatum, defaultSystem(st.ZeroDatumSystem, models.ZeroDatumSystemOld),
@@ -439,20 +440,20 @@ func (r *StationRepository) upisiRedakLetveTx(ctx context.Context, tx *sql.Tx, s
 		st.ZeroDatumSource, st.ZeroDatumMethod, st.ZeroDatumSurveyDate, st.ZeroDatumDocumentDate,
 		st.ZeroDatumBaltic, st.ZeroDatumBalticSystem, st.ZeroDatumBalticSource,
 		zeroDatumHistoryJSON(st), ogradeNizaJSON(st), extremesJSON(st), returnLevelsJSON(st),
-		st.Prep.Cm, st.Prep.Raw, st.Regular.Cm, st.Regular.Raw,
-		st.Emergency.Cm, st.Emergency.Raw, st.State.Cm, st.State.Raw,
-		st.Record.Cm, st.Record.Raw,
+		st.Prep.UKnjizi(), st.Prep.Raw, st.Regular.UKnjizi(), st.Regular.Raw,
+		st.Emergency.UKnjizi(), st.Emergency.Raw, st.State.UKnjizi(), st.State.Raw,
+		st.Record.UKnjizi(), st.Record.Raw,
 		st.Notes, st.SourceName, boolToInt(st.NeedsReview), st.ReviewNote,
 		st.Latitude, st.Longitude, st.CreatedAt, st.UpdatedAt, st.JavniURL, boolToInt(st.JavniUvoz),
 		st.TelemetrijaSite, boolToInt(st.TelemetrijaUvoz),
 		st.Povijest, st.OpisVodokaza, st.DatumOsnivanja, boolToInt(st.KotaNM),
 		sektoriUTekst(st.PrateSektori), podrucjaUTekst(st.PratePodrucja),
-		st.UmjerenjeOdsjecak, st.UmjerenjeNagib,
+		st.UmjerenjeOdsjecak, st.UmjerenjeNagib, boolToInt(st.AkumulacijaRetencija),
 	)
 	if err != nil {
 		return greskaUnosaLetve(st.Name, err)
 	}
-	return nil
+	return preracunajOcitanja(ctx, tx, st.ID.String())
 }
 
 // dodajLetvuNaDionicuTx dodaje letvu među mjerodavne letve dionice istim putem
@@ -582,7 +583,7 @@ func (r *StationRepository) zabiljeziLetvuTx(ctx context.Context, tx *sql.Tx, id
 	if zadrziKotu {
 		saved.KotaNM = kotaNM
 	}
-	_, err = r.rec.Record(ctx, tx, EntityStations, id, saved)
+	_, err = r.rec.Record(ctx, tx, EntityStations, id, saved.ZaKnjigu())
 	return err
 }
 
@@ -625,7 +626,7 @@ func (r *StationRepository) izmijeniLetvu(ctx context.Context, st *models.Statio
 			telemetrija_site = ?, telemetrija_uvoz = ?,
 			povijest = ?, opis_vodokaza = ?, datum_osnivanja = ?, kota_nm = ?,
 			prate_sektori = ?, prate_podrucja = ?,
-			umjerenje_odsjecak = ?, umjerenje_nagib = ?
+			umjerenje_odsjecak = ?, umjerenje_nagib = ?, akumulacija_retencija = ?
 		WHERE id = ?
 	`,
 		st.Code, st.Name, st.Watercourse, st.WatercourseSource,
@@ -635,15 +636,15 @@ func (r *StationRepository) izmijeniLetvu(ctx context.Context, st *models.Statio
 		st.ZeroDatumBaltic, st.ZeroDatumBalticSystem, st.ZeroDatumBalticSource,
 		st.ZeroDatumSource, st.ZeroDatumMethod, st.ZeroDatumSurveyDate, st.ZeroDatumDocumentDate,
 		zeroDatumHistoryJSON(st), ogradeNizaJSON(st), extremesJSON(st), returnLevelsJSON(st),
-		st.Prep.Cm, st.Prep.Raw, st.Regular.Cm, st.Regular.Raw,
-		st.Emergency.Cm, st.Emergency.Raw, st.State.Cm, st.State.Raw,
-		st.Record.Cm, st.Record.Raw,
+		st.Prep.UKnjizi(), st.Prep.Raw, st.Regular.UKnjizi(), st.Regular.Raw,
+		st.Emergency.UKnjizi(), st.Emergency.Raw, st.State.UKnjizi(), st.State.Raw,
+		st.Record.UKnjizi(), st.Record.Raw,
 		st.Notes, st.SourceName, boolToInt(st.NeedsReview), st.ReviewNote,
 		st.Latitude, st.Longitude, st.UpdatedAt, st.JavniURL, boolToInt(st.JavniUvoz),
 		st.TelemetrijaSite, boolToInt(st.TelemetrijaUvoz),
 		st.Povijest, st.OpisVodokaza, st.DatumOsnivanja, boolToInt(st.KotaNM),
 		sektoriUTekst(st.PrateSektori), podrucjaUTekst(st.PratePodrucja),
-		st.UmjerenjeOdsjecak, st.UmjerenjeNagib, st.ID.String(),
+		st.UmjerenjeOdsjecak, st.UmjerenjeNagib, boolToInt(st.AkumulacijaRetencija), st.ID.String(),
 	)
 	if err != nil {
 		return fmt.Errorf("greška pri izmjeni vodomjerne postaje %q: %w", st.Name, err)
@@ -654,6 +655,9 @@ func (r *StationRepository) izmijeniLetvu(ctx context.Context, st *models.Statio
 
 	// Verzija nosi stanje kakvo je stvarno na površini (uključivo sačuvanu vezu)
 	if err := r.zabiljeziLetvuTx(ctx, tx, st.ID.String(), false, false); err != nil {
+		return err
+	}
+	if err := preracunajOcitanja(ctx, tx, st.ID.String()); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -765,7 +769,7 @@ func (r *StationRepository) arhivirajLetvuTx(ctx context.Context, tx *sql.Tx, st
 			return err
 		}
 	}
-	_, err := r.rec.Archive(ctx, tx, EntityStations, st.ID.String(), st)
+	_, err := r.rec.Archive(ctx, tx, EntityStations, st.ID.String(), st.ZaKnjigu())
 	return err
 }
 

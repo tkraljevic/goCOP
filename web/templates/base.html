@@ -381,6 +381,24 @@
 </nav>
 {{end}}
 
+{{/* Vodostaj na akumulaciji i retenciji: u cm na letvi ili kao kota vode
+     (PoljeVodostaja). Drugu jedinicu ispod polja piše brojevi.js, a upisano
+     provjerava i preračunava program. */}}
+{{define "izborJedinice"}}{{if gt (len .Jedinice) 1}}<fieldset class="prog-segment jedinica-vodostaja"><legend class="sr-only">Jedinica</legend><div class="prog-segment-gumbi">
+  {{$p := .}}{{range .Jedinice}}<label><input type="radio" name="{{$p.Ime}}" value="{{.}}"{{if eq . $p.Jedinica}} checked{{end}}><span>{{natpisJedinice .}}</span></label>{{end}}
+</div></fieldset>{{else}}<input type="hidden" name="{{.Ime}}" value="{{.Jedinica}}" data-nije-zapis>{{end}}{{end}}
+
+{{define "poljeVodostaja"}}
+<label class="form-label" for="{{.Polje}}">{{.Natpis}}{{if eq (len .Jedinice) 1}} ({{natpisJedinice .Jedinica}}){{end}}</label>
+{{template "izborJedinice" .}}
+<div class="unos-predznak">
+  {{if .PrimaCm}}<button type="button" class="btn btn-secondary predznak-gumb" data-predznak-za="{{.Polje}}" aria-label="Promijeni predznak (plus ili minus)" title="Plus ili minus">±</button>{{end}}
+  <input type="text" inputmode="decimal" id="{{.Polje}}" name="{{.Polje}}" class="form-control level-input" data-jedinica="{{.Ime}}"{{with .Nula}} data-nula="{{.}}"{{end}} value="{{.Vrijednost}}" autocomplete="off" aria-describedby="{{.Polje}}-druga"{{if .Fokus}} autofocus{{end}}>
+</div>
+<div class="form-help vodostaj-druga" id="{{.Polje}}-druga" aria-live="polite">{{.Druga}}</div>
+{{with .Napomena}}<div class="form-help">{{.}}</div>{{end}}
+{{end}}
+
 {{define "pager"}}
 {{if gt .Total 0}}
 <nav class="pager" aria-label="Listanje">

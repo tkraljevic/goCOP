@@ -67,14 +67,15 @@ type LetvaJa struct {
 // get_latest_readings: na ispitu je model očitanje od jučer davao kao
 // sadašnje.
 type SadaLetveJa struct {
-	LevelCm  *int      `json:"level_cm,omitempty"`
-	At       time.Time `json:"at"`
-	AgeHours float64   `json:"age_hours"`
-	Stale    bool      `json:"stale"`
-	TimeNote string    `json:"time_note,omitempty"`
-	Source   string    `json:"source"`
-	FlowM3s  *float64  `json:"flow_m3s,omitempty"`
-	FlowHow  string    `json:"flow_how,omitempty"`
+	LevelCm    *int      `json:"level_cm,omitempty"`
+	ElevationM *float64  `json:"elevation_m,omitempty"` // kota vode, na letvi bez kote nule
+	At         time.Time `json:"at"`
+	AgeHours   float64   `json:"age_hours"`
+	Stale      bool      `json:"stale"`
+	TimeNote   string    `json:"time_note,omitempty"`
+	Source     string    `json:"source"`
+	FlowM3s    *float64  `json:"flow_m3s,omitempty"`
+	FlowHow    string    `json:"flow_how,omitempty"`
 	TijekJa
 	// protok je nezaokružen protok, za usporedbu sa srednjim protokom
 	protok *float64
@@ -287,7 +288,7 @@ func (iz IzvoriOcitanja) sadaLetve(ctx context.Context, st models.Station, sada 
 	}
 	rd := *sada.rd
 	sati, kasni, upitno := starostOcitanja(rd.MeasuredAt, iz.Sat())
-	out := &SadaLetveJa{LevelCm: new(*rd.LevelCm), At: rd.LocalTime(), AgeHours: sati, Stale: kasni, TimeNote: upitno,
+	out := &SadaLetveJa{LevelCm: new(*rd.LevelCm), ElevationM: rd.KotaVode(), At: rd.LocalTime(), AgeHours: sati, Stale: kasni, TimeNote: upitno,
 		Source: vrstaIzvora(rd)}
 	if sada.oznacen {
 		return out, nil
@@ -675,7 +676,7 @@ func zaokruzenProtok(q *float64) *float64 {
 // osnovaLetve je ono što stoji u zapisu letve: kote, pragovi, izvor
 func osnovaLetve(st models.Station) LetvaJa {
 	out := LetvaJa{ID: st.ID.String(), Code: st.Code, Name: st.Name, Water: st.Watercourse, WaterArea: st.WaterArea,
-		Stationing: st.Stationing, Country: st.Zemlja(), LevelIsElevation: st.KotaNM, ZeroDatums: koteNule(st),
+		Stationing: st.Stationing, Country: st.Zemlja(), LevelIsElevation: st.KotaNM || st.VodiKotuBezNule(), ZeroDatums: koteNule(st),
 		Thresholds: pragoviLetve(st), Sections: append([]string{}, st.SectionCodes...),
 		AutomaticSource: automatskiIzvor(st), PublicURL: javnaAdresa(st), DeviceCalibration: umjerenje(st),
 		Page: "/readings/station/" + st.ID.String()}

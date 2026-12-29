@@ -67,6 +67,18 @@ const (
 	TablicaPodRubD  = 35
 	TablicaPodRubDS = 36
 	TablicaPodRubP  = 37
+
+	// Tablica jutarnjih vodostaja: vikend i blagdan, kota nule, dulji tekst u
+	// uskom stupcu i vodostaj u boji dosegnutog praga. Boje su iste kao na
+	// zaslonu (--stadij-* u tokens.css).
+	TablicaSredinaSjena    = 38 // ćelija tablice: obrub, sredina, siva podloga — neradni dan
+	TablicaKota            = 39 // tri decimale: obrub, sredina
+	TablicaSredinaPrelom   = 40 // ćelija tablice: obrub, sredina, prelamanje
+	StadijPripremno        = 41
+	StadijRedovno          = 42
+	StadijIzvanredno       = 43
+	StadijIzvanrednoStanje = 44
+	ZaglavljePodrucja      = 45 // branjeno područje iznad svojih stupaca, u debljem okviru
 )
 
 // StilOznake je stil ćelije s oznakom modela: s, d, ds ili p; za drugo
@@ -155,17 +167,50 @@ type List struct {
 	Logo        bool            // logotip knjige u gornjem lijevom kutu
 	Vodoravno   bool            // ispis vodoravno, cijela širina na jednu stranicu
 	Uspravno    bool            // ispis uspravno, cijela širina na jednu stranicu
+	NaStranicu  bool            // uz Vodoravno ili Uspravno: i cijela visina stane na jednu stranicu
+	A3          bool            // ispis na A3; inače na A4
+	Postotak    int             // veličina ispisa u postocima, umjesto prilagođavanja stranici; 0 = prilagodi
 	LogoStupaca int             // koliko stupaca slijeva logotip smije zauzeti; 0 = jedan
 	Podnozje    string          // podnožje ispisa; &P i &N su broj stranice i ukupno
 	Grafovi     []Graf          // Excelovi grafovi na listu
 	Skriven     bool            // list postoji, ali se ne prikazuje (podaci grafova)
 	Zamrzni     [2]int          // koliko redaka i stupaca stoji pri pomicanju; 0 = ništa
 	ponovi      [2]int          // redci zaglavlja koji se ponavljaju na svakoj stranici (1-based), 0 = nema
+	ponoviStup  int             // koliko se prvih stupaca ponavlja na svakoj stranici, 0 = nijedan
+	prijelomi   []int           // stupci (0-based) ispred kojih počinje nova stranica
 }
+
+// PrelomiIspred zadaje stupce (0-based) ispred kojih pri ispisu počinje nova
+// stranica. Dok ispis prilagođava stranici, Excel te prijelome ne gleda, pa uz
+// njih treba zadati Postotak.
+func (l *List) PrelomiIspred(stupci ...int) { l.prijelomi = stupci }
 
 // PonoviRetke zadaje retke (0-based, uključivo) koji se pri ispisu ponavljaju
 // na vrhu svake stranice
 func (l *List) PonoviRetke(od, do int) { l.ponovi = [2]int{od + 1, do + 1} }
+
+// PonoviStupce zadaje koliko se prvih stupaca pri ispisu ponavlja na svakoj
+// stranici
+func (l *List) PonoviStupce(n int) { l.ponoviStup = n }
+
+// PonovljenihStupaca je koliko se prvih stupaca ponavlja na svakoj stranici.
+// Tekst spojen preko cijele stranice počinje iza njih; inače se na sljedećim
+// stranicama vidi njegov odrezani početak.
+func (l *List) PonovljenihStupaca() int { return l.ponoviStup }
+
+// ponovljeno je područje koje se ponavlja na svakoj stranici, kako ga traži
+// _xlnm.Print_Titles: „'List'!$A:$A,'List'!$8:$9”; prazno kad ga nema.
+func (l *List) ponovljeno() string {
+	ime := "'" + esc(strings.ReplaceAll(l.Naziv, "'", "''")) + "'!"
+	var dijelovi []string
+	if l.ponoviStup > 0 {
+		dijelovi = append(dijelovi, ime+"$A:$"+Stupac(l.ponoviStup-1))
+	}
+	if l.ponovi[0] > 0 {
+		dijelovi = append(dijelovi, fmt.Sprintf("%s$%d:$%d", ime, l.ponovi[0], l.ponovi[1]))
+	}
+	return strings.Join(dijelovi, ",")
+}
 
 // Dodaj dodaje redak
 func (l *List) Dodaj(celije ...Celija) { l.Redci = append(l.Redci, celije) }
@@ -316,8 +361,8 @@ func (k *Knjiga) Zapisi(w io.Writer) error {
 	// računovodstvo upiše odmah daje iznose
 	var imena strings.Builder
 	for i, l := range k.Listovi {
-		if l.ponovi[0] > 0 {
-			fmt.Fprintf(&imena, `<definedName name="_xlnm.Print_Titles" localSheetId="%d">'%s'!$%d:$%d</definedName>`, i, esc(strings.ReplaceAll(l.Naziv, "'", "''")), l.ponovi[0], l.ponovi[1])
+		if p := l.ponovljeno(); p != "" {
+			fmt.Fprintf(&imena, `<definedName name="_xlnm.Print_Titles" localSheetId="%d">%s</definedName>`, i, p)
 		}
 	}
 	definirana := ""
@@ -385,9 +430,9 @@ func (l *List) sirinaStupcaA() int64 {
 
 // stilovi, redom kao konstante gore
 const stilovi = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
-	`<numFmts count="7"><numFmt numFmtId="164" formatCode="#,##0.00"/><numFmt numFmtId="165" formatCode="d.m.yyyy h:mm"/><numFmt numFmtId="166" formatCode="+0;\-0;0"/>` +
-	`<numFmt numFmtId="167" formatCode="0&quot;ˢ&quot;"/><numFmt numFmtId="168" formatCode="0&quot;ᵈ&quot;"/><numFmt numFmtId="169" formatCode="0&quot;ᵈˢ&quot;"/><numFmt numFmtId="170" formatCode="0&quot;ᵖ&quot;"/></numFmts>` +
-	`<fonts count="8">` +
+	`<numFmts count="8"><numFmt numFmtId="164" formatCode="#,##0.00"/><numFmt numFmtId="165" formatCode="d.m.yyyy h:mm"/><numFmt numFmtId="166" formatCode="+0;\-0;0"/>` +
+	`<numFmt numFmtId="167" formatCode="0&quot;ˢ&quot;"/><numFmt numFmtId="168" formatCode="0&quot;ᵈ&quot;"/><numFmt numFmtId="169" formatCode="0&quot;ᵈˢ&quot;"/><numFmt numFmtId="170" formatCode="0&quot;ᵖ&quot;"/><numFmt numFmtId="171" formatCode="0.000"/></numFmts>` +
+	`<fonts count="11">` +
 	`<font><sz val="10"/><name val="Arial"/></font>` +
 	`<font><b/><sz val="10"/><name val="Arial"/></font>` +
 	`<font><b/><sz val="14"/><color rgb="FF173E74"/><name val="Arial"/></font>` +
@@ -396,20 +441,29 @@ const stilovi = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSh
 	`<font><sz val="10"/><color rgb="FF808080"/><name val="Arial"/></font>` +
 	`<font><i/><sz val="10"/><name val="Arial"/></font>` +
 	`<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font>` +
+	`<font><b/><sz val="10"/><color rgb="FF1D4ED8"/><name val="Arial"/></font>` +
+	`<font><b/><sz val="10"/><color rgb="FF854D0E"/><name val="Arial"/></font>` +
+	`<font><b/><sz val="10"/><color rgb="FF9A3412"/><name val="Arial"/></font>` +
 	`</fonts>` +
-	`<fills count="9"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>` +
+	`<fills count="14"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>` +
 	`<fill><patternFill patternType="solid"><fgColor rgb="FFDCE6F2"/><bgColor indexed="64"/></patternFill></fill>` +
 	`<fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F2"/><bgColor indexed="64"/></patternFill></fill>` +
 	`<fill><patternFill patternType="solid"><fgColor rgb="FFEAF1FB"/><bgColor indexed="64"/></patternFill></fill>` +
 	`<fill><patternFill patternType="solid"><fgColor rgb="FFF4C7C3"/><bgColor indexed="64"/></patternFill></fill>` +
 	`<fill><patternFill patternType="solid"><fgColor rgb="FFC9DAF8"/><bgColor indexed="64"/></patternFill></fill>` +
 	`<fill><patternFill patternType="solid"><fgColor rgb="FF173E74"/><bgColor indexed="64"/></patternFill></fill>` +
-	`<fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill></fills>` +
-	`<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border>` +
+	`<fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill>` +
+	`<fill><patternFill patternType="solid"><fgColor rgb="FFE3E6EA"/><bgColor indexed="64"/></patternFill></fill>` +
+	`<fill><patternFill patternType="solid"><fgColor rgb="FFDBEAFE"/><bgColor indexed="64"/></patternFill></fill>` +
+	`<fill><patternFill patternType="solid"><fgColor rgb="FFFEF9C3"/><bgColor indexed="64"/></patternFill></fill>` +
+	`<fill><patternFill patternType="solid"><fgColor rgb="FFFFEDD5"/><bgColor indexed="64"/></patternFill></fill>` +
+	`<fill><patternFill patternType="solid"><fgColor rgb="FFDC2626"/><bgColor indexed="64"/></patternFill></fill></fills>` +
+	`<borders count="4"><border><left/><right/><top/><bottom/><diagonal/></border>` +
 	`<border><left style="thin"><color rgb="FF999999"/></left><right style="thin"><color rgb="FF999999"/></right><top style="thin"><color rgb="FF999999"/></top><bottom style="thin"><color rgb="FF999999"/></bottom><diagonal/></border>` +
-	`<border><left style="thin"><color rgb="FF999999"/></left><right style="thin"><color rgb="FF999999"/></right><top style="medium"><color rgb="FF333333"/></top><bottom style="thin"><color rgb="FF999999"/></bottom><diagonal/></border></borders>` +
+	`<border><left style="thin"><color rgb="FF999999"/></left><right style="thin"><color rgb="FF999999"/></right><top style="medium"><color rgb="FF333333"/></top><bottom style="thin"><color rgb="FF999999"/></bottom><diagonal/></border>` +
+	`<border><left style="medium"><color rgb="FF333333"/></left><right style="medium"><color rgb="FF333333"/></right><top style="medium"><color rgb="FF333333"/></top><bottom style="medium"><color rgb="FF333333"/></bottom><diagonal/></border></borders>` +
 	`<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-	`<cellXfs count="38">` +
+	`<cellXfs count="46">` +
 	`<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center"/></xf>` + // 0
 	`<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>` + // 1
 	`<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>` + // 2
@@ -448,12 +502,20 @@ const stilovi = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSh
 	`<xf numFmtId="168" fontId="1" fillId="3" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>` + // 35
 	`<xf numFmtId="169" fontId="1" fillId="3" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>` + // 36
 	`<xf numFmtId="170" fontId="1" fillId="3" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>` + // 37
+	`<xf numFmtId="0" fontId="0" fillId="9" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` + // 38
+	`<xf numFmtId="171" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` + // 39
+	`<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>` + // 40
+	`<xf numFmtId="0" fontId="8" fillId="10" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` + // 41
+	`<xf numFmtId="0" fontId="9" fillId="11" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` + // 42
+	`<xf numFmtId="0" fontId="10" fillId="12" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` + // 43
+	`<xf numFmtId="0" fontId="7" fillId="13" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` + // 44
+	`<xf numFmtId="0" fontId="1" fillId="2" borderId="3" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>` + // 45
 	`</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
 
 func (l *List) xml(crtez bool) string {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`)
-	if l.Vodoravno || l.Uspravno {
+	if l.prilagodi() {
 		b.WriteString(`<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>`)
 	}
 	if r, c := l.Zamrzni[0], l.Zamrzni[1]; r > 0 || c > 0 {
@@ -529,20 +591,54 @@ func (l *List) xml(crtez bool) string {
 		b.WriteString(`</mergeCells>`)
 	}
 	b.WriteString(`<printOptions horizontalCentered="1"/><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>`)
-	if l.Vodoravno {
-		b.WriteString(`<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>`)
-	} else if l.Uspravno {
-		b.WriteString(`<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>`)
-	} else {
-		b.WriteString(`<pageSetup paperSize="9" orientation="portrait"/>`)
-	}
+	b.WriteString(l.postavStranice())
 	if l.Podnozje != "" {
 		fmt.Fprintf(&b, `<headerFooter><oddFooter>%s</oddFooter></headerFooter>`, esc(l.Podnozje))
 	}
+	b.WriteString(l.prijelomiStupaca())
 	if crtez {
 		b.WriteString(`<drawing r:id="rIdD"/>`)
 	}
 	b.WriteString(`</worksheet>`)
+	return b.String()
+}
+
+// prilagodi javlja da se ispis smanjuje na širinu stranice.
+func (l *List) prilagodi() bool { return (l.Vodoravno || l.Uspravno) && l.Postotak == 0 }
+
+// postavStranice je oblik stranice za ispis: papir, smjer i veličina. Uz
+// Vodoravno i Uspravno širina ide na jednu stranicu, a uz NaStranicu i visina;
+// Postotak zadaje veličinu bez prilagođavanja.
+func (l *List) postavStranice() string {
+	papir, smjer, velicina := "9", "portrait", ""
+	if l.A3 {
+		papir = "8"
+	}
+	if l.Vodoravno {
+		smjer = "landscape"
+	}
+	switch {
+	case l.Postotak > 0:
+		velicina = ` scale="` + strconv.Itoa(l.Postotak) + `"`
+	case l.prilagodi() && l.NaStranicu:
+		velicina = ` fitToWidth="1" fitToHeight="1"`
+	case l.prilagodi():
+		velicina = ` fitToWidth="1" fitToHeight="0"` // visina na koliko god stranica treba
+	}
+	return `<pageSetup paperSize="` + papir + `" orientation="` + smjer + `"` + velicina + `/>`
+}
+
+// prijelomiStupaca su ručni prijelomi stranice; prazno kad ih nema.
+func (l *List) prijelomiStupaca() string {
+	if len(l.prijelomi) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, `<colBreaks count="%d" manualBreakCount="%d">`, len(l.prijelomi), len(l.prijelomi))
+	for _, c := range l.prijelomi {
+		fmt.Fprintf(&b, `<brk id="%d" max="1048575" man="1"/>`, c)
+	}
+	b.WriteString(`</colBreaks>`)
 	return b.String()
 }
 

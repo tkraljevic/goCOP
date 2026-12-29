@@ -51,7 +51,7 @@ func pragLetve(st models.Station, razina *int, f models.DefensePhase) PragLetveJ
 		out.Note = pragoviBezOcitanj
 		return out
 	}
-	for _, p := range upotrebljiviPragovi(st) {
+	for _, p := range upotrebljiviPragovi(st.UsporediviPragovi(*razina)) {
 		if p.faza != f {
 			continue
 		}

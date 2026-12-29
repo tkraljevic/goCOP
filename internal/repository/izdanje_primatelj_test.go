@@ -174,6 +174,7 @@ func TestPrimljenaIzmjenaIOznakaIzdanja(t *testing.T) {
 		{"vrsta_biljeske", func(r *models.Reading) { r.VrstaBiljeske = models.BiljeskaProcjena }, ""},
 		{"sirovo_cm", func(r *models.Reading) { cm := 150; r.SirovoCm = &cm }, ""},
 		{"origin", func(r *models.Reading) { r.Origin = "vodostaji.voda.hr" }, ""},
+		{"kota_cm", func(r *models.Reading) { cm := 21638; r.LevelCm, r.Jedinica = &cm, models.JedinicaM }, ""},
 	}
 	pokriveni := map[string]bool{}
 	for _, sl := range slucajevi {

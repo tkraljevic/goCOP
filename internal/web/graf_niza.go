@@ -141,7 +141,7 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 	nacrtajIliNapisiPrognozu(c, prog, neprocitano, xOf, yOf, left+plotW, velicina, dec, jed)
 
 	for _, v := range podjeleOsi(minY, maxY, korak) {
-		c.YTicks = append(c.YTicks, ChartTick{Pos: yOf(v), Label: brojHRf(v, decimalaOsi(korak))})
+		c.YTicks = append(c.YTicks, ChartTick{Pos: yOf(v), Label: oznakaOsi(velicina, v, korak)})
 	}
 	postaviVodoravneOznake(c, g, velicina, prog, xOf)
 	pragY := visinePragova(pragovi, yOf)
@@ -275,7 +275,9 @@ func nacrtajPrognozu(c *Chart, prog *PrognozaNiza, xOf func(time.Time) float64,
 	c.PrognozaOd = math.Max(c.Lijevo, xOf(pocetak)) // izdanje može biti starije od grafa
 	c.PrognozaSir = math.Max(0, desniRub-c.PrognozaOd)
 	c.PrognozaTocke = sj.String()
-	c.PrognozaNatpis = "Prognoza izdana " + pocetak.In(models.Zagreb).Format("2.1.2006. u 15:04") +
+	izdanoTekst := pocetak.In(models.Zagreb).Format("2.1.2006. u 15:04")
+	c.PrognozaIzdano = izdanoTekst
+	c.PrognozaNatpis = "Prognoza izdana " + izdanoTekst +
 		". Očekuje se da vrijednost ostane unutar raspona u " +
 		strconv.Itoa(prog.Udio) + " % slučajeva." + natpisUpitnog(prog.Upitno)
 }
@@ -408,6 +410,18 @@ func krivuljaZa(krivulje []models.HQKrivulja, kad time.Time) *models.HQKrivulja 
 		}
 	}
 	return nil
+}
+
+// velicinaKota je kota vode na letvi bez kote nule. Vrijednosti su u cm, kao i
+// pragovi, a na grafu pišu u metrima.
+const velicinaKota = "kota"
+
+// oznakaOsi je broj uz podjelu okomite osi.
+func oznakaOsi(velicina string, v, korak float64) string {
+	if velicina == velicinaKota {
+		return brojHRf(v/100, 2)
+	}
+	return brojHRf(v, decimalaOsi(korak))
 }
 
 // decimalaVelicine je koliko decimala veličina traži da bi značila ono što piše.

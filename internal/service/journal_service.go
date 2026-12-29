@@ -887,7 +887,7 @@ func vodostajLetve(st *models.Station, rds []models.Reading, dayStart, to time.T
 	if r == nil {
 		return []string{fmt.Sprintf("%s: — (%s)", name, uz.Napomena())}
 	}
-	return []string{fmt.Sprintf("%s: %d cm%s", name, *r.LevelCm, zagradaVodostaja(r, uz, dayStart))}
+	return []string{name + ": " + r.VodostajTekst() + zagradaVodostaja(r, uz, dayStart)}
 }
 
 // zagradaVodostaja je dodatak u zagradi iza vodostaja na listu: datum kad je

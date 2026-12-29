@@ -69,6 +69,7 @@ func NazivVelicine(v string) string {
 // naziviVelicina su veličine kako se ispisuju.
 var naziviVelicina = map[string]string{
 	"vodostaj":          "Vodostaj",
+	"kota":              "Kota vode",
 	"protok":            "Protok",
 	"temperatura":       "Temperatura vode",
 	"koncentracija":     "Koncentracija nanosa",

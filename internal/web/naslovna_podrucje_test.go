@@ -356,7 +356,7 @@ func TestNaslovnaRukovoditeljaBP(t *testing.T) {
 	if k := o.h.karticaRukovoditeljaBP(zahtjevSDozvolama(bez), bez, kUstave, time.Now()); k.Prazno == nil {
 		t.Errorf("bez dužnosti: %+v", k)
 	}
-	if k := lijenaKarticaPodrucja(bez); k.Naslov != "Branjeno područje" {
+	if k := lijenaKarticaPodrucja(bez, kPodrucje); k.Naslov != "Branjeno područje" {
 		t.Errorf("glava bez dužnosti: %+v", k)
 	}
 }

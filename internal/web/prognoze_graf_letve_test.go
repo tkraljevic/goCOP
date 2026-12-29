@@ -323,3 +323,178 @@ func TestGrafPrognozeSkriptaIspisIPomoc(t *testing.T) {
 		t.Error("Pomoć u odlomku o Prognozama ne spominje gumb „Prikaži graf”")
 	}
 }
+
+// Izvadak grafa nosi vrijeme izdanja prognoze (data-graf-izdano) ili oznaku
+// zašto prognoze na grafu nema, a gumb „Prikaži graf” nosi izdanje kartice i
+// ima li kartica našu prognozu.
+func TestGrafIzvadakNosiIzdanje(t *testing.T) {
+	o, id := okolinaGrafaPrognoze(t)
+	sad := time.Now().UTC().Truncate(time.Hour)
+	ocekivanoIzdano := sad.In(models.Zagreb).Format("2.1.2006. u 15:04")
+
+	w := o.zovi(o.pero, o.peroOvl, httptest.NewRequest(http.MethodGet, "/readings/station/"+id+"/graf", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("graf s prognozom: %d", w.Code)
+	}
+	if !strings.Contains(w.Body.String(), `data-graf-izdano="`+ocekivanoIzdano+`"`) {
+		t.Errorf("izvadak s prognozom nema data-graf-izdano=%q", ocekivanoIzdano)
+	}
+
+	o.h.SetPrikazPrognoze(func(context.Context, string, string) *PrognozaNiza {
+		return &PrognozaNiza{NeProcitano: porukaGrafaBezPrognoze}
+	})
+	wErr := o.zovi(o.pero, o.peroOvl, httptest.NewRequest(http.MethodGet, "/readings/station/"+id+"/graf", nil))
+	if !strings.Contains(wErr.Body.String(), `data-graf-bez-prognoze="greska"`) || strings.Contains(wErr.Body.String(), `data-graf-izdano=`) {
+		t.Error("izvadak uz kvar čitanja prognoze mora imati data-graf-bez-prognoze=\"greska\"")
+	}
+
+	o.h.SetPrikazPrognoze(func(context.Context, string, string) *PrognozaNiza { return nil })
+	wBez := o.zovi(o.pero, o.peroOvl, httptest.NewRequest(http.MethodGet, "/readings/station/"+id+"/graf", nil))
+	if !strings.Contains(wBez.Body.String(), `data-graf-bez-prognoze="nema"`) || strings.Contains(wBez.Body.String(), `data-graf-izdano=`) {
+		t.Error("izvadak bez prognoze mora imati data-graf-bez-prognoze=\"nema\"")
+	}
+
+	urlLetve := "/readings/station/" + id
+	html := iscrtaj(t, "prognoze.html", PrognozePageData{
+		CurrentUser: &models.User{FullName: "Ana Anić"}, ActiveNav: "prognoze",
+		Izdano: "16.12.2026. u 14:00",
+		Tablice: []TablicaPrognoza{{Naslov: "Primjerica", Letve: []LetvaPrognoze{
+			{Kod: "s-prognozom", Naziv: "Primjerovo", URL: urlLetve, ImaTermina: true, Vrijednosti: []VrijednostPrognoze{{DosegH: 6, Ima: true, Cm: "210"}}},
+			{Kod: "samo-dani", Naziv: "Donje Polje", URL: urlLetve, ImaTermina: true, Dani: []CelijaDana{{Naslov: "pet", Cm: "220"}}},
+			{Kod: "pregledna", Naziv: "Gornji Vir", URL: urlLetve, Pregledna: true, Dani: []CelijaDana{{Naslov: "pet", Tude: []TudaCelija{{Oznaka: "HU", Cm: "200"}}}}},
+		}}},
+	})
+	kartice := strings.Split(html, `<article class="prog-kartica`)
+	if len(kartice) != 4 {
+		t.Fatalf("očekujem 3 kartice, dobio %d", len(kartice)-1)
+	}
+	provjeriGumbIzdanja(t, "satna", kartice[1], "16.12.2026. u 14:00", true)
+	provjeriGumbIzdanja(t, "dnevna", kartice[2], "16.12.2026. u 14:00", true)
+	provjeriGumbIzdanja(t, "pregledna", kartice[3], "16.12.2026. u 14:00", false)
+}
+
+// provjeriGumbIzdanja potvrđuje da gumb grafa nosi izdanje stranice i oznaku
+// ima li kartica našu prognozu.
+func provjeriGumbIzdanja(t *testing.T, naziv, kartica, izdano string, imaPrognozu bool) {
+	t.Helper()
+	if !strings.Contains(kartica, `data-izdanje="`+izdano+`"`) {
+		t.Errorf("%s: gumb nema data-izdanje=%q", naziv, izdano)
+	}
+	if strings.Contains(kartica, `data-ima-prognozu="1"`) != imaPrognozu {
+		t.Errorf("%s: data-ima-prognozu, očekivano %v", naziv, imaPrognozu)
+	}
+}
+
+// Skripta gumba „Prikaži graf” uspoređuje izdanje grafa s izdanjem kartice:
+// za isto izdanje nema upozorenja, za novije, ranije ili obrisano izdanje
+// ispisuje iz kojeg je izdanja graf i nudi osvježavanje stranice, a za kvar
+// čitanja ili preglednu letvu bez prognoze ne dodaje lažnu poruku.
+func TestGrafNaPrognozamaRazlicitoIzdanje(t *testing.T) {
+	type slucaj struct {
+		Naziv        string `json:"naziv"`
+		Stranica     string `json:"stranica"`
+		ImaNaKartici string `json:"imaNaKartici"`
+		GrafIzdano   string `json:"grafIzdano"`
+		BezPrognoze  string `json:"bezPrognoze"`
+	}
+	type ishod struct {
+		Naziv     string `json:"naziv"`
+		Poruka    string `json:"poruka"`
+		ImaGumb   bool   `json:"imaGumb"`
+		Osvjezeno int    `json:"osvjezeno"`
+	}
+	slucajevi := []slucaj{
+		{Naziv: "isto izdanje", Stranica: "16.12.2026. u 15:00", ImaNaKartici: "1", GrafIzdano: "16.12.2026. u 15:00"},
+		{Naziv: "novije izdanje", Stranica: "16.12.2026. u 14:00", ImaNaKartici: "1", GrafIzdano: "16.12.2026. u 15:00"},
+		{Naziv: "ranije izdanje", Stranica: "5.10.2026. u 10:00 (ranije izdanje)", ImaNaKartici: "1", GrafIzdano: "16.12.2026. u 15:00"},
+		{Naziv: "obrisano starije je zadnje", Stranica: "16.12.2026. u 15:00", ImaNaKartici: "1", GrafIzdano: "16.12.2026. u 14:00"},
+		{Naziv: "obrisano nema prognoze", Stranica: "16.12.2026. u 15:00", ImaNaKartici: "1", BezPrognoze: "nema"},
+		{Naziv: "kvar citanja prognoze", Stranica: "16.12.2026. u 15:00", ImaNaKartici: "1", BezPrognoze: "greska"},
+		{Naziv: "pregledna bez prognoze", Stranica: "16.12.2026. u 15:00", ImaNaKartici: "", BezPrognoze: "nema"},
+	}
+	const proba = `
+let osvjezeno = 0;
+window.location = { pathname: '/prognoze', search: '?dan=2', hash: '#profil-drava', assign(u) { if (u === '/prognoze?dan=2') osvjezeno++; } };
+document.createElement = (tag) => {
+  const slusaci = {}, atributi = {};
+  return {
+    tagName: tag, className: '', type: '', textContent: '', djeca: [],
+    setAttribute: (k, v) => { atributi[k] = String(v); },
+    append(...n) { this.djeca.push(...n); },
+    addEventListener: (tip, f) => (slusaci[tip] = slusaci[tip] || []).push(f),
+    javi: (tip, ev) => (slusaci[tip] || []).forEach((f) => f(ev || {})),
+  };
+};
+const mir = () => new Promise((r) => setTimeout(r, 0));
+(async () => {
+  const ishodi = [];
+  for (let i = 0; i < ulaz.length; i++) {
+    const s = ulaz[i];
+    osvjezeno = 0;
+    const prostor = Object.assign(element(), { hidden: true });
+    const gumb = Object.assign(element(), {
+      dataset: { grafUrl: '/graf', izdanje: s.stranica, ...(s.imaNaKartici ? { imaPrognozu: s.imaNaKartici } : {}) },
+      getAttribute: () => 'graf-' + i,
+    });
+    poId['graf-' + i] = prostor;
+    popisi['.prog-graf-gumb'] = [gumb];
+    let ubaceno = null;
+    const izvadak = Object.assign(element(), {
+      dataset: { ...(s.grafIzdano ? { grafIzdano: s.grafIzdano } : {}), ...(s.bezPrognoze ? { grafBezPrognoze: s.bezPrognoze } : {}) },
+      prepend(n) { ubaceno = n; },
+    });
+    globalThis.fetch = () => Promise.resolve({ ok: true, text: () => Promise.resolve('<div></div>') });
+    globalThis.DOMParser = class { parseFromString() { return { body: { querySelector: () => izvadak } }; } };
+    pokreni.forEach((f) => f());
+    gumb.javi('click', { preventDefault() {} });
+    await mir();
+    let poruka = '', imaGumb = false;
+    if (ubaceno) {
+      poruka = ubaceno.djeca.map((d) => (typeof d === 'string' ? d : d.textContent)).join('');
+      const b = ubaceno.djeca.find((d) => typeof d === 'object' && d.tagName === 'button');
+      if (b) { imaGumb = b.textContent === 'Osvježi stranicu'; b.javi('click', {}); }
+    }
+    ishodi.push({ naziv: s.naziv, poruka, imaGumb, osvjezeno });
+  }
+  console.log(JSON.stringify(ishodi));
+})();
+`
+	var ishodi []ishod
+	izvediSkriptuGrafa(t, slucajevi, proba, &ishodi)
+	ocekivano := map[string]struct {
+		sadrzi   []string
+		osvjezi  bool
+		praznoOk bool
+	}{
+		"isto izdanje":               {praznoOk: true},
+		"novije izdanje":             {sadrzi: []string{"16.12.2026. u 15:00", "16.12.2026. u 14:00"}, osvjezi: true},
+		"ranije izdanje":             {sadrzi: []string{"16.12.2026. u 15:00", "5.10.2026. u 10:00"}, osvjezi: true},
+		"obrisano starije je zadnje": {sadrzi: []string{"16.12.2026. u 14:00", "16.12.2026. u 15:00"}, osvjezi: true},
+		"obrisano nema prognoze":     {sadrzi: []string{"nema prognoze", "16.12.2026. u 15:00"}, osvjezi: true},
+		"kvar citanja prognoze":      {praznoOk: true},
+		"pregledna bez prognoze":     {praznoOk: true},
+	}
+	for _, x := range ishodi {
+		z := ocekivano[x.Naziv]
+		provjeriIshodIzdanjaGrafa(t, x.Naziv, x.Poruka, x.ImaGumb, x.Osvjezeno, z.sadrzi, z.osvjezi, z.praznoOk)
+	}
+}
+
+// provjeriIshodIzdanjaGrafa provjerava jedan scenarij usporedbe izdanja grafa i kartice.
+func provjeriIshodIzdanjaGrafa(t *testing.T, naziv, poruka string, imaGumb bool, osvjezeno int, sadrzi []string, osvjezi, prazno bool) {
+	t.Helper()
+	if prazno {
+		if poruka != "" || imaGumb {
+			t.Errorf("%s: ne smije imati poruku ni gumb, dobio %q (gumb=%v)", naziv, poruka, imaGumb)
+		}
+		return
+	}
+	for _, s := range sadrzi {
+		if !strings.Contains(poruka, s) {
+			t.Errorf("%s: poruka %q nema %q", naziv, poruka, s)
+		}
+	}
+	if osvjezi && (!imaGumb || osvjezeno != 1) {
+		t.Errorf("%s: gumb osvježavanja nije radio (imaGumb=%v, osvjezeno=%d)", naziv, imaGumb, osvjezeno)
+	}
+}

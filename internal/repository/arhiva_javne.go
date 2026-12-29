@@ -3,11 +3,13 @@ package repository
 import (
 	"context"
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 	"time"
 
 	"gocop/internal/arhiva"
+	"gocop/internal/models"
 )
 
 // JavnaVrijednost je jedan trenutak javnog izvora u arhivi: vodostaj, protok
@@ -185,5 +187,42 @@ func (r *ArhivaRepository) SatiIzdvojeniVelicine(ctx context.Context, letva, vel
 	if err != nil {
 		return nil, fmt.Errorf("izdvojeni sati iz arhive: %w", err)
 	}
+	return out, nil
+}
+
+// izvorTablicaCOP je izvor pod kojim arhiva drži jutarnje vodostaje iz tablica
+// koje je COP sam vodio.
+const izvorTablicaCOP = "cop"
+
+// JeJutarnjiCOP javlja je li dnevna vrijednost spojenog niza jutarnji vodostaj
+// iz tablica COP-a.
+func JeJutarnjiCOP(v models.SpojenaVrijednost) bool {
+	return v.Izvor == izvorTablicaCOP && v.Vrsta == "jutarnji"
+}
+
+// JutarnjiCOP su jutarnji vodostaji letve iz tablica COP-a za dane od od do do,
+// po danu (ponoć po UTC-u). Čitaju se iz samog niza, jer u spojenom nizu dan
+// koji ima srednjak drži njega. Dan izdvojen u niz kvarova ne vraća.
+func (r *ArhivaRepository) JutarnjiCOP(ctx context.Context, letva, velicina string, od, do time.Time) (map[int64]float64, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT n.izvor, o.vrijeme, o.vrijednost FROM nizovi n JOIN ocitanja o ON o.niz = n.id
+		WHERE n.letva = ? AND n.izvor IN (?, ?) AND n.velicina = ? AND n.vrsta = 'jutarnji' AND o.vrijeme >= ? AND o.vrijeme < ?`,
+		letva, izvorTablicaCOP, arhiva.Kvarni(izvorTablicaCOP), velicina, arhiva.PocetakDana(od.Unix()), arhiva.PocetakDana(do.Unix())+24*3600)
+	out, kvar := map[int64]float64{}, map[int64]bool{}
+	err = zaRedove(rows, err, func() error {
+		var izvor string
+		var kad int64
+		var cm float64
+		err := rows.Scan(&izvor, &kad, &cm)
+		if dan := arhiva.PocetakDana(kad); izvor == izvorTablicaCOP {
+			out[dan] = cm
+		} else {
+			kvar[dan] = true
+		}
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("jutarnji vodostaji COP-a iz arhive: %w", err)
+	}
+	maps.DeleteFunc(out, func(dan int64, _ float64) bool { return kvar[dan] })
 	return out, nil
 }

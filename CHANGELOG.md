@@ -4,6 +4,43 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.100-alfa — 29. 12. 2026.
+
+Jutarnji vodostaji više letava mogu se preuzeti u jednoj Excel tablici. Na akumulacijama
+i retencijama vodostaj se upisuje u centimetrima ili u m n. J. m., a kvar mjernog uređaja
+može se označiti na svakoj letvi koja se sama očitava.
+
+- **Letve: jutarnji vodostaji u Excelu.** Na stranici Letve odabereš letve i razdoblje, a
+  program složi tablicu spremnu za ispis. Letve su Dunav, Drava i Mura, mali vodotoci ili
+  mjerodavne letve područja. Razdoblje je zadnjih 30 dana, jedan mjesec ili godina.
+- **Očitanja: cm ili m n. J. m.** Na letvi s oznakom „Akumulacija ili retencija” uz polje
+  biraš jedinicu, a program odmah pokaže isti vodostaj u drugoj. Tako se može upisati i
+  kota vode na letvi koja još nema kotu nule. Upisana kota ostaje ista i kad se kota nule
+  poslije ispravi.
+- **Kvar mjernog uređaja.** Gumb „Označi kvar uređaja” sad stoji na svakoj letvi čija se
+  očitanja preuzimaju, a ne samo na letvama iz prognoze.
+- **Prognoze: ručno očitanje.** Uz letvu kojoj je uređaj u kvaru piše da je zadnji broj
+  ručno očitanje i od kada kvar traje. Isto piše u Excelu i u odgovorima pomoćnika.
+- **Prognoze: odabrani dan.** Odabrani dan u kartici letve ima cijeli okvir i natpis „na
+  profilu”. Kad je graf iz novijeg izdanja od kartice, stranica to kaže i nudi osvježavanje.
+- **Stranica letve: presjek korita.** Voda je ucrtana po zadnjem dobrom očitanju, a ne po
+  uređaju u kvaru.
+- **Naslovna: Led na rijekama.** Kartica se pojavi tek kad se hladni dani počnu zbrajati ili
+  ih prognoza najavi, a ne zbog jednog dana malo ispod nule.
+- **Naslovna: više istih dužnosti.** Tko vodi dva branjena područja, dva ugovora ili dva
+  skladišta vidi kartice za svako, s područjem ili ugovorom u naslovu.
+- **Dionice.** Letva koju makneš s poddionice ne vraća se kad poddionici promijeniš vodu.
+- **Izvješće sektora.** Stranica za dva istodobno spremljena izvješća nalazi otvoren dnevnik
+  COP-a.
+- **Pomoćnik.** Za stare datume kaže da su očitanja u arhivi, a ne da ih nema. U povijesti
+  letve nalazi zadnji vodostaj i kad su iza njega samo temperatura ili kiša. Na uzdužnom
+  profilu kaže kad prognoza polazi od uređaja u kvaru.
+- **Paket za analizu.** Očitanja koja je COP zapisao nose oznaku „izmjereno”.
+
+**Uz nadogradnju:** kotu vode u m n. J. m., kao vodostaj ili kao prag, ne upisuj dok sva
+računala nisu na ovom izdanju. Starije izdanje takvo očitanje pokazuje kao golem vodostaj u
+centimetrima, a po takvom pragu ne vidi obranu.
+
 ## 0.0.99-alfa — 27. 12. 2026.
 
 Preglednik, gost i analitičar na Naslovnoj sad vide stanje obrane. Prognoze jasnije

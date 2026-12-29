@@ -32,12 +32,13 @@ func TestNajnovijePrvoUIstomTrenutku(t *testing.T) {
 	defer db.Close()
 	db.SetMaxOpenConns(1)
 	if _, err := db.Exec(`CREATE TABLE readings (id INTEGER PRIMARY KEY, level_cm INTEGER, quality TEXT NOT NULL,
-		vrsta_biljeske TEXT NOT NULL, source TEXT NOT NULL, measured_at DATETIME, created_at DATETIME)`); err != nil {
+		vrsta_biljeske TEXT NOT NULL, source TEXT NOT NULL, measured_at DATETIME, created_at DATETIME,
+		kota_cm INTEGER, kota_vrijedi INTEGER NOT NULL DEFAULT 0)`); err != nil {
 		t.Fatal(err)
 	}
 	kad := time.Date(2026, 3, 1, 7, 0, 0, 0, time.UTC)
 	for i, o := range ocitanja {
-		if _, err := db.Exec(`INSERT INTO readings VALUES (?, ?, ?, ?, ?, ?, ?)`, i, o.r.LevelCm, o.r.Quality,
+		if _, err := db.Exec(`INSERT INTO readings VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0)`, i, o.r.LevelCm, o.r.Quality,
 			o.r.VrstaBiljeske, o.r.Source, kad, kad); err != nil {
 			t.Fatal(err)
 		}

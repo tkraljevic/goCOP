@@ -42,6 +42,8 @@ type stranaObjekta struct {
 	broj      int
 	letva     string          // letva objekta za tu stranu; prazno kad je nema
 	cm        *int            // vodostaj iz obrasca
+	kota      *int            // upisana kota (models.Reading.KotaCm)
+	jedinica  string          // u čemu je upisan (models.Reading.Jedinica)
 	naLetvi   *models.Reading // očitanje letve već upisano preko objekta
 	naObjektu bool            // vodostaj je dosad stajao na objektu
 }
@@ -79,7 +81,8 @@ func straneObjekta(ctx context.Context, tx *sql.Tx, rd, staro *models.Reading) (
 	if err != nil && err != sql.ErrNoRows {
 		return [2]stranaObjekta{}, err
 	}
-	strane := [2]stranaObjekta{{broj: prvaStrana, letva: gore, cm: rd.LevelCm}, {broj: drugaStrana, letva: dolje, cm: rd.Level2Cm}}
+	strane := [2]stranaObjekta{{broj: prvaStrana, letva: gore, cm: rd.LevelCm, kota: rd.KotaCm, jedinica: rd.Jedinica},
+		{broj: drugaStrana, letva: dolje, cm: rd.Level2Cm, kota: rd.Kota2Cm, jedinica: rd.Jedinica2}}
 	if staro != nil {
 		strane[0].naObjektu, strane[1].naObjektu = staro.LevelCm != nil, staro.Level2Cm != nil
 	}
@@ -95,6 +98,7 @@ func straneObjekta(ctx context.Context, tx *sql.Tx, rd, staro *models.Reading) (
 func naObjektu(rd *models.Reading, strane [2]stranaObjekta) models.Reading {
 	o := *rd
 	o.LevelCm, o.Level2Cm = strane[0].ostajeNaObjektu(), strane[1].ostajeNaObjektu()
+	o.Jedinica, o.KotaCm, o.KotaVrijedi = "", nil, false
 	return o
 }
 
@@ -117,6 +121,9 @@ func (r *ReadingRepository) upisiNovo(ctx context.Context, tx *sql.Tx, rd *model
 
 // umetni upisuje očitanje kakvo jest i bilježi verziju u njegovu kanalu
 func (r *ReadingRepository) umetni(ctx context.Context, tx *sql.Tx, rd *models.Reading) error {
+	if err := naPovrsinu(ctx, tx, rd); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO readings (`+readingColumns+`)
 		VALUES (`+readingMjesta+`)`, readingArgs(rd)...); err != nil {
 		return fmt.Errorf("greška pri upisu očitanja: %w", err)
@@ -154,11 +161,21 @@ func (r *ReadingRepository) izmijeni(ctx context.Context, tx *sql.Tx, rd, staro 
 // je stara vrijednost, pa ga ulaganje uzima iznova, a pospremanje ga ne
 // briše dok ga ponovno ne uloži. Oznaka tako ne ide ni drugim računalima.
 func (r *ReadingRepository) prepisi(ctx context.Context, tx *sql.Tx, rd *models.Reading) (*models.Reading, error) {
-	if _, err := tx.ExecContext(ctx, `UPDATE readings SET measured_at = ?, level_cm = ?, level2_cm = ?, sirovo_cm = ?, temp_c = ?, flow_m3s = ?, rain_mm = ?, led = ?, led_posto = ?,
+	staro, err := getReadingTx(ctx, tx, rd.ID.String())
+	if err != nil {
+		return nil, err
+	}
+	if staro != nil {
+		rd.StationID, rd.KotaCm = staro.StationID, iliStaraKota(rd.KotaCm, staro)
+	}
+	if err := naPovrsinu(ctx, tx, rd); err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE readings SET measured_at = ?, level_cm = ?, kota_cm = ?, kota_vrijedi = ?, jedinica = ?, level2_cm = ?, sirovo_cm = ?, temp_c = ?, flow_m3s = ?, rain_mm = ?, led = ?, led_posto = ?,
 		temp_note = ?, flow_method = ?, flow_note = ?, source = ?,
 		observer = ?, structure_state = ?, gate = ?, gate_pct = ?, ag_hours_1 = ?, ag_hours_2 = ?, ag_hours_3 = ?, ag_hours_dalje = ?, note = ?, vrsta_biljeske = ?, izdanje = '', updated_at = ?
 		WHERE id = ?`,
-		rd.MeasuredAt.UTC(), rd.LevelCm, rd.Level2Cm, rd.SirovoCm, rd.TempC, rd.FlowM3s, rd.RainMm, rd.Led, rd.LedPosto, rd.TempNote, rd.FlowMethod, rd.FlowNote, rd.Source, rd.Observer, rd.StructureState, rd.Gate, rd.GatePct,
+		rd.MeasuredAt.UTC(), rd.LevelCm, rd.KotaCm, boolToInt(rd.KotaVrijedi), rd.Jedinica, rd.Level2Cm, rd.SirovoCm, rd.TempC, rd.FlowM3s, rd.RainMm, rd.Led, rd.LedPosto, rd.TempNote, rd.FlowMethod, rd.FlowNote, rd.Source, rd.Observer, rd.StructureState, rd.Gate, rd.GatePct,
 		rd.AgHours1, rd.AgHours2, rd.AgHours3, satiDaljeUTekst(rd.AgHoursDalje), rd.Note, rd.VrstaBiljeske, rd.UpdatedAt, rd.ID.String()); err != nil {
 		return nil, fmt.Errorf("greška pri izmjeni očitanja: %w", err)
 	}
@@ -185,8 +202,17 @@ func (r *ReadingRepository) upisiStranu(ctx context.Context, tx *sql.Tx, objekt 
 		return r.obrisiVezana(ctx, tx, idPrekoObjekta(objekt.ID, s.broj))
 	}
 	o := vodostajNaLetvi(objekt, idPrekoObjekta(objekt.ID, s.broj), s.letvaUpisa(), s.cm)
-	o.PrekoObjekta = objekt.StructureID
+	o.PrekoObjekta, o.Jedinica, o.KotaCm = objekt.StructureID, s.jedinica, iliStaraKota(s.kota, s.naLetvi)
 	return r.upisiNaLetvu(ctx, tx, &o)
+}
+
+// iliStaraKota je kota iz izmjene, a kad je izmjena ne nosi, ona koju očitanje
+// već ima: upisana kota ostaje dok se vodostaj ne promijeni (Reading.NaPovrsinu).
+func iliStaraKota(kota *int, staro *models.Reading) *int {
+	if kota != nil || staro == nil {
+		return kota
+	}
+	return staro.KotaCm
 }
 
 // vodostajNaLetvi je očitanje letve s vodostajem cm iz očitanja objekta: isto
@@ -214,10 +240,14 @@ func vodostajNaLetvi(objekt *models.Reading, id uuid.UUID, letva string, cm *int
 // zadrži, jer se letva upisuje pri svakoj izmjeni očitanja objekta
 // (prepisi).
 func (r *ReadingRepository) upisiNaLetvu(ctx context.Context, tx *sql.Tx, o *models.Reading) error {
+	if err := naPovrsinu(ctx, tx, o); err != nil {
+		return err
+	}
 	if err := pazeciNaArhivu(ctx, tx, o.ID.String(), func() error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO readings (`+readingColumns+`)
 		VALUES (`+readingMjesta+`)
 		ON CONFLICT(id) DO UPDATE SET measured_at = excluded.measured_at, level_cm = excluded.level_cm,
+			kota_cm = excluded.kota_cm, kota_vrijedi = excluded.kota_vrijedi, jedinica = excluded.jedinica,
 			source = excluded.source, observer = excluded.observer, note = excluded.note,
 			vrsta_biljeske = excluded.vrsta_biljeske, quality = excluded.quality, updated_at = excluded.updated_at`, readingArgs(o)...)
 		return err
@@ -268,7 +298,7 @@ func (r *ReadingRepository) zabiljeziUTx(ctx context.Context, tx *sql.Tx, id str
 	if _, err := tx.ExecContext(ctx, `UPDATE readings SET channel = ? WHERE id = ?`, channel, id); err != nil {
 		return nil, err
 	}
-	_, err = r.rec.RecordIn(ctx, tx, channel, EntityReadings, id, saved)
+	_, err = r.rec.RecordIn(ctx, tx, channel, EntityReadings, id, saved.ZaKnjigu())
 	return saved, err
 }
 
@@ -278,7 +308,7 @@ func (r *ReadingRepository) obrisiUTx(ctx context.Context, tx *sql.Tx, rd *model
 	if _, err := tx.ExecContext(ctx, `DELETE FROM readings WHERE id = ?`, rd.ID.String()); err != nil {
 		return err
 	}
-	_, err := r.rec.ArchiveIn(ctx, tx, channel, EntityReadings, rd.ID.String(), rd)
+	_, err := r.rec.ArchiveIn(ctx, tx, channel, EntityReadings, rd.ID.String(), rd.ZaKnjigu())
 	return err
 }
 
@@ -304,16 +334,24 @@ func dopuniSLetava(ctx context.Context, baza *sql.DB, rds []models.Reading) erro
 }
 
 // postaviSLetava upisuje očitanju objekta vodostaje s letava, kad ih ima
-func postaviSLetava(rd *models.Reading, vodostaji map[string]*int) {
+func postaviSLetava(rd *models.Reading, vodostaji map[string]vodostajLetve) {
 	if len(vodostaji) == 0 || rd.StructureID == "" {
 		return
 	}
 	if v, ok := vodostaji[idPrekoObjekta(rd.ID, prvaStrana).String()]; ok {
-		rd.LevelCm = v
+		rd.LevelCm, rd.KotaCm, rd.KotaVrijedi, rd.Jedinica = v.cm, v.kota, v.kotaVrijedi, v.jedinica
 	}
 	if v, ok := vodostaji[idPrekoObjekta(rd.ID, drugaStrana).String()]; ok {
-		rd.Level2Cm = v
+		rd.Level2Cm, rd.Kota2Cm, rd.Jedinica2 = v.cm, v.kota, v.jedinica
 	}
+}
+
+// vodostajLetve je vodostaj očitanja letve upisan preko objekta, sa svime po
+// čemu se zna je li kota (models.Reading.KotaCm)
+type vodostajLetve struct {
+	cm, kota    *int
+	kotaVrijedi bool
+	jedinica    string
 }
 
 // najviseUUpitu je koliko se identifikatora traži jednim upitom
@@ -321,8 +359,8 @@ const najviseUUpitu = 500
 
 // vodostajiLetava vraća vodostaj očitanja letava upisanih preko objekta, po
 // identifikatoru; očitanja koje nema nema ni u mapi
-func vodostajiLetava(ctx context.Context, baza *sql.DB, ids []string) (map[string]*int, error) {
-	out := map[string]*int{}
+func vodostajiLetava(ctx context.Context, baza *sql.DB, ids []string) (map[string]vodostajLetve, error) {
+	out := map[string]vodostajLetve{}
 	for pocetak := 0; pocetak < len(ids); pocetak += najviseUUpitu {
 		if err := citajVodostaje(ctx, baza, ids[pocetak:min(pocetak+najviseUUpitu, len(ids))], out); err != nil {
 			return nil, err
@@ -333,12 +371,12 @@ func vodostajiLetava(ctx context.Context, baza *sql.DB, ids []string) (map[strin
 
 // citajVodostaje dodaje u out vodostaje očitanja letava zadanih
 // identifikatora upisanih preko objekta
-func citajVodostaje(ctx context.Context, baza *sql.DB, ids []string, out map[string]*int) error {
+func citajVodostaje(ctx context.Context, baza *sql.DB, ids []string, out map[string]vodostajLetve) error {
 	args := make([]any, len(ids))
 	for i, id := range ids {
 		args[i] = id
 	}
-	rows, err := baza.QueryContext(ctx, `SELECT id, level_cm FROM readings
+	rows, err := baza.QueryContext(ctx, `SELECT id, level_cm, kota_cm, kota_vrijedi, jedinica FROM readings
 		WHERE id IN (?`+strings.Repeat(", ?", len(ids)-1)+`) AND preko_objekta != ''`, args...)
 	if err != nil {
 		return err
@@ -346,11 +384,13 @@ func citajVodostaje(ctx context.Context, baza *sql.DB, ids []string, out map[str
 	defer rows.Close()
 	for rows.Next() {
 		var id string
-		var cm sql.NullInt64
-		if err := rows.Scan(&id, &cm); err != nil {
+		var v vodostajLetve
+		var cm, kota sql.NullInt64
+		if err := rows.Scan(&id, &cm, &kota, &v.kotaVrijedi, &v.jedinica); err != nil {
 			return err
 		}
-		out[id] = nullInt(cm)
+		v.cm, v.kota = nullInt(cm), nullInt(kota)
+		out[id] = v
 	}
 	return rows.Err()
 }

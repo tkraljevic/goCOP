@@ -1224,6 +1224,34 @@ function renderMarkdown(md) {
       gumb.textContent = otvoren ? 'Sakrij graf' : 'Prikaži graf';
     }
 
+    // oznaciIzdanje dodaje napomenu i gumb za osvježavanje stranice kad graf
+    // pokazuje drugo izdanje od kartice (ili kad je izdanje obrisano).
+    function oznaciIzdanje(izvadak) {
+      var karticaIzdano = (gumb.dataset && gumb.dataset.izdanje || '').trim();
+      if (!karticaIzdano || !izvadak || !izvadak.dataset) return;
+      var grafIzdano = (izvadak.dataset.grafIzdano || '').trim();
+      var bez = izvadak.dataset.grafBezPrognoze || '';
+      var tekst = '';
+      if (grafIzdano && grafIzdano !== karticaIzdano) {
+        tekst = 'Graf pokazuje izdanje ' + grafIzdano + ', a kartica izdanje ' + karticaIzdano + '. ';
+      } else if (!grafIzdano && bez === 'nema' && gumb.dataset.imaPrognozu === '1') {
+        tekst = 'Na grafu nema prognoze (kartica pokazuje izdanje ' + karticaIzdano + '). ';
+      }
+      if (!tekst) return;
+      var p = document.createElement('p');
+      p.className = 'prog-graf-izdanje';
+      p.setAttribute('role', 'status');
+      var osvjezi = document.createElement('button');
+      osvjezi.type = 'button';
+      osvjezi.className = 'btn btn-link btn-sm prog-graf-osvjezi';
+      osvjezi.textContent = 'Osvježi stranicu';
+      osvjezi.addEventListener('click', function () {
+        window.location.assign(window.location.pathname + window.location.search);
+      });
+      p.append(tekst, osvjezi);
+      izvadak.prepend(p);
+    }
+
     function ucitaj(noviPogled, novoPriblizi) {
       var moj = ++zahtjev;
       pogled = noviPogled || '7';
@@ -1242,7 +1270,9 @@ function renderMarkdown(md) {
         var doc = new DOMParser().parseFromString(html, 'text/html');
         var izvadak = doc.body && doc.body.querySelector('[data-graf-izvadak]');
         if (!izvadak) throw new Error('izvadak');
-        prostor.replaceChildren(document.adoptNode(izvadak));
+        var ubaceni = document.adoptNode(izvadak);
+        oznaciIzdanje(ubaceni);
+        prostor.replaceChildren(ubaceni);
         stanje = 'ucitano';
         ucitanoU = Date.now();
         prostor.querySelectorAll('.graf-niza').forEach(postavi);

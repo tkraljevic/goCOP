@@ -549,13 +549,13 @@ func (s *VodocuvarService) ocitanjaDana(ctx context.Context, userID string, dan 
 // crpna stanica kanal i vanjsku stranu
 func vodostajiObjekta(x repository.OcitanjeDana) string {
 	if x.Vodostaj2 == nil {
-		return fmt.Sprintf("%+d cm", *x.Vodostaj)
+		return models.VodostajSPredznakom(*x.Vodostaj, x.Kota)
 	}
 	prvi, drugi := "uzvodno", "nizvodno"
 	if x.Vrsta == models.StructureKindPumpingStation {
 		prvi, drugi = "kanal", "vanjska strana"
 	}
-	return fmt.Sprintf("%s %+d cm, %s %+d cm", prvi, *x.Vodostaj, drugi, *x.Vodostaj2)
+	return prvi + " " + models.VodostajSPredznakom(*x.Vodostaj, x.Kota) + ", " + drugi + " " + models.VodostajSPredznakom(*x.Vodostaj2, x.Kota2)
 }
 
 // UnosLista je ono što vodočuvar upiše

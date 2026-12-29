@@ -36,7 +36,7 @@ func TestNaslovnaObraneIzvodjaca(t *testing.T) {
 			if k := karticeUloge(p); !slices.Equal(k, zeli) {
 				t.Errorf("kartice: %v", k)
 			}
-			if d := duznostUsluge(p, kDnevnikRadova, sadNaslovne); d == nil || d.Role != uloga {
+			if d, _ := duznostKarticeUsluge(p, kDnevnikRadova, sadNaslovne); d == nil || d.Role != uloga {
 				t.Errorf("dnevnik radova po dužnosti %+v", d)
 			}
 			w := o.zovi("/", p)

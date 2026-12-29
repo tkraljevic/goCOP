@@ -302,9 +302,9 @@ func (r *ReadingRepository) prijeIspravka(ctx context.Context, s StavkaVracanja)
 	return nil, nil
 }
 
-// povijestOcitanja su verzije očitanja iz knjige, od najnovije. Nečitljiva se
-// preskače: stara vrijednost stoji u tragu, pa zbog nje ne staje vraćanje
-// cijelog niza.
+// povijestOcitanja su verzije očitanja iz knjige, od najnovije, s vodostajem
+// na letvi kao na površini. Nečitljiva se preskače: stara vrijednost stoji u
+// tragu, pa zbog nje ne staje vraćanje cijelog niza.
 func (r *ReadingRepository) povijestOcitanja(ctx context.Context, id string) ([]models.Reading, error) {
 	verzije, err := r.rec.History(ctx, EntityReadings, id)
 	if err != nil {
@@ -316,6 +316,9 @@ func (r *ReadingRepository) povijestOcitanja(ctx context.Context, id string) ([]
 		if err := json.Unmarshal(v.Payload, &rd); err != nil {
 			log.Printf("vraćanje ispravka: verzija očitanja %s se ne da pročitati: %v", id, err)
 			continue
+		}
+		if err := naPovrsinu(ctx, r.db, &rd); err != nil {
+			return nil, err
 		}
 		out = append(out, rd)
 	}
@@ -343,6 +346,9 @@ func (s StavkaVracanja) naOcitanju(rd models.Reading, prije *models.Reading) mod
 	}
 	cm := int(math.Round(v))
 	rd.LevelCm, rd.SirovoCm = &cm, nil
+	if prije != nil {
+		rd.KotaCm, rd.Jedinica = prije.KotaCm, prije.Jedinica
+	}
 	if s.SirovoCm != nil {
 		rd = rd.SVrijednoscuUredjaja(*s.SirovoCm)
 	}

@@ -547,8 +547,11 @@ func (s *ReadingService) postajaOcitanja(ctx context.Context, stationID string) 
 
 // validate provjerava očitanje iz obrasca. Raspon vremena i vrijednosti je
 // zajednički sa svim ostalim putovima upisa (models, Odluke (8. 10. 2026.),
-// pitanje 21); kota kaže da letva vodi kotu u cm n. m. pa ima raspon kote.
-func (s *ReadingService) validate(rd *models.Reading, kota bool) error {
+// pitanje 21), a raspon vodostaja ovisi o letvama očitanja. Upisana kota se
+// prije toga preračuna u vodostaj na letvi. staro je očitanje prije ispravka,
+// nil za novo.
+func (s *ReadingService) validate(rd *models.Reading, letve LetveOcitanja, staro *models.Reading) error {
+	letve.NaPovrsinu(rd)
 	if (rd.StationID == "") == (rd.StructureID == "") {
 		return fmt.Errorf("očitanje mora pripadati ili letvi ili objektu")
 	}
@@ -561,7 +564,7 @@ func (s *ReadingService) validate(rd *models.Reading, kota bool) error {
 	if !rd.ImaSadrzaj() {
 		return fmt.Errorf("upiši vodostaj, temperaturu, protok ili led, ili bar napomenu zašto nije očitano")
 	}
-	if izvan := models.VrijednostiIzvanRaspona(*rd, kota); len(izvan) > 0 {
+	if izvan := letve.IzvanRaspona(*rd, staro); len(izvan) > 0 {
 		return izvan[0]
 	}
 	switch rd.Source {
@@ -659,25 +662,108 @@ func (s *ReadingService) postajaZaUpis(ctx context.Context, stationID string) (*
 }
 
 // pravoNaNovo javlja grešku ako osoba ne smije upisati novo očitanje, i
-// vodi li letva kotu u cm n. m. (objekt je ne vodi). Na tuđu letvu postaje
-// smije se upisati uz izvor (PravaLetve.UzIzvor).
-func (s *ReadingService) pravoNaNovo(ctx context.Context, perms *models.UserPermissions, rd *models.Reading) (bool, error) {
+// letve očitanja. Na tuđu letvu postaje smije se upisati uz izvor
+// (PravaLetve.UzIzvor).
+func (s *ReadingService) pravoNaNovo(ctx context.Context, perms *models.UserPermissions, rd *models.Reading) (LetveOcitanja, error) {
 	if rd.StructureID != "" {
-		return false, s.pravoNaObjekt(ctx, perms, rd.StructureID)
+		return s.LetveOcitanja(ctx, rd), s.pravoNaObjekt(ctx, perms, rd.StructureID)
 	}
 	st, err := s.pravoNaUpisPostaje(ctx, perms, rd)
-	return st != nil && st.KotaNM, err
+	return LetveOcitanja{st}, err
 }
 
-// kotaLetve javlja vodi li letva postaje kotu u cm n. m.; objekt i
-// nepoznata postaja vode vodostaj
-func (s *ReadingService) kotaLetve(ctx context.Context, stationID string) bool {
-	id, err := uuid.Parse(stationID)
+// LetveOcitanja su letve na kojima stoje prvi i drugi vodostaj očitanja: uz
+// očitanje letve samo ona, a uz očitanje objekta njegove letve. Nil je letva
+// koje nema ili se ne da pročitati.
+type LetveOcitanja [2]*models.Station
+
+// LetveOcitanja nalazi letve očitanja rd.
+func (s *ReadingService) LetveOcitanja(ctx context.Context, rd *models.Reading) (letve LetveOcitanja) {
+	for i, id := range s.oznakeLetava(ctx, rd) {
+		letve[i] = s.letvaPoOznaci(ctx, id)
+	}
+	return letve
+}
+
+// oznakeLetava su oznake letava očitanja: uz očitanje objekta letve objekta, a
+// inače letva samog očitanja. Prazna je oznaka letve koje nema.
+func (s *ReadingService) oznakeLetava(ctx context.Context, rd *models.Reading) [2]string {
+	id, err := uuid.Parse(rd.StructureID)
+	if err != nil || s.structureRepo == nil {
+		return [2]string{rd.StationID}
+	}
+	objekt, err := s.structureRepo.GetStructure(ctx, id)
+	if err != nil || objekt == nil {
+		return [2]string{rd.StationID}
+	}
+	return [2]string{objekt.StationID, objekt.StationDownID}
+}
+
+// letvaPoOznaci čita letvu; nil je letva koje nema ili se ne da pročitati.
+func (s *ReadingService) letvaPoOznaci(ctx context.Context, oznaka string) *models.Station {
+	id, err := uuid.Parse(oznaka)
 	if err != nil {
-		return false
+		return nil
 	}
 	st, err := s.stationRepo.GetStationByID(ctx, id)
-	return err == nil && st != nil && st.KotaNM
+	if err != nil {
+		return nil
+	}
+	return st
+}
+
+// NaPovrsinu preračuna vodostaje upisane kao kota za letve na kojima stoje.
+func (l LetveOcitanja) NaPovrsinu(rd *models.Reading) {
+	if l[0] != nil {
+		rd.NaPovrsinu(*l[0])
+	}
+	if l[1] != nil {
+		rd.NaPovrsinu2(*l[1])
+	}
+}
+
+// IzvanRaspona su vrijednosti očitanja izvan raspona. Kota vode prolazi samo
+// na letvi koja je prima (models.Station.UpisujeKotu), i kad se upisuje preko
+// objekta. Uz ispravak se vodostaj isti kao u očitanju staro ne gleda: letva je
+// u međuvremenu mogla prestati primati kotu, a napomena se i dalje smije
+// dopisati.
+func (l LetveOcitanja) IzvanRaspona(rd models.Reading, staro *models.Reading) []models.IzvanRaspona {
+	if staro != nil {
+		rd.LevelCm, rd.Level2Cm = bezIstog(rd.LevelCm, staro.LevelCm), bezIstog(rd.Level2Cm, staro.Level2Cm)
+	}
+	if rd.StructureID == "" && l[0] != nil {
+		return l[0].VrijednostiIzvanRaspona(rd)
+	}
+	rd.LevelCm, rd.Level2Cm = bezPrimljeneKote(l[0], rd.LevelCm), bezPrimljeneKote(l[1], rd.Level2Cm)
+	return models.VrijednostiIzvanRaspona(rd, false)
+}
+
+// bezIstog je vodostaj cm, a nil kad je jednak vodostaju prije ispravka.
+func bezIstog(cm, staro *int) *int {
+	if cm != nil && staro != nil && *cm == *staro {
+		return nil
+	}
+	return cm
+}
+
+// bezPrimljeneKote je vodostaj koji se provjerava rasponom u cm: kota na letvi
+// koja je prima izostavlja se.
+func bezPrimljeneKote(st *models.Station, cm *int) *int {
+	if cm != nil && st != nil && models.JeKota(*cm) && st.UpisujeKotu() {
+		return nil
+	}
+	return cm
+}
+
+// ZadnjaJedinica je jedinica u kojoj je na letvi zadnji put upisan vodostaj,
+// da je obrazac ponudi i idući put; prazno kad još nije birana ili se ne da
+// pročitati.
+func (s *ReadingService) ZadnjaJedinica(ctx context.Context, stationID string) string {
+	jedinica, err := s.repo.ZadnjaJedinica(ctx, stationID)
+	if err != nil && !errors.Is(err, context.Canceled) {
+		log.Printf("zadnja jedinica vodostaja letve %s: %v", stationID, err)
+	}
+	return jedinica
 }
 
 // Create upisuje ručno očitanje u ime prijavljenog korisnika
@@ -738,11 +824,11 @@ func drugoRucnoOcitanje(ocitanja []models.Reading, rd *models.Reading, minuta ti
 func (s *ReadingService) pripremiNovo(ctx context.Context, perms *models.UserPermissions, rd *models.Reading) error {
 	// Identifikator novog očitanja uvijek daje program, a ne obrazac
 	rd.ID = uuid.Nil
-	kota, err := s.pravoNaNovo(ctx, perms, rd)
+	letve, err := s.pravoNaNovo(ctx, perms, rd)
 	if err != nil {
 		return err
 	}
-	if err := s.validate(rd, kota); err != nil {
+	if err := s.validate(rd, letve, nil); err != nil {
 		return err
 	}
 	if rd.Origin == "" {
@@ -793,7 +879,7 @@ func (s *ReadingService) Update(ctx context.Context, perms *models.UserPermissio
 	rd.Origin, rd.SourceRef, rd.UserID, rd.CreatedAt = existing.Origin, existing.SourceRef, existing.UserID, existing.CreatedAt
 	rd.VrstaBiljeske = vrstaZaIzmjenu(rd.VrstaBiljeske, existing.VrstaBiljeske)
 	skiniOznakuKrivulje(rd, existing)
-	if err := s.validate(rd, s.kotaLetve(ctx, rd.StationID)); err != nil {
+	if err := s.validate(rd, s.LetveOcitanja(ctx, rd), existing); err != nil {
 		return err
 	}
 	return s.repo.Update(ctx, rd)
@@ -1241,7 +1327,7 @@ func (s *ReadingService) UveziZalijepljena(ctx context.Context, perms *models.Us
 		return 0, fmt.Errorf("nemaš pravo upisivati očitanja na %s", station.Name)
 	}
 	for i := range ocitanja {
-		if err := s.validate(&ocitanja[i], station.KotaNM); err != nil {
+		if err := s.validate(&ocitanja[i], LetveOcitanja{station}, nil); err != nil {
 			return 0, fmt.Errorf("%s: %w", ocitanja[i].MeasuredAt.Format("2.1.2006. 15:04"), err)
 		}
 	}

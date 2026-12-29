@@ -357,6 +357,12 @@ type ReadingHistoryData struct {
 	Korito     *KoritoCrtez
 	KoritoUzak *KoritoCrtez // isti presjek u obliku za telefon
 	KoritoOpis string       // po kojem je vodostaju voda ucrtana
+	// KoritoBezVode je zašto voda nije ucrtana u presjek: u prikazanom
+	// razdoblju nema dobrog očitanja (koritoBezVode); prazno kad je ucrtana
+	KoritoBezVode string
+	// kvarLetve su kvarovi uređaja letve u razdoblju stranice
+	// (kvarNaStranici), da presjek vodu uzme iz zadnjeg dobrog očitanja
+	kvarLetve service.KvarLetve
 
 	// Snimke iz kojih je presjek spojen, da se pod crtežom vidi od čega je.
 	Profili   []models.ProfilKorita
@@ -378,7 +384,9 @@ type ReadingHistoryData struct {
 	// LetvaStranica govori zajedničkom izborniku gdje se stoji. Prazno kad
 	// stranica nije o letvi nego o vodnoj građevini.
 	LetvaStranica string
-	Followed      bool // čvor drži cijelu povijest ove letve
+	// Unos je izbor jedinice za skupni unos, na letvi koja smije primiti kotu
+	Unos     PoljeVodostaja
+	Followed bool // čvor drži cijelu povijest ove letve
 	// CuvanjePovijesti: osoba smije mijenjati drži li ovo računalo cijelu
 	// povijest letve; to je postavka ovog računala (Odluke (30. 10. 2026.), 10)
 	CuvanjePovijesti bool
@@ -423,6 +431,8 @@ type ReadingHistoryData struct {
 	OznakaKvara      *OznakaKvara
 	ObrazacKvara     *ObrazacKvara
 	SmijeMaknutiKvar bool
+	// TkoUzima očitanja uređaja letve: „Prognoza” ili „Program” (tkoUzima)
+	TkoUzima string
 	// OznakeKvara su zadnje ručne oznake letve, i zatvorene.
 	OznakeKvara []RedakOznake
 	// IzdvojeniSati su retci natpisa o satima izdvojenima iz arhive zbog
@@ -490,6 +500,8 @@ type ReadingFormData struct {
 	ProtokIzKrivulje string
 	ProtokIzvan      bool
 	ImaKrivulju      bool
+	// Vodostaji su prvi i drugi vodostaj na letvi koja smije primiti kotu
+	Vodostaji [2]PoljeVodostaja
 	// Kisomjer je stvarni kišomjer uz letvu: obrazac tada nudi i kišu
 	Kisomjer *models.Kisomjer
 	// MozeObrisati: gumb za brisanje samo onome tko za letvu odgovara
@@ -538,6 +550,7 @@ type Chart struct {
 	PrognozaOd     float64 // x na kojem prognoza počinje
 	PrognozaSir    float64
 	PrognozaTocke  string           // točke prognoze kao JSON, za pokazivač uz miša
+	PrognozaIzdano string           // vrijeme izdanja prognoze na grafu (Zagreb)
 	PrognozaNatpis string           // što piše ispod grafa
 	PrognozaUdio   int              // postotak ostanka u rasponu, za legendu
 	Zadnje         *ZadnjeMjerenje  // okomita crta i oznaka zadnjeg izmjerenog uz prognozu
@@ -798,6 +811,9 @@ func (h *ReadingsHandler) ShowUvozIzvoz(w http.ResponseWriter, r *http.Request) 
 	}
 	data.BriseNaLetvi = h.briseNaLetvi(data.Permissions, station)
 	data.LetvaStranica = "uvoz"
+	if station != nil && station.UpisujeKotu() {
+		data.Unos = poljeVodostaja("jedinica", station, nil, "", h.readingService.ZadnjaJedinica(r.Context(), station.ID.String()))
+	}
 	posaljiStranicu(w, h.tmplHistory, "reading_history.html", data, "stranica letve")
 }
 
@@ -863,10 +879,16 @@ func ocitanjaPoslije(all []models.Reading, granica time.Time) []models.Reading {
 // o tome što ulazi na crtu stoji na jednom mjestu.
 func (h *ReadingsHandler) grafoviVodostaja(ctx context.Context, shown []models.Reading,
 	station, thresholdStation *models.Station, priblizi bool) (siroki, uski *Chart) {
+	velicina := "vodostaj"
+	if zadnjeJeKota(shown) {
+		velicina = velicinaKota
+	}
 	var zaGraf []models.SpojenaVrijednost
 	for _, rd := range shown {
-		if !rd.VodostajURacunu() {
-			continue // vodostaj izvan računa (procjena, nepouzdano) nije na crti
+		// vodostaj izvan računa (procjena, nepouzdano) nije na crti, a ni kota
+		// na istoj crti s centimetrima na letvi
+		if !rd.VodostajZaGraf() || rd.JeKota() != (velicina == velicinaKota) {
+			continue
 		}
 		zaGraf = append(zaGraf, models.SpojenaVrijednost{
 			Kad: rd.MeasuredAt, Vrijednost: float64(*rd.LevelCm),
@@ -874,8 +896,22 @@ func (h *ReadingsHandler) grafoviVodostaja(ctx context.Context, shown []models.R
 		})
 	}
 	prog := h.prognozaZa(ctx, station, "vodostaj")
-	return crtajNizSPrognozomPriblizeno(zaGraf, "vodostaj", thresholdStation, nil, prog, priblizi),
-		crtajNizUzakSPrognozomPriblizeno(zaGraf, "vodostaj", thresholdStation, nil, prog, priblizi)
+	if velicina == velicinaKota {
+		prog = nil // prognoza je u cm na letvi
+	}
+	return crtajNizSPrognozomPriblizeno(zaGraf, velicina, thresholdStation, nil, prog, priblizi),
+		crtajNizUzakSPrognozomPriblizeno(zaGraf, velicina, thresholdStation, nil, prog, priblizi)
+}
+
+// zadnjeJeKota javlja je li najnoviji vodostaj za graf kota vode.
+func zadnjeJeKota(shown []models.Reading) bool {
+	var zadnje models.Reading
+	for _, rd := range shown {
+		if rd.VodostajZaGraf() && rd.MeasuredAt.After(zadnje.MeasuredAt) {
+			zadnje = rd
+		}
+	}
+	return zadnje.JeKota()
 }
 
 // podaciOcitanja prikuplja sve što stranica očitanja prikazuje. Odvojeno od
@@ -1028,10 +1064,11 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 	return data, station, true
 }
 
-// koritoUzGraf priprema presjek korita ispod grafa: voda po zadnjem očitanju
-// razdoblja, pojas kroz koji je u tom razdoblju išla, i stupnjevi obrane
-// ucrtani na korito. Gledaju se samo očitanja koja smiju dići stadij
-// (models.Reading.VodostajZaStadij), pa procjena ne crta vodu. Tek s pragovima na crtežu vidi se ono zbog čega se i
+// koritoUzGraf priprema presjek korita ispod grafa: voda po zadnjem dobrom
+// očitanju razdoblja (zadnjeDobroZaKorito), pojas kroz koji je u tom
+// razdoblju išla, i stupnjevi obrane ucrtani na korito. Gledaju se samo
+// očitanja koja smiju dići stadij (models.Reading.VodostajZaStadij), pa
+// procjena ne crta vodu. Tek s pragovima na crtežu vidi se ono zbog čega se i
 // gleda — koliko korita ostaje iznad zadnjeg stupnja obrane.
 func (h *ReadingsHandler) koritoUzGraf(ctx context.Context, data *ReadingHistoryData,
 	station *models.Station, prikazano []models.Reading) {
@@ -1043,22 +1080,24 @@ func (h *ReadingsHandler) koritoUzGraf(ctx context.Context, data *ReadingHistory
 	if err != nil || len(profili) == 0 {
 		return
 	}
-	var zadnji *models.Reading
+	var prvi *models.Reading // najnovije koje smije dići stadij
 	najn, najv := 0, 0
 	for i := range prikazano {
 		rd := &prikazano[i]
 		if !rd.VodostajZaStadij() {
 			continue
 		}
-		if zadnji == nil {
-			zadnji, najn, najv = rd, *rd.LevelCm, *rd.LevelCm
+		if prvi == nil {
+			prvi, najn, najv = rd, *rd.LevelCm, *rd.LevelCm
 		}
 		najn = min(najn, *rd.LevelCm)
 		najv = max(najv, *rd.LevelCm)
 	}
-	if zadnji == nil {
-		return
+	if prvi == nil || prvi.JeKota() {
+		return // presjek je u cm na letvi, a kota se bez kote nule ne da ucrtati
 	}
+	pragoviLetve := station.UsporediviPragovi(*prvi.LevelCm)
+	station = &pragoviLetve
 	var pragovi []PragKorita
 	for _, t := range []struct {
 		t         models.Threshold
@@ -1081,8 +1120,21 @@ func (h *ReadingsHandler) koritoUzGraf(ctx context.Context, data *ReadingHistory
 	profil := models.SpojiProfile(profili)
 	data.Profili = profili
 	data.Profil = &profil
-	data.Korito = crtajKoritoP(profil, *zadnji.LevelCm, sirokoKorito.sKoritom(pragovi, najn, najv).uSustavu(*data.Station))
-	data.KoritoUzak = crtajKoritoP(profil, *zadnji.LevelCm, uskoKorito.sKoritom(pragovi, najn, najv).uSustavu(*data.Station))
+	zadnji := zadnjeDobroZaKorito(prikazano, data.kvarLetve)
+	vodostaj := vodostajKorita(profil, zadnji)
+	data.Korito = crtajKoritoP(profil, vodostaj, sirokoKorito.sKoritom(pragovi, najn, najv).uSustavu(*data.Station))
+	data.KoritoUzak = crtajKoritoP(profil, vodostaj, uskoKorito.sKoritom(pragovi, najn, najv).uSustavu(*data.Station))
+	if zadnji == nil {
+		data.koritoBezVode(prikazano)
+		return
+	}
+	data.vodaUKoritu(zadnji)
+}
+
+// vodaUKoritu dopisuje presjeku protok na slici i opis ispod nje, po
+// zadnjem dobrom očitanju zadnji. Kad se kvar uređaja ne da provjeriti
+// (slučaj C), uz opis to piše, isto kao u tablici.
+func (data *ReadingHistoryData) vodaUKoritu(zadnji *models.Reading) {
 	// Protok na samoj slici: kako ga očitanje nosi (izmjeren ili izveden iz
 	// krivulje na izvoru), inače iz naše krivulje
 	natpis := ""
@@ -1101,6 +1153,56 @@ func (h *ReadingsHandler) koritoUzGraf(ctx context.Context, data *ReadingHistory
 	}
 	data.KoritoOpis = fmt.Sprintf("%d cm, %s", *zadnji.LevelCm,
 		zadnji.LocalTime().Format("2.1.2006. 15:04"))
+	if s := data.KvarOcitanja[zadnji.ID]; s.Slucaj == service.KvarNeprovjeren {
+		data.KoritoOpis += " · " + s.Razlog
+	}
+}
+
+// zadnjeDobroZaKorito je najnovije prikazano očitanje čiji vodostaj diže
+// stadij, a nije ni A ni B (service.KvarLetve.Dobro): isto pravilo kojim vrh
+// stranice bira zadnje dobro (zadnjeDobroNaStranici), samo bez
+// service.ProzorDobrog, jer presjek crta vodu prikazanog razdoblja, i kad je
+// to godina od prije. Ručno očitanje je dobro i usred kvara. nil kad ga nema.
+func zadnjeDobroZaKorito(prikazano []models.Reading, k service.KvarLetve) *models.Reading {
+	for i := range prikazano {
+		if prikazano[i].VodostajZaStadij() && k.Dobro(prikazano[i]) {
+			return &prikazano[i]
+		}
+	}
+	return nil
+}
+
+// vodostajKorita je vodostaj po kojem se presjek crta: zadnje dobro
+// očitanje, a bez njega dno korita, da raspon crteža ostane isti, a voda se
+// potom makne (koritoBezVode).
+func vodostajKorita(p models.ProfilKorita, zadnji *models.Reading) int {
+	if zadnji != nil {
+		return *zadnji.LevelCm
+	}
+	return int(math.Ceil((p.Dno() - p.KotaNule) * 100))
+}
+
+// koritoBezVode miče vodu s presjeka kad u prikazanom razdoblju nema dobrog
+// očitanja, a ispod presjeka piše zašto: razlog najnovijeg očitanja koje
+// nije uzeto, i da kvar nije provjeren kad se ne da provjeriti, jer se tada
+// ne zna ima li dobrog (isto kao vrh stranice, vrhUA).
+func (data *ReadingHistoryData) koritoBezVode(prikazano []models.Reading) {
+	for _, k := range []*KoritoCrtez{data.Korito, data.KoritoUzak} {
+		if k != nil {
+			k.ImaVode, k.Voda, k.VodaNatpis, k.SirinaVodeM, k.OdrezanSnimak = false, "", "", 0, false
+		}
+	}
+	razlog := service.RazlogKvaraOperatera
+	for i := range prikazano {
+		if s, ima := data.KvarOcitanja[prikazano[i].ID]; ima && prikazano[i].VodostajZaStadij() {
+			razlog = s.Razlog
+			break
+		}
+	}
+	data.KoritoBezVode = razlog + ", a dobrog očitanja u prikazanom razdoblju nema"
+	if data.kvarLetve.Neprovjeren() {
+		data.KoritoBezVode += " · " + service.RazlogProvjeraNeRadi
+	}
 }
 
 // buildChart crta zadnjih 120 očitanja (ili cijelu godinu) s vodostajem
@@ -1166,6 +1268,7 @@ func (h *ReadingsHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 	} else if latest, err := h.readingService.List(ctx, repository.ReadingFilter{StationID: data.Station.ID.String(), Limit: 1}); err == nil && len(latest) > 0 {
 		data.Latest = &latest[0]
 	}
+	data.Vodostaji = h.poljaVodostajaObrasca(r, &data)
 	data.IsField = u != nil && u.IsFieldUser()
 	data.Kisomjer = h.kisomjerLetve(ctx, data.Station)
 	data.LocalValue = rd.MeasuredAt.In(models.Zagreb).Format("2006-01-02T15:04")
@@ -1227,7 +1330,7 @@ func izvorniTrenutak(r *http.Request, polje string, procitano time.Time) time.Ti
 // očitanju daje program, pa se poslani iz obrasca izbaci prije čitanja.
 // poljaUpisa su polja obrasca očitanja koja se nakon neuspjelog upisa vraćaju
 // u obrazac (adresom preusmjeravanja), da se upisano ne izgubi
-var poljaUpisa = append(poljaSati(), "level_cm", "level2_cm", "oborina_mm", "temp_c", "temp_note", "flow_m3s",
+var poljaUpisa = append(poljaSati(), "level_cm", "jedinica", "level2_cm", "jedinica2", "oborina_mm", "temp_c", "temp_note", "flow_m3s",
 	"flow_method", "flow_note", "gate", "gate_pct", "structure_state",
 	"vrsta_biljeske", "note", "measured_at", "source", "observer", "led", "led_posto")
 
@@ -1448,6 +1551,10 @@ func (h *ReadingsHandler) pravoNaNovoUObrascu(perms *models.UserPermissions, dat
 func (h *ReadingsHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 	_, perms := h.base(r)
 	rd, err := novoOcitanjeIzObrasca(r)
+	// tko ne smije upisivati, odgovor dobije od servisa, a ne pravila unosa
+	if err == nil && h.smijeUpisati(r, perms, models.GaugeSummary{StationID: rd.StationID, StructureID: rd.StructureID}) {
+		err = h.vodostajiIzObrasca(r, rd, nil)
+	}
 	if err != nil {
 		redirectWith(w, r, natragNaNovoOcitanje(r, err), "error", err.Error())
 		return
@@ -1481,7 +1588,7 @@ func tekstUpisaOcitanja(drugo *models.Reading, vidiIme bool) string {
 	if drugo == nil || drugo.LevelCm == nil {
 		return "Očitanje je upisano."
 	}
-	detalj := fmt.Sprintf("%d cm", *drugo.LevelCm)
+	detalj := drugo.VodostajTekst()
 	if ime := strings.TrimSpace(drugo.Observer); vidiIme && ime != "" {
 		detalj += ", " + ime
 	}
@@ -1506,12 +1613,12 @@ func (h *ReadingsHandler) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Nedostaje identifikator očitanja", http.StatusBadRequest)
 		return
 	}
-	if err := h.dopuniIzmjenu(r, rd); err != nil {
-		redirectWith(w, r, "/readings/edit/"+rd.ID.String(), "error", err.Error())
+	if err := h.dopuniIzmjenu(r, perms, rd); err != nil {
+		redirectWith(w, r, natragNaIspravak(r, rd), "error", err.Error())
 		return
 	}
 	if err := h.readingService.Update(r.Context(), perms, rd); err != nil {
-		redirectWith(w, r, "/readings/edit/"+rd.ID.String(), "error", err.Error())
+		redirectWith(w, r, natragNaIspravak(r, rd), "error", err.Error())
 		return
 	}
 	redirectWith(w, r, rd.GaugeURL(), "success", "Očitanje je izmijenjeno.")
@@ -1731,8 +1838,13 @@ func (h *ReadingsHandler) HandleZalijepiPregled(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	oznaciIzvanRasponaUnosa(redci, station.KotaNM, time.Now())
 	data := PregledUvoza{Station: station, GaugeName: station.Name, Satni: satni, Redci: redci}
+	if station.UpisujeKotu() {
+		data.Jedinica = jedinicaUnosa(*station, r.FormValue("jedinica"))
+		procitajJedinicuUnosa(redci, *station, data.Jedinica, time.Now())
+	} else {
+		oznaciIzvanRasponaUnosa(redci, station.KotaNM, time.Now())
+	}
 	data.Od, data.Do, data.Greske = rasponRedaka(redci)
 	postojece, err := h.postojecaOcitanjaZaPregled(r.Context(), station, data.Od, data.Do)
 	if err != nil {
@@ -1809,6 +1921,40 @@ func (h *ReadingsHandler) pokaziPregledUnosa(w http.ResponseWriter, r *http.Requ
 	posaljiStranicu(w, h.tmplHistory, "reading_history.html", data, "stranica letve")
 }
 
+// potvrdjenaOcitanja su očitanja iz potvrđenog pregleda skupnog unosa. Redak
+// čije se vrijeme ili vodostaj ne da pročitati izostavlja se.
+func potvrdjenaOcitanja(forma url.Values, station *models.Station, podrijetlo string, user *models.User) []models.Reading {
+	jedinica := ""
+	if station.UpisujeKotu() {
+		jedinica = jedinicaUnosa(*station, forma.Get("jedinica"))
+	}
+	var ocitanja []models.Reading
+	for i, kad := range forma["kad"] {
+		t, err := time.Parse(time.RFC3339, kad)
+		if err != nil {
+			continue
+		}
+		v, ok := parseBroj(nth(forma["vrijednost"], i))
+		if !ok {
+			continue
+		}
+		cm := int(v)
+		ref := podrijetlo + ":" + t.UTC().Format(time.RFC3339)
+		ocitanja = append(ocitanja, models.Reading{
+			ID:         db.StableID("reading", station.ID.String()+"|"+ref),
+			StationID:  station.ID.String(),
+			MeasuredAt: t.UTC(),
+			LevelCm:    &cm,
+			Jedinica:   jedinica,
+			Source:     models.ReadingSourceImport,
+			Origin:     podrijetlo,
+			SourceRef:  ref,
+			UserID:     user.ID.String(),
+		})
+	}
+	return ocitanja
+}
+
 // HandleZalijepiPotvrda upisuje očitanja koja je čovjek vidio i potvrdio.
 func (h *ReadingsHandler) HandleZalijepiPotvrda(w http.ResponseWriter, r *http.Request) {
 	station, ok := h.ucitajPostaju(w, r, r.PathValue("id"))
@@ -1827,29 +1973,7 @@ func (h *ReadingsHandler) HandleZalijepiPotvrda(w http.ResponseWriter, r *http.R
 	if podrijetlo == "" {
 		podrijetlo = "letva.voda.hr — zalijepljeno"
 	}
-	var ocitanja []models.Reading
-	for i, kad := range r.Form["kad"] {
-		t, err := time.Parse(time.RFC3339, kad)
-		if err != nil {
-			continue
-		}
-		v, ok := parseBroj(nth(r.Form["vrijednost"], i))
-		if !ok {
-			continue
-		}
-		cm := int(v)
-		ref := podrijetlo + ":" + t.UTC().Format(time.RFC3339)
-		ocitanja = append(ocitanja, models.Reading{
-			ID:         db.StableID("reading", station.ID.String()+"|"+ref),
-			StationID:  station.ID.String(),
-			MeasuredAt: t.UTC(),
-			LevelCm:    &cm,
-			Source:     models.ReadingSourceImport,
-			Origin:     podrijetlo,
-			SourceRef:  ref,
-			UserID:     user.ID.String(),
-		})
-	}
+	ocitanja := potvrdjenaOcitanja(r.Form, station, podrijetlo, user)
 	if len(ocitanja) == 0 {
 		redirectWith(w, r, back, "error", "Nijedno očitanje nije potvrđeno")
 		return

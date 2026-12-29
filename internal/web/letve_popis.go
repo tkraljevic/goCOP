@@ -40,15 +40,20 @@ func adresaKarteStanica(letve []models.Station) string {
 }
 
 // pragoviPopisa piše pragove P, R, I i IS u centimetrima, crticom gdje ih nema:
-// „120 · 200 · 250 · —”.
+// „120 · 200 · 250 · —”. Pragovi u koti pišu se u metrima, s jedinicom na kraju.
 func pragoviPopisa(st models.Station) string {
 	var out []string
+	uKoti := ""
 	for _, p := range []models.Threshold{st.Prep, st.Regular, st.Emergency, st.State} {
 		if p.Cm == nil {
 			out = append(out, "—")
 			continue
 		}
+		if models.JeKota(*p.Cm) {
+			out, uKoti = append(out, strings.TrimSuffix(models.KotaTekst(*p.Cm), " "+models.JedinicaKote)), " "+models.JedinicaKote
+			continue
+		}
 		out = append(out, strconv.Itoa(*p.Cm))
 	}
-	return strings.Join(out, " · ")
+	return strings.Join(out, " · ") + uKoti
 }

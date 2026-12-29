@@ -106,11 +106,14 @@ type PovijestLetve struct {
 	KrajnostiNapomena string
 	VisiVrh           *models.VisiVrh
 	Sada              *VrijednostLetve
-	Razina            *float64
-	ZadnjiPut         []ZadnjiPut
-	Valovi            []models.Val
-	NizValova         models.RazdobljeNiza
-	ZbrojValova       []models.ZbrojStupnja
+	// SadaNapomena je unread_note: očitanja letve se ne daju pročitati, pa
+	// se ne zna je li Sada stvarno zadnji vodostaj; prazno inače
+	SadaNapomena string
+	Razina       *float64
+	ZadnjiPut    []ZadnjiPut
+	Valovi       []models.Val
+	NizValova    models.RazdobljeNiza
+	ZbrojValova  []models.ZbrojStupnja
 }
 
 // najviseValova je koliko najnovijih valova get_history daje
@@ -155,6 +158,7 @@ type OdgovorPovijesti struct {
 	HigherPeak       *VisiVrhJa       `json:"higher_peak_in_source,omitempty"`
 	ReturnLevels     []PovratniJa     `json:"return_levels,omitempty"`
 	Now              *VrijednostJa    `json:"now,omitempty"`
+	UnreadNote       string           `json:"unread_note,omitempty"` // očitanja letve se ne daju pročitati
 	LastTime         *ZadnjiPutRazine `json:"last_time,omitempty"`
 	Waves            *ValoviJa        `json:"defense_waves,omitempty"`
 }
@@ -290,7 +294,7 @@ func (iz IzvoriPovijesti) getHistory(ctx context.Context, _ Korisnik, ulaz json.
 	out := OdgovorPovijesti{Station: letvaKratko(*st), Page: "/stations/" + st.ID.String() + "/historijat",
 		HasArchive: p.ImaArhive, RecordedExtremes: ekstremiJa(st.Extremes), Record: pragJa("najviši zabilježeni vodostaj", st.Record),
 		FromSeries: krajnostiJa(p.Krajnosti, p.Niz), ExtremesNote: p.KrajnostiNapomena, HigherPeak: visiVrhJa(p.VisiVrh), ReturnLevels: povratniJa(st.ReturnLevels),
-		Now: vrijednostJa(p.Sada, iz.Sat()), LastTime: zadnjiPutJa(p, upit), Waves: valoviJa(p)}
+		Now: vrijednostJa(p.Sada, iz.Sat()), UnreadNote: p.SadaNapomena, LastTime: zadnjiPutJa(p, upit), Waves: valoviJa(p)}
 	if !p.ImaArhive {
 		out.Note = "Letva nema niz vodostaja u arhivi na ovom računalu: nema zadnjeg puta na razini ni valova iz " +
 			"niza, a krajnosti su samo iz zabilježenih ekstrema i očitanja."
@@ -507,6 +511,10 @@ type LetvaUzduznog struct {
 	// prognoza za sat izdanja izračunala (nil kad se ne razlikuje)
 	SadaKad     *time.Time
 	SadaRacunCm *float64
+	// RacunIzKvara je razlog kad SadaRacunCm nije račun iz uzvodnih letvi,
+	// nego očitanje mjernog uređaja od kojeg prognoza polazi (kao
+	// IzdanjeLetve.RacunIzKvara); prazno inače
+	RacunIzKvara string
 	// BezMjerenja je razlog kad u terminu 0 nije mjerenje, nego broj od
 	// kojeg prognoza polazi (kao IzdanjeLetve.BezMjerenja); tada Razina nema.
 	BezMjerenja string
@@ -526,7 +534,8 @@ func alatGetLongitudinalProfile(iz IzvoriPovijesti) Alat {
 			"redoslijeda uz rijeku get_latest_readings. U terminu sada level_cm je mjerenje; letva koja u satu " +
 			"izdanja još nije izmjerena ima measured_at (kad je izmjereno) i computed_cm (izračunato, nije mjerenje). " +
 			"Letva bez mjerenja (nijedno u zadnja 24 h, mjerni uređaj u kvaru) u terminu sada nema level_cm ni " +
-			"threshold_reached, nego computed_cm, a not_measured kaže zašto.",
+			"threshold_reached, nego computed_cm, a not_measured kaže zašto. Kad prognoza polazi od očitanja mjernog " +
+			"uređaja, computed_now_note kaže zašto computed_cm nije izračunat iz letvi uzvodno.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"water":{"type":"string","description":"vodotok, npr. Drava ili Dunav"},` +
@@ -585,6 +594,9 @@ type LetvaProfilaJa struct {
 	// samo u terminu sada, kad letva u satu izdanja nije izmjerena
 	MeasuredAt *time.Time `json:"measured_at,omitempty"`
 	ComputedCm *int       `json:"computed_cm,omitempty"`
+	// samo uz computed_cm, kad broj nije račun nego očitanje mjernog
+	// uređaja od kojeg prognoza polazi: isto kao u get_forecast
+	ComputedNowNote string `json:"computed_now_note,omitempty"`
 	// samo u terminu sada, kad letva nema mjerenja: zašto
 	NotMeasured string `json:"not_measured,omitempty"`
 }
@@ -659,6 +671,7 @@ func letvaProfilaJa(l LetvaUzduznog, doseg int) LetvaProfilaJa {
 		out.MeasuredAt = uNasem(l.SadaKad)
 		if l.SadaRacunCm != nil {
 			out.ComputedCm = ptrCijeli(*l.SadaRacunCm)
+			out.ComputedNowNote = recenicaRacunaIzKvara(l.RacunIzKvara, l.SadaRacunCm)
 		}
 	}
 	if doseg == 0 && l.BezMjerenja != "" {

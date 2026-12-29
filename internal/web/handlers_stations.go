@@ -55,8 +55,9 @@ type StationsHandler struct {
 	tmplForm           *template.Template // obrazac
 	valovi             *valoviPamcenje    // izračunati valovi obrane, po letvi
 
-	// sektori i područja iz registra, za praćenje letve
-	ustroj func() ([]models.Sector, []models.Area)
+	// sektori i područja iz registra, za praćenje letve i jutarnje vodostaje
+	ustroj   func() ([]models.Sector, []models.Area)
+	jutarnji jutarnjiVeze // izvoz jutarnjih vodostaja
 }
 
 func NewStationsHandler(stationService *service.StationService, tmpl *template.Template) *StationsHandler {
@@ -108,6 +109,8 @@ type StationsPageData struct {
 
 	CipoviPregleda []CipPopisa // Sve i Čeka pregled
 	KartaURL       string      // glavna Karta zumirana na letve ove stranice
+
+	Jutarnji ObrazacJutra // izbori za Excel s jutarnjim vodostajima
 }
 
 // StationMapItem predstavlja vodomjernu postaju na karti postaja
@@ -191,7 +194,7 @@ func (h *StationsHandler) stationMapItemSOcitanjem(ctx context.Context, st model
 // u stavku karte letve.
 func (h *StationsHandler) dodajOcitanjeNaKartu(ctx context.Context, st models.Station, rd models.Reading, item *StationMapItem) {
 	if rd.LevelCm != nil {
-		item.LatestLevel = fmt.Sprintf("%+d cm", *rd.LevelCm)
+		item.LatestLevel = models.VodostajSPredznakom(*rd.LevelCm, rd.JeKota())
 	}
 	if rd.FlowM3s != nil {
 		item.LatestFlow = protokNaKarti(rd)
@@ -418,6 +421,8 @@ func (h *StationsHandler) ShowStations(w http.ResponseWriter, r *http.Request) {
 		data.TotalStations, data.NeedsReview, data.SectionLinks = total, review, links
 	}
 	izgledPopisaLetava(&data, r.URL.Query())
+	sektori, podrucja := h.sektoriIPodrucja()
+	data.Jutarnji = obrazacJutra(perms, sektori, podrucja, time.Now())
 	if err := h.tmpl.ExecuteTemplate(w, "stations.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
@@ -823,6 +828,9 @@ type stationForm struct {
 	// je zahtjev ne nosi, pa veza ostaje kakva je.
 	TelemetrijaSite *string `json:"telemetrija_site"`
 	JavniUvoz       string  `json:"javni_uvoz"`
+	// AkumulacijaRetencija je nil kad zahtjev kvačicu ne nosi; obrazac uz nju
+	// šalje akumulacija_obrazac, jer se neoznačena kvačica ne šalje
+	AkumulacijaRetencija *bool `json:"akumulacija_retencija"`
 
 	// Sektori i branjena područja koji letvu prate (Odluke (8. 10. 2026.),
 	// pitanje 8). Nil znači da ih zahtjev ne nosi — JSON klijent koji polja
@@ -899,6 +907,10 @@ func decodeStationForm(r *http.Request) (stationForm, error) {
 		form.TelemetrijaSite = &v
 	}
 	form.PrateSektori, form.PratePodrucja = pracenjeIzObrasca(r.Form)
+	if r.Form.Has("akumulacija_obrazac") {
+		oznacena := r.FormValue("akumulacija_retencija") == "1"
+		form.AkumulacijaRetencija = &oznacena
+	}
 	form.UmjerenjeOdsjecak, form.UmjerenjeNagib = poljeObrasca(r.Form, "umjerenje_odsjecak"), poljeObrasca(r.Form, "umjerenje_nagib")
 
 	return form, nil
@@ -976,16 +988,16 @@ func (f stationForm) primijeniKarticu(st *models.Station) {
 	st.Stationing = strings.TrimSpace(f.Stationing)
 	st.Latitude = zadrziBroj(st.Latitude, f.Latitude, 6)
 	st.Longitude = zadrziBroj(st.Longitude, f.Longitude, 6)
-	st.Prep = zadrziPrag(st.Prep, f.Prep)
-	st.Regular = zadrziPrag(st.Regular, f.Regular)
-	st.Emergency = zadrziPrag(st.Emergency, f.Emergency)
-	st.State = zadrziPrag(st.State, f.State)
+	f.primijeniNulu(st)
+	za := *st
+	st.Prep = pragIzUnosa(za, st.Prep, f.Prep)
+	st.Regular = pragIzUnosa(za, st.Regular, f.Regular)
+	st.Emergency = pragIzUnosa(za, st.Emergency, f.Emergency)
+	st.State = pragIzUnosa(za, st.State, f.State)
 	st.Record = zadrziPrag(st.Record, f.Record)
+	*st = st.ZaKnjigu() // pragovi po koti nule iz obrasca, a ne po prijašnjoj
+	st.PreracunajPragove()
 	st.Extremes = parseExtremes(f.Extremes)
-	st.ZeroDatum = zadrziBroj(st.ZeroDatum, f.ZeroDatum, 3)
-	st.ZeroDatumSystem = strings.TrimSpace(f.ZeroDatumSystem)
-	st.ZeroDatumNew = zadrziBroj(st.ZeroDatumNew, f.ZeroDatumNew, 3)
-	st.ZeroDatumNewSystem = strings.TrimSpace(f.ZeroDatumNewSystem)
 	st.ZeroDatumBaltic = zadrziBroj(st.ZeroDatumBaltic, f.ZeroDatumBaltic, 3)
 	st.ZeroDatumBalticSystem = strings.TrimSpace(f.ZeroDatumBalticSystem)
 	st.ZeroDatumBalticSource = strings.TrimSpace(f.ZeroDatumBalticSource)
@@ -1000,9 +1012,22 @@ func (f stationForm) primijeniKarticu(st *models.Station) {
 	st.SourceName = strings.TrimSpace(f.SourceName)
 	st.NeedsReview = f.NeedsReview == "1" || f.NeedsReview == "on" || f.NeedsReview == "true"
 	st.ReviewNote = strings.TrimSpace(f.ReviewNote)
-	st.JavniURL, st.JavniUvoz = f.javnaVeza()
 	f.primijeniPracenje(st)
 	f.primijeniUmjerenje(st)
+}
+
+// primijeniNulu prenosi ono o čemu ovisi smije li se na letvi upisati kota:
+// kvačicu „Akumulacija ili retencija”, kotu nule i izvor očitanja. Kvačica
+// ostaje kakva jest kad je zahtjev ne nosi.
+func (f stationForm) primijeniNulu(st *models.Station) {
+	st.ZeroDatum = zadrziBroj(st.ZeroDatum, f.ZeroDatum, 3)
+	st.ZeroDatumSystem = strings.TrimSpace(f.ZeroDatumSystem)
+	st.ZeroDatumNew = zadrziBroj(st.ZeroDatumNew, f.ZeroDatumNew, 3)
+	st.ZeroDatumNewSystem = strings.TrimSpace(f.ZeroDatumNewSystem)
+	st.JavniURL, st.JavniUvoz = f.javnaVeza()
+	if f.AkumulacijaRetencija != nil {
+		st.AkumulacijaRetencija = *f.AkumulacijaRetencija
+	}
 }
 
 // primijeniUmjerenje prenosi umjerenje mjernog uređaja, kad ga zahtjev nosi.
@@ -1228,30 +1253,46 @@ func parseThresholdInput(value string) models.Threshold {
 	return models.Threshold{Raw: trimmed}
 }
 
+// pragIzUnosa čita prag obrane letve st. Na letvi koja smije primiti kotu
+// prag upisan u m n. J. m. sprema se kao kota u cm, i kad letva ima kotu nule.
+func pragIzUnosa(st models.Station, stari models.Threshold, unos string) models.Threshold {
+	if v, uMetrima, ok := brojPraga(unos); ok && uMetrima && st.PragUKoti() {
+		if cm, err := st.PragIzUnosa(v, uMetrima); err == nil {
+			unos = strconv.Itoa(cm)
+		}
+	}
+	return zadrziPrag(stari, unos)
+}
+
 // zadrziPrag čita prag iz obrasca, a da ne izgubi ono što obrazac ne prikazuje.
 // Polje pokazuje samo broj, a uz njega u zapisu može stajati i opis (datum,
 // izvor). Spremanje šalje sva polja, pa bi isti broj inače pregazio opis. Upis
-// koji počinje istim brojem mijenja samo opis, a broj ostaje.
+// koji počinje istim brojem mijenja samo opis, a broj ostaje. Nedirnuto polje
+// ostavlja prag kakav jest.
 func zadrziPrag(stari models.Threshold, unos string) models.Threshold {
+	if strings.TrimSpace(unos) == stari.ZaPolje() {
+		return stari
+	}
 	novi := parseThresholdInput(unos)
 	if stari.Cm == nil {
 		return novi
 	}
 	if novi.Cm != nil {
-		if *novi.Cm == *stari.Cm {
+		if *novi.Cm == *stari.UKnjizi() {
 			return stari
 		}
 		return novi
 	}
-	if pocinjeBrojem(novi.Raw, *stari.Cm) {
-		return models.Threshold{Cm: stari.Cm, Raw: novi.Raw}
+	if pocinjePragom(novi.Raw, stari) {
+		stari.Raw = novi.Raw
+		return stari
 	}
 	return novi
 }
 
-// pocinjeBrojem javlja počinje li tekst zadanim brojem iza kojeg slijedi opis
-func pocinjeBrojem(tekst string, broj int) bool {
-	ostatak, ima := strings.CutPrefix(strings.TrimPrefix(tekst, "+"), strconv.Itoa(broj))
+// pocinjePragom javlja počinje li tekst brojem praga iza kojeg slijedi opis
+func pocinjePragom(tekst string, prag models.Threshold) bool {
+	ostatak, ima := strings.CutPrefix(strings.TrimPrefix(tekst, "+"), strings.TrimPrefix(prag.ZaPolje(), "+"))
 	return ima && (strings.HasPrefix(ostatak, " ") || strings.HasPrefix(ostatak, "("))
 }
 

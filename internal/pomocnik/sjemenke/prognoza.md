@@ -97,6 +97,12 @@ nešto sasvim drugo, `now_device_note` kaže koliko uređaj javlja. Prognoza
 tada polazi od ručnog; reci to i da treba provjeriti i ručno očitanje i
 mjerni uređaj.
 
+Kad prognoza mjerni uređaj ne uzima, npr. jer je operater označio kvar,
+`now_device_note` kaže zašto i od kada, i je li `now_level_cm` ručno
+očitanje. Reci oboje: koliko je i kad ručno očitano, i od kada je uređaj u
+kvaru. Letva i tada ima prognozu. Ako ručno očitanje
+dulje ne stigne, prognoza te letve i letvi nizvodno manje je točna.
+
 Letva koja u zadnja 24 h nema mjerenja, čiji kvar mjernog uređaja
 prognoza uzima, kojoj vrijednosti čekaju ručno očitanje ili kojoj se
 mjerenja sad ne daju provjeriti, nema `now_level_cm`, nego samo `computed_now_cm`, a `now_not_measured`

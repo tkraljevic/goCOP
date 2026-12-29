@@ -86,6 +86,26 @@ func TestRazlikaUredjajaIRucnog(t *testing.T) {
 	}
 }
 
+// Uz uređaj koji prognoza ne uzima now_device_note kaže zašto i je li broj u
+// now_level_cm ručno očitanje.
+func TestNapomenaUredjajaUKvaru(t *testing.T) {
+	const kvar = "mjerni uređaj je u kvaru od 20. 9. u 0 h"
+	for _, s := range []struct {
+		izd   IzdanjeLetve
+		zelim string
+	}{
+		{IzdanjeLetve{}, ""},
+		{IzdanjeLetve{StanjeUredjaja: kvar, SadaRucno: true}, kvar + ", prognoza ga ne uzima, a now_level_cm je ručno očitanje"},
+		{IzdanjeLetve{StanjeUredjaja: kvar}, kvar + ", prognoza ga ne uzima, a now_level_cm je zadnje dobro mjerenje"},
+		{IzdanjeLetve{StanjeUredjaja: kvar, SadaRucno: true, UredjajNeSlaze: "uređaj javlja drugo"},
+			"uređaj javlja drugo; " + kvar + ", prognoza ga ne uzima, a now_level_cm je ručno očitanje"},
+	} {
+		if g := s.izd.napomenaUredjaja(); g != s.zelim {
+			t.Errorf("%q, želim %q", g, s.zelim)
+		}
+	}
+}
+
 // Na profilu letva bez mjerenja u terminu sada nema level_cm ni
 // threshold_reached: broj od kojeg prognoza polazi ide kao computed_cm, a
 // not_measured kaže zašto. U terminu prognoze i izmjerena letva ostaju kakve
@@ -104,6 +124,37 @@ func TestProfilSadaBezMjerenja(t *testing.T) {
 	l.BezMjerenja = ""
 	if sada := letvaProfilaJa(l, 0); sada.LevelCm == nil || *sada.LevelCm != 1400 || sada.Threshold == "" || sada.NotMeasured != "" {
 		t.Errorf("izmjereno: %+v", sada)
+	}
+}
+
+// Na profilu, kad prognoza letve polazi od očitanja iz kvara, uz
+// computed_cm stoji computed_now_note, istog imena i teksta kao u
+// get_forecast; bez razloga ga nema. Opis alata to spominje.
+func TestProfilRacunIzKvara(t *testing.T) {
+	kad := time.Date(2026, 10, 12, 2, 0, 0, 0, time.UTC)
+	l := LetvaUzduznog{NulaCm: 100, SadaKad: &kad, SadaRacunCm: new(1400.0), RacunIzKvara: "mjerni uređaj je u kvaru",
+		Termini: map[int]VrijednostTermina{0: {Cm: 120, Dolje: 120, Gore: 120}, 24: {Cm: 130, Dolje: 120, Gore: 140}}}
+	zelim := "Ovaj broj nije izračunat iz letvi uzvodno, nego dolazi od očitanja mjernog uređaja, a ono nije mjerenje vode. Prognoza polazi od njega: " +
+		"mjerni uređaj je u kvaru."
+	if sada := letvaProfilaJa(l, 0); sada.ComputedCm == nil || *sada.ComputedCm != 1400 || sada.ComputedNowNote != zelim ||
+		sada.LevelCm == nil || *sada.LevelCm != 120 {
+		t.Errorf("sada: %+v", sada)
+	}
+	if za24 := letvaProfilaJa(l, 24); za24.ComputedNowNote != "" || za24.ComputedCm != nil {
+		t.Errorf("+24 h: %+v", za24)
+	}
+	l.RacunIzKvara = RazlogRazlikaRucno
+	if sada := letvaProfilaJa(l, 0); sada.ComputedNowNote != RecenicaRazlikaRucno+" Prognoza polazi od njega." {
+		t.Errorf("razlika s ručnim: %q", sada.ComputedNowNote)
+	}
+	l.RacunIzKvara = ""
+	if sada := letvaProfilaJa(l, 0); sada.ComputedNowNote != "" || sada.ComputedCm == nil {
+		t.Errorf("izračunato iz uzvodnih: %+v", sada)
+	}
+	for _, a := range AlatiPovijesti(IzvoriPovijesti{}) {
+		if a.Ime == "get_longitudinal_profile" && !strings.Contains(a.Opis, "computed_now_note") {
+			t.Errorf("opis alata ne spominje computed_now_note: %s", a.Opis)
+		}
 	}
 }
 

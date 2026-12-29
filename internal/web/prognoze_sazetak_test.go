@@ -113,6 +113,10 @@ func TestSazetakBezKretanjaOdNeizmjerenog(t *testing.T) {
 	if p := postajaIzLetve(LetvaPrognoze{Naziv: "Izmišljeni Brod", SadaUredjaj: uz}); !slices.Equal(p.napomenaBezMjerenja(), []string{uz}) {
 		t.Errorf("napomena uz ručno s kojim se uređaj ne slaže: %q", p.napomenaBezMjerenja())
 	}
+	p := postajaIzLetve(LetvaPrognoze{Naziv: "Izmišljeni Brod", SadaIzmjereno: "ručno očitanje u 07:20", SadaStanjeUredjaja: "mjerni uređaj je u kvaru od 20. 9. u 0 h"})
+	if g := p.napomenaBezMjerenja(); !slices.Equal(g, []string{"ručno očitanje u 07:20, mjerni uređaj je u kvaru od 20. 9. u 0 h"}) {
+		t.Errorf("napomena uz uređaj u kvaru: %q", g)
+	}
 	oboje := postajaSazetka{PolaziOdKvara: BezMjerenjaKvar, UredjajNeSlaze: uz}
 	if g := oboje.napomenaBezMjerenja(); len(g) != 2 || g[1] != uz {
 		t.Errorf("napomena uz polazak od kvara i ručno: %q", g)

@@ -44,7 +44,9 @@ kada: kad korisnik pita kad je zadnji put bilo ovoliko vode, koliko je rijetka n
 `last_time` gleda dane u nizu arhive (najviši vodostaj dana za „iznad”,
 najniži za „ispod”). Bez zadane razine uzima sadašnji vodostaj (`now`) i
 daje oba smjera. Uz `now` stoji koliko je sati staro (`age_hours`) i kasni
-li (`stale`, starije od 36 sati); kad kasni, ne zovi ga sadašnjim.
+li (`stale`, starije od 36 sati); kad kasni, ne zovi ga sadašnjim. Kad
+stoji `unread_note`, očitanja letve sad se ne daju pročitati: reci da se
+sadašnji vodostaj ne zna, a ne da ga letva nema.
 
 - `at_level_at_series_end` znači da je voda na toj razini zadnjeg dana
   niza, neprekidno od `since`. Tada je `last_day_before` zadnji dan na
@@ -93,6 +95,8 @@ Reci „najmanje 52 sata”, a ne „52 sata”.
   zadnja 24 h, mjerni uređaj u kvaru) nema `level_cm` ni
   `threshold_reached`, nego `computed_cm`, a `not_measured` kaže zašto.
   Taj broj nije mjerenje vode; ne računaj od njega ni val ni prag.
+- Kad uz `computed_cm` stoji `computed_now_note`, prognoza letve polazi od
+  očitanja mjernog uređaja, a ne od izračuna; rečenica kaže zašto. Reci to.
 - Uz `reservoir_elevation` broj je kota vodnog lica akumulacije nad morem,
   ne vodostaj; ne uspoređuj ga s drugim letvama.
 - `omitted` su letve koje stranica ne crta i zašto (npr. mjerni uređaj
