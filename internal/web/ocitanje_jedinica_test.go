@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -425,5 +426,50 @@ func TestDrugaJedinicaUNodeu(t *testing.T) {
 		if dobio[i] != zeli[i] {
 			t.Errorf("%v: %q, a treba %q", ulazi[i], dobio[i], zeli[i])
 		}
+	}
+}
+
+// Natpis uz polje kaže koja je to letva objekta, a greška uz drugi vodostaj
+// na koji se vodostaj odnosi.
+func TestNatpisIPorukaPoStrani(t *testing.T) {
+	for _, c := range []struct {
+		opis        string
+		data        ReadingFormData
+		prvi, drugi string
+	}{
+		{"letva", ReadingFormData{}, "Vodostaj", "Vanjska strana"},
+		{"ustava", ReadingFormData{IsSluice: true, DrugaLetva: true}, "Uzvodni vodostaj", "Nizvodni vodostaj"},
+		{"crpna stanica s dvije letve", ReadingFormData{DrugaLetva: true}, "Unutarnja strana, kanal", "Vanjska strana"},
+	} {
+		if p, d := natpisStrane(&c.data, false), natpisStrane(&c.data, true); p != c.prvi || d != c.drugi {
+			t.Errorf("%s: %q i %q, a treba %q i %q", c.opis, p, d, c.prvi, c.drugi)
+		}
+	}
+	nijeBroj := errors.New("vodostaj: „2l6“ nije broj")
+	if err := porukaVodostaja(poljaVodostaja[0].sto, nijeBroj); err.Error() != "vodostaj: „2l6“ nije broj" {
+		t.Errorf("prvi vodostaj: %v", err)
+	}
+	if err := porukaVodostaja(poljaVodostaja[1].sto, nijeBroj); err.Error() != "nizvodni vodostaj: vodostaj: „2l6“ nije broj" || !errors.Is(err, nijeBroj) {
+		t.Errorf("drugi vodostaj: %v", err)
+	}
+}
+
+// Iz potvrđenog pregleda upisuje se samo redak kojem se vrijeme i vodostaj
+// daju pročitati. Jedinica se bilježi samo na letvi koja prima kotu.
+func TestPotvrdjenaOcitanja(t *testing.T) {
+	jezerce := &models.Station{ID: uuid.New(), Name: "Jezerce", AkumulacijaRetencija: true}
+	forma := url.Values{"jedinica": {"m"}, "kad": {"jučer", "2026-06-01T05:00:00Z", "2026-06-01T06:00:00Z", "2026-06-01T07:00:00Z"},
+		"vrijednost": {"21636", "oko 3", "21638"}}
+	user := &models.User{ID: uuid.New()}
+	rds := potvrdjenaOcitanja(forma, jezerce, "ispis", user)
+	if len(rds) != 1 {
+		t.Fatalf("očitanja: %+v", rds)
+	}
+	if rd := rds[0]; *rd.LevelCm != 21638 || rd.Jedinica != models.JedinicaM || rd.SourceRef != "ispis:2026-06-01T06:00:00Z" ||
+		rd.Source != models.ReadingSourceImport || rd.StationID != jezerce.ID.String() || rd.UserID != user.ID.String() {
+		t.Errorf("očitanje: %+v", rd)
+	}
+	if rds := potvrdjenaOcitanja(forma, &models.Station{ID: uuid.New(), Name: "Brestik"}, "ispis", user); len(rds) != 1 || rds[0].Jedinica != "" {
+		t.Errorf("obična letva: %+v", rds)
 	}
 }

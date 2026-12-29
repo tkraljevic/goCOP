@@ -1921,6 +1921,40 @@ func (h *ReadingsHandler) pokaziPregledUnosa(w http.ResponseWriter, r *http.Requ
 	posaljiStranicu(w, h.tmplHistory, "reading_history.html", data, "stranica letve")
 }
 
+// potvrdjenaOcitanja su očitanja iz potvrđenog pregleda skupnog unosa. Redak
+// čije se vrijeme ili vodostaj ne da pročitati izostavlja se.
+func potvrdjenaOcitanja(forma url.Values, station *models.Station, podrijetlo string, user *models.User) []models.Reading {
+	jedinica := ""
+	if station.UpisujeKotu() {
+		jedinica = jedinicaUnosa(*station, forma.Get("jedinica"))
+	}
+	var ocitanja []models.Reading
+	for i, kad := range forma["kad"] {
+		t, err := time.Parse(time.RFC3339, kad)
+		if err != nil {
+			continue
+		}
+		v, ok := parseBroj(nth(forma["vrijednost"], i))
+		if !ok {
+			continue
+		}
+		cm := int(v)
+		ref := podrijetlo + ":" + t.UTC().Format(time.RFC3339)
+		ocitanja = append(ocitanja, models.Reading{
+			ID:         db.StableID("reading", station.ID.String()+"|"+ref),
+			StationID:  station.ID.String(),
+			MeasuredAt: t.UTC(),
+			LevelCm:    &cm,
+			Jedinica:   jedinica,
+			Source:     models.ReadingSourceImport,
+			Origin:     podrijetlo,
+			SourceRef:  ref,
+			UserID:     user.ID.String(),
+		})
+	}
+	return ocitanja
+}
+
 // HandleZalijepiPotvrda upisuje očitanja koja je čovjek vidio i potvrdio.
 func (h *ReadingsHandler) HandleZalijepiPotvrda(w http.ResponseWriter, r *http.Request) {
 	station, ok := h.ucitajPostaju(w, r, r.PathValue("id"))
@@ -1939,34 +1973,7 @@ func (h *ReadingsHandler) HandleZalijepiPotvrda(w http.ResponseWriter, r *http.R
 	if podrijetlo == "" {
 		podrijetlo = "letva.voda.hr — zalijepljeno"
 	}
-	jedinica := ""
-	if station.UpisujeKotu() {
-		jedinica = jedinicaUnosa(*station, r.FormValue("jedinica"))
-	}
-	var ocitanja []models.Reading
-	for i, kad := range r.Form["kad"] {
-		t, err := time.Parse(time.RFC3339, kad)
-		if err != nil {
-			continue
-		}
-		v, ok := parseBroj(nth(r.Form["vrijednost"], i))
-		if !ok {
-			continue
-		}
-		cm := int(v)
-		ref := podrijetlo + ":" + t.UTC().Format(time.RFC3339)
-		ocitanja = append(ocitanja, models.Reading{
-			ID:         db.StableID("reading", station.ID.String()+"|"+ref),
-			StationID:  station.ID.String(),
-			MeasuredAt: t.UTC(),
-			LevelCm:    &cm,
-			Jedinica:   jedinica,
-			Source:     models.ReadingSourceImport,
-			Origin:     podrijetlo,
-			SourceRef:  ref,
-			UserID:     user.ID.String(),
-		})
-	}
+	ocitanja := potvrdjenaOcitanja(r.Form, station, podrijetlo, user)
 	if len(ocitanja) == 0 {
 		redirectWith(w, r, back, "error", "Nijedno očitanje nije potvrđeno")
 		return

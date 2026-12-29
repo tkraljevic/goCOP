@@ -46,25 +46,31 @@ func procitajJedinicuUnosa(redci []ZalijepljenoOcitanje, st models.Station, jedi
 		if red.Greska != "" {
 			continue
 		}
-		if o := models.VrijemeIzvanRaspona(red.Kad, sada); o != nil {
-			red.Greska, red.IzvanRaspona = o.Error(), true
-			continue
-		}
-		decimala := decimalaU(red.Upisano)
-		if decimala == 0 && koteSDecimalama && models.JeKota(int(red.Vrijedi)*100) {
-			decimala = 2
-		}
-		cm, err := st.RazinaIzUnosa(red.Vrijedi, decimala, jedinica)
-		if err == nil {
-			red.Vrijedi = float64(cm)
-			if izvan := st.VrijednostiIzvanRaspona(models.Reading{LevelCm: &cm}); len(izvan) > 0 {
-				err = izvan[0]
-			}
-		}
-		if err != nil {
+		if err := red.uJedinici(st, jedinica, koteSDecimalama, sada); err != nil {
 			red.Greska, red.IzvanRaspona = err.Error(), true
 		}
 	}
+}
+
+// uJedinici preračuna vodostaj retka upisan u zadanoj jedinici u ono što se
+// sprema na letvu st. koteSDecimalama znači da ispis kote piše s decimalama.
+func (red *ZalijepljenoOcitanje) uJedinici(st models.Station, jedinica string, koteSDecimalama bool, sada time.Time) error {
+	if o := models.VrijemeIzvanRaspona(red.Kad, sada); o != nil {
+		return o
+	}
+	decimala := decimalaU(red.Upisano)
+	if decimala == 0 && koteSDecimalama && models.JeKota(int(red.Vrijedi)*100) {
+		decimala = 2
+	}
+	cm, err := st.RazinaIzUnosa(red.Vrijedi, decimala, jedinica)
+	if err != nil {
+		return err
+	}
+	red.Vrijedi = float64(cm)
+	if izvan := st.VrijednostiIzvanRaspona(models.Reading{LevelCm: &cm}); len(izvan) > 0 {
+		return izvan[0]
+	}
+	return nil
 }
 
 // vrstaRazine je ime vrijednosti letve u poruci
@@ -103,26 +109,44 @@ func oznaciIzvanRasponaIspravaka(redci []RedakOcitanja, letve service.LetveOcita
 // datoteci su svi vodostaji u cm: na letvi bez kote nule to su cm kote (21638
 // za 216,38 m n. J. m.), a na ostalima cm na letvi.
 func jedinicaIspravka(letve service.LetveOcitanja, staro models.Reading, novo *models.Reading) error {
-	for i, v := range [2]struct {
-		staro, novo *int
-		jedinica    *string
-	}{{staro.LevelCm, novo.LevelCm, &novo.Jedinica}, {staro.Level2Cm, novo.Level2Cm, &novo.Jedinica2}} {
-		st := letve[i]
-		if st == nil || !st.UpisujeKotu() || v.novo == nil || istiCm(v.staro, v.novo) {
-			continue
-		}
-		jedinice := st.JediniceUpisa()
-		switch kota := models.JeKota(*v.novo); {
-		case kota && len(jedinice) == 1 && jedinice[0] == models.JedinicaM:
-			*v.jedinica = models.JedinicaM
-			if i == 0 {
-				novo.NaPovrsinu(*st) // da pregled kotu piše u metrima
-			}
-		case kota:
-			return fmt.Errorf("%d cm izgleda kao kota vode, a u datoteci su centimetri na letvi", *v.novo)
-		case !slices.Contains(jedinice, models.JedinicaCm) && (v.staro == nil || models.JeKota(*v.staro)):
-			return fmt.Errorf("letva nema kotu nule, pa je u datoteci kota vode u cm: za %s upiši 11250", models.KotaTekst(11250))
-		}
+	jedinica, err := jedinicaIzDatoteke(letve[0], staro.LevelCm, novo.LevelCm)
+	if err != nil {
+		return err
 	}
-	return nil
+	if jedinica != "" {
+		novo.Jedinica = jedinica
+		novo.NaPovrsinu(*letve[0]) // da pregled kotu piše u metrima
+	}
+	if jedinica, err = jedinicaIzDatoteke(letve[1], staro.Level2Cm, novo.Level2Cm); jedinica != "" {
+		novo.Jedinica2 = jedinica
+	}
+	return err
+}
+
+// jedinicaIzDatoteke je jedinica vodostaja promijenjenog u datoteci na letvi
+// st: m kad je to kota, a prazno kad jedinica ostaje kakva jest. Greška je za
+// broj koji letva ne prima.
+func jedinicaIzDatoteke(st *models.Station, staro, novo *int) (string, error) {
+	if !promijenjenUzKotu(st, staro, novo) {
+		return "", nil
+	}
+	kota, samoKota := models.JeKota(*novo), !slices.Contains(st.JediniceUpisa(), models.JedinicaCm)
+	switch {
+	case kota && samoKota:
+		return models.JedinicaM, nil
+	case kota:
+		return "", fmt.Errorf("%d cm izgleda kao kota vode, a u datoteci su centimetri na letvi", *novo)
+	case samoKota && !upisanUCm(staro):
+		return "", fmt.Errorf("letva nema kotu nule, pa je u datoteci kota vode u cm: za %s upiši 11250", models.KotaTekst(11250))
+	}
+	return "", nil
+}
+
+// upisanUCm javlja da je ispravljeni vodostaj već u cm na letvi, upisan prije
+// nego što je letva počela voditi kotu
+func upisanUCm(cm *int) bool { return cm != nil && !models.JeKota(*cm) }
+
+// promijenjenUzKotu javlja da je vodostaj promijenjen na letvi koja prima kotu
+func promijenjenUzKotu(st *models.Station, staro, novo *int) bool {
+	return st != nil && st.UpisujeKotu() && novo != nil && !istiCm(staro, novo)
 }
