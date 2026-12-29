@@ -696,7 +696,9 @@ mjeritelja ili kad treba nadoknaditi zaostatak.
 - **Tko ga dobiva:** ključ s upisom. Upisuje samo tko smije upisati ručno
   očitanje na toj letvi, tj. ima dužnost u sektoru koji letvu prati.
 - **Što mu se zadaje:** letva (`station`); očitanja s vremenom i
-  vodostajem u centimetrima (`readings`); tko je očitao (`observer`).
+  vodostajem u centimetrima (`readings`); tko je očitao (`observer`). Na
+  letvi akumulacije ili retencije umjesto centimetara može i kota vode u
+  m n. J. m. (`elevation_m`).
 - **Što vraća:** prijedlog: što bi se upisalo, što se preskače jer već
   postoji, i razliku prema mjernom uređaju.
 - **Pazi:** najviše 50 očitanja odjednom. Jedno današnje očitanje upisuje se

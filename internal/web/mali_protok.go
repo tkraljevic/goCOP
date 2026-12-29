@@ -51,6 +51,9 @@ func oznakaVelicine(velicina string, dec int, v float64, jed string) string {
 	if velicina == "protok" {
 		return brojProtoka(v) + " " + jed
 	}
+	if velicina == velicinaKota {
+		return models.KotaTekst(int(math.Round(v)))
+	}
 	return brojHRf(v, dec) + " " + jed
 }
 

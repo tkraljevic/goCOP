@@ -172,6 +172,11 @@ func TestPonoviRetkeUKnjizi(t *testing.T) {
 	if !strings.Contains(wb, want) && !strings.Contains(wb, strings.ReplaceAll(want, "&#39;", "'")) {
 		t.Errorf("Print_Titles: %s", wb)
 	}
+	l.PonoviStupce(2)
+	want = `localSheetId="1">'Ivan''s &amp; Co'!$A:$B,'Ivan''s &amp; Co'!$3:$4</definedName>`
+	if x := strings.ReplaceAll(dijeloviKnjige(t, k)["xl/workbook.xml"], "&#39;", "'"); !strings.Contains(x, want) {
+		t.Errorf("stupci i redci zajedno: %s", x)
+	}
 	if !strings.Contains(wb, `<calcPr fullCalcOnLoad="1"/>`) {
 		t.Error("knjiga mora preračunati formule pri otvaranju")
 	}

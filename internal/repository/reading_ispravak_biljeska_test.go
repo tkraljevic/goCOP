@@ -110,7 +110,7 @@ func TestRucnoPouzdanoUUpituKaoUProgramu(t *testing.T) {
 	for _, v := range vrste {
 		for _, q := range kvalitete {
 			var uUpitu bool
-			if err := baza.QueryRow(`WITH readings(source, level_cm, vrsta_biljeske, quality) AS (VALUES (?, 120, ?, ?))
+			if err := baza.QueryRow(`WITH readings(source, level_cm, vrsta_biljeske, quality, kota_cm) AS (VALUES (?, 120, ?, ?, NULL))
 				SELECT count(*) > 0 FROM readings WHERE `+models.UvjetRucnogZaRacun(""), models.ReadingSourceManual, v, q).Scan(&uUpitu); err != nil {
 				t.Fatal(err)
 			}

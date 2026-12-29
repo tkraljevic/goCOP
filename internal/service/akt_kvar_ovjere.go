@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -67,9 +68,9 @@ func (s *AktService) pitanjeUzOznaku(ctx context.Context, a *models.Akt) (string
 	case !k.podOznakom(a.VodostajKad):
 		return "", nil
 	case uredjaj:
-		return fmt.Sprintf("Vodostaj %d cm u aktu dao je mjerni uređaj letve %s, a on je za to vrijeme označen kao pokvaren.", *a.VodostajCm, a.StationName), nil
+		return fmt.Sprintf("Vodostaj %s u aktu dao je mjerni uređaj letve %s, a on je za to vrijeme označen kao pokvaren.", a.VodostajTekst(), a.StationName), nil
 	}
-	return fmt.Sprintf("Vodostaja %d cm iz akta nema među očitanjima letve %s, a njezin je mjerni uređaj za to vrijeme označen kao pokvaren.", *a.VodostajCm, a.StationName), nil
+	return fmt.Sprintf("Vodostaja %s iz akta nema među očitanjima letve %s, a njezin je mjerni uređaj za to vrijeme označen kao pokvaren.", a.VodostajTekst(), a.StationName), nil
 }
 
 // tkoJeDaoVodostaj javlja je li među očitanjima iz istog trenutka vodostaj cm
@@ -89,9 +90,10 @@ func tkoJeDaoVodostaj(rds []models.Reading, cm int) (uredjaj, rucno bool) {
 }
 
 // daoVodostaj javlja je li cm vodostaj očitanja, onaj na letvi ili onaj kako
-// ga je poslao uređaj: ispravak je mogao stići poslije sastavljanja nacrta.
+// ga je poslao uređaj: ispravak je mogao stići poslije sastavljanja nacrta. Akt
+// s kotom vrijedi i kad je letva poslije dobila kotu nule.
 func daoVodostaj(o models.Reading, cm int) bool {
-	return o.LevelCm != nil && *o.LevelCm == cm || o.SirovoCm != nil && *o.SirovoCm == cm
+	return slices.ContainsFunc([]*int{o.LevelCm, o.SirovoCm, o.KotaCm}, func(v *int) bool { return v != nil && *v == cm })
 }
 
 // letvaNacrta je letva akta iz registra; greška kad je nema ili se ne da

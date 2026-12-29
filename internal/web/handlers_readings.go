@@ -378,7 +378,9 @@ type ReadingHistoryData struct {
 	// LetvaStranica govori zajedničkom izborniku gdje se stoji. Prazno kad
 	// stranica nije o letvi nego o vodnoj građevini.
 	LetvaStranica string
-	Followed      bool // čvor drži cijelu povijest ove letve
+	// Unos je izbor jedinice za skupni unos, na letvi koja smije primiti kotu
+	Unos     PoljeVodostaja
+	Followed bool // čvor drži cijelu povijest ove letve
 	// CuvanjePovijesti: osoba smije mijenjati drži li ovo računalo cijelu
 	// povijest letve; to je postavka ovog računala (Odluke (30. 10. 2026.), 10)
 	CuvanjePovijesti bool
@@ -423,6 +425,8 @@ type ReadingHistoryData struct {
 	OznakaKvara      *OznakaKvara
 	ObrazacKvara     *ObrazacKvara
 	SmijeMaknutiKvar bool
+	// TkoUzima očitanja uređaja letve: „Prognoza” ili „Program” (tkoUzima)
+	TkoUzima string
 	// OznakeKvara su zadnje ručne oznake letve, i zatvorene.
 	OznakeKvara []RedakOznake
 	// IzdvojeniSati su retci natpisa o satima izdvojenima iz arhive zbog
@@ -490,6 +494,8 @@ type ReadingFormData struct {
 	ProtokIzKrivulje string
 	ProtokIzvan      bool
 	ImaKrivulju      bool
+	// Vodostaji su prvi i drugi vodostaj na letvi koja smije primiti kotu
+	Vodostaji [2]PoljeVodostaja
 	// Kisomjer je stvarni kišomjer uz letvu: obrazac tada nudi i kišu
 	Kisomjer *models.Kisomjer
 	// MozeObrisati: gumb za brisanje samo onome tko za letvu odgovara
@@ -798,6 +804,9 @@ func (h *ReadingsHandler) ShowUvozIzvoz(w http.ResponseWriter, r *http.Request) 
 	}
 	data.BriseNaLetvi = h.briseNaLetvi(data.Permissions, station)
 	data.LetvaStranica = "uvoz"
+	if station != nil && station.UpisujeKotu() {
+		data.Unos = poljeVodostaja("jedinica", station, nil, "", h.readingService.ZadnjaJedinica(r.Context(), station.ID.String()))
+	}
 	posaljiStranicu(w, h.tmplHistory, "reading_history.html", data, "stranica letve")
 }
 
@@ -863,10 +872,16 @@ func ocitanjaPoslije(all []models.Reading, granica time.Time) []models.Reading {
 // o tome što ulazi na crtu stoji na jednom mjestu.
 func (h *ReadingsHandler) grafoviVodostaja(ctx context.Context, shown []models.Reading,
 	station, thresholdStation *models.Station, priblizi bool) (siroki, uski *Chart) {
+	velicina := "vodostaj"
+	if zadnjeJeKota(shown) {
+		velicina = velicinaKota
+	}
 	var zaGraf []models.SpojenaVrijednost
 	for _, rd := range shown {
-		if !rd.VodostajURacunu() {
-			continue // vodostaj izvan računa (procjena, nepouzdano) nije na crti
+		// vodostaj izvan računa (procjena, nepouzdano) nije na crti, a ni kota
+		// na istoj crti s centimetrima na letvi
+		if !rd.VodostajZaGraf() || rd.JeKota() != (velicina == velicinaKota) {
+			continue
 		}
 		zaGraf = append(zaGraf, models.SpojenaVrijednost{
 			Kad: rd.MeasuredAt, Vrijednost: float64(*rd.LevelCm),
@@ -874,8 +889,22 @@ func (h *ReadingsHandler) grafoviVodostaja(ctx context.Context, shown []models.R
 		})
 	}
 	prog := h.prognozaZa(ctx, station, "vodostaj")
-	return crtajNizSPrognozomPriblizeno(zaGraf, "vodostaj", thresholdStation, nil, prog, priblizi),
-		crtajNizUzakSPrognozomPriblizeno(zaGraf, "vodostaj", thresholdStation, nil, prog, priblizi)
+	if velicina == velicinaKota {
+		prog = nil // prognoza je u cm na letvi
+	}
+	return crtajNizSPrognozomPriblizeno(zaGraf, velicina, thresholdStation, nil, prog, priblizi),
+		crtajNizUzakSPrognozomPriblizeno(zaGraf, velicina, thresholdStation, nil, prog, priblizi)
+}
+
+// zadnjeJeKota javlja je li najnoviji vodostaj za graf kota vode.
+func zadnjeJeKota(shown []models.Reading) bool {
+	var zadnje models.Reading
+	for _, rd := range shown {
+		if rd.VodostajZaGraf() && rd.MeasuredAt.After(zadnje.MeasuredAt) {
+			zadnje = rd
+		}
+	}
+	return zadnje.JeKota()
 }
 
 // podaciOcitanja prikuplja sve što stranica očitanja prikazuje. Odvojeno od
@@ -1056,9 +1085,11 @@ func (h *ReadingsHandler) koritoUzGraf(ctx context.Context, data *ReadingHistory
 		najn = min(najn, *rd.LevelCm)
 		najv = max(najv, *rd.LevelCm)
 	}
-	if zadnji == nil {
-		return
+	if zadnji == nil || zadnji.JeKota() {
+		return // presjek je u cm na letvi, a kota se bez kote nule ne da ucrtati
 	}
+	pragoviLetve := station.UsporediviPragovi(*zadnji.LevelCm)
+	station = &pragoviLetve
 	var pragovi []PragKorita
 	for _, t := range []struct {
 		t         models.Threshold
@@ -1166,6 +1197,7 @@ func (h *ReadingsHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 	} else if latest, err := h.readingService.List(ctx, repository.ReadingFilter{StationID: data.Station.ID.String(), Limit: 1}); err == nil && len(latest) > 0 {
 		data.Latest = &latest[0]
 	}
+	data.Vodostaji = h.poljaVodostajaObrasca(r, &data)
 	data.IsField = u != nil && u.IsFieldUser()
 	data.Kisomjer = h.kisomjerLetve(ctx, data.Station)
 	data.LocalValue = rd.MeasuredAt.In(models.Zagreb).Format("2006-01-02T15:04")
@@ -1227,7 +1259,7 @@ func izvorniTrenutak(r *http.Request, polje string, procitano time.Time) time.Ti
 // očitanju daje program, pa se poslani iz obrasca izbaci prije čitanja.
 // poljaUpisa su polja obrasca očitanja koja se nakon neuspjelog upisa vraćaju
 // u obrazac (adresom preusmjeravanja), da se upisano ne izgubi
-var poljaUpisa = append(poljaSati(), "level_cm", "level2_cm", "oborina_mm", "temp_c", "temp_note", "flow_m3s",
+var poljaUpisa = append(poljaSati(), "level_cm", "jedinica", "level2_cm", "jedinica2", "oborina_mm", "temp_c", "temp_note", "flow_m3s",
 	"flow_method", "flow_note", "gate", "gate_pct", "structure_state",
 	"vrsta_biljeske", "note", "measured_at", "source", "observer", "led", "led_posto")
 
@@ -1448,6 +1480,10 @@ func (h *ReadingsHandler) pravoNaNovoUObrascu(perms *models.UserPermissions, dat
 func (h *ReadingsHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 	_, perms := h.base(r)
 	rd, err := novoOcitanjeIzObrasca(r)
+	// tko ne smije upisivati, odgovor dobije od servisa, a ne pravila unosa
+	if err == nil && h.smijeUpisati(r, perms, models.GaugeSummary{StationID: rd.StationID, StructureID: rd.StructureID}) {
+		err = h.vodostajiIzObrasca(r, rd, nil)
+	}
 	if err != nil {
 		redirectWith(w, r, natragNaNovoOcitanje(r, err), "error", err.Error())
 		return
@@ -1481,7 +1517,7 @@ func tekstUpisaOcitanja(drugo *models.Reading, vidiIme bool) string {
 	if drugo == nil || drugo.LevelCm == nil {
 		return "Očitanje je upisano."
 	}
-	detalj := fmt.Sprintf("%d cm", *drugo.LevelCm)
+	detalj := drugo.VodostajTekst()
 	if ime := strings.TrimSpace(drugo.Observer); vidiIme && ime != "" {
 		detalj += ", " + ime
 	}
@@ -1506,12 +1542,12 @@ func (h *ReadingsHandler) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Nedostaje identifikator očitanja", http.StatusBadRequest)
 		return
 	}
-	if err := h.dopuniIzmjenu(r, rd); err != nil {
-		redirectWith(w, r, "/readings/edit/"+rd.ID.String(), "error", err.Error())
+	if err := h.dopuniIzmjenu(r, perms, rd); err != nil {
+		redirectWith(w, r, natragNaIspravak(r, rd), "error", err.Error())
 		return
 	}
 	if err := h.readingService.Update(r.Context(), perms, rd); err != nil {
-		redirectWith(w, r, "/readings/edit/"+rd.ID.String(), "error", err.Error())
+		redirectWith(w, r, natragNaIspravak(r, rd), "error", err.Error())
 		return
 	}
 	redirectWith(w, r, rd.GaugeURL(), "success", "Očitanje je izmijenjeno.")
@@ -1731,8 +1767,13 @@ func (h *ReadingsHandler) HandleZalijepiPregled(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	oznaciIzvanRasponaUnosa(redci, station.KotaNM, time.Now())
 	data := PregledUvoza{Station: station, GaugeName: station.Name, Satni: satni, Redci: redci}
+	if station.UpisujeKotu() {
+		data.Jedinica = jedinicaUnosa(*station, r.FormValue("jedinica"))
+		procitajJedinicuUnosa(redci, *station, data.Jedinica, time.Now())
+	} else {
+		oznaciIzvanRasponaUnosa(redci, station.KotaNM, time.Now())
+	}
 	data.Od, data.Do, data.Greske = rasponRedaka(redci)
 	postojece, err := h.postojecaOcitanjaZaPregled(r.Context(), station, data.Od, data.Do)
 	if err != nil {
@@ -1827,6 +1868,10 @@ func (h *ReadingsHandler) HandleZalijepiPotvrda(w http.ResponseWriter, r *http.R
 	if podrijetlo == "" {
 		podrijetlo = "letva.voda.hr — zalijepljeno"
 	}
+	jedinica := ""
+	if station.UpisujeKotu() {
+		jedinica = jedinicaUnosa(*station, r.FormValue("jedinica"))
+	}
 	var ocitanja []models.Reading
 	for i, kad := range r.Form["kad"] {
 		t, err := time.Parse(time.RFC3339, kad)
@@ -1844,6 +1889,7 @@ func (h *ReadingsHandler) HandleZalijepiPotvrda(w http.ResponseWriter, r *http.R
 			StationID:  station.ID.String(),
 			MeasuredAt: t.UTC(),
 			LevelCm:    &cm,
+			Jedinica:   jedinica,
 			Source:     models.ReadingSourceImport,
 			Origin:     podrijetlo,
 			SourceRef:  ref,

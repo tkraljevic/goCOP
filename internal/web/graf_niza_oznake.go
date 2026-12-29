@@ -320,7 +320,7 @@ func sljedeciPrag(st *models.Station, najvCrte float64, ima map[string]bool) (pr
 func odaberiPragove(st *models.Station, velicina string, krivulje []models.HQKrivulja,
 	pts []models.SpojenaVrijednost, prog *PrognozaNiza, priblizi bool,
 	najn, najv float64) ([]pragNiza, float64, float64, bool) {
-	if st == nil || (velicina != "vodostaj" && velicina != "protok") {
+	if st == nil || (velicina != "vodostaj" && velicina != "protok" && velicina != velicinaKota) {
 		return nil, najn, najv, false
 	}
 	var kr *models.HQKrivulja

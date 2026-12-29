@@ -258,11 +258,7 @@ func dodajIzArhive(ctx context.Context, a *repository.ArhivaRepository, st model
 	if a == nil {
 		return nil
 	}
-	velicina := "vodostaj"
-	if jeAkumulacija(st) {
-		velicina = "kota"
-	}
-	vs, err := a.SpojRaspon(ctx, st.Code, velicina, "satni", od, do, 20000, 0, "")
+	vs, err := a.SpojRaspon(ctx, st.Code, velicinaVodostaja(st), "satni", od, do, 20000, 0, "")
 	if err != nil {
 		return err
 	}
@@ -270,6 +266,15 @@ func dodajIzArhive(ctx context.Context, a *repository.ArhivaRepository, st model
 		poSatu[v.Kad.Unix()/3600] = v.Vrijednost
 	}
 	return nil
+}
+
+// velicinaVodostaja je veličina pod kojom arhiva drži vodostaj letve: za
+// akumulaciju kota, za ostale vodostaj.
+func velicinaVodostaja(st models.Station) string {
+	if jeAkumulacija(st) {
+		return "kota"
+	}
+	return "vodostaj"
 }
 
 // dodajOcitanja upisuje očitanja letve preko arhive: očitanje istog sata
@@ -308,35 +313,45 @@ type ocitanje struct {
 	Rucno bool // upisao ga je čovjek
 }
 
-// jutroLetve bira jutarnje stanje letve za dan (lokalna ponoć): očitanje
-// najbliže 7 h, unutar pola sata; dok ga nema, najnovije od 4 h. Ručno
-// očitanje unutar pola sata od 7 h ima prednost pred automatskim, i kad je
-// automatsko bliže: čovjek je letvu očitao baš za jutro, a mjerni uređaj
-// zna odstupati. Letva bez ičega u tom prozoru nema jutra i na profil ne ide
-// dok očitanje ne stigne.
+// jutroLetve bira jutarnje stanje letve za dan (lokalna ponoć): očitanje oko
+// 7 h (oko7), a dok ga nema, najnovije od 4 h. Letva bez ičega u tom prozoru
+// nema jutra i na profil ne ide dok očitanje ne stigne.
 func jutroLetve(ocitanja []ocitanje, dan time.Time) (float64, time.Time, bool) {
 	sedam := dan.Add(JutroSat * time.Hour)
-	od, do := dan.Add(JutroOdSat*time.Hour), sedam.Add(30*time.Minute)
-	var najbliza, najnovija *ocitanje
+	if o := oko7(ocitanja, sedam); o != nil {
+		return o.Cm, o.Kad, true
+	}
+	od := dan.Add(JutroOdSat * time.Hour)
+	var najnovija *ocitanje
 	for i := range ocitanja {
 		o := &ocitanja[i]
-		if o.Kad.Before(od) || o.Kad.After(do) {
+		if o.Kad.Before(od) || o.Kad.After(sedam) {
 			continue
-		}
-		if (o.Kad.Sub(sedam)).Abs() <= 30*time.Minute && blizeJutru(o, najbliza, sedam) {
-			najbliza = o
 		}
 		if najnovija == nil || o.Kad.After(najnovija.Kad) {
 			najnovija = o
 		}
 	}
-	switch {
-	case najbliza != nil:
-		return najbliza.Cm, najbliza.Kad, true
-	case najnovija != nil:
-		return najnovija.Cm, najnovija.Kad, true
+	if najnovija == nil {
+		return 0, time.Time{}, false
 	}
-	return 0, time.Time{}, false
+	return najnovija.Cm, najnovija.Kad, true
+}
+
+// oko7 je očitanje najbliže trenutku sedam, unutar pola sata; nil kad ga
+// nema. Ručno očitanje unutar tog pola sata ima prednost pred automatskim, i
+// kad je automatsko bliže: čovjek je letvu očitao baš za jutro, a mjerni
+// uređaj zna odstupati. Isto pravilo vrijedi za uzdužni profil i za tablicu
+// jutarnjih vodostaja.
+func oko7(ocitanja []ocitanje, sedam time.Time) *ocitanje {
+	var najbliza *ocitanje
+	for i := range ocitanja {
+		o := &ocitanja[i]
+		if o.Kad.Sub(sedam).Abs() <= 30*time.Minute && blizeJutru(o, najbliza, sedam) {
+			najbliza = o
+		}
+	}
+	return najbliza
 }
 
 // blizeJutru javlja je li očitanje o bolje jutro od dosad izabranog: ručno

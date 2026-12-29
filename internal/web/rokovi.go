@@ -174,6 +174,7 @@ var pravilaRuta = map[string]pravilo{
 	"GET /territories/naselja.csv":                {dugo: true},
 	"GET /readings/station/{id}/izvjesce.xlsx":    {dugo: true},
 	"GET /stations/{id}/paket.cop":                {dugo: true},
+	"GET /stations/jutarnji.xlsx":                 {dugo: true}, // godina vodostaja za sve letve sektora
 	"GET /stations/{id}/izvjesce.xlsx":            {dugo: true},
 	"GET /readings/station/{id}/izvoz.csv":        {dugo: true},
 	"GET /readings/station/{id}/ocitanja.csv":     {dugo: true},

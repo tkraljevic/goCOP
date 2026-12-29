@@ -686,7 +686,7 @@ func (c *opisivac) ucitajKvarove(verzije []ledger.Version) {
 		if v.Entity != repository.EntityReadings {
 			continue
 		}
-		if r, ok := novoOcitanje(v, v.Supersedes == ""); ok {
+		if r, ok := c.novoOcitanje(v, v.Supersedes == ""); ok {
 			if st, _ := c.letvaUObrani(r); st != nil && st.Code != "" {
 				sifre = append(sifre, st.Code)
 			}
@@ -1288,7 +1288,7 @@ func stadijNaZidu(faza models.DefensePhase, s StanjeOcitanja) string {
 // čiji vodostaj ne ide u račun (procjena, nepouzdano) ne diže događaj, kao
 // ni vrijednost uređaja pod ručnom oznakom kvara.
 func (c *opisivac) ocitanjeIznadPraga(d *Dogadjaj, v ledger.Version, nova bool) bool {
-	r, ok := novoOcitanje(v, nova)
+	r, ok := c.novoOcitanje(v, nova)
 	if !ok {
 		return false
 	}
@@ -1358,7 +1358,7 @@ func (c *opisivac) novaOcitanjaBezBrisanja(verzije []ledger.Version) []string {
 // ocitanjeIznadPragaBrzo provjerava prelazi li novo očitanje prag obrane bez
 // čitanja brisanja, da tisuće očitanja ispod praga ne pokreću upite u knjigu.
 func (c *opisivac) ocitanjeIznadPragaBrzo(v ledger.Version) bool {
-	r, ok := novoOcitanje(v, true)
+	r, ok := c.novoOcitanje(v, true)
 	if !ok {
 		return false
 	}
@@ -1395,19 +1395,25 @@ func (c *opisivac) ponistenjeOcitanja(spomenik ledger.Version) *Ponistenje {
 // ide i naziv vrste, da dežurni zna da je voda najmanje toliko visoka.
 func vodostajDogadaja(r models.Reading) string {
 	if vrsta := r.VrstaIzvanRacuna(); vrsta != "" {
-		return fmt.Sprintf("%+d cm, %s", *r.LevelCm, vrsta)
+		return models.VodostajSPredznakom(*r.LevelCm, r.JeKota()) + ", " + vrsta
 	}
-	return fmt.Sprintf("%+d cm", *r.LevelCm)
+	return models.VodostajSPredznakom(*r.LevelCm, r.JeKota())
 }
 
 // novoOcitanje je novo, živo očitanje letve s vodostajem koji diže stadij
-// (models.Reading.VodostajZaStadij)
-func novoOcitanje(v ledger.Version, nova bool) (models.Reading, bool) {
+// (models.Reading.VodostajZaStadij). U knjizi stoji broj kakav je upisan, pa
+// se kota prvo preračuna za letvu.
+func (c *opisivac) novoOcitanje(v ledger.Version, nova bool) (models.Reading, bool) {
 	var r models.Reading
-	if json.Unmarshal(v.Payload, &r) != nil || v.Archived || !nova {
+	if json.Unmarshal(v.Payload, &r) != nil || v.Archived || !nova || r.StationID == "" {
 		return r, false
 	}
-	return r, r.VodostajZaStadij() && r.StationID != ""
+	if r.Jedinica == models.JedinicaM {
+		if st := c.postaja(r.StationID); st != nil {
+			r.NaPovrsinu(*st)
+		}
+	}
+	return r, r.VodostajZaStadij()
 }
 
 // novaDionica: u registru je na zidu samo novi zapis; izmjena i brisanje

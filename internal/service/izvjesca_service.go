@@ -211,6 +211,9 @@ func vodostajU7(v *models.VodostajUIzvjescu, rds []models.Reading, sedam time.Ti
 	v.Napomena = uz.Napomena()
 	if r != nil {
 		v.Vrijednost = fmt.Sprintf("%+d", *r.LevelCm)
+		if r.JeKota() {
+			v.Vrijednost, v.Jedinica = strings.TrimSuffix(r.VodostajTekst(), " "+models.JedinicaKote), models.JedinicaKote
+		}
 		v.Sat = r.MeasuredAt.In(models.Zagreb).Format("15:04")
 		v.Izvor = "očitanja"
 	}

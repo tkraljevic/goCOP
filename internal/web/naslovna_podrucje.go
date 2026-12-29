@@ -319,8 +319,11 @@ func vodostajObjekta(g models.GaugeSummary) (string, bool) {
 	if g.Latest.VodostajIzvanStadija() {
 		return g.Latest.VrstaIzvanRacuna(), true
 	}
-	if cm := dovodniVodostaj(g); cm != nil {
-		return fmt.Sprintf("%d cm", *cm), false
+	if dovodniVodostaj(g) != nil {
+		if g.SamoNavodnjava {
+			return g.Latest.Vodostaj2Tekst(), false
+		}
+		return g.Latest.VodostajTekst(), false
 	}
 	return "", false
 }
@@ -472,7 +475,7 @@ func redakOznacenogMjesta(g models.GaugeSummary, sad time.Time) (RedakKartice, b
 		r.Sporedno, r.Vrijednost, r.Staro = "nema dobrog očitanja · "+g.Kvar.Razlog, "—", true
 		return r, true
 	}
-	r.Sporedno, r.Vrijednost = satOcitanja(d.MeasuredAt, sad)+" · "+g.Kvar.Razlog, fmt.Sprintf("%d cm", *d.LevelCm)
+	r.Sporedno, r.Vrijednost = satOcitanja(d.MeasuredAt, sad)+" · "+g.Kvar.Razlog, d.VodostajTekst()
 	r.Staro = sad.Sub(d.MeasuredAt) > StaroOcitanje
 	return r, true
 }

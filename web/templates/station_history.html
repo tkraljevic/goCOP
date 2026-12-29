@@ -454,7 +454,7 @@
       {{range .ValoviZbroj}}
       <tr>
         <td><span class="threshold-pill {{.Stupanj.PillClass}}">{{.Stupanj.Label}}</span></td>
-        <td class="mono">{{printf "%+d" .PragCm}} cm</td>
+        <td class="mono">{{pragSJedinicom .PragCm}}</td>
         <td class="mono">{{if .Valova}}{{brojHR .Valova}}{{else}}—{{end}}</td>
         <td class="mono">{{.UkupnoHR}}</td>
         <td class="mono">{{.UkupnoIznadHR}}<div class="reg-card-sub">{{.UdioHR $.ValoviNiz.Trajanje}} vremena</div></td>

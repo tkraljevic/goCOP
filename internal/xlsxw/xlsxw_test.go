@@ -144,12 +144,59 @@ func TestStilOznake(t *testing.T) {
 		t.Error("prvi redak termina mora zadržati oznaku, a ostalo dobiti crtu termina")
 	}
 	xfs := stilovi[strings.Index(stilovi, "<cellXfs"):strings.Index(stilovi, "</cellXfs>")]
-	if n := strings.Count(xfs, "<xf "); !strings.Contains(xfs, fmt.Sprintf(`count="%d"`, n)) || n != TablicaPodRubP+1 {
+	if n := strings.Count(xfs, "<xf "); !strings.Contains(xfs, fmt.Sprintf(`count="%d"`, n)) || n != ZaglavljePodrucja+1 {
 		t.Errorf("stilova %d, a zaglavlje kaže %s", n, xfs[:24])
 	}
 	fmts := stilovi[strings.Index(stilovi, "<numFmts"):strings.Index(stilovi, "</numFmts>")]
 	if n := strings.Count(fmts, "<numFmt "); !strings.Contains(fmts, fmt.Sprintf(`count="%d"`, n)) {
 		t.Errorf("oblika broja %d, a zaglavlje kaže %s", n, fmts[:20])
+	}
+	for _, dio := range [][2]string{{"fonts", "<font>"}, {"fills", "<fill>"}, {"borders", "<border>"}} {
+		x := stilovi[strings.Index(stilovi, "<"+dio[0]):strings.Index(stilovi, "</"+dio[0]+">")]
+		if n := strings.Count(x, dio[1]); !strings.Contains(x, fmt.Sprintf(`count="%d"`, n)) {
+			t.Errorf("%s: upisano ih je %d, a zaglavlje kaže %s", dio[0], n, x[:20])
+		}
+	}
+}
+
+// List koji mora stati na jednu stranicu to kaže i za visinu; ostali samo za
+// širinu.
+func TestNaStranicu(t *testing.T) {
+	for _, x := range []struct {
+		l    List
+		zeli string
+	}{
+		{List{Vodoravno: true, NaStranicu: true}, `orientation="landscape" fitToWidth="1" fitToHeight="1"/>`},
+		{List{Vodoravno: true}, `orientation="landscape" fitToWidth="1" fitToHeight="0"/>`},
+		{List{Vodoravno: true, A3: true}, `<pageSetup paperSize="8" orientation="landscape" fitToWidth="1" fitToHeight="0"/>`},
+		{List{Uspravno: true}, `<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>`},
+		{List{NaStranicu: true}, `orientation="portrait"/>`},
+	} {
+		if got := x.l.xml(false); !strings.Contains(got, x.zeli) {
+			t.Errorf("%+v: nema %s", x.l, x.zeli)
+		}
+	}
+}
+
+// Uz prilagođavanje stranici Excel ručne prijelome ne gleda, pa list koji ih
+// ima smije imati samo postotak. Prijelomi po shemi stoje iza podnožja.
+func TestPrijelomiStupaca(t *testing.T) {
+	l := List{Vodoravno: true, NaStranicu: true, A3: true, Postotak: 82, Podnozje: "&P"}
+	l.PrelomiIspred(4, 9)
+	x := l.xml(true)
+	for _, zeli := range []string{
+		`<pageSetup paperSize="8" orientation="landscape" scale="82"/><headerFooter>`,
+		`</headerFooter><colBreaks count="2" manualBreakCount="2"><brk id="4" max="1048575" man="1"/><brk id="9" max="1048575" man="1"/></colBreaks><drawing `,
+	} {
+		if !strings.Contains(x, zeli) {
+			t.Errorf("nema %s", zeli)
+		}
+	}
+	if strings.Contains(x, "fitTo") {
+		t.Error("list s prijelomima prilagođava se stranici")
+	}
+	if x := (&List{Vodoravno: true}).xml(false); strings.Contains(x, "colBreaks") {
+		t.Error("list bez prijeloma ima popis prijeloma")
 	}
 }
 

@@ -8,7 +8,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/repository"
 	"gocop/internal/service"
 )
 
@@ -53,5 +55,43 @@ func TestAktSRukomUpisanimVodostajem(t *testing.T) {
 		if _, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, slucaj.z); err == nil || !strings.Contains(err.Error(), slucaj.poruka) {
 			t.Errorf("očekivana poruka %q, a dobio %v", slucaj.poruka, err)
 		}
+	}
+}
+
+// Na akumulaciji bez kote nule rukom upisan vodostaj je kota: akt je piše u
+// metrima, tendencija se računa samo prema koti, a na običnoj letvi isti broj
+// ne prolazi. Kad letva poslije dobije nulu, vodostaj akta i dalje se nađe
+// među očitanjima.
+func TestAktSKotomVode(t *testing.T) {
+	o := novaOkolinaAkta(t)
+	ctx := context.Background()
+	sad := time.Now().Truncate(time.Minute)
+	z := func(v int, prije time.Duration) service.ZahtjevAkta {
+		return service.ZahtjevAkta{StationID: o.letva.ID.String(), Radnja: models.AktUspostava, Stupanj: models.PhasePrep,
+			Vrijedi: sad.Add(-time.Hour), RucniCm: &v, RucnoKad: sad.Add(-prije), RucnaJedinica: models.JedinicaM}
+	}
+	if _, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, z(21638, time.Hour)); err == nil || !strings.Contains(err.Error(), "nije moguć") {
+		t.Errorf("kota na običnoj letvi: %v", err)
+	}
+	if _, err := o.baza.Exec(`UPDATE stations SET akumulacija_retencija = 1, zero_datum = NULL WHERE id = ?`, o.letva.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	a, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, z(21638, 50*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Tendencija != "" || !strings.Contains(a.Uvod, "na kojem je zabilježena kota vode 216,38 m n. J. m.") {
+		t.Errorf("tendencija %q, uvod %q", a.Tendencija, a.Uvod)
+	}
+	if s := service.TekstObjave(a); !strings.Contains(s, o.letva.Name+" 216,38 m n. J. m.") {
+		t.Errorf("objava: %s", s)
+	}
+	cm := 21638
+	if err := repository.NewReadingRepository(o.baza, ledger.New(o.baza, "test")).Create(ctx, &models.Reading{ID: uuid.New(), StationID: o.letva.ID.String(), MeasuredAt: sad.Add(-50 * time.Minute), LevelCm: &cm,
+		Jedinica: models.JedinicaM, Source: models.ReadingSourceManual}); err != nil {
+		t.Fatal(err)
+	}
+	if a, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, z(21645, 20*time.Minute)); err != nil || a.Tendencija != models.TendencijaPorast {
+		t.Errorf("prema ranijoj koti: %v %+v", err, a)
 	}
 }

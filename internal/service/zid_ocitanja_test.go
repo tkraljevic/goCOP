@@ -121,3 +121,52 @@ func TestDogadjajPripadaSektoru(t *testing.T) {
 		t.Errorf("letva bez dionica: %+v", dog)
 	}
 }
+
+// Kota vode na zidu: u knjizi stoji upisani broj, pa se prvo preračuna za
+// letvu. Bez kote nule uspoređuje se s pragom u koti, s njom u centimetrima,
+// a mjerni uređaj koji pošalje tolik broj ne postaje vodostaj. Brojevi su
+// izmišljeni.
+func TestKotaIznadPragaNaZidu(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "zid-kota.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	rec := ledger.New(baza, "test")
+	stations := repository.NewStationRepository(baza, rec)
+	readings := repository.NewReadingRepository(baza, rec)
+	ctx := context.Background()
+	nula := 210.0
+	for _, s := range []struct {
+		ime, tekst string
+		nula       *float64
+		kota       int
+	}{
+		{"Jezerce", "Jezerce: 216,38 m n. J. m. · Pripremno stanje", nil, 21638},
+		{"Jezerce s nulom", "Jezerce s nulom: +638 cm · Pripremno stanje", &nula, 21638},
+		{"Jezerce mirno", "", nil, 21310},
+	} {
+		st := &models.Station{ID: uuid.New(), Code: strings.ToLower(s.ime), Name: s.ime, AkumulacijaRetencija: true, ZeroDatum: s.nula, Prep: pragCm(21600)}
+		if err := stations.CreateStation(ctx, st); err != nil {
+			t.Fatal(err)
+		}
+		if err := readings.Create(ctx, &models.Reading{StationID: st.ID.String(), MeasuredAt: time.Now().Add(-time.Hour), LevelCm: &s.kota,
+			Jedinica: models.JedinicaM, Source: models.ReadingSourceManual}); err != nil {
+			t.Fatal(err)
+		}
+		zid := NewZidService(rec, nil, repository.NewSectionRepository(baza, rec), nil, repository.NewUserRepository(baza, rec), stations, nil)
+		d, _, err := zid.Zadnji(ctx, &models.UserPermissions{IsGlobalAdmin: true}, FiltarZida{Modul: ModulOcitanja, Limit: 50})
+		if err != nil {
+			t.Fatal(err)
+		}
+		nadjeno := ""
+		for _, x := range d {
+			if strings.HasPrefix(x.Tekst, s.ime+":") {
+				nadjeno = x.Tekst
+			}
+		}
+		if s.tekst == "" && nadjeno != "" || !strings.HasPrefix(nadjeno, s.tekst) {
+			t.Errorf("%s: na zidu %q, želim %q", s.ime, nadjeno, s.tekst)
+		}
+	}
+}

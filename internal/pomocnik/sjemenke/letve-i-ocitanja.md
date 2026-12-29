@@ -46,7 +46,9 @@ drugim oblikom istog imena.
   kota nule plus vodostaj pretvoren u metre, u istom sustavu.
 - Kad je uz letvu `level_is_elevation`, letva ne vodi vodostaj nego kotu
   vodnog lica nad morem (razina akumulacije). Takav broj ne uspoređuj s
-  vodostajima drugih letava.
+  vodostajima drugih letava. Letva na akumulaciji ili retenciji koja još
+  nema kotu nule u očitanju ima `elevation_m`: reci samo tu kotu u metrima
+  („216,38 m n. J. m.”), a `level_cm` ne spominji.
 - **Pragovi obrane** su vodostaji na kojima počinje pojedini stadij:
   pripremno stanje, redovna obrana, izvanredna obrana i izvanredno stanje.
   Prag bez broja, samo s tekstom iz dokumentacije, ne služi za izračun.
@@ -270,8 +272,10 @@ traje, i rečenicom opisuje kakav. Uz `probably_meter_bottom` uređaj
 vjerojatno nije u kvaru, nego je voda ispod njegova dosega (dno mjernog
 uređaja). Kad provjera nije napravljena (`checked` je netočno), ne tvrdi
 da kvara nema. Kad rečenica završava s „(označio operater)”, kvar je
-označio čovjek, a ne program: uređaj je u kvaru, ne „vjerojatno”, i
-prognoza ne uzima njegova očitanja dok oznaka traje.
+označio čovjek, a ne program: uređaj je u kvaru, ne „vjerojatno”. Dok
+oznaka traje, njegova očitanja ne uzimaju ni prognoza, ni stadij obrane,
+ni arhiva. Kvar se može označiti na stranici svake letve čija se očitanja
+preuzimaju, gumbom „Označi kvar uređaja”.
 
 Kad u `get_readings` vidiš da telemetrija dugo stoji na istoj vrijednosti
 (ravna crta satima ili danima, a vodostaj se inače mijenja), a ručno

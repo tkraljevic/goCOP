@@ -190,6 +190,7 @@ func bezKvaraSazetka(ocitanja []models.Reading, k service.KvarLetve) (dobra []mo
 type OcitanjeJa struct {
 	At          time.Time `json:"at"`
 	LevelCm     *int      `json:"level_cm,omitempty"`
+	ElevationM  *float64  `json:"elevation_m,omitempty"` // kota vode, na letvi bez kote nule
 	Level2Cm    *int      `json:"level2_cm,omitempty"`
 	DeviceCm    *int      `json:"device_cm,omitempty"`
 	Correction  string    `json:"correction,omitempty"`
@@ -433,7 +434,7 @@ func letvaKratko(st models.Station) LetvaKratko {
 
 // ocitanjeJa je očitanje za odgovor, sa stadijem po pragovima letve
 func (iz IzvoriOcitanja) ocitanjeJa(st *models.Station, rd models.Reading) OcitanjeJa {
-	o := OcitanjeJa{At: rd.LocalTime(), LevelCm: rd.LevelCm, Level2Cm: rd.Level2Cm, DeviceCm: rd.SirovoCm,
+	o := OcitanjeJa{At: rd.LocalTime(), LevelCm: rd.LevelCm, ElevationM: rd.KotaVode(), Level2Cm: rd.Level2Cm, DeviceCm: rd.SirovoCm,
 		Correction: rd.OpisIspravka(st.Umjerenje()), TempC: rd.TempC, RainMm: rd.RainMm,
 		Source: vrstaIzvora(rd), Origin: rd.OriginLabel(), Quality: models.QualityLabel(rd.Quality),
 		DerivedFrom: rd.DerivedFrom, Observer: rd.Observer, Note: rd.Note, Ice: rd.OpisLeda()}
@@ -543,6 +544,8 @@ type OdgovorZadnjih struct {
 type ZadnjeJa struct {
 	LetvaKratko
 	LevelCm *int `json:"level_cm,omitempty"`
+	// ElevationM je kota vode, kad je letva vodi jer nema kote nule
+	ElevationM *float64 `json:"elevation_m,omitempty"`
 	// FlowM3s i FlowHow su protok letve koja vodostaj ne javlja (strane
 	// letve koje daju samo protok, istjecanje elektrane); uz vodostaj ih
 	// nema, da popis ostane kratak
@@ -633,7 +636,7 @@ func (iz IzvoriOcitanja) getLatestReadings(ctx context.Context, _ Korisnik, ulaz
 func zadnjeJa(l letvaUzSazetak, sad time.Time) ZadnjeJa {
 	rd := *l.g.Latest
 	sati, kasni, upitno := starostOcitanja(rd.MeasuredAt, sad)
-	z := ZadnjeJa{LetvaKratko: letvaKratko(l.st), LevelCm: rd.LevelCm, Ice: rd.OpisLeda(), At: rd.LocalTime(),
+	z := ZadnjeJa{LetvaKratko: letvaKratko(l.st), LevelCm: rd.LevelCm, ElevationM: rd.KotaVode(), Ice: rd.OpisLeda(), At: rd.LocalTime(),
 		AgeHours: sati, Stale: kasni, TimeNote: upitno, Source: vrstaIzvora(rd),
 		Origin: rd.OriginLabel(), Quality: models.QualityLabel(rd.Quality), ChangeCm: l.g.Trend(), Threshold: dosegnutiPrag(l.g.Phase)}
 	if rd.LevelCm == nil && rd.FlowM3s != nil {
@@ -661,7 +664,7 @@ func (iz IzvoriOcitanja) zadnjeUzKvar(ctx context.Context, l letvaUzSazetak, sad
 	if oznacen {
 		z.oznacen, z.ChangeCm, z.FlowM3s, z.FlowHow = true, nil, nil, ""
 		if k.Dobro == nil {
-			z.LevelCm = nil
+			z.LevelCm, z.ElevationM = nil, nil
 		}
 	}
 	return z

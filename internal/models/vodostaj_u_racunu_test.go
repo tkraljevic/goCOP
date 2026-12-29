@@ -67,7 +67,8 @@ func TestUvjetVodostajaZaStadijKaoUGou(t *testing.T) {
 	}
 	defer db.Close()
 	if _, err := db.Exec(`CREATE TABLE readings (id INTEGER PRIMARY KEY, level_cm INTEGER,
-		quality TEXT NOT NULL DEFAULT '', vrsta_biljeske TEXT NOT NULL DEFAULT '', source TEXT NOT NULL)`); err != nil {
+		quality TEXT NOT NULL DEFAULT '', vrsta_biljeske TEXT NOT NULL DEFAULT '', source TEXT NOT NULL,
+		kota_cm INTEGER, kota_vrijedi INTEGER NOT NULL DEFAULT 0)`); err != nil {
 		t.Fatal(err)
 	}
 	slucajevi := slucajeviStadija()
@@ -97,7 +98,8 @@ func TestPravilaUGoUiSQLuJednaka(t *testing.T) {
 	}
 	defer db.Close()
 	if _, err := db.Exec(`CREATE TABLE readings (id INTEGER PRIMARY KEY, level_cm INTEGER,
-		quality TEXT NOT NULL DEFAULT '', vrsta_biljeske TEXT NOT NULL DEFAULT '', source TEXT NOT NULL)`); err != nil {
+		quality TEXT NOT NULL DEFAULT '', vrsta_biljeske TEXT NOT NULL DEFAULT '', source TEXT NOT NULL,
+		kota_cm INTEGER, kota_vrijedi INTEGER NOT NULL DEFAULT 0)`); err != nil {
 		t.Fatal(err)
 	}
 	vrste := []string{"", "NOVA_VRSTA"}
@@ -113,12 +115,18 @@ func TestPravilaUGoUiSQLuJednaka(t *testing.T) {
 				for _, c := range cm {
 					ocitanja = append(ocitanja, Reading{Source: izvor, VrstaBiljeske: v, Quality: k, LevelCm: &c})
 				}
+				// kota bez kote nule, na letvi koja je vodi i na onoj koja je
+				// ne vodi, i kota preračunata na letvu
+				kota, naLetvi := 21638, 638
+				ocitanja = append(ocitanja, Reading{Source: izvor, VrstaBiljeske: v, Quality: k, LevelCm: &kota, KotaCm: &kota, KotaVrijedi: true},
+					Reading{Source: izvor, VrstaBiljeske: v, Quality: k, LevelCm: &kota, KotaCm: &kota},
+					Reading{Source: izvor, VrstaBiljeske: v, Quality: k, LevelCm: &naLetvi, KotaCm: &kota})
 			}
 		}
 	}
 	for i, r := range ocitanja {
-		if _, err := db.Exec(`INSERT INTO readings (id, level_cm, quality, vrsta_biljeske, source) VALUES (?, ?, ?, ?, ?)`,
-			i, *r.LevelCm, r.Quality, r.VrstaBiljeske, r.Source); err != nil {
+		if _, err := db.Exec(`INSERT INTO readings (id, level_cm, quality, vrsta_biljeske, source, kota_cm, kota_vrijedi) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			i, *r.LevelCm, r.Quality, r.VrstaBiljeske, r.Source, r.KotaCm, r.KotaVrijedi); err != nil {
 			t.Fatal(err)
 		}
 	}

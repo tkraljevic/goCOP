@@ -144,7 +144,7 @@ func TestTrakaNapomeneVodostajaNaNacrtu(t *testing.T) {
 func TestZahtjevAktaBezOcitanja(t *testing.T) {
 	zahtjev := func(f url.Values) service.ZahtjevAkta {
 		t.Helper()
-		z, err := zahtjevIzObrasca(poslanObrazac(f))
+		z, err := zahtjevIzObrasca(poslanObrazac(f), nil)
 		if err != nil {
 			t.Fatal(err)
 		}

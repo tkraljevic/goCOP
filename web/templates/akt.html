@@ -392,12 +392,12 @@
         <label class="form-label" for="ocitanje_id">Drugo očitanje</label>
         <select id="ocitanje_id" name="ocitanje_id" class="form-control">
           <option value="">— odaberi očitanje —</option>
-          {{range .Ocitanja}}<option value="{{.ID}}">{{vrijemeLista .MeasuredAt}} · {{intOf .LevelCm}} cm{{if .OriginLabel}} · {{.OriginLabel}}{{end}}{{with .Stanje.Dodatak}} · {{.}}{{end}}</option>{{end}}
+          {{range .Ocitanja}}<option value="{{.ID}}">{{vrijemeLista .MeasuredAt}} · {{.VodostajTekst}}{{if .OriginLabel}} · {{.OriginLabel}}{{end}}{{with .Stanje.Dodatak}} · {{.}}{{end}}</option>{{end}}
         </select>
       </div>{{else}}<p class="form-help">Drugih očitanja nema ili se ne daju pročitati. Upiši vodostaj.</p>{{end}}
       <div class="form-group">
-        <label class="form-label" for="vodostaj_rucno">{{if .Ocitanja}}Ili upiši{{else}}Upiši{{end}} vodostaj (cm)</label>
-        <input type="number" step="1" inputmode="numeric" id="vodostaj_rucno" name="vodostaj_rucno" class="form-control" placeholder="npr. 412">
+        {{if .RucniVodostaj.Jedinice}}{{template "poljeVodostaja" .RucniVodostaj}}{{else}}<label class="form-label" for="vodostaj_rucno">{{if .Ocitanja}}Ili upiši{{else}}Upiši{{end}} vodostaj (cm)</label>
+        <input type="number" step="1" inputmode="numeric" id="vodostaj_rucno" name="vodostaj_rucno" class="form-control" placeholder="npr. 412">{{end}}
       </div>
       <div class="form-group">
         <label class="form-label" for="vodostaj_kad">u vrijeme</label>
@@ -508,7 +508,7 @@
   <div class="akt-sazetak-glava"><h2>Dokument akta</h2>{{if not .IzvornikNijeOvdje}}<a href="/akti/{{$a.ID}}/akt.pdf" class="btn btn-secondary" target="_blank">Otvori PDF</a>{{end}}</div>
   <p class="akt-sazetak-naslov">{{if $a.Storniran}}PONIŠTEN · {{end}}{{$a.VrstaNaziv}} o {{$a.RadnjaLabel}} {{$a.Predmet}}{{if not $a.Ovjeren}} · NACRT{{end}}</p>
   <dl>
-    <dt>Letva</dt><dd>{{$a.StationName}}{{with $a.VodostajCm}} · {{.}} cm {{$a.VodostajTrenutak}}{{end}}</dd>
+    <dt>Letva</dt><dd>{{$a.StationName}}{{with $a.VodostajTekst}} · {{.}} {{$a.VodostajTrenutak}}{{end}}</dd>
     <dt>Područje</dt><dd>BP {{$a.AreaID}}{{with .Podrucje}} {{.Name}}{{end}}</dd>
     <dt>Dionice</dt><dd>{{range $i, $d := $a.Dionice}}{{if $i}}, {{end}}{{$d.Code}}{{end}}</dd>
     <dt>Dana</dt><dd>{{vrijemeLista $a.Vrijedi}}</dd>

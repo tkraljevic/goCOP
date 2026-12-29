@@ -624,6 +624,13 @@
           nepouzdano očitanje, vodu izvan letve ili nemoguć broj, a preračunato ručno očitanje ne ulaže se uopće.</span>
       </div>
       {{end}}
+      {{if .KotaBezNule}}
+      <div class="izdanje-red">
+        <span class="izdanje-letva">Kota vode</span>
+        <span class="izdanje-isto">{{brojHR .KotaBezNule}} — ostaje u programu. Letva nema kotu nule, pa se kota ne
+          može preračunati u cm. Uloži ih kad je upišeš.</span>
+      </div>
+      {{end}}
       {{if .BezVrijednosti}}
       <div class="izdanje-red">
         <span class="izdanje-letva">Bez vrijednosti</span>

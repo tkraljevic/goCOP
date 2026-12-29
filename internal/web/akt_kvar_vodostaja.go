@@ -27,6 +27,7 @@ func (h *AktiHandler) kvarNacrta(ctx context.Context, s *service.AktService, a *
 		log.Printf("akt %s: očitanja za zamjenu vodostaja: %v", a.ID, err)
 	}
 	data.Ocitanja = izbor
+	data.RucniVodostaj = h.rucniVodostajAkta(ctx, h.letvaAkta(ctx, a.StationID), "", "")
 }
 
 // HandleVodostaj zamjenjuje u nacrtu vodostaj mjernog uređaja u kvaru drugim
@@ -38,7 +39,7 @@ func (h *AktiHandler) HandleVodostaj(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	z := service.ZahtjevAkta{StationID: a.StationID, OcitanjeID: r.FormValue("ocitanje_id")}
-	err := rucnoOcitanje(&z, r.FormValue("vodostaj_rucno"), r.FormValue("vodostaj_kad"))
+	err := rucnoOcitanje(&z, h.letvaAkta(r.Context(), a.StationID), r.Form)
 	var rucniUvod bool
 	if err == nil {
 		_, rucniUvod, err = s.ZamijeniVodostaj(r.Context(), perms, u, a.ID, z)

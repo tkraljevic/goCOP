@@ -32,7 +32,12 @@ var stranicaSpoja = 20000
 // vrijednost je 1. 1. u 0:00, zadnja 31. 12. u 23:00.
 func godinaSpoja(ctx context.Context, a *repository.ArhivaRepository, letva, velicina, korak string, god int) ([]models.SpojenaVrijednost, error) {
 	od := time.Date(god, 1, 1, 0, 0, 0, 0, models.Zagreb)
-	do := od.AddDate(1, 0, 0).Add(-time.Second)
+	return rasponSpoja(ctx, a, letva, velicina, korak, od, od.AddDate(1, 0, 0).Add(-time.Second))
+}
+
+// rasponSpoja čita spojeni niz od od do do, od najnovije vrijednosti prema
+// starijoj, stranicu po stranicu.
+func rasponSpoja(ctx context.Context, a *repository.ArhivaRepository, letva, velicina, korak string, od, do time.Time) ([]models.SpojenaVrijednost, error) {
 	var sve []models.SpojenaVrijednost
 	for {
 		dio, err := a.SpojRaspon(ctx, letva, velicina, korak, od, do, stranicaSpoja, len(sve), repository.PoVremenu)

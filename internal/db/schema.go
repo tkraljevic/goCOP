@@ -1659,7 +1659,7 @@ func InitSchema(database *sql.DB) error {
 		return err
 	}
 
-	return redom(database, migrateSchema, dodajSateAgregata)
+	return redom(database, migrateSchema, dodajSateAgregata, dodajKotuOcitanja)
 }
 
 // izvediShemu izvodi naredbe sheme u jednoj transakciji. Nova baza ima
@@ -1988,6 +1988,9 @@ func migrateSchema(database *sql.DB) error {
 		// 2026.), pitanje 21). Tri letve akumulacija HEP-a označava popravak
 		// podataka letve-akumulacija-kota, kroz knjigu verzija.
 		{"stations", "kota_nm", "INTEGER NOT NULL DEFAULT 0"},
+		// Letva je na akumulaciji ili retenciji, pa se vodostaj smije upisati
+		// i kao kota vode u m n. J. m. (Odluke (28. 12. 2026.)).
+		{"stations", "akumulacija_retencija", "INTEGER NOT NULL DEFAULT 0"},
 		// Sektori i branjena područja koji letvu prate, uz one preko
 		// njezinih dionica: šifre sektora i brojevi područja odvojeni
 		// zarezom (Odluke (8. 10. 2026.), pitanja 8 i 9).

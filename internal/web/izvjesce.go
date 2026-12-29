@@ -349,7 +349,7 @@ func (iz IzvjesceLetve) pragovi(d *docx.Dokument) {
 		for _, v := range p.Kote {
 			k = append(k, brojHRf(v.Kota, 2)+" m "+v.Sustav)
 		}
-		r := []string{p.Naziv, brojHR(p.Cm) + " cm", strings.Join(k, "\n")}
+		r := []string{p.Naziv, p.Tekst, strings.Join(k, "\n")}
 		if imaQ {
 			q := "—"
 			if p.Q != nil {
@@ -489,7 +489,7 @@ func (iz IzvjesceLetve) valoviObrane(d *docx.Dokument) {
 			najdulje += fmt.Sprintf(" (%d.)", z.NajduljiKad.Year())
 		}
 		zbroj = append(zbroj, []string{
-			z.Stupanj.Label(), fmt.Sprintf("%+d cm", z.PragCm), valova,
+			z.Stupanj.Label(), models.VodostajSPredznakom(z.PragCm, models.JeKota(z.PragCm)), valova,
 			z.UkupnoHR(), z.UkupnoIznadHR() + " (" + z.UdioHR(iz.ValoviNiz.Trajanje()) + ")", najdulje,
 		})
 	}
@@ -606,6 +606,15 @@ func (iz IzvjesceLetve) podrijetloPodataka(d *docx.Dokument) {
 		"stoje u tablicama.")
 }
 
+// vodostajHR je vodostaj očitanja za dokument: „1.012 cm” ili, na letvi bez
+// kote nule, kota u metrima.
+func vodostajHR(o models.Reading) string {
+	if o.JeKota() {
+		return o.VodostajTekst()
+	}
+	return brojHR(*o.LevelCm) + " cm"
+}
+
 // ocitanjaPoglavlje je operativni dio: što je u odabranom razdoblju upisano na
 // ovoj letvi. Za razliku od arhive, ovo su vrijednosti koje su ljudi unijeli i
 // po kojima se vodi obrana, pa uz svaku stoji tko je očitao i odakle je došla.
@@ -651,7 +660,7 @@ func (iz IzvjesceLetve) ocitanjaPoglavlje(d *docx.Dokument) {
 	for _, o := range iz.Ocitanja {
 		red := []string{o.LocalTime().Format("2.1.2006. 15:04"), ""}
 		if o.LevelCm != nil {
-			red[1] = brojHR(*o.LevelCm) + " cm"
+			red[1] = vodostajHR(o)
 			if o.Level2Cm != nil {
 				red[1] += " / " + brojHR(*o.Level2Cm) + " cm nizvodno"
 			}
@@ -660,7 +669,7 @@ func (iz IzvjesceLetve) ocitanjaPoglavlje(d *docx.Dokument) {
 		}
 		if kote {
 			var k []string
-			if o.LevelCm != nil {
+			if o.LevelCm != nil && !o.JeKota() { // kota već stoji kao vodostaj
 				for _, v := range iz.Station.Kote(*o.LevelCm) {
 					k = append(k, brojHRf(v.Kota, 3)+" m "+v.Sustav)
 				}

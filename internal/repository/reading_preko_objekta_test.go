@@ -717,7 +717,7 @@ func TestVodostajiLetavaUDijelovima(t *testing.T) {
 	}
 	ids = append(ids, idPrekoObjekta(rd.ID, prvaStrana).String())
 	got, err := vodostajiLetava(ctx, o.db, ids)
-	if err != nil || len(got) != 1 || *got[ids[len(ids)-1]] != 120 {
+	if err != nil || len(got) != 1 || *got[ids[len(ids)-1]].cm != 120 {
 		t.Errorf("vodostaji u dijelovima: %v %v", got, err)
 	}
 }

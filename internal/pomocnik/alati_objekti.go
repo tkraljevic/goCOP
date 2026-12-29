@@ -223,15 +223,16 @@ type OcitanjaObjJa struct {
 // PumpHours su sati rada agregata redom, najmanje tri mjesta, a dalje do
 // zadnjeg upisanog.
 type OcitanjeObj struct {
-	At        time.Time `json:"at"`
-	LevelCm   *int      `json:"level_cm,omitempty"`
-	Level2Cm  *int      `json:"level_other_side_cm,omitempty"`
-	Gate      string    `json:"gate,omitempty"`
-	State     string    `json:"state,omitempty"`
-	PumpHours []*int    `json:"pump_hours,omitempty"`
-	Source    string    `json:"source"`
-	Observer  string    `json:"observer,omitempty"`
-	Note      string    `json:"note,omitempty"`
+	At         time.Time `json:"at"`
+	LevelCm    *int      `json:"level_cm,omitempty"`
+	ElevationM *float64  `json:"elevation_m,omitempty"` // kota vode, na letvi bez kote nule
+	Level2Cm   *int      `json:"level_other_side_cm,omitempty"`
+	Gate       string    `json:"gate,omitempty"`
+	State      string    `json:"state,omitempty"`
+	PumpHours  []*int    `json:"pump_hours,omitempty"`
+	Source     string    `json:"source"`
+	Observer   string    `json:"observer,omitempty"`
+	Note       string    `json:"note,omitempty"`
 }
 
 // upitObjekta je ulaz alata get_structure
@@ -436,7 +437,7 @@ func (iz IzvoriRegistara) ocitanjaObjekta(ctx context.Context, k Korisnik, o *mo
 }
 
 func ocitanjeObjekta(rd models.Reading) OcitanjeObj {
-	o := OcitanjeObj{At: rd.LocalTime(), LevelCm: rd.LevelCm, Level2Cm: rd.Level2Cm, Gate: rd.GateLabel(),
+	o := OcitanjeObj{At: rd.LocalTime(), LevelCm: rd.LevelCm, ElevationM: rd.KotaVode(), Level2Cm: rd.Level2Cm, Gate: rd.GateLabel(),
 		State: rd.StateLabel(), Source: vrstaIzvora(rd), Observer: rd.Observer, Note: rd.Note}
 	if rd.HasAgHours() {
 		o.PumpHours = rd.SatiAgregata()

@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -165,7 +166,11 @@ func (x listLetve) kartica(iz IzvjesceLetve) {
 			if p.Q != nil {
 				q = brojProtoka(*p.Q) + " m³/s"
 			}
-			rows = append(rows, []string{p.Naziv, strconv.Itoa(p.Cm), strings.Join(kote, "\n"), q})
+			cm := strconv.Itoa(p.Cm)
+			if models.JeKota(p.Cm) {
+				cm, kote = "", []string{p.Tekst}
+			}
+			rows = append(rows, []string{p.Naziv, cm, strings.Join(kote, "\n"), q})
 		}
 		x.tablica([]string{"Stadij", "Vodostaj (cm)", "Kota vodne plohe", "Protok"}, rows)
 	}
@@ -474,7 +479,8 @@ func (x listLetve) ocitanja(iz IzvjesceLetve) {
 	if imaNizvodni {
 		glave = append(glave, "Nizvodni (cm)")
 	}
-	kote := iz.Station.ImaKotuNule()
+	// kota ne ide u stupac s cm, nego u stupac s kotom vode, i kad letva nule nema
+	kote := iz.Station.ImaKotuNule() || slices.ContainsFunc(iz.Ocitanja, models.Reading.JeKota)
 	if kote {
 		glave = append(glave, "Kota vode")
 	}
@@ -499,7 +505,7 @@ func (x listLetve) ocitanja(iz IzvjesceLetve) {
 	x.l.Dodaj(zaglavlje...)
 	for _, o := range iz.Ocitanja {
 		row := []xlsxw.Celija{xlsxw.T(vrijemeXLSX(o.LocalTime()), xlsxw.TablicaTekst)}
-		if o.LevelCm != nil {
+		if o.LevelCm != nil && !o.JeKota() {
 			row = append(row, xlsxw.N(float64(*o.LevelCm), xlsxw.Tablica))
 		} else {
 			row = append(row, xlsxw.T("", xlsxw.Tablica))

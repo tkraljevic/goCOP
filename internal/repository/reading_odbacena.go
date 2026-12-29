@@ -57,10 +57,31 @@ func (p *provjeraRaspona) propusti(ctx context.Context, rd *models.Reading) (boo
 	if err != nil {
 		return false, err
 	}
+	if !kota && upisanaKota(rd) {
+		if kota, err = p.primaKotu(ctx, rd.StationID); err != nil {
+			return false, err
+		}
+	}
 	izvan, upisati := models.OcistiOcitanje(rd, kota, p.sada)
 	n, err := zabiljeziOdbacene(ctx, p.tx, p.rec, models.OdbaceneVrijednosti(*rd, izvan), p.sada)
 	p.novih += n
 	return upisati && err == nil, err
+}
+
+// upisanaKota javlja da je vodostaj u skupnom unosu upisan u m n. J. m.;
+// mjerni uređaj jedinicu nema, pa mu granica od 3000 cm ostaje
+func upisanaKota(rd *models.Reading) bool {
+	return rd.Jedinica == models.JedinicaM && rd.LevelCm != nil && models.JeKota(*rd.LevelCm) && rd.StationID != ""
+}
+
+// primaKotu javlja smije li se na letvi upisati kota vode
+// (models.Station.UpisujeKotu); nepoznata letva ne smije
+func (p *provjeraRaspona) primaKotu(ctx context.Context, stationID string) (bool, error) {
+	st, err := getStationTx(ctx, p.tx, stationID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return st.UpisujeKotu(), err
 }
 
 // kota javlja vodi li letva kotu u cm n. m. (po oznaci ili, za akumulacije

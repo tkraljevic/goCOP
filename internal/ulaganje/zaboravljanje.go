@@ -100,12 +100,12 @@ func ulozenoPoLetvi(ctx context.Context, baza *sql.DB) ([]ZaPospremanje, error) 
 
 // ostajuUBazi broji po letvi uložena očitanja koja pospremanje ne briše
 // (izvanArhive), da se letva s njima ne nudi za pospremanje zauvijek.
-// Takva su samo sumnjiva i ručna, pa se čitaju samo ona.
+// Takva su samo sumnjiva, ručna i ona s kotom vode, pa se čitaju samo ona.
 func ostajuUBazi(ctx context.Context, baza *sql.DB) (map[string]int, error) {
 	rows, err := baza.QueryContext(ctx, `
-		SELECT r.station_id, r.level_cm, r.temp_c, r.flow_m3s, r.quality, r.source, r.vrsta_biljeske
+		SELECT r.station_id, r.level_cm, r.kota_cm, r.temp_c, r.flow_m3s, r.quality, r.source, r.vrsta_biljeske
 		FROM readings r
-		WHERE `+zaZaboravljanje+` AND (r.quality = ? OR r.source = ?)`,
+		WHERE `+zaZaboravljanje+` AND (r.quality = ? OR r.source = ? OR r.kota_cm IS NOT NULL)`,
 		append(mladoRucno(), models.QualityUncertain, models.ReadingSourceManual)...)
 	if err != nil {
 		return nil, err
@@ -115,11 +115,12 @@ func ostajuUBazi(ctx context.Context, baza *sql.DB) (map[string]int, error) {
 	for rows.Next() {
 		var id string
 		var r models.Reading
-		var level sql.NullInt64
+		var level, kota sql.NullInt64
 		var temp, flow sql.NullFloat64
-		if err := rows.Scan(&id, &level, &temp, &flow, &r.Quality, &r.Source, &r.VrstaBiljeske); err != nil {
+		if err := rows.Scan(&id, &level, &kota, &temp, &flow, &r.Quality, &r.Source, &r.VrstaBiljeske); err != nil {
 			return nil, err
 		}
+		r.KotaCm = brojIliNil(kota)
 		r.LevelCm, r.TempC, r.FlowM3s = brojIliNil(level), decimalniIliNil(temp), decimalniIliNil(flow)
 		if izvanArhive(r) {
 			out[id]++
@@ -182,7 +183,7 @@ func Zaboravi(ctx context.Context, baza *sql.DB, arhivaPut, stationID string,
 	// biti. Brisanje se ne smije osloniti na to da je negdje u arhivi nešto s
 	// istim vremenom — mora biti baš ta vrijednost u baš tom nizu.
 	rows, err := baza.QueryContext(ctx, `
-		SELECT r.id, r.measured_at, r.level_cm, r.temp_c, r.flow_m3s, r.quality, r.source, r.vrsta_biljeske, s.code
+		SELECT r.id, r.measured_at, r.level_cm, r.kota_cm, r.temp_c, r.flow_m3s, r.quality, r.source, r.vrsta_biljeske, s.code
 		FROM readings r JOIN stations s ON s.id = r.station_id
 		WHERE r.station_id = ? AND `+zaZaboravljanje+`
 		ORDER BY r.measured_at`, append([]any{stationID}, mladoRucno()...)...)
@@ -195,13 +196,14 @@ func Zaboravi(ctx context.Context, baza *sql.DB, arhivaPut, stationID string,
 	for rows.Next() {
 		var r models.Reading
 		var id, code string
-		var level sql.NullInt64
+		var level, kota sql.NullInt64
 		var temp, flow sql.NullFloat64
-		if err := rows.Scan(&id, &r.MeasuredAt, &level, &temp, &flow, &r.Quality, &r.Source, &r.VrstaBiljeske, &code); err != nil {
+		if err := rows.Scan(&id, &r.MeasuredAt, &level, &kota, &temp, &flow, &r.Quality, &r.Source, &r.VrstaBiljeske, &code); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		letva = code
+		r.KotaCm = brojIliNil(kota)
 		r.LevelCm, r.TempC, r.FlowM3s = brojIliNil(level), decimalniIliNil(temp), decimalniIliNil(flow)
 		if izvanArhive(r) {
 			continue // nije u arhivi, pa ostaje u bazi
