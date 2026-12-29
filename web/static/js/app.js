@@ -1245,7 +1245,9 @@ function renderMarkdown(md) {
       osvjezi.type = 'button';
       osvjezi.className = 'btn btn-link btn-sm prog-graf-osvjezi';
       osvjezi.textContent = 'Osvježi stranicu';
-      osvjezi.addEventListener('click', function () { window.location.reload(); });
+      osvjezi.addEventListener('click', function () {
+        window.location.assign(window.location.pathname + window.location.search);
+      });
       p.append(tekst, osvjezi);
       izvadak.prepend(p);
     }

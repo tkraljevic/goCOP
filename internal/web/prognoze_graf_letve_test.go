@@ -414,7 +414,7 @@ func TestGrafNaPrognozamaRazlicitoIzdanje(t *testing.T) {
 	}
 	const proba = `
 let osvjezeno = 0;
-window.location = { reload() { osvjezeno++; } };
+window.location = { pathname: '/prognoze', search: '?dan=2', hash: '#profil-drava', assign(u) { if (u === '/prognoze?dan=2') osvjezeno++; } };
 document.createElement = (tag) => {
   const slusaci = {}, atributi = {};
   return {
