@@ -4,7 +4,7 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
-## 0.0.100-alfa — 31. 12. 2026.
+## 0.0.100-alfa — 29. 12. 2026.
 
 Jutarnji vodostaji više letava mogu se preuzeti u jednoj Excel tablici. Na akumulacijama
 i retencijama vodostaj se upisuje u centimetrima ili u m n. J. m., a kvar mjernog uređaja
