@@ -457,6 +457,7 @@ type ObrazacJutra struct {
 	Godina   int
 	Prosla   OpcijaJutra // cijela prošla godina
 	Mjeseci  []OpcijaJutra
+	Otvoren  bool // obrazac je odmah otvoren: došlo se ikonom s Očitanja
 }
 
 // obrazacJutra slaže izbore obrasca. Sektor bez branjenih područja nema

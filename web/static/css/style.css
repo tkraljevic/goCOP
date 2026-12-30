@@ -7914,7 +7914,7 @@ body:has(.karta-stranica:not(.karta-slojevi-zatvoreno)) .toast-container { right
    „Dodaj dežurstvo” je gumb koji otvara obrazac iznad popisa; popis je
    tablica s recima kao karticama, najnovije dežurstvo prvo. Na mobitelu je
    svako dežurstvo jedna kartica. */
-.plan-dodaj { margin-bottom: 16px; }
+.plan-dodaj { margin-bottom: 16px; scroll-margin-top: calc(var(--vrh-visina, 4rem) + 1rem); }
 .plan-dodaj > summary { list-style: none; }
 .plan-dodaj > summary::-webkit-details-marker { display: none; }
 .plan-dodaj-gumb { display: flex; width: fit-content; margin-left: auto; }
