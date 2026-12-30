@@ -140,18 +140,11 @@ func primijeniOcitanje(ctx context.Context, tx *sql.Tx, v ledger.Version) error 
 	if drzi, err := drziOcitanje(ctx, tx, v); err != nil || !drzi {
 		return err // izvan razdoblja koje ovaj čvor drži
 	}
-	var rd models.Reading
-	if err := json.Unmarshal(v.Payload, &rd); err != nil {
+	rd, err := ocitanjeZaPovrsinu(ctx, tx, v)
+	if err != nil {
 		return err
 	}
-	if err := letveNaPovrsini(ctx, tx, &rd.StationID); err != nil {
-		return err
-	}
-	rd.Izdanje = ""
-	if err := naPovrsinu(ctx, tx, &rd); err != nil {
-		return err
-	}
-	err := pazeciNaArhivu(ctx, tx, rd.ID.String(), func() error {
+	err = pazeciNaArhivu(ctx, tx, rd.ID.String(), func() error {
 		_, err := tx.ExecContext(ctx, `
 		INSERT INTO readings (`+readingColumns+`)
 		VALUES (`+readingMjesta+`)
@@ -179,6 +172,21 @@ func primijeniOcitanje(ctx context.Context, tx *sql.Tx, v ledger.Version) error 
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE readings SET channel = ? WHERE id = ?`, v.Channel, rd.ID.String())
 	return err
+}
+
+// ocitanjeZaPovrsinu je očitanje iz verzije v kakvo ide na površinu: s letvom
+// koja je na ovom računalu, bez tuđe oznake izdanja i s preračunatom kotom
+func ocitanjeZaPovrsinu(ctx context.Context, tx *sql.Tx, v ledger.Version) (models.Reading, error) {
+	var rd models.Reading
+	if err := json.Unmarshal(v.Payload, &rd); err != nil {
+		return rd, err
+	}
+	if err := letveNaPovrsini(ctx, tx, &rd.StationID); err != nil {
+		return rd, err
+	}
+	rd.Izdanje = ""
+	err := naPovrsinu(ctx, tx, &rd)
+	return rd, err
 }
 
 // drziOcitanje: očitanje iz verzije v je u razdoblju koje ovaj čvor drži, ili

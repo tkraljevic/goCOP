@@ -116,28 +116,37 @@ const (
 // id i šifrom. preskoci je istina kad letva na površini u knjizi već ima
 // noviju verziju koja ide na površinu, pod svojom ili pod drugom oznakom iste
 // šifre: starija verzija koja stigne kasno ne vraća površinu unatrag.
-//
-// Po šifri se ne traži kad letva na površini ima drugu šifru od one iz
-// verzije: verzija joj šifru tek mijenja, pa novija verzija s tom šifrom još
-// nije na površini i ovu mora čekati. Ni zasebna letva koja tu šifru preuzima
-// ne zaustavlja brisanje letve koja ju je dotad imala.
 func letvaZaVerziju(ctx context.Context, tx *sql.Tx, v ledger.Version, id, sifra string) (cilj string, preskoci bool, err error) {
 	cilj, err = letvaNaPovrsini(ctx, tx, id, sifra)
 	if err != nil {
 		return cilj, false, err
 	}
-	naPovrsini, err := jednaLetva(ctx, tx, `SELECT code FROM stations WHERE id = ?`, cilj)
-	if err == nil {
-		preskoci, err = imaIspravnu(ctx, tx, novijaPodOznakom, cilj, v.VersionID)
+	preskoci, err = imaIspravnu(ctx, tx, novijaPodOznakom, cilj, v.VersionID)
+	if err != nil || preskoci {
+		return cilj, preskoci, err
 	}
-	if cilj != id {
-		sifra = naPovrsini
+	trazi, err := sifraZaTrazenje(ctx, tx, cilj, id, sifra)
+	if err != nil || trazi == "" {
+		return cilj, false, err
 	}
-	mijenjaSifru := naPovrsini != "" && naPovrsini != sifra
-	if err == nil && !preskoci && sifra != "" && !mijenjaSifru {
-		preskoci, err = imaIspravnu(ctx, tx, novijaPoSifri, sifra, v.VersionID)
-	}
+	preskoci, err = imaIspravnu(ctx, tx, novijaPoSifri, trazi, v.VersionID)
 	return cilj, preskoci, err
+}
+
+// sifraZaTrazenje je šifra po kojoj se traži novija verzija letve cilj za
+// verziju s oznakom id i šifrom. Prazna je kad letva na površini ima drugu
+// šifru od one iz verzije: verzija joj šifru tek mijenja, pa novija verzija s
+// tom šifrom još nije na površini i ovu mora čekati. Ni zasebna letva koja tu
+// šifru preuzima ne zaustavlja brisanje letve koja ju je dotad imala.
+func sifraZaTrazenje(ctx context.Context, tx *sql.Tx, cilj, id, sifra string) (string, error) {
+	naPovrsini, err := jednaLetva(ctx, tx, `SELECT code FROM stations WHERE id = ?`, cilj)
+	if err != nil || cilj != id {
+		return naPovrsini, err
+	}
+	if naPovrsini != "" && naPovrsini != sifra {
+		return "", nil
+	}
+	return sifra, nil
 }
 
 // letveNaPovrsini preslika oznake letava iz sadržaja verzije na letve koje
