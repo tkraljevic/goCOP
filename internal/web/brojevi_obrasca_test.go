@@ -32,7 +32,7 @@ func TestProvjeraBrojeva(t *testing.T) {
 		{"cm", "", bez, ""}, {"cm", "+775", bez, ""}, {"cm", "775 cm", bez, ""}, {"cm", "7,75 m", bez, "a treba cijeli broj centimetara"},
 		{"prag", "", stari, ""}, {"prag", "350", bez, ""}, {"prag", "+350", bez, ""}, {"prag", "350 cm", bez, ""}, {"prag", "350CM", stari, ""}, {"prag", "-20", bez, ""},
 		{"prag", "uputa iz pravilnika", uputa, ""}, {"prag", "320 (1.1.2000.)", stari, ""},
-		{"prag", "druga uputa", uputa, "a prag je cijeli broj centimetara"}, {"prag", "35o", bez, "a prag je cijeli broj centimetara"}, {"prag", "206,30", bez, "a prag je cijeli broj centimetara"},
+		{"prag", "druga uputa", uputa, "a prag je cijeli broj centimetara"}, {"prag", "35o", bez, "a prag je cijeli broj centimetara"}, {"prag", "206,30", bez, "a to su metri nad morem"}, {"prag", "350,5", bez, "a to su metri nad morem"}, {"prag", "20630", bez, "a to izgleda kao kota vode"}, {"prag", "1,5", bez, "a prag je cijeli broj centimetara"},
 		{"prag", "206,30 m n. m.", bez, "a to su metri nad morem"}, {"prag", "206,30 mnm", bez, "a to su metri nad morem"}, {"prag", "206.30m", stari, "a to su metri nad morem"},
 	} {
 		p := &provjeraBrojeva{}
@@ -44,7 +44,7 @@ func TestProvjeraBrojeva(t *testing.T) {
 		case "cm":
 			p.centimetri("Polje", s.upisano)
 		case "prag":
-			p.prag("Polje", s.upisano, s.spremljeno)
+			p.prag("Polje", s.upisano, s.spremljeno, models.Station{})
 		}
 		if err := p.greska("Letva nije spremljena"); (err != nil) != (s.krivo != "") || err != nil && !strings.Contains(err.Error(), "u polju „Polje” piše „"+strings.TrimSpace(s.upisano)+"”, "+s.krivo) {
 			t.Errorf("%s %q: %v, želim %q", s.vrsta, s.upisano, err, s.krivo)

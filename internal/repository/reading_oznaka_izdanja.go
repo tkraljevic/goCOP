@@ -16,9 +16,9 @@ import (
 // stupciArhive su stupci očitanja koji idu u arhivu: sve što čita
 // ulaganje.ocitanjaZaUlaganje osim oznake i izdanja, uz letvu po kojoj ih
 // čita, te sirova vrijednost i podrijetlo, koje svježa arhiva čita za
-// očitanja bez oznake.
+// očitanja bez oznake. Kota kaže da vodostaj još ne ulazi.
 var stupciArhive = []string{"station_id", "measured_at", "level_cm", "temp_c", "flow_m3s", "temp_note",
-	"flow_method", "flow_note", "quality", "source", "observer", "note", "vrsta_biljeske", "sirovo_cm", "origin"}
+	"flow_method", "flow_note", "quality", "source", "observer", "note", "vrsta_biljeske", "sirovo_cm", "origin", "kota_cm"}
 
 // otisakArhive spoji stupce arhive retka u jednu vrijednost za usporedbu.
 var otisakArhive = "json_array(" + strings.Join(stupciArhive, ", ") + ")"

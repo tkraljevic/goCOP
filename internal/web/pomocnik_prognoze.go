@@ -173,7 +173,10 @@ func bezRacunaKartice(k LetvaPrognoze) string {
 	switch {
 	case k.Racuna != "":
 		return ""
-	case k.NasVrh || k.TudiVrh || k.OperaterVrh:
+	case k.TudiVrh:
+		// stara vrsta vrha: u tom izdanju išao je po tuđoj prognozi, ne po modelu
+		return pomocnik.BezRacunaTudiVrh
+	case k.NasVrh || k.OperaterVrh:
 		return pomocnik.BezRacunaVrhModela
 	case k.DnevniOpis != "":
 		return pomocnik.BezRacunaDnevni
@@ -249,7 +252,7 @@ func (p PrognozePomocnika) letvaIzdanja(out *pomocnik.IzdanjeLetve, l PregledLet
 		out.SadaRacun = ptr(v, ima)
 		out.RacunIzKvara = l.PolaziOdKvara
 	}
-	out.UredjajNeSlaze = l.UredjajNeSlaze
+	out.UredjajNeSlaze, out.StanjeUredjaja, out.SadaRucno = l.UredjajNeSlaze, l.StanjeUredjaja, l.SadaRucno
 	niz := n.nizovi[l.Letva]
 	out.Zaslon, out.ZaslonQ = satiZaslona(niz.Cm), satiZaslona(niz.Q)
 	out.Satni = satiLanca(l.Satno, out.Izdano)

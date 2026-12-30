@@ -33,14 +33,14 @@ func (s *slaganje) izvori(p *pisac) error {
 		if err := r.Scan(&i.Naziv, &i.Tocnost, &i.Red, &i.Ukljucen, &i.Napomena); err != nil {
 			return err
 		}
-		p.red(i.Naziv, broj(i.Tocnost), strconv.Itoa(i.Red), logicki(i.Ukljucen), kakvoca(i.Naziv), licenca(i.Naziv),
-			postavka(i, zadani), logicki(s.uIzvozu[i.Naziv]), jedanRed(i.Napomena))
+		p.red(i.Naziv, broj(i.Tocnost), strconv.Itoa(i.Red), logicki(i.Ukljucen), kakvoca(i.Naziv, ""), licenca(i.Naziv),
+			postavka(i, zadani), logicki(s.uIzvozu[i.Naziv]), napomenaIzvora(i))
 		upisani[i.Naziv] = true
 		return nil
 	})
 	for _, n := range slices.Sorted(maps.Keys(s.uIzvozu)) {
 		if !upisani[n] && arhiva.JePreracun(n) {
-			p.red(n, broj(arhiva.ZadanaTocnost(n)), "", "FALSE", kakvoca(n), licenca(n),
+			p.red(n, broj(arhiva.ZadanaTocnost(n)), "", "FALSE", kakvoca(n, ""), licenca(n),
 				"nije u tablici: preračun ulazi u spoj na kraju, samo gdje mjerenja nema, sa zadanom točnošću",
 				"TRUE", "preračun s druge letve")
 		}

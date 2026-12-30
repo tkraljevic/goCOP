@@ -565,7 +565,6 @@
         Čeka tebe, Dnevnik COP-a, Nalozi koje sam dao, Vodostaji, Vrijeme, Jača kiša.</li>
       <li><strong>Glavni rukovoditelj, voditelj Glavnog centra i zamjenici</strong>: Stanje obrane,
         Čeka tebe, Vodostaji, Vrijeme, Jača kiša, Događanja, Sustav.</li>
-      <li><strong>Globalni administrator</strong>: iste kartice kao glavni rukovoditelj.</li>
       <li><strong>Ovlaštenik za praćenje ugovora A.2 i A.3</strong>: Ugovor, Čeka tebe, Nalozi,
         Vodostaji, Vrijeme, Jača kiša.</li>
       <li><strong>Izvođač</strong>: voditelj usluga ima Dnevnik radova, Nalozi, Na terenu danas i
@@ -583,7 +582,7 @@
     {{template "pomocUloga" (list "naslovna-uloga-dionica" "Naslovna rukovoditelja dionice. Prva je kartica Moje dionice sa stadijem svake dionice, a slijede Čeka tebe, Objekti na dionicama, Nalozi koje sam dao, Vodostaji, Vrijeme i Jača kiša." "Rukovoditelj dionice i zamjenik" "892")}}
     {{template "pomocUloga" (list "naslovna-uloga-dezurni" "Naslovna dežurnog operatera. Prva je kartica Moje dežurstvo, a slijede Čeka tebe, Stanje obrane sektora, Dnevnik COP-a, Vodostaji, Vrijeme i Jača kiša." "Dežurni operater" "892")}}
     {{template "pomocUloga" (list "naslovna-uloga-sektor" "Naslovna rukovoditelja sektora i voditelja COP-a. Prva je kartica Stanje obrane sektora po branjenim područjima, a slijede Čeka tebe, Dnevnik COP-a, Nalozi koje sam dao, Vodostaji, Vrijeme i Jača kiša." "Rukovoditelj sektora, voditelj COP-a i zamjenici" "892")}}
-    {{template "pomocUloga" (list "naslovna-uloga-glavni" "Naslovna glavnog rukovoditelja. Prva je kartica Stanje obrane po sektorima, a slijede Čeka tebe, Vodostaji, Vrijeme, Jača kiša, Događanja i Sustav." "Glavni rukovoditelj, voditelj Glavnog centra, zamjenici i globalni administrator" "892")}}
+    {{template "pomocUloga" (list "naslovna-uloga-glavni" "Naslovna glavnog rukovoditelja. Prva je kartica Stanje obrane po sektorima, a slijede Čeka tebe, Vodostaji, Vrijeme, Jača kiša, Događanja i Sustav." "Glavni rukovoditelj, voditelj Glavnog centra i zamjenici" "892")}}
     {{template "pomocUloga" (list "naslovna-uloga-ugovor" "Naslovna ovlaštenika za praćenje ugovora. Prva je kartica ugovora s izvođačem, a slijede Čeka tebe, Nalozi, Vodostaji, Vrijeme i Jača kiša." "Ovlaštenik za praćenje ugovora" "892")}}
     {{template "pomocUloga" (list "naslovna-uloga-izvodjac" "Naslovna voditelja usluga izvođača. Na vrhu je stanje obrane, a ispod kartice Dnevnik radova, Nalozi, Na terenu danas i Vrijeme." "Izvođač: voditelj usluga" "892")}}
     {{template "pomocUloga" (list "naslovna-uloga-izvodjac-obrana" "Naslovna rukovoditelja obrane izvođača. Na vrhu je stanje obrane područja, a ispod kartice Stanje obrane, Dnevnik radova, Nalozi, Na terenu danas, Vodostaji, Vrijeme i Jača kiša." "Izvođač: rukovoditelj obrane i zamjenik" "892")}}
@@ -1259,7 +1258,8 @@
     {{template "pomocSlika" (list "letva-pragovi" "Ploča Pragovi obrane od poplava na kartici letve: pripremno stanje 500 cm, redovna obrana 600 cm i izvanredna obrana 700 cm, a ispod svakog praga njegova kota vodne plohe u metrima, na primjer 85,00 m Trst." "728")}}
     <p><strong>Prag zapisan samo tekstom.</strong> Prag zapisan samo tekstom („93,40 m n. m.“)
       čuva se kakav jest, ali ne ulazi u izračun. Iz njega se ne da računati, a nagađanjem bi se
-      izmislio prijelaz kojeg nema. Novi prag upisuje se samo u centimetrima na letvi, npr. 350.</p>
+      izmislio prijelaz kojeg nema. Novi prag upisuje se u centimetrima na letvi, npr. 350. Na
+      <a href="#ocitanja-kota">letvi akumulacije ili retencije</a> može i kao kota vode, npr. 217,00.</p>
     <p><strong>Letva bez pragova.</strong> Letva bez ijednog praga u centimetrima to i kaže,
       umjesto da javi „preventivna obrana“.</p>
 
@@ -1320,7 +1320,7 @@
 
     <h3 id="letva-korito">Korito i voda u njemu</h3>
     <p>Crtež korita pokazuje poprečni presjek korita na letvi, snimljen geodetski, s vodom
-      ucrtanom po zadnjem vodostaju. Presjeka nema za svaku letvu.</p>
+      ucrtanom po zadnjem dobrom očitanju. Presjeka nema za svaku letvu.</p>
     <p>Presjek se <strong>spaja iz svih snimaka</strong>. Novija snimka ima prednost svugdje gdje
       seže, a starija popunjava ono što novija ne pokriva. Gdje se snimke glatko nastavljaju,
       tako se dobiva cijela visina korita bez miješanja dna kroz godine. Snimke se prije toga
@@ -1328,12 +1328,14 @@
     <p>Crtež ima <strong>dvije osi</strong>: s jedne strane apsolutna kota, s druge vodostaj koji
       bi toj visini na letvi odgovarao. Kote se prikazuju u novom visinskom sustavu, preračunate
       iz onoga u kojem je profil snimljen. Razlika se računa iz kota nule same letve.</p>
-    <p>Na sredini vode stoji zadnje očitanje s kotom vodne plohe. Isprekidane crte su stadiji
+    <p>Na sredini vode stoji zadnje dobro očitanje s kotom vodne plohe. Kad u prikazanom razdoblju
+      dobrog očitanja nema, npr. zbog kvara mjernog uređaja, voda nije ucrtana, a ispod crteža
+      piše zašto. Isprekidane crte su stadiji
       obrane ucrtani na korito. Po njima se vidi ono što se iz brojke ne vidi: koliko korita
       ostaje iznad izvanrednog stanja. Osjenčani pojas je raspon kroz koji je voda išla u
       prikazanom razdoblju. Stacionaža se mjeri od <strong>lijeve obale</strong>.</p>
     <p>Na stranici očitanja letve ispod crteža stoji <strong>dubina nad dnom</strong>. To je
-      razlika između razine vode po zadnjem očitanju i najniže točke snimljenog presjeka. Dno
+      razlika između razine vode po zadnjem dobrom očitanju i najniže točke snimljenog presjeka. Dno
       korita i obale snimka pišu se u centimetrima na letvi, kao vodostaj.</p>
     <p><strong>Stepenica na spoju.</strong> Starija snimka popunjava samo ondje gdje se na spoju
       glatko nastavlja na već nacrtani presjek. Gdje bi na spoju nastala stepenica, više od pola
@@ -1410,6 +1412,27 @@
     <p><strong>Što ne ide u Excel.</strong> Blok „Što stoji u podacima” s kartice, s krajnostima
       iz niza i oznakom „preračunato”, ne ide u datoteku. Ni znak ≈ uz preračunate krajnosti niza
       s historijata ne prelazi u datoteku.</p>
+    <p>Jutarnje vodostaje više letava u jednoj tablici daje gumb <strong>Jutarnji vodostaji u
+      Excelu</strong> na popisu letava. Odaberi tablicu, sektor ili branjeno područje i razdoblje.</p>
+    <ul>
+      <li><strong>Dunav</strong> te <strong>Drava i Mura</strong>: uvijek iste uzvodne i strane letve,
+        na Dravi i Muri i mađarske, i uz njih letve odabranog područja na toj rijeci.</li>
+      <li><strong>Mali vodotoci</strong>: sve letve odabranog područja koje nisu na Muri, Dravi i
+        Dunavu, i one na crpnim stanicama i ustavama.</li>
+      <li><strong>Mura, Drava i Dunav</strong>: ista tablica za svako područje, bez mađarskih letava
+        na Dravi i Muri.</li>
+      <li><strong>Mjerodavne letve područja</strong>: letve s dionica odabranog područja.</li>
+    </ul>
+    <p>Mura, Drava i Dunav uvijek se ispisuje na A4. Ostale tablice ispisuju se na A4, a kad na
+      jednu stranicu ne stanu, na A3.</p>
+    <p>Za svaki dan upisuje se ručno očitanje oko 7 h. Kad ga nema, upisuje se jutarnji vodostaj koji
+      je centar zapisao u svoje tablice, a bez njega očitanje mjernog uređaja oko 7 h. Kad nema ni
+      njega, upisuje se najbliže između 5 i 10 h, a zatim jutarnji vodostaj iz arhive kojem sat nije
+      zapisan. Gdje uređaja nema ili taj dan nije ništa poslao, vrijedi najranije ručno očitanje
+      tog dana, i ono poslije 10 h. Ispod tablice piše kod kojih je letava tako. Vrijednosti mjernog
+      uređaja u kvaru i vodostaji izračunati po drugoj letvi ne ulaze. Dan bez očitanja ostaje
+      prazan, a kad je prazan zbog kvara, i to piše ispod tablice. Letva područja bez ijednog
+      očitanja u cijelom razdoblju nema stupac, nego je navedena ispod tablice.</p>
 
     <h3 id="letva-administrator">Za administratora</h3>
     <p>Ovaj dio je za administratora: odakle karta letve uzima podlogu i odakle izvoz letve u
@@ -1524,7 +1547,7 @@
       označen ručno ili ga je prepoznao program. Ispod grafa piše koliko ih je. Ručna očitanja iz
       istog vremena ostaju, a u tablici se vide sva.</p>
     <p>Ispod grafa stoji <a href="#letva-korito">presjek korita</a> s vodom ucrtanom po zadnjem
-      očitanju razdoblja.</p>
+      dobrom očitanju razdoblja.</p>
 
     <h3 id="ocitanja-popis">Upis i popis očitanja</h3>
     <p>Vodostaj letve upisuje se ovim redom:</p>
@@ -1553,6 +1576,23 @@
     <p>U planu je lagana aplikacija za mobitel koja će očitanje spremiti i bez signala. Poslat će
       ga sama kad se veza vrati, pa olovka i papir više neće trebati. Zasad je nema, pa vrijedi
       postupak iznad.</p>
+
+    <h4 id="ocitanja-kota">Akumulacija i retencija: cm ili m n. J. m.</h4>
+    <p>Čuvar jezera javi centimetre na letvi ili kotu vode. Zato se na letvi akumulacije ili
+      retencije uz polje vodostaja bira jedinica: <strong>cm na letvi</strong> ili
+      <strong>m n. J. m.</strong> Ispod polja odmah piše isti vodostaj u drugoj jedinici, npr.
+      <em>= 638 cm na letvi</em>. Idući put za tu letvu nudi se zadnja upisana jedinica.</p>
+    <p>Jedinica se tako bira i u ispravku očitanja, skupnom unosu i nacrtu akta. Izbor uključuje
+      kvačica <strong class="pomoc-polje">Akumulacija ili retencija</strong> u obrascu letve.</p>
+    <p><strong>Kriva jedinica.</strong> Broj koji ne odgovara odabranoj jedinici program ne upiše,
+      nego kaže što treba provjeriti. Upisano ostaje u polju.</p>
+    <p><strong>Upisana kota ostaje kakva jest.</strong> Program je zapiše, a centimetre na letvi iz
+      nje izračuna. Kad kotu nule poslije ispraviš, promijene se samo centimetri, a s njima i
+      stadij. Isto vrijedi za prag upisan kao kota.</p>
+    <p><strong>Letva bez kote nule.</strong> Dok letva nema kotu nule u Trstu, upisuje se samo
+      m n. J. m., a vodostaj i pragovi pokazuju se kao kota vode. Kad kotu nule upišeš, ranija se
+      očitanja sama preračunaju u centimetre. Letva koju očitava mjerni uređaj bez kote nule prima
+      samo centimetre.</p>
 
     <h4 id="ocitanja-polja">Ostala polja obrasca očitanja</h4>
     <p>Uz vodostaj i vrijeme, obrazac kojim se upisuje očitanje letve ima još nekoliko polja. Polje
@@ -1814,7 +1854,12 @@
       lažno odskoči i vrati se dobije okvir <em>Mjerni uređaj često odskoči</em> s popisom
       odbačenih skokova.</p>
     <p><strong>Objekti se ne provjeravaju.</strong> Ustave, crpne stanice, elektrane i akumulacije
-      se ne provjeravaju, jer njihovu razinu vodi operater ili elektrana.</p>
+      se ne provjeravaju, jer njihovu razinu vodi operater ili elektrana. Kvar uređaja ondje označi
+      sam.</p>
+    <p><strong>Kvar koji vidiš sam.</strong> Kad uređaj pokazuje krivo, na stranici letve pritisni
+      <em>Označi kvar uređaja</em> i upiši od kada. Gumb je na svakoj letvi čija se očitanja
+      preuzimaju. Dok oznaka traje, očitanja uređaja ne ulaze u stadij obrane, graf, arhivu ni
+      prognozu, a ručna ulaze. Kad uređaj proradi, pritisni <em>Uređaj opet radi</em>.</p>
 
     <h3 id="ocitanja-rucno">Ispravak po ručnom očitanju</h3>
     <p>Mjerni uređaj s vremenom zna odlutati, pa pokazuje više ili manje nego što stoji na letvi.
@@ -2433,6 +2478,9 @@
       ispod njega protok kad ga letva ima. Letvi koja u satu izdanja još nije javila mjerenje prognoza
       taj sat izračuna iz letvi uzvodno. Taj broj stoji posebno, npr. „izračunato za 07:00: 435 cm”,
       da se ne zamijeni s mjerenjem. Isto vrijedi za „sada” na uzdužnom profilu i u izvozu.</p>
+    <p>Kad je mjerni uređaj u kvaru, a letva se očitava ručno, uz broj piše npr. „ručno očitanje u
+      07:20” i „mjerni uređaj je u kvaru od 12. 5. u 0 h”. Prognoza tada ide od ručnog očitanja, a
+      sate poslije njega računa iz susjednih letvi. Ručno očitanje zato upiši svaki dan.</p>
     <p>Kad zadnji broj nije mjerenje vode, nego broj od kojeg prognoza polazi, uz njega piše „nije
       izmjereno” ili „nije provjereno” i razlog, npr. „mjerni uređaj u kvaru” ili „čeka ručno
       očitanje”. Takav broj provjeri prije nego što se osloniš na prognozu.</p>
@@ -2967,7 +3015,10 @@
       predznaka: tri dana po −5 °C daju 15.</p>
     <p>Što je zbroj veći, rijeka se dulje hladila i led je vjerojatniji. Temperature su s Open-Meteo.
       Motrenje leda počinje pri zbroju 20, a iznad 100 ledostaj je vjerojatan.</p>
-    <p>Na kartici <em>Led na rijekama</em> uz postaju piše zbroj hladnih dana i vjerojatnost. Vjerojatnost
+    <p>Kartica <em>Led na rijekama</em> pojavi se na Naslovnoj u sezoni leda, kad se zbroj hladnih
+      dana na nekoj postaji počne zbrajati ili prognoza kaže da hoće. Za to trebaju tri dana zaredom
+      ispod 0 °C.</p>
+    <p>Na kartici uz postaju piše zbroj hladnih dana i vjerojatnost. Vjerojatnost
       je udio dana iz zima 1947.–1979. sa zbrojem u istom rasponu u kojima je na rijeci bio led ili
       ledostaj, pa i uz „Bez leda” može pisati „led 4 %”. Uz zbroj 0 postotaka nema.</p>
     <p>Gore biraš postaju. Za nju stoje stanje, izvješće, grafikon zbroja kroz sezonu s prognozom
@@ -4036,8 +4087,8 @@
       7 dana unaprijed. Nacrt koji krši bilo koje od ta dva pravila program ne sastavlja i ne
       ovjerava.</p>
     <p><strong>Upisani vodostaj.</strong> Kad automatika u to vrijeme ne pokazuje dobro, ispod popisa
-      upiši vodostaj u centimetrima i vrijeme kad je izmjeren. Upisano ima prednost pred odabranim
-      očitanjem. Kad je nacrt sastavljen, taj se vodostaj upisuje i u Očitanja letve, s tvojim imenom
+      upiši vodostaj u centimetrima i vrijeme kad je izmjeren. Na akumulaciji i retenciji može i
+      kota vode. Upisano ima prednost pred odabranim očitanjem. Kad je nacrt sastavljen, taj se vodostaj upisuje i u Očitanja letve, s tvojim imenom
       i napomenom „upisano uz nacrt akta”.</p>
     <p><strong>Zatvoren dnevnik.</strong> Kad se dnevnik obrane u međuvremenu zatvori, nacrt iz te
       obrane više se ne može ovjeriti. Tada treba novi nacrt.</p>

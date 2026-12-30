@@ -100,7 +100,7 @@ func aktivniKvar(k KvarJa, suti bool) string {
 	cm := fmt.Sprintf("%.0f", k.cm)
 	switch {
 	case k.oznacen:
-		return k.Text + " Prognoza ne uzima njegova očitanja."
+		return k.Text + " Ni prognoza ni stadij obrane ne uzimaju njegova očitanja."
 	case suti && k.odskocio:
 		return "Prije nego je prestao slati, uređaj je javljao vrijednosti daleko od prave razine (oko " + cm + " cm)."
 	case suti:

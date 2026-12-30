@@ -47,13 +47,16 @@ type MjereSkoka struct {
 // najviši zabilježeni uz pragove (broj i izvorni zapis), upisani najviši
 // vodostaji (JSON) i četiri praga obrane. Po pragovima se vidi vodi li plan
 // obrane letvu u cm ili u kotama, a najviši među njima diže granicu kad je
-// iznad najvišeg zabilježenog.
+// iznad najvišeg zabilježenog. Kota nule služi za prag upisan kao kota
+// (models.Station.PreracunajPragove).
 type zapisNajviseg struct {
 	rekord    sql.NullInt64
 	rekordRaw sql.NullString
 	krajnosti sql.NullString
 	pragCm    [4]sql.NullInt64
 	pragRaw   [4]sql.NullString
+	nula      sql.NullFloat64
+	sustav    string
 }
 
 // stupci su odredišta za čitanje retka, redom kao u upitu citajRegistar.
@@ -62,17 +65,29 @@ func (z *zapisNajviseg) stupci() []any {
 	for i := range z.pragCm {
 		out = append(out, &z.pragCm[i], &z.pragRaw[i])
 	}
-	return out
+	return append(out, &z.nula, &z.sustav)
+}
+
+// letva je letva s pragovima i najvišim zabilježenim u centimetrima na letvi;
+// kotaNM kaže da letva kotu vodi uvijek, pa se ne preračunava
+func (z zapisNajviseg) letva(kotaNM bool) models.Station {
+	prag := func(i int) models.Threshold {
+		return models.Threshold{Cm: cmIzStupca(z.pragCm[i]), Raw: z.pragRaw[i].String}
+	}
+	st := models.Station{KotaNM: kotaNM, ZeroDatumSystem: z.sustav,
+		Prep: prag(0), Regular: prag(1), Emergency: prag(2), State: prag(3),
+		Record: models.Threshold{Cm: cmIzStupca(z.rekord), Raw: z.rekordRaw.String}}
+	if z.nula.Valid {
+		st.ZeroDatum = &z.nula.Float64
+	}
+	st.PreracunajPragove()
+	return st
 }
 
 // granica je gornja granica letve po registru
 // (models.Station.GranicaAutomatskih); nil kad je nema.
-func (z zapisNajviseg) granica() *models.GranicaLetve {
-	prag := func(i int) models.Threshold {
-		return models.Threshold{Cm: cmIzStupca(z.pragCm[i]), Raw: z.pragRaw[i].String}
-	}
-	st := models.Station{Prep: prag(0), Regular: prag(1), Emergency: prag(2), State: prag(3),
-		Record: models.Threshold{Cm: cmIzStupca(z.rekord), Raw: z.rekordRaw.String}}
+func (z zapisNajviseg) granica(kotaNM bool) *models.GranicaLetve {
+	st := z.letva(kotaNM)
 	if z.krajnosti.String != "" {
 		_ = json.Unmarshal([]byte(z.krajnosti.String), &st.Extremes) // neispravan zapis znači da ih nema
 	}
@@ -83,12 +98,14 @@ func (z zapisNajviseg) granica() *models.GranicaLetve {
 	return &g
 }
 
-// pragovi su pragovi obrane letve upisani u cm.
-func (z zapisNajviseg) pragovi() []float64 {
+// pragovi su pragovi obrane letve u cm; bez onih upisanih kao kota na letvi
+// bez kote nule, jer ih uređaj koji šalje centimetre ne može doseći.
+func (z zapisNajviseg) pragovi(kotaNM bool) []float64 {
+	st := z.letva(kotaNM)
 	var out []float64
-	for _, v := range z.pragCm {
-		if v.Valid {
-			out = append(out, float64(v.Int64))
+	for _, p := range []models.Threshold{st.Prep, st.Regular, st.Emergency, st.State} {
+		if p.Cm != nil && (kotaNM || !models.JeKota(*p.Cm)) {
+			out = append(out, float64(*p.Cm))
 		}
 	}
 	return out

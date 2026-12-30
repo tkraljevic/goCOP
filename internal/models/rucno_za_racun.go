@@ -70,14 +70,15 @@ func (r Reading) RucnoPouzdano() bool {
 
 // UvjetRucnogZaRacun je pravilo RucnoUlazi kao uvjet SQL-a nad tablicom
 // readings s oznakom tablice t (prazno bez oznake). Automatsko i uvezeno
-// očitanje prolazi kakvo jest. Vrijednosti su stalne programa, ne unos, pa
+// očitanje prolazi kakvo jest, osim kote na letvi bez kote nule
+// (Reading.JeKota). Vrijednosti su stalne programa, ne unos, pa
 // stoje u tekstu upita.
 func UvjetRucnogZaRacun(t string) string {
 	p := ""
 	if t != "" {
 		p = t + "."
 	}
-	return fmt.Sprintf("(%[1]ssource <> %[2]s OR (%[1]squality IN (%[3]s) AND (%[1]slevel_cm IS NULL OR "+
+	return fmt.Sprintf("((%[1]ssource <> %[2]s AND (%[1]skota_cm IS NULL OR %[1]skota_cm IS NOT %[1]slevel_cm)) OR (%[1]ssource = %[2]s AND %[1]squality IN (%[3]s) AND (%[1]slevel_cm IS NULL OR "+
 		"(%[1]svrsta_biljeske IN (%[4]s) AND %[1]slevel_cm > %[5]d AND %[1]slevel_cm < %[6]d))))",
 		p, popisSQL([]string{ReadingSourceManual}), popisSQL(PouzdaneKvalitete), popisSQL(PouzdaneVrsteRucnog),
 		NajniziMoguciVodostaj, NajvisiMoguciVodostaj)

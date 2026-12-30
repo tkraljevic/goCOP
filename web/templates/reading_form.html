@@ -8,7 +8,7 @@
 <div class="page-header upis-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>{{if .IsEdit}}Uređivanje očitanja{{else}}Novo očitanje{{end}} · {{.GaugeName}}</h1>
-    <p class="page-desc">{{.GaugeSub}}{{if .Latest}} · zadnje {{if .Latest.LevelCm}}<strong>{{intOf .Latest.LevelCm}} cm</strong>{{else}}bez vodostaja{{end}} {{ago .Latest.MeasuredAt}}{{end}}</p>
+    <p class="page-desc">{{.GaugeSub}}{{if .Latest}} · zadnje {{if .Latest.LevelCm}}<strong>{{.Latest.VodostajTekst}}</strong>{{else}}bez vodostaja{{end}} {{ago .Latest.MeasuredAt}}{{end}}</p>
   </div>
 </div>
 
@@ -34,6 +34,8 @@
   <div id="kartica-vodostaj" class="kartica" role="tabpanel">
   <div class="form-row">
     <div class="form-group">
+      {{with index .Vodostaji 0}}{{if .Jedinice}}{{template "poljeVodostaja" .}}{{end}}{{end}}
+      {{if not (index .Vodostaji 0).Jedinice}}
       <label class="form-label" for="level_cm">{{if .IsSluice}}Uzvodni vodostaj (cm){{else if .DrugaLetva}}Unutarnja strana, kanal (cm){{else if and .Station .Station.KotaNM}}Kota vodnog lica (cm n. m.){{else}}Vodostaj (cm){{end}}</label>
       {{/* Brojčana tipkovnica na mobitelu nema minus, pa predznak mijenja gumb ± */}}
       <div class="unos-predznak">
@@ -41,15 +43,19 @@
       <input type="text" inputmode="numeric" pattern="-?[0-9]*" id="level_cm" name="level_cm" class="form-control level-input"
              value="{{if .Reading.LevelCm}}{{intOf .Reading.LevelCm}}{{end}}" placeholder="0" {{if not .IsEdit}}autofocus{{end}}>
       </div>
+      {{end}}
     </div>
     {{if or .IsSluice .DrugaLetva .Reading.Level2Cm}}
     <div class="form-group">
+      {{with index .Vodostaji 1}}{{if .Jedinice}}{{template "poljeVodostaja" .}}{{end}}{{end}}
+      {{if not (index .Vodostaji 1).Jedinice}}
       <label class="form-label" for="level2_cm">{{if .IsSluice}}Nizvodni vodostaj (cm){{else}}Vanjska strana (cm){{end}}</label>
       <div class="unos-predznak">
       <button type="button" class="btn btn-secondary predznak-gumb" data-predznak-za="level2_cm" aria-label="Promijeni predznak (plus ili minus)" title="Plus ili minus">±</button>
       <input type="text" inputmode="numeric" pattern="-?[0-9]*" id="level2_cm" name="level2_cm" class="form-control level-input"
              value="{{if .Reading.Level2Cm}}{{intOf .Reading.Level2Cm}}{{end}}" placeholder="0">
       </div>
+      {{end}}
     </div>
     {{end}}
     {{/* Kiša se nudi uz letvu s kišomjerom; očitanje koje kišu već ima

@@ -428,6 +428,76 @@ func TestSadaPodOznakomDuljomOdDana(t *testing.T) {
 	}
 }
 
+// Mjerni uređaj Srednje je pod otvorenom oznakom kvara dva dana, a letva se
+// očitava ručno. Kartica kaže da je očitanje ručno i od kada je uređaj u
+// kvaru, i kad je ručno iz sata izdanja. Oblačić ne tvrdi da letva nije
+// javila mjerenje. Bez oznake toga nema. Brojevi su izmišljeni.
+func TestSadaRucnoPodOznakomKvara(t *testing.T) {
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC) // 11 h po našem
+	const kvar = "mjerni uređaj je u kvaru od 10. 10. u 0 h"
+	for _, s := range []struct {
+		ime            string
+		oznaka         bool
+		prije          time.Duration
+		natpis, stanje string
+		oblacic        string
+	}{
+		{"ručno dva sata prije", true, 2 * time.Hour, "ručno očitanje u 09:00", kvar, "izračunat iz susjednih letvi"},
+		{"ručno jučer", true, 20 * time.Hour, "ručno očitanje 11. 10. u 15:00", kvar, "izračunat iz susjednih letvi"},
+		{"ručno u satu izdanja", true, 10 * time.Minute, "ručno očitanje u 10:50", kvar, "izračunat iz susjednih letvi"},
+		{"bez oznake", false, 10 * time.Minute, "", "", "još nije javila mjerenje"},
+	} {
+		r := novaRijekaSKvarom(t)
+		r.satno("srednja", izdano.Add(-71*time.Hour), izdano, mirno(120))
+		r.rucno(izdano.Add(-s.prije), 130)
+		if od := time.Date(2026, 10, 9, 22, 0, 0, 0, time.UTC); s.oznaka {
+			if _, err := r.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, do_, razlog, oznacio, created_at, updated_at)
+				VALUES ('o1', 'srednja', ?, NULL, 'plovak zapeo', 'Ana Anić', ?, ?)`, od, od, od); err != nil {
+				t.Fatal(err)
+			}
+		}
+		letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 125}}}
+		r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano, izdano)
+		opisane := make([]LetvaPrognoze, 1)
+		opisiSada(opisane, letve, izdano)
+		o := opisane[0]
+		if o.SadaIzmjereno != s.natpis || o.SadaStanjeUredjaja != s.stanje || !strings.Contains(o.SadaIzracunatoOblacic, s.oblacic) {
+			t.Errorf("%s: %q, %q, oblačić %q (%+v)", s.ime, o.SadaIzmjereno, o.SadaStanjeUredjaja, o.SadaIzracunatoOblacic, letve[0])
+		}
+	}
+}
+
+// Kad uređaj nije pod ručnom oznakom, a njegove vrijednosti poslije dobrog
+// očitanja prognoza ne uzima, kartica kaže zašto: provjera je izbacila skok u
+// zadnjem satu, ili se ručno od uređaja razlikuje toliko da vrijednosti
+// uređaja čekaju novo ručno. Brojevi su izmišljeni.
+func TestSadaKasnijeVrijednostiNisuUzete(t *testing.T) {
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	skok := novaRijekaSKvarom(t)
+	skok.satno("srednja", izdano.Add(-71*time.Hour), izdano, uKvaru(izdano, izdano))
+	ceka := novaRijekaSKvarom(t)
+	ceka.satno("srednja", izdano.Add(-71*time.Hour), izdano, mirno(120))
+	ceka.rucno(izdano.Add(-5*time.Hour), 400)
+	ceka.sito.SCekanjemRucnog(func(ctx context.Context, letva string) (models.CekanjeRucnog, error) {
+		return ceka.ocitanja.CekanjeRucnog(ctx, letva, izdano)
+	})
+	for _, s := range []struct {
+		ime   string
+		r     *rijekaSKvarom
+		sada  float64
+		zelim string
+	}{
+		{"skok", skok, 120, "kasnije vrijednosti mjernog uređaja nisu uzete"},
+		{"čeka ručno", ceka, 400, BezMjerenjaCekaRucno},
+	} {
+		letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": s.sada + 5}}}
+		s.r.h.sadaMjerenjem(context.Background(), s.r.postaje, letve, izdano, izdano)
+		if l := letve[0]; l.Sada["vodostaj"] != s.sada || l.StanjeUredjaja != s.zelim {
+			t.Errorf("%s: %+v", s.ime, l)
+		}
+	}
+}
+
 // Ručno očitanje Srednje 30 sati prije izdanja od mjernog uređaja se
 // razlikuje za 280 cm, pa njegove vrijednosti čekaju novo ručno očitanje i
 // sito ih izbacuje. U „sada” ostaje broj lanca, a razlog je čekanje.

@@ -98,13 +98,14 @@ const (
 	pragoviBezOcitanj = "Letva nema očitanja s vodostajem."
 )
 
-// sVodostajem su očitanja s vodostajem koji ide u račun, redom kako su
-// došla (najnovije prvo). Procjena ili nepouzdano očitanje ostaje u popisu
-// očitanja, ali ne ulazi u sažetak ni u trend.
+// sVodostajem su očitanja s vodostajem koji ide u račun, a na letvi bez kote
+// nule s kotom vode, redom kako su došla (najnovije prvo). Procjena ili
+// nepouzdano očitanje ostaje u popisu očitanja, ali ne ulazi u sažetak ni u
+// trend.
 func sVodostajem(ocitanja []models.Reading) []models.Reading {
 	out := make([]models.Reading, 0, len(ocitanja))
 	for _, rd := range ocitanja {
-		if rd.VodostajURacunu() {
+		if rd.VodostajZaGraf() {
 			out = append(out, rd)
 		}
 	}
@@ -323,6 +324,7 @@ func pragoviSada(st models.Station, razina *int) *PragoviSadaJa {
 		out.Note = pragoviBezOcitanj
 		return out
 	}
+	st = st.UsporediviPragovi(*razina)
 	pragovi := upotrebljiviPragovi(st)
 	if len(pragovi) == 0 {
 		out.Note = pragoviBezBroja

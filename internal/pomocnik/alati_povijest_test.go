@@ -183,6 +183,23 @@ func TestGetHistory(t *testing.T) {
 	greskaAlata(t, s, k, "get_history", `{"station":"p-ravnica"}`, lp.greska)
 }
 
+// Kad se očitanja letve ne daju pročitati, uz odgovor get_history stoji
+// unread_note, pa to ne izgleda kao da vodostaja nema; inače ga nema.
+func TestGetHistoryNeprocitanaOcitanja(t *testing.T) {
+	o := novaOkolinaOcitanja(t)
+	lp := &laznaPovijest{pov: PovijestLetve{SadaNapomena: "Očitanja letve sad se ne daju pročitati."}}
+	s := o.servisPovijesti(t, lp)
+	k := izmisljeni("aanic", vodocuvar())
+	out := pozovi[OdgovorPovijesti](t, s, k, "get_history", `{"station":"p-ravnica"}`)
+	if out.UnreadNote != "Očitanja letve sad se ne daju pročitati." || out.Now != nil {
+		t.Errorf("uz nepročitana očitanja: napomena %q, now %+v", out.UnreadNote, out.Now)
+	}
+	lp.pov = izmisljenaPovijest()
+	if out := pozovi[OdgovorPovijesti](t, s, k, "get_history", `{"station":"p-ravnica"}`); out.UnreadNote != "" {
+		t.Errorf("napomena bez greške čitanja: %q", out.UnreadNote)
+	}
+}
+
 // izmisljeniProfil: dvije letve i akumulacija nizvodno, termini sada,
 // +12 h i dan 1
 func izmisljeniProfil() UzduzniProfil {

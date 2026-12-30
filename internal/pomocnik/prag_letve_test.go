@@ -39,6 +39,10 @@ func TestPragLetve(t *testing.T) {
 		{ime: "bez očitanja", st: letva, faza: models.PhaseRegular, napomena: pragoviBezOcitanj},
 		{ime: "akumulacija", st: models.Station{KotaNM: true, Regular: models.Threshold{Cm: new(300)}}, razina: new(9000),
 			faza: models.PhaseRegular, napomena: pragoviKota},
+		{ime: "kota vode i prag u koti", st: models.Station{AkumulacijaRetencija: true, Regular: models.Threshold{Cm: new(21700)}}, razina: new(21638),
+			faza: models.PhaseRegular, prag: new(21700), fali: new(62)},
+		{ime: "vodostaj u cm, a prag u koti", st: models.Station{AkumulacijaRetencija: true, Regular: models.Threshold{Cm: new(21700)}}, razina: new(638),
+			faza: models.PhaseRegular, napomena: nemaPragaStadija},
 	} {
 		t.Run(s.ime, func(t *testing.T) {
 			got := pragLetve(s.st, s.razina, s.faza)

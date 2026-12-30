@@ -15,8 +15,8 @@ import (
 // 30. 11. 2026.): zbroj hladnih dana (FDD) po postajama na Dunavu i Dravi,
 // stanje iz interpretacijske tablice, vjerojatnost leda i ledostaja u tom
 // stanju (zime 1947.–1979.) i poruke za motrenje leda i ledostaj. Kartica
-// postoji u sezoni leda dok ijedna postaja ima zbroj ili je u prognozi
-// hladno. Vide je isti kao i karticu Snijeg u Alpama, i vodočuvar, jer on
+// postoji u sezoni leda kad se na ijednoj postaji zbroj počeo zbrajati ili
+// će početi u prognozi. Vide je isti kao i karticu Snijeg u Alpama, i vodočuvar, jer on
 // motri led.
 
 const kLed = "led-na-rijekama"
@@ -55,8 +55,8 @@ type DioTrakeLeda struct {
 	Ocekivano      bool
 }
 
-// karticaLeda je kartica Led na rijekama kad ijedna postaja ima led ili
-// hladnoću u prognozi; bez izvora, izvan sezone ili kad se temperature ne
+// karticaLeda je kartica Led na rijekama kad ijedna postaja ima zbroj
+// hladnih dana, danas ili u prognozi; bez izvora, izvan sezone ili kad se temperature ne
 // daju pročitati kartice nema.
 func (h *DashboardHandler) karticaLeda(vis models.Visibility) (KarticaNaslovne, bool) {
 	if h.izvori.Led == nil {

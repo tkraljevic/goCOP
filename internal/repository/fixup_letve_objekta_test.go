@@ -142,6 +142,23 @@ func TestPrijepisLetavaObjekta(t *testing.T) {
 	}
 }
 
+// Prijepis dodaje vrstu i napomenu, a kota upisana na letvi ostaje kota.
+func TestPrijepisNeMijenjaUpisanuKotu(t *testing.T) {
+	a := novaOkolinaPreko(t, "a")
+	_, err := a.db.Exec(`UPDATE stations SET akumulacija_retencija = 1, zero_datum = 210, zero_datum_system = 'TRST' WHERE id = ?`, a.gornja)
+	nuzno(t, err)
+	rd := ocitanjeObjekta(a.ustava, cmPreko(21638), cmPreko(90))
+	rd.Jedinica, rd.VrstaBiljeske, rd.Note = models.JedinicaM, models.BiljeskaProcjena, "s mosta"
+	nuzno(t, a.repo.Create(context.Background(), rd))
+	letva := idPrekoObjekta(rd.ID, prvaStrana)
+	a.staraLetva(t, letva)
+	nuzno(t, RunFixups(context.Background(), a.db, a.rec))
+	l := a.naPovrsini(t, letva)
+	if l.VrstaBiljeske != models.BiljeskaProcjena || *l.LevelCm != 638 || *l.ZaKnjigu().LevelCm != 21638 || l.Jedinica != models.JedinicaM {
+		t.Errorf("poslije prijepisa: vrsta %q, na letvi %d, upisano %d, jedinica %q", l.VrstaBiljeske, *l.LevelCm, *l.ZaKnjigu().LevelCm, l.Jedinica)
+	}
+}
+
 // Prijepis mijenja vrstu i kvalitetu, a obje idu u arhivu, pa prepisana
 // letva gubi oznaku izdanja na računalu koje prepisuje i na računalu koje
 // prijepis dobije razmjenom: obje je moraju ponovno uložiti. Letva koju

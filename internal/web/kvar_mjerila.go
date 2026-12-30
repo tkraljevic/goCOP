@@ -228,7 +228,7 @@ func (h *ReadingsHandler) upozorenjaMjerila(ctx context.Context, data *ReadingHi
 	data.KvarNeprovjeren = h.kvarNeprovjeren(st)
 	m := h.mjerila()
 	k := stanjeMjerila(ctx, m, st.Code)
-	// ručnu oznaku smije imati i izuzeta letva (elektrana), kad je prognoza čita
+	// ručnu oznaku smije imati i izuzeta letva (elektrana, akumulacija)
 	h.oznakaNaStranici(ctx, data, st, k, s.Cekanje(), time.Now())
 	if m != nil && m.Izuzeta(ctx, st.Code) {
 		return

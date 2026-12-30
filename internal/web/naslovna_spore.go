@@ -444,7 +444,7 @@ func redakIznadPraga(g models.GaugeSummary, prije func(models.GaugeSummary) *int
 // zadnjeg dobrog očitanja, pa uz njega piše iz kojeg.
 func redakLetve(g models.GaugeSummary, prije func(models.GaugeSummary) *int, sad time.Time) RedakKartice {
 	cm, f := *g.Latest.LevelCm, g.FazaUzKvar()
-	r := RedakKartice{Ikona: "minus", Glavno: g.Name, Sporedno: satOcitanja(g.Latest.MeasuredAt, sad), Vrijednost: fmt.Sprintf("%d cm", cm),
+	r := RedakKartice{Ikona: "minus", Glavno: g.Name, Sporedno: satOcitanja(g.Latest.MeasuredAt, sad), Vrijednost: g.Latest.VodostajTekst(),
 		URL: g.URL, Letva: g.StationID, Staro: sad.Sub(g.Latest.MeasuredAt) > StaroOcitanje}
 	if f.InForce() {
 		r.Hitno, r.Oznaka = true, &OznakaRetka{Tekst: f.Label() + dodatakStadija(g.Kvar, sad), Razred: f.PillClass()}
@@ -458,7 +458,7 @@ func redakLetve(g models.GaugeSummary, prije func(models.GaugeSummary) *int, sad
 		r.Sporedno += " · " + g.Kvar.Razlog
 		return r
 	}
-	if p := prije(g); p != nil {
+	if p := prije(g); p != nil && models.JeKota(*p) == models.JeKota(cm) {
 		d := cm - *p
 		r.Sporedno += fmt.Sprintf(" · %+d cm u 24 h", d)
 		r.Ikona = map[bool]string{true: "trending-up", false: "trending-down"}[d >= 0]
@@ -492,7 +492,7 @@ func redakOznacenog(g models.GaugeSummary, sad time.Time) (RedakKartice, bool) {
 		return RedakKartice{}, false
 	}
 	r.Sporedno = satOcitanja(d.MeasuredAt, sad) + " · " + k.Razlog
-	r.Vrijednost, r.Staro = fmt.Sprintf("%d cm", *d.LevelCm), sad.Sub(d.MeasuredAt) > StaroOcitanje
+	r.Vrijednost, r.Staro = d.VodostajTekst(), sad.Sub(d.MeasuredAt) > StaroOcitanje
 	if stadijSeNeZna(k) {
 		r.Sporedno = satOcitanja(d.MeasuredAt, sad) + " · " + k.Dodatak + " · " + k.Razlog
 		return r, true

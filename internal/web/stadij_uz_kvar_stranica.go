@@ -30,6 +30,7 @@ func (h *ReadingsHandler) kvarNaStranici(ctx context.Context, data *ReadingHisto
 		od = sva[n-1].MeasuredAt
 	}
 	k := p.Trenutno(ctx, st, od)
+	data.kvarLetve = k
 	stanja := stanjaNaStranici(k, sva, sad)
 	data.postaviStanjaKvara(stanja)
 	if data.Latest == nil {

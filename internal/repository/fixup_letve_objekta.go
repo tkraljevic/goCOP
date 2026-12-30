@@ -166,6 +166,7 @@ func (r *ReadingRepository) prepisiLetvu(ctx context.Context, tx *sql.Tx, objekt
 		return false, err
 	}
 	o := vodostajNaLetvi(objekt, naLetvi.ID, naLetvi.StationID, naLetvi.LevelCm)
+	o.KotaCm, o.Jedinica = naLetvi.KotaCm, naLetvi.Jedinica
 	if isteOznake(&o, naLetvi) {
 		return false, nil
 	}

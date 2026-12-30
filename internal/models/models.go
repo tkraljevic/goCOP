@@ -44,6 +44,10 @@ const (
 type Threshold struct {
 	Cm  *int   `json:"cm,omitempty"`  // vrijednost u cm na vodomjeru
 	Raw string `json:"raw,omitempty"` // izvorni zapis iz dokumentacije dionice
+
+	// kota je broj iz knjige kad je prag upisan kao kota, a Cm je iz njega
+	// preračunat na letvu (Station.PreracunajPragove)
+	kota *int
 }
 
 // IsUsable govori smije li se prag koristiti za automatski izračun faze obrane
@@ -54,7 +58,7 @@ func (t Threshold) IsUsable() bool {
 // Label vraća zapis praga za prikaz — brojčanu vrijednost ili izvorni tekst
 func (t Threshold) Label() string {
 	if t.Cm != nil {
-		return fmt.Sprintf("%+d cm", *t.Cm)
+		return VodostajSPredznakom(*t.Cm, JeKota(*t.Cm))
 	}
 	if raw := strings.TrimSpace(t.Raw); raw != "" {
 		return raw
@@ -177,6 +181,12 @@ type Station struct {
 	// −500…3000 cm, i to na svim putovima upisa (Odluke (8. 10. 2026.),
 	// pitanje 21).
 	KotaNM bool `json:"kota_nm,omitempty"`
+
+	// AkumulacijaRetencija je oznaka „Akumulacija ili retencija”: vodostaj se
+	// na letvi smije upisati i kao kota vode u m n. J. m. (kota_ili_cm.go).
+	// Novo polje (prosinac 2026.): stariji program ga ne zna, a pri izmjeni ga
+	// čuva (ledger.spojiNepoznata).
+	AkumulacijaRetencija bool `json:"akumulacija_retencija,omitempty"`
 
 	// PrateSektori i PratePodrucja su sektori i branjena područja koji letvu
 	// prate, uz one do kojih se dolazi preko njezinih dionica (dionica →
@@ -407,7 +417,12 @@ type KotaVode struct {
 // nivelira prema reperu u jednom sustavu, a čita kotu izračunatu u drugom,
 // promašuje za tu razliku — a upravo se po toj brojci određuje koliko vreća
 // treba nadvisiti obranu.
+//
+// Vodostaj koji je već kota, jer letva nema nulu u Trstu, ostaje ta kota.
 func (s Station) Kote(vodostajCm int) []KotaVode {
+	if !s.KotaNM && JeKota(vodostajCm) {
+		return []KotaVode{{Kota: float64(vodostajCm) / 100, Sustav: ZeroDatumSystemOld}}
+	}
 	var out []KotaVode
 	if s.ZeroDatumNew != nil {
 		sustav := s.ZeroDatumNewSystem
@@ -439,8 +454,10 @@ func (s Station) HasUsableThresholds() bool {
 //
 // Vraća PhaseUnknown kad postaja nema nijedan prag izražen u centimetrima —
 // radije nego da tišinom prijavi redovno stanje na postaji čiji pragovi nisu
-// strojno čitljivi.
+// strojno čitljivi. Isto vrijedi kad je vodostaj kota, a pragovi su u
+// centimetrima na letvi, ili obrnuto: bez kote nule ne daju se usporediti.
 func (s Station) CalculateDefensePhase(levelCm int) DefensePhase {
+	s = s.UsporediviPragovi(levelCm)
 	if !s.HasUsableThresholds() {
 		return PhaseUnknown
 	}

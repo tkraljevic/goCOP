@@ -437,6 +437,14 @@ func TestMjesecniNiziIzArhiveIOcitanja(t *testing.T) {
 	if err := dodajIzArhive(ctx, probnaArhivaNula(t, nil), models.Station{Code: "primjerovo"}, danNule.AddDate(0, 0, -30), danNule, poSatu); err != nil {
 		t.Errorf("prazna arhiva nije greška: %v", err)
 	}
+	prekinut, prekini := context.WithCancel(ctx)
+	prekini()
+	if err := dodajIzArhive(prekinut, probnaArhivaNula(t, nil), models.Station{Code: "primjerovo"}, danNule.AddDate(0, 0, -30), danNule, poSatu); err == nil {
+		t.Error("prekinuto čitanje arhive mora javiti grešku")
+	}
+	if err := dodajIzArhive(ctx, nil, models.Station{Code: "primjerovo"}, danNule.AddDate(0, 0, -30), danNule, poSatu); err != nil {
+		t.Errorf("računalo bez arhive: %v", err)
+	}
 	if len(poSatu) != 0 {
 		t.Errorf("greška čitanja: %v", poSatu)
 	}

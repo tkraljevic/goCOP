@@ -755,6 +755,7 @@ type PragKota struct {
 	Faza  models.DefensePhase // za boju pilule
 	Naziv string
 	Cm    int
+	Tekst string // prag s jedinicom, „350 cm” ili „112,50 m n. J. m.”
 	Kote  []models.KotaVode
 	Q     *float64 // protok po danas važećoj krivulji; nil kad ga nema
 }
@@ -803,8 +804,12 @@ func pragoviUKotama(st models.Station) []PragKota {
 		if !t.t.IsUsable() {
 			continue
 		}
-		p := PragKota{Faza: t.f, Naziv: t.f.Label(), Cm: *t.t.Cm}
-		if st.ImaKotuNule() {
+		p := PragKota{Faza: t.f, Naziv: t.f.Label(), Cm: *t.t.Cm, Tekst: brojHR(*t.t.Cm) + " cm"}
+		uKoti := models.JeKota(p.Cm)
+		if uKoti {
+			p.Tekst = models.KotaTekst(p.Cm)
+		}
+		if st.ImaKotuNule() && !uKoti {
 			p.Kote = st.Kote(*t.t.Cm)
 		}
 		out = append(out, p)

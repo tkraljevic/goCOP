@@ -30,6 +30,11 @@ type Reading struct {
 	// očitanje ispravljeno po ručnom (IspravakTelemetrije). LevelCm je tada
 	// ispravljena vrijednost; prazno znači da očitanje nije ispravljano.
 	SirovoCm *int `json:"sirovo_cm,omitempty"`
+	// Jedinica je u čemu je vodostaj upisan na akumulaciji i retenciji
+	// (Jedinica*), da obrazac idući put ponudi istu; prazno na ostalim letvama
+	// i u starijim očitanjima. Novo polje (prosinac 2026.): stariji program ga
+	// ne zna, a pri izmjeni ga čuva (ledger.spojiNepoznata).
+	Jedinica string `json:"jedinica,omitempty"`
 
 	// Uz vodostaj se na letvi zna očitati i temperatura vode, a pri
 	// hidrometrijskom mjerenju i protok. Izmjereni protok je mjerenje, za
@@ -99,6 +104,18 @@ type Reading struct {
 	Izdanje   string    `json:"izdanje,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+
+	// KotaCm je vodostaj kakav je u knjizi kad je upisan kao kota (kota_ili_cm.go), a
+	// LevelCm iz njega izveden: vodostaj na letvi kad letva ima kotu nule u
+	// Trstu, inače ista kota. KotaVrijedi kaže da po toj koti ide stadij, jer
+	// letva kotu vodi umjesto vodostaja. Oboje je samo na površini i ne putuje.
+	KotaCm      *int `json:"-"`
+	KotaVrijedi bool `json:"-"`
+	// Jedinica2 i Kota2Cm su jedinica i upisana kota drugog vodostaja u
+	// očitanju objekta (Level2Cm). Oba vodostaja objekta stoje na svojim
+	// letvama, pa se to sprema uz očitanje svoje letve.
+	Jedinica2 string `json:"-"`
+	Kota2Cm   *int   `json:"-"`
 
 	// Izvedeno pri čitanju, ne putuje između čvorova
 	GaugeName string       `json:"-"`
@@ -454,7 +471,7 @@ func (g GaugeSummary) PrethodnoVodostaja() *Reading {
 // Trend je promjena vodostaja prema prethodnom očitanju u cm; nil kad nema usporedbe
 func (g GaugeSummary) Trend() *int {
 	l, p := g.OcitanjeVodostaja(), g.PrethodnoVodostaja()
-	if l == nil || p == nil || l.LevelCm == nil || p.LevelCm == nil {
+	if l == nil || p == nil || l.LevelCm == nil || p.LevelCm == nil || l.JeKota() != p.JeKota() {
 		return nil
 	}
 	d := *l.LevelCm - *p.LevelCm

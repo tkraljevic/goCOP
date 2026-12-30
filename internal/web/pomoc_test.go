@@ -407,7 +407,7 @@ func TestPomocOpisujeIzbornikNaMobitelu(t *testing.T) {
 func TestPomocOpisujeDubinuArhivuLedIZaglavlje(t *testing.T) {
 	h := pomocHTML(t)
 	for _, want := range []string{
-		"razlika između razine vode po zadnjem očitanju i najniže točke snimljenog presjeka",
+		"razlika između razine vode po zadnjem dobrom očitanju i najniže točke snimljenog presjeka",
 		"kasni dan, a na nekim računalima do tjedan dana",
 		"promijeni se za više od 30 cm od dana do dana",
 		"najviši vodostaj zadnjih 30 dana",

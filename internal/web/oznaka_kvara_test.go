@@ -94,14 +94,14 @@ func TestOkvirOznakeKvara(t *testing.T) {
 	p, _, _ := postavaOznake(t, k)
 	stranica := kaoKorisnik(p.mux, http.MethodGet, "/readings/station/"+p.donji.ID.String(), nil, true).Body.String()
 	for _, dio := range []string{"data-oznaka-kvara", "Mjerni uređaj je u kvaru od 15. 12. u 15 h.", "Označio Ana Anić.",
-		"Prognoza ne uzima njegova očitanja.", "Razlog: ne javlja se", "Uređaj se opet mijenja. Ako radi, makni oznaku.",
+		"Program ne uzima njegova očitanja.", "a program opet uzima", "Razlog: ne javlja se", "Uređaj se opet mijenja. Ako radi, makni oznaku.",
 		"/kvar-uredjaja/o1/zatvori", "Uređaj opet radi", "/kvar-uredjaja/o1/obrisi", "Oznaka je pogrešna", "Uređaj nije bio u kvaru? Oznaka se briše"} {
 		if !strings.Contains(stranica, dio) {
 			t.Errorf("stranica nema %q", dio)
 		}
 	}
-	if strings.Contains(stranica, "data-kvar-mjerila") || strings.Contains(stranica, "data-obrazac-kvara") {
-		t.Error("uz oznaku i okvir automatskog kvara ili obrazac")
+	if strings.Contains(stranica, "data-kvar-mjerila") || strings.Contains(strings.ToLower(stranica), "prognoza ne uzima") {
+		t.Error("uz oznaku i okvir automatskog kvara, ili riječ o prognozi koja letvu ne čita")
 	}
 	bezPrava := kaoKorisnik(p.mux, http.MethodGet, "/readings/station/"+p.donji.ID.String(), nil, false).Body.String()
 	if !strings.Contains(bezPrava, "data-oznaka-kvara") || strings.Contains(bezPrava, "Uređaj opet radi") || strings.Contains(bezPrava, "data-oznaka-mijenja") {
@@ -222,7 +222,7 @@ func TestBrisanjeDvijeOtvoreneOznake(t *testing.T) {
 	}
 }
 
-// Gumb „Označi kvar uređaja” je samo na letvi koju prognoza čita, uz pravo;
+// Gumb „Označi kvar uređaja” je na letvi koju prognoza čita, uz pravo;
 // nudi početak kvara koji traje, inače zadnje očitanje.
 func TestObrazacOznakeKvara(t *testing.T) {
 	od := time.Date(2026, 12, 15, 14, 0, 0, 0, time.UTC)
@@ -238,7 +238,7 @@ func TestObrazacOznakeKvara(t *testing.T) {
 		t.Error("obrazac bez prava")
 	}
 	if strings.Contains(kaoKorisnik(p.mux, http.MethodGet, "/readings/station/"+p.srednji.ID.String(), nil, true).Body.String(), "data-obrazac-kvara") {
-		t.Error("obrazac na letvi koju prognoza ne čita")
+		t.Error("obrazac na letvi koju prognoza ne čita i kojoj se očitanja ne preuzimaju")
 	}
 	zadnje := &models.Reading{MeasuredAt: od.Add(45 * time.Minute)}
 	if got := prijedlogPocetka(nil, zadnje, od, time.Time{}); got != "2026-12-15T15:00" {
@@ -264,8 +264,54 @@ func TestObrazacOznakeKvara(t *testing.T) {
 	}
 }
 
+// Kvar se označava na svakoj letvi kojoj se očitanja preuzimaju, i na
+// akumulaciji koju program sam ne provjerava. Prognoza je ne čita, pa poruke
+// govore o programu, a stadij ostaje iz očitanja prije oznake.
+func TestOznakaKvaraNaAkumulaciji(t *testing.T) {
+	kv := &kvaroviZadani{izuzete: map[string]bool{"primjerska-luka": true}}
+	p := novaPostavaStadija(t, kv)
+	p.h.SetOznakeKvara(func() *repository.KvarUredjajaRepository { return p.oznake },
+		func(perms *models.UserPermissions, _ string) (bool, error) {
+			return perms != nil && perms.IsGlobalAdmin, nil
+		})
+	p.mux.HandleFunc("POST /readings/station/{id}/kvar-uredjaja", p.h.OznaciKvarUredjaja)
+	p.mux.HandleFunc("POST /readings/station/{id}/kvar-uredjaja/{kvar}/zatvori", p.h.ZatvoriKvarUredjaja)
+	p.mux.HandleFunc("POST /readings/station/{id}/kvar-uredjaja/{kvar}/obrisi", p.h.ObrisiKvarUredjaja)
+	put := "/readings/station/" + p.luka.ID.String()
+	od := url.Values{"od": {p.sat.Add(-3 * time.Hour).In(models.Zagreb).Format(oblikSata)}}
+	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+"/kvar-uredjaja", od, true)); v != "error" || !strings.Contains(tekst, "ne preuzimaju se") {
+		t.Errorf("letva bez preuzimanja: %s %s", v, tekst)
+	}
+	p.luka.AkumulacijaRetencija, p.luka.JavniUvoz, p.luka.JavniURL = true, true, p.donji.JavniURL
+	if err := p.stanice.UpdateStation(context.Background(), p.luka); err != nil {
+		t.Fatal(err)
+	}
+	if s := kaoKorisnik(p.mux, http.MethodGet, put, nil, true).Body.String(); !strings.Contains(s, "Označi kvar uređaja") {
+		t.Error("nema gumba na letvi koja se preuzima")
+	}
+	v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+"/kvar-uredjaja", od, true))
+	if v != "success" || !strings.HasSuffix(tekst, "Program za stadij obrane, graf i arhivu ne uzima njegova očitanja.") {
+		t.Errorf("oznaka: %s %s", v, tekst)
+	}
+	if pr := p.prikaz(t); pr.trenutak.Slucaj != service.KvarOznacen || !strings.Contains(pr.popis, models.PhaseRegular.Label()) {
+		t.Errorf("stadij mora biti iz očitanja prije oznake: %+v %q", pr.trenutak, pr.popis)
+	}
+	oznake, err := p.oznake.ZaLetvu(context.Background(), p.luka.Code)
+	if err != nil || len(oznake) != 1 {
+		t.Fatalf("oznake %+v %v", oznake, err)
+	}
+	if v, tekst = poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+"/kvar-uredjaja/"+oznake[0].ID+"/zatvori", nil, true)); v != "success" ||
+		tekst != "Oznaka kvara je zatvorena. Program opet uzima očitanja uređaja od sada." {
+		t.Errorf("zatvaranje: %s %s", v, tekst)
+	}
+	if v, tekst = poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+"/kvar-uredjaja/"+oznake[0].ID+"/obrisi", url.Values{"samo": {"1"}}, true)); v != "success" ||
+		tekst != porukaBrisanja(1, "Program") {
+		t.Errorf("brisanje: %s %s", v, tekst)
+	}
+}
+
 // Stavljanje, zatvaranje i brisanje oznake s pravom, uz poruke greške:
-// druga oznaka, letva koju prognoza ne čita, bez prava, bez početka, u
+// druga oznaka, letva kojoj se očitanja ne preuzimaju, bez prava, bez početka, u
 // budućnosti, tuđa ili nepostojeća oznaka. Nakon svake promjene stanje se
 // zaboravlja.
 func TestRadnjeOznakeKvara(t *testing.T) {
@@ -288,9 +334,8 @@ func TestRadnjeOznakeKvara(t *testing.T) {
 		greska   string
 	}{
 		{"druga", put, url.Values{"od": {od}}, true, ", a oznaka još traje. Raniji kvar koji je već prošao označi s „Do kada”."},
-		{"ne čita je prognoza", "/readings/station/" + p.srednji.ID.String() + "/kvar-uredjaja", url.Values{"od": {od}}, true, "prognoza ne čita letvu Srednji Brod"},
+		{"ne preuzima se", "/readings/station/" + p.srednji.ID.String() + "/kvar-uredjaja", url.Values{"od": {od}}, true, "očitanja letve Srednji Brod ne preuzimaju se s mjernog uređaja"},
 		{"bez prava", put, url.Values{"od": {od}}, false, "Nemaš pravo"},
-		{"ni ova", "/readings/station/" + p.donji.ID.String() + "/kvar-uredjaja", nil, true, "prognoza ne čita"},
 		{"zatvaranje bez prava", put + "/" + id + "/zatvori", nil, false, "Nemaš pravo"},
 		{"nepostojeća", put + "/nema/zatvori", nil, true, "nije pronađena"},
 		{"tuđa", "/readings/station/" + p.donji.ID.String() + "/kvar-uredjaja/" + id + "/obrisi", nil, true, "nije pronađena"},
@@ -519,7 +564,7 @@ func TestBrisanjeOznakeKojuPokrivaDruga(t *testing.T) {
 	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+x.ID+"/obrisi", url.Values{"samo": {"1"}}, true)); v != "success" || tekst != "Oznaka kvara je obrisana kao pogrešna." {
 		t.Errorf("brisanje oznake koju druga pokriva: %s %s", v, tekst)
 	}
-	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+y+"/obrisi", url.Values{"samo": {"1"}}, true)); v != "success" || tekst != porukaBrisanja(1) {
+	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+y+"/obrisi", url.Values{"samo": {"1"}}, true)); v != "success" || tekst != porukaBrisanja(1, "Prognoza") {
 		t.Errorf("brisanje zadnje: %s %s", v, tekst)
 	}
 	// Gumb u okviru: zatvorena oznaka i dalje pokriva sat u kojem počinje
@@ -561,11 +606,11 @@ func TestBrisanjeOznakeKojuPokrivaDruga(t *testing.T) {
 			t.Errorf("%s: pokriva %v", s.ime, !s.jos)
 		}
 	}
-	if porukaJedne(nil, nil, sada) != porukaBrisanja(1) {
+	if porukaJedne(nil, nil, sada, "Prognoza") != porukaBrisanja(1, "Prognoza") {
 		t.Error("poruka bez obrisane oznake")
 	}
 	dvije := []models.KvarUredjaja{zatvorena, {Od: sat(-3)}, {Od: sat(-2)}}
-	if porukaOkvira(2, dvije, sada) != "Sve otvorene oznake kvara (2) obrisane su kao pogrešne." || porukaOkvira(2, dvije[2:], sada) != porukaBrisanja(2) {
+	if porukaOkvira(2, dvije, sada, "Prognoza") != "Sve otvorene oznake kvara (2) obrisane su kao pogrešne." || porukaOkvira(2, dvije[2:], sada, "Prognoza") != porukaBrisanja(2, "Prognoza") {
 		t.Error("poruka okvira za dvije otvorene")
 	}
 }

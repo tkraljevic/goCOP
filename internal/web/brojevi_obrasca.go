@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"regexp"
 	"slices"
@@ -68,22 +69,59 @@ func (p *provjeraBrojeva) centimetri(polje, upisano string) {
 	p.dodaj(polje, upisano, "a treba cijeli broj centimetara, npr. 350")
 }
 
-// reMetriNadMorem prepoznaje kotu upisanu u polje praga: „206,30 m n. m.”,
-// „206,30 mnm”, „206,30 m”
-var reMetriNadMorem = regexp.MustCompile(`(?i)[0-9]\s*m(\s*\.?\s*n|\s*$)`)
+// reBrojPraga je broj praga s jedinicom ili bez nje: „350”, „350 cm”,
+// „112,50”, „112,50 m n. J. m.”, „112,50 mnm”
+var reBrojPraga = regexp.MustCompile(`(?i)^([-+−]?[\d.,\s]*\d)\s*(cm|m|m\s*\.?\s*n.*)?$`)
 
-// prag provjerava prag obrane. Prag koji je već tako zapisan, npr. uputa iz
-// Plana, ostaje dok ga nitko ne promijeni.
-func (p *provjeraBrojeva) prag(polje, upisano string, spremljeno models.Threshold) {
-	upisano = strings.TrimSpace(upisano)
-	switch {
-	case upisano == "" || centimetriIzUnosa(upisano) != nil || spremljeno.Cm == nil && upisano == strings.TrimSpace(spremljeno.Raw):
-	case spremljeno.Cm != nil && pocinjeBrojem(upisano, *spremljeno.Cm):
-	case reMetriNadMorem.MatchString(upisano):
-		p.dodaj(polje, upisano, "a to su metri nad morem. Prag se uspoređuje s vodostajem na letvi, pa po koti nema stadija obrane: upiši prag u centimetrima na letvi, npr. 350")
-	default:
-		p.dodaj(polje, upisano, "a prag je cijeli broj centimetara na letvi, npr. 350")
+// brojPraga čita broj upisan u polje praga. uMetrima je broj s oznakom metara
+// ili s decimalama; ok je false kad u polju nije samo broj.
+func brojPraga(upisano string) (v float64, uMetrima, ok bool) {
+	m := reBrojPraga.FindStringSubmatch(strings.TrimSpace(upisano))
+	if m == nil {
+		return 0, false, false
 	}
+	v, ok = parseBroj(m[1])
+	jedinica := strings.ToLower(m[2])
+	return v, strings.HasPrefix(jedinica, "m") || jedinica == "" && decimalaU(m[1]) > 0, ok
+}
+
+// prag provjerava prag obrane letve st. Prag koji je već tako zapisan, npr.
+// uputa iz Plana, ostaje dok ga nitko ne promijeni.
+func (p *provjeraBrojeva) prag(polje, upisano string, spremljeno models.Threshold, st models.Station) {
+	upisano = strings.TrimSpace(upisano)
+	if upisano == "" || vecSpremljenPrag(upisano, spremljeno) {
+		return
+	}
+	if greska := greskaPraga(upisano, st); greska != "" {
+		p.dodaj(polje, upisano, greska)
+	}
+}
+
+// vecSpremljenPrag javlja da u polju piše prag koji letva već ima
+func vecSpremljenPrag(upisano string, spremljeno models.Threshold) bool {
+	if upisano == strings.TrimSpace(spremljeno.ZaPolje()) {
+		return true
+	}
+	if spremljeno.Cm == nil {
+		return false
+	}
+	v, uMetrima, ok := brojPraga(upisano)
+	return pocinjePragom(upisano, spremljeno) || ok && !uMetrima && v == float64(*spremljeno.Cm)
+}
+
+// greskaPraga kaže zašto se upisano ne prima kao prag; prazno kad je u redu
+func greskaPraga(upisano string, st models.Station) string {
+	v, uMetrima, ok := brojPraga(upisano)
+	switch {
+	case !ok && st.PragUKoti():
+		return "a prag je broj centimetara na letvi, npr. 350, ili kota vode u " + models.JedinicaKote + ", npr. 112,50"
+	case !ok || !uMetrima && v != math.Trunc(v):
+		return "a prag je cijeli broj centimetara na letvi, npr. 350"
+	}
+	if _, err := st.PragIzUnosa(v, uMetrima); err != nil {
+		return err.Error()
+	}
+	return ""
 }
 
 // stacionaza provjerava polje ili tekst s kilometrom koji čita hydro. Zapis
@@ -156,10 +194,12 @@ func (f stationForm) provjeriBrojeve(stara *models.Station) error {
 		f.provjeriHistorijat(p)
 	}
 	p.stacionaza("Stacionaža", f.Stationing, stara.Stationing)
-	p.prag("Pripremno stanje (P)", f.Prep, stara.Prep)
-	p.prag("Redovna obrana (R)", f.Regular, stara.Regular)
-	p.prag("Izvanredna obrana (I)", f.Emergency, stara.Emergency)
-	p.prag("Izvanredno stanje (IS)", f.State, stara.State)
+	st := *stara
+	f.primijeniNulu(&st)
+	p.prag("Pripremno stanje (P)", f.Prep, stara.Prep, st)
+	p.prag("Redovna obrana (R)", f.Regular, stara.Regular, st)
+	p.prag("Izvanredna obrana (I)", f.Emergency, stara.Emergency, st)
+	p.prag("Izvanredno stanje (IS)", f.State, stara.State, st)
 	p.broj("Kota „0”, HVRS71", f.ZeroDatumNew)
 	p.broj("Kota „0”, Trst", f.ZeroDatum)
 	p.broj("Kota „0”, Baltička", f.ZeroDatumBaltic)

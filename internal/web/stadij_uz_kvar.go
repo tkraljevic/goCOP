@@ -53,7 +53,7 @@ func dodatakStadija(k *models.StadijUzKvar, sad time.Time) string {
 	}
 	var s string
 	if k.Dobro != nil && k.Dobro.LevelCm != nil {
-		s = fmt.Sprintf(" (iz očitanja %s, %d cm)", satDobrog(k.Dobro.MeasuredAt, sad), *k.Dobro.LevelCm)
+		s = fmt.Sprintf(" (iz očitanja %s, %s)", satDobrog(k.Dobro.MeasuredAt, sad), k.Dobro.VodostajTekst())
 	}
 	if k.Dodatak != "" {
 		s += " · " + k.Dodatak

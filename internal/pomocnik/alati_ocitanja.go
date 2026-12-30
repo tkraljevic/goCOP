@@ -115,6 +115,9 @@ type OdgovorOcitanja struct {
 	Readings        []OcitanjeJa `json:"readings"`
 	Note            string       `json:"note,omitempty"` // napomena uz prazan, skraćen ili kvarom okrnjen popis
 	kvarNeprovjeren bool
+	// arhivirano javlja da razdoblje počinje prije nego što baza sigurno drži
+	// sva očitanja, pa ih dio može biti samo u arhivi
+	arhivirano bool
 }
 
 // SazetakJa je ono što model inače računa iz redaka, izračunato iz svih
@@ -190,6 +193,7 @@ func bezKvaraSazetka(ocitanja []models.Reading, k service.KvarLetve) (dobra []mo
 type OcitanjeJa struct {
 	At          time.Time `json:"at"`
 	LevelCm     *int      `json:"level_cm,omitempty"`
+	ElevationM  *float64  `json:"elevation_m,omitempty"` // kota vode, na letvi bez kote nule
 	Level2Cm    *int      `json:"level2_cm,omitempty"`
 	DeviceCm    *int      `json:"device_cm,omitempty"`
 	Correction  string    `json:"correction,omitempty"`
@@ -211,6 +215,10 @@ type OcitanjeJa struct {
 	Ice string `json:"ice,omitempty"`
 }
 
+// danaUBazi je koliko dana baza sigurno drži sva očitanja. Starija javna
+// očitanja program briše čim ih preuzme arhiva, a ovaj alat arhivu ne čita.
+const danaUBazi = 90
+
 // getReadings: očitanja letve za razdoblje, kao stranica letve
 func (iz IzvoriOcitanja) getReadings(ctx context.Context, _ Korisnik, ulaz json.RawMessage) (any, error) {
 	var u upitOcitanja
@@ -230,7 +238,7 @@ func (iz IzvoriOcitanja) getReadings(ctx context.Context, _ Korisnik, ulaz json.
 		return nil, err
 	}
 	out := OdgovorOcitanja{Station: letvaKratko(*st), From: od.In(models.Zagreb), To: do.In(models.Zagreb),
-		Total: len(sva), Readings: []OcitanjeJa{}}
+		Total: len(sva), Readings: []OcitanjeJa{}, arhivirano: od.Before(iz.Sat().AddDate(0, 0, -danaUBazi))}
 	k, bez := iz.kvarLetveZa(ctx, st, od)
 	out.Summary, out.FaultExcluded, out.kvarNeprovjeren = sazetakOcitanja(sva, k)
 	for _, rd := range sva[:min(len(sva), u.granica())] {
@@ -283,14 +291,25 @@ func napomenaOcitanja(out OdgovorOcitanja) string {
 	if s := napomenaSkupaOcitanja(out); s != "" {
 		dijelovi = append(dijelovi, s)
 	}
+	if out.arhivirano && out.Total > 0 {
+		dijelovi = append(dijelovi, "Popis može biti nepotpun: "+starijeUArhivi(out.Station))
+	}
 	if s := napomenaKvaraSazetka(out); s != "" {
 		dijelovi = append(dijelovi, s)
 	}
 	return strings.Join(dijelovi, " ")
 }
 
+// starijeUArhivi kaže gdje su očitanja koja baza više ne drži
+func starijeUArhivi(l LetvaKratko) string {
+	return fmt.Sprintf("očitanja starija od %d dana su u arhivi, koju ovaj alat ne čita. Najviše i najniže vodostaje i valove daje get_history, a korisnika uputi na historijat letve: /stations/%s/historijat.", danaUBazi, l.ID)
+}
+
 // napomenaSkupaOcitanja je napomena o praznom ili skraćenom popisu očitanja.
 func napomenaSkupaOcitanja(out OdgovorOcitanja) string {
+	if out.Total == 0 && out.arhivirano {
+		return "U bazi za to razdoblje nema očitanja, ali to ne znači da podataka nema: " + starijeUArhivi(out.Station) + " Isti upit ne ponavljaj."
+	}
 	if !out.Truncated {
 		return napomenaPraznog(out.Total, "proširi razdoblje (najviše 31 dan)")
 	}
@@ -433,7 +452,7 @@ func letvaKratko(st models.Station) LetvaKratko {
 
 // ocitanjeJa je očitanje za odgovor, sa stadijem po pragovima letve
 func (iz IzvoriOcitanja) ocitanjeJa(st *models.Station, rd models.Reading) OcitanjeJa {
-	o := OcitanjeJa{At: rd.LocalTime(), LevelCm: rd.LevelCm, Level2Cm: rd.Level2Cm, DeviceCm: rd.SirovoCm,
+	o := OcitanjeJa{At: rd.LocalTime(), LevelCm: rd.LevelCm, ElevationM: rd.KotaVode(), Level2Cm: rd.Level2Cm, DeviceCm: rd.SirovoCm,
 		Correction: rd.OpisIspravka(st.Umjerenje()), TempC: rd.TempC, RainMm: rd.RainMm,
 		Source: vrstaIzvora(rd), Origin: rd.OriginLabel(), Quality: models.QualityLabel(rd.Quality),
 		DerivedFrom: rd.DerivedFrom, Observer: rd.Observer, Note: rd.Note, Ice: rd.OpisLeda()}
@@ -543,6 +562,8 @@ type OdgovorZadnjih struct {
 type ZadnjeJa struct {
 	LetvaKratko
 	LevelCm *int `json:"level_cm,omitempty"`
+	// ElevationM je kota vode, kad je letva vodi jer nema kote nule
+	ElevationM *float64 `json:"elevation_m,omitempty"`
 	// FlowM3s i FlowHow su protok letve koja vodostaj ne javlja (strane
 	// letve koje daju samo protok, istjecanje elektrane); uz vodostaj ih
 	// nema, da popis ostane kratak
@@ -633,7 +654,7 @@ func (iz IzvoriOcitanja) getLatestReadings(ctx context.Context, _ Korisnik, ulaz
 func zadnjeJa(l letvaUzSazetak, sad time.Time) ZadnjeJa {
 	rd := *l.g.Latest
 	sati, kasni, upitno := starostOcitanja(rd.MeasuredAt, sad)
-	z := ZadnjeJa{LetvaKratko: letvaKratko(l.st), LevelCm: rd.LevelCm, Ice: rd.OpisLeda(), At: rd.LocalTime(),
+	z := ZadnjeJa{LetvaKratko: letvaKratko(l.st), LevelCm: rd.LevelCm, ElevationM: rd.KotaVode(), Ice: rd.OpisLeda(), At: rd.LocalTime(),
 		AgeHours: sati, Stale: kasni, TimeNote: upitno, Source: vrstaIzvora(rd),
 		Origin: rd.OriginLabel(), Quality: models.QualityLabel(rd.Quality), ChangeCm: l.g.Trend(), Threshold: dosegnutiPrag(l.g.Phase)}
 	if rd.LevelCm == nil && rd.FlowM3s != nil {
@@ -661,7 +682,7 @@ func (iz IzvoriOcitanja) zadnjeUzKvar(ctx context.Context, l letvaUzSazetak, sad
 	if oznacen {
 		z.oznacen, z.ChangeCm, z.FlowM3s, z.FlowHow = true, nil, nil, ""
 		if k.Dobro == nil {
-			z.LevelCm = nil
+			z.LevelCm, z.ElevationM = nil, nil
 		}
 	}
 	return z

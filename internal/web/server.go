@@ -29,6 +29,7 @@ import (
 	"gocop/internal/led"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/obracun"
 	"gocop/internal/peers"
 	"gocop/internal/poslovi"
 	"gocop/internal/potrosnja"
@@ -474,7 +475,8 @@ func templateFuncs() template.FuncMap {
 		// protok zaokružen kao u alatima (brojProtoka); prazno bez protoka
 		"brojProtoka": protokUPredlosku,
 		// pragovi letve u popisu postaja: „120 · 200 · 250 · —”
-		"pragoviPopisa": pragoviPopisa,
+		"pragoviPopisa":  pragoviPopisa,
+		"pragSJedinicom": func(cm int) string { return models.VodostajSPredznakom(cm, models.JeKota(cm)) },
 		// „Nije ucrtano” na popisu vodotoka vodi na Kartu
 		"kartaNeucrtaneVode": kartaNeucrtaneVode,
 		// vrijednost iz pokazivača, za predloške koje zanima broj a ne oblik
@@ -524,6 +526,7 @@ func templateFuncs() template.FuncMap {
 		"readingSource":    models.ReadingSourceLabel,
 		"structureState":   models.StructureStateLabel,
 		"gateLabel":        models.GateLabel,
+		"natpisJedinice":   NatpisJedinice,
 		"localTime":        func(t time.Time) time.Time { return t.In(models.Zagreb) },
 		"vrijemeLista":     vrijemeLista,
 		// Arhiva od sada drži pravi UTC, pa se pri ispisu pretvara u zagrebačko
@@ -576,10 +579,7 @@ func templateFuncs() template.FuncMap {
 				template.HTMLEscapeString(name) + `"/></svg>`)
 		},
 		"thresholdInput": func(t models.Threshold) string {
-			if t.Cm != nil {
-				return fmt.Sprintf("%+d", *t.Cm)
-			}
-			return t.Raw
+			return t.ZaPolje()
 		},
 		"derefInt": func(i *int) string {
 			if i == nil {
@@ -774,6 +774,8 @@ func (s *Server) setupRoutes() {
 		return sek
 	})
 	stationsH.SetUstroj(s.ustroj)
+	stationsH.SetJutarnji(func() SitoIzvoza { return s.sitoIzvoza }, s.oznakeKvaraLetve,
+		func(ctx context.Context) (obracun.Kalendar, error) { return s.obracunService.Kalendar(ctx) }, s.maticniObjekti)
 	watercoursesH := NewWatercoursesHandler(s.watercourseService, s.sectionService, s.templates["watercourses.html"])
 	structuresH := NewStructuresHandler(s.structureService, s.stationService, s.sectionService, s.userService,
 		s.templates["structures.html"], s.templates["structure_detail.html"], s.templates["structure_form.html"])
@@ -1251,6 +1253,7 @@ func (s *Server) setupRoutes() {
 
 	// Registar vodomjernih postaja
 	s.mux.Handle("GET /stations", s.authMiddleware(http.HandlerFunc(stationsH.ShowStations)))
+	s.mux.Handle("GET /stations/jutarnji.xlsx", s.authMiddleware(http.HandlerFunc(stationsH.JutarnjiXLSX)))
 	s.mux.Handle("GET /stations/new", s.authMiddleware(http.HandlerFunc(stationsH.ShowStationForm)))
 	s.mux.Handle("GET /stations/{id}", s.authMiddleware(http.HandlerFunc(stationsH.ShowStation)))
 	s.mux.Handle("GET /stations/{id}/historijat", s.authMiddleware(http.HandlerFunc(stationsH.HistorijatLetve)))

@@ -29,12 +29,12 @@ func TestSadaMjerenjem(t *testing.T) {
 		izmjereno, natpisRc string
 		bez                 string
 	}{
-		{"kasni sat", []int{58}, []time.Duration{time.Hour}, 58, true, false, "izmjereno u 06:00", "izračunato za 07:00: 94 cm", ""},
+		{"kasni sat", []int{58}, []time.Duration{time.Hour}, 58, true, false, "ručno očitanje u 06:00", "izračunato za 07:00: 94 cm", ""},
 		{"izmjereno u satu izdanja", []int{58, 94}, []time.Duration{time.Hour, 10 * time.Minute}, 94, false, true, "", "", ""},
 		{"u satu izdanja, a lanac drugo", []int{94, 58}, []time.Duration{time.Hour, 10 * time.Minute}, 58, true, false, "", "izračunato za 07:00: 94 cm", ""},
 		{"u satu izdanja, dva centimetra niže", []int{94, 92}, []time.Duration{time.Hour, 10 * time.Minute}, 92, true, false, "", "izračunato za 07:00: 94 cm", ""},
-		{"vrh drži zadnje mjerenje", []int{94}, []time.Duration{2 * time.Hour}, 94, false, true, "izmjereno u 05:00", "", ""},
-		{"jučer navečer", []int{60}, []time.Duration{10 * time.Hour}, 60, true, false, "izmjereno 22. 9. u 21:00", "izračunato za 07:00: 94 cm", ""},
+		{"vrh drži zadnje mjerenje", []int{94}, []time.Duration{2 * time.Hour}, 94, false, true, "ručno očitanje u 05:00", "", ""},
+		{"jučer navečer", []int{60}, []time.Duration{10 * time.Hour}, 60, true, false, "ručno očitanje 22. 9. u 21:00", "izračunato za 07:00: 94 cm", ""},
 		{"starije od dana", []int{60}, []time.Duration{25 * time.Hour}, 94, false, true, "", "", BezMjerenja24h},
 		{"bez očitanja", nil, nil, 94, false, true, "", "", BezMjerenja24h},
 	}
@@ -96,6 +96,15 @@ func TestNapomenaSada(t *testing.T) {
 	want = "\nPrognoza polazi od očitanja mjernog uređaja, a ne od mjerenja, za letve: Izmišljena Greda (mjerni uređaj je u kvaru)."
 	if s != want {
 		t.Errorf("polazi od uređaja: %q", s)
+	}
+	// uređaj je u kvaru, a prognoza ide od ručnog očitanja, i kad je ono iz
+	// sata izdanja
+	s = napomenaSada([]LetvaPrognoze{{Naziv: "Donji Potok", SadaIzmjereno: "ručno očitanje u 05:20",
+		SadaIzracunato: "izračunato za 07:00: 94 cm", SadaStanjeUredjaja: "mjerni uređaj je u kvaru od 20. 9. u 0 h"}})
+	want = "\nVrijednosti mjernog uređaja prognoza ne uzima, pa je u retku „Sada” zadnje dobro očitanje. " +
+		"Donji Potok: ručno očitanje u 05:20, izračunato za 07:00: 94 cm, mjerni uređaj je u kvaru od 20. 9. u 0 h."
+	if s != want {
+		t.Errorf("uređaj u kvaru: %q", s)
 	}
 }
 

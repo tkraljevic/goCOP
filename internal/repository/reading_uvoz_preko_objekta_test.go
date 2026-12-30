@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 	"strings"
@@ -252,7 +253,9 @@ func TestPrekinutaSerijaNeOstavljaNista(t *testing.T) {
 		defer prekini()
 		return o.repo.uveziRedak(ctx, s, rd)
 	})
-	if n != 0 || !errors.Is(err, context.Canceled) {
+	// database/sql transakciju prekinutog konteksta poništi sam; stigne li to
+	// prije potvrde, ona javi ErrTxDone, a ne prekid
+	if n != 0 || !errors.Is(err, context.Canceled) && !errors.Is(err, sql.ErrTxDone) {
 		t.Errorf("upisano %d, %v", n, err)
 	}
 	if n := brojRedaka(t, o.db, `SELECT count(*) FROM readings`); n != 0 {

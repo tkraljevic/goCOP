@@ -12,7 +12,7 @@
       <div class="prag-kartica {{.Faza.PillClass}}">
         <div class="prag-naziv">{{.Naziv}}</div>
         <div class="prag-mjere">
-          <span class="threshold-pill {{.Faza.PillClass}}">{{brojHR .Cm}} cm</span>
+          <span class="threshold-pill {{.Faza.PillClass}}">{{.Tekst}}</span>
           {{if .Q}}<span class="threshold-pill {{.Faza.PillClass}} protok">{{brojProtoka .Q}} m³/s</span>{{end}}
         </div>
         {{/* Kota vodne plohe na pragu: s njom se prag uspoređuje s krunom
@@ -22,7 +22,7 @@
       {{end}}
     </div>
     {{if not .Station.HasUsableThresholds}}
-    <p class="page-desc mt-1 mb-0">Nijedan prag nije upisan u centimetrima, pa se
+    <p class="page-desc mt-1 mb-0">Nijedan prag nije upisan brojem, pa se
       stadij obrane za ovu letvu ne računa automatski.</p>
     {{end}}
 

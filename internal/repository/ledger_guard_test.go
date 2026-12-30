@@ -98,7 +98,9 @@ func samoOznakaIzdanja(code string, upisa int) bool {
 // test ne gleda. Ostale datoteke primjene (apply.go, apply_akti.go,
 // apply_obracun.go, apply_mreza.go) u te tablice ne pišu i test ih gleda kao
 // svaku drugu datoteku. Skupina koja počne pisati u sinkroniziranu tablicu
-// ide na ovaj popis, a datoteka koja prestane, s njega.
+// ide na ovaj popis, a datoteka koja prestane, s njega. reading_kota.go je
+// ovdje jer površinu računa iz broja koji je već u knjizi (kota_cm): nova
+// kota nule mijenja prikaz vodostaja, a ne upisano.
 var datotekePrimjene = map[string]bool{
 	"apply_organizacija.go": true,
 	"apply_dodjelitelj.go":  true,
@@ -106,4 +108,5 @@ var datotekePrimjene = map[string]bool{
 	"apply_hidrologija.go":  true,
 	"apply_dnevnik.go":      true,
 	"apply_propisi.go":      true,
+	"reading_kota.go":       true,
 }

@@ -21,10 +21,10 @@ const EntityReadings = "readings"
 const readingColumns = `id, station_id, structure_id, measured_at, level_cm, level2_cm, temp_c, flow_m3s, temp_note, flow_method, flow_note, source, origin, source_ref,
 	quality, derived_from, method,
 	observer, user_id, structure_state, gate, gate_pct, ag_hours_1, ag_hours_2, ag_hours_3, note, vrsta_biljeske, izdanje,
-	created_at, updated_at, sirovo_cm, rain_mm, preko_objekta, led, led_posto, ag_hours_dalje`
+	created_at, updated_at, sirovo_cm, rain_mm, preko_objekta, led, led_posto, ag_hours_dalje, jedinica, kota_cm, kota_vrijedi`
 
 // readingMjesta su upitnici za readingColumns
-const readingMjesta = `?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?`
+const readingMjesta = `?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?`
 
 // ReadingRepository čuva očitanja vodostaja. Svaki upis ostavlja verziju u
 // knjizi — i uvoz, jer uvoz radi jedan čvor, a očitanja trebaju svi.
@@ -65,18 +65,20 @@ func readingArgs(rd *models.Reading) []any {
 		rd.Observer, rd.UserID, rd.StructureState, rd.Gate, rd.GatePct,
 		rd.AgHours1, rd.AgHours2, rd.AgHours3, rd.Note, rd.VrstaBiljeske, rd.Izdanje, rd.CreatedAt.UTC(), rd.UpdatedAt.UTC(),
 		rd.SirovoCm, rd.RainMm, rd.PrekoObjekta, rd.Led, rd.LedPosto, satiDaljeUTekst(rd.AgHoursDalje),
+		rd.Jedinica, rd.KotaCm, boolToInt(rd.KotaVrijedi),
 	}
 }
 
 func scanReading(scanner interface{ Scan(...any) error }) (models.Reading, error) {
 	var rd models.Reading
 	var id, satiDalje string
-	var level, level2, gatePct, ag1, ag2, ag3, sirovo, ledPosto sql.NullInt64
+	var level, level2, gatePct, ag1, ag2, ag3, sirovo, ledPosto, kota sql.NullInt64
 	var temp, flow, kisa sql.NullFloat64
 	err := scanner.Scan(&id, &rd.StationID, &rd.StructureID, &rd.MeasuredAt, &level, &level2, &temp, &flow,
 		&rd.TempNote, &rd.FlowMethod, &rd.FlowNote, &rd.Source, &rd.Origin, &rd.SourceRef, &rd.Quality, &rd.DerivedFrom, &rd.Method,
 		&rd.Observer, &rd.UserID, &rd.StructureState, &rd.Gate, &gatePct,
-		&ag1, &ag2, &ag3, &rd.Note, &rd.VrstaBiljeske, &rd.Izdanje, &rd.CreatedAt, &rd.UpdatedAt, &sirovo, &kisa, &rd.PrekoObjekta, &rd.Led, &ledPosto, &satiDalje)
+		&ag1, &ag2, &ag3, &rd.Note, &rd.VrstaBiljeske, &rd.Izdanje, &rd.CreatedAt, &rd.UpdatedAt, &sirovo, &kisa, &rd.PrekoObjekta, &rd.Led, &ledPosto, &satiDalje,
+		&rd.Jedinica, &kota, &rd.KotaVrijedi)
 	if err != nil {
 		return rd, err
 	}
@@ -92,6 +94,7 @@ func scanReading(scanner interface{ Scan(...any) error }) (models.Reading, error
 	rd.FlowM3s = nullFloat(flow)
 	rd.RainMm = nullFloat(kisa)
 	rd.LedPosto = nullInt(ledPosto)
+	rd.KotaCm = nullInt(kota)
 	rd.AgHoursDalje, err = satiDaljeIzTeksta(satiDalje)
 	return rd, err
 }
@@ -300,7 +303,8 @@ func (r *ReadingRepository) ZadnjaZaStadij(ctx context.Context, rd models.Readin
 func (r *ReadingRepository) LetveIznadPragaOd(ctx context.Context, od time.Time) (map[string]bool, error) {
 	ids, err := idsOf(ctx, r.db, `SELECT s.id FROM stations s WHERE EXISTS (SELECT 1 FROM readings r
 		WHERE r.station_id = s.id AND +r.structure_id = '' AND r.measured_at >= ? AND r.level_cm IS NOT NULL
-		AND (r.level_cm >= s.prep_cm OR r.level_cm >= s.regular_cm OR r.level_cm >= s.emergency_cm OR r.level_cm >= s.state_cm)
+		AND (r.level_cm >= `+pragNaLetvi("s.prep_cm")+` OR r.level_cm >= `+pragNaLetvi("s.regular_cm")+`
+			OR r.level_cm >= `+pragNaLetvi("s.emergency_cm")+` OR r.level_cm >= `+pragNaLetvi("s.state_cm")+`)
 		AND `+models.UvjetVodostajaZaStadij("r")+`)`, od.UTC())
 	if err != nil {
 		return nil, err
@@ -506,8 +510,8 @@ func (r *ReadingRepository) ispraviPreuzeto(ctx context.Context, tx *sql.Tx, i m
 	p.M3s = nullFloat(q)
 	p = p.UzVodostaj(krivulje, kad, i.LevelCm, i.PomakCm != 0)
 	if err := pazeciNaArhivu(ctx, tx, i.ID.String(), func() error {
-		_, err := tx.ExecContext(ctx, `UPDATE readings SET level_cm = ?, sirovo_cm = ?, flow_m3s = ?, flow_method = ?, flow_note = ?,
-		updated_at = ? WHERE id = ?`, i.LevelCm, i.SirovoCm, p.M3s, p.Metoda, p.Biljeska, sada, i.ID.String())
+		_, err := tx.ExecContext(ctx, `UPDATE readings SET level_cm = ?1, `+kotaUzVodostaj+`, sirovo_cm = ?2, flow_m3s = ?3, flow_method = ?4, flow_note = ?5,
+		updated_at = ?6 WHERE id = ?7`, i.LevelCm, i.SirovoCm, p.M3s, p.Metoda, p.Biljeska, sada, i.ID.String())
 		return err
 	}); err != nil {
 		return err
@@ -520,9 +524,13 @@ func (r *ReadingRepository) ispraviPreuzeto(ctx context.Context, tx *sql.Tx, i m
 // Kad se promijeni vodostaj ili protok, očitanje gubi oznaku izdanja
 // (pazeciNaArhivu).
 func (r *ReadingRepository) isprazniUTx(ctx context.Context, tx *sql.Tx, rd models.Reading, sada time.Time) error {
+	if err := naPovrsinu(ctx, tx, &rd); err != nil {
+		return err
+	}
 	err := pazeciNaArhivu(ctx, tx, rd.ID.String(), func() error {
-		_, err := tx.ExecContext(ctx, `UPDATE readings SET level_cm = ?, level2_cm = ?, sirovo_cm = ?, flow_m3s = ?, flow_method = ?, flow_note = ?,
-		updated_at = ? WHERE id = ?`, rd.LevelCm, rd.Level2Cm, rd.SirovoCm, rd.FlowM3s, rd.FlowMethod, rd.FlowNote, sada.UTC(), rd.ID.String())
+		_, err := tx.ExecContext(ctx, `UPDATE readings SET level_cm = ?, kota_cm = ?, kota_vrijedi = ?, jedinica = ?, level2_cm = ?, sirovo_cm = ?,
+		flow_m3s = ?, flow_method = ?, flow_note = ?, updated_at = ? WHERE id = ?`, rd.LevelCm, rd.KotaCm, rd.KotaVrijedi, rd.Jedinica, rd.Level2Cm, rd.SirovoCm,
+			rd.FlowM3s, rd.FlowMethod, rd.FlowNote, sada.UTC(), rd.ID.String())
 		return err
 	})
 	if err == nil {
@@ -649,6 +657,9 @@ func (s *serijaUvoza) propusti(ctx context.Context, rd *models.Reading,
 // uveziRedak upisuje jedno očitanje kakvo jest, s verzijom; postojeći
 // identifikator preskače i javlja da nije upisan
 func (r *ReadingRepository) uveziRedak(ctx context.Context, s *serijaUvoza, rd *models.Reading) (bool, error) {
+	if err := naPovrsinu(ctx, s.tx, rd); err != nil {
+		return false, err
+	}
 	res, err := s.stmt.ExecContext(ctx, readingArgs(rd)...)
 	if err != nil {
 		return false, fmt.Errorf("greška pri uvozu očitanja %s: %w", rd.SourceRef, err)
@@ -670,7 +681,7 @@ func (r *ReadingRepository) zabiljeziUvezeno(ctx context.Context, tx *sql.Tx, ra
 	if _, err := tx.ExecContext(ctx, `UPDATE readings SET channel = ? WHERE id = ?`, channel, rd.ID.String()); err != nil {
 		return err
 	}
-	if _, err := r.rec.RecordIn(ctx, tx, channel, EntityReadings, rd.ID.String(), rd); err != nil {
+	if _, err := r.rec.RecordIn(ctx, tx, channel, EntityReadings, rd.ID.String(), rd.ZaKnjigu()); err != nil {
 		return err
 	}
 	if err := r.ponovnoPreuzeto(ctx, tx, rd); err != nil {
@@ -882,9 +893,10 @@ func (r *ReadingRepository) KandidatiKrajnosti(ctx context.Context, stationID st
 	}
 	out := KandidatiKrajnosti{Letva: r.sifraPostaje(ctx, stationID)}
 	od, do := models.RasponVodostaja(models.JeLetvaAkumulacijeHEP(out.Letva))
-	// ručni upis izvan raspona nije kvar mjernog uređaja, pa se ne broji
+	// ručni upis izvan raspona i kota vode iz skupnog unosa nisu kvar mjernog
+	// uređaja, pa se ne broje
 	errIzvan := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM readings
-		WHERE station_id = ? AND level_cm IS NOT NULL AND (level_cm < ? OR level_cm > ?) AND source <> ?`,
+		WHERE station_id = ? AND level_cm IS NOT NULL AND (level_cm < ? OR level_cm > ?) AND source <> ? AND kota_cm IS NULL`,
 		stationID, od, do, models.ReadingSourceManual).Scan(&out.IzvanRaspona)
 	var errVisa, errNiza error
 	out.Najvisa, errVisa = r.kandidatiKrajnosti(ctx, stationID, models.ExtremeMax, "DESC", od, do, n)
@@ -987,8 +999,10 @@ func (r *ReadingRepository) premjestiOcitanje(ctx context.Context, tx *sql.Tx, i
 	if _, err := tx.ExecContext(ctx, `UPDATE readings SET station_id = ?, izdanje = '', updated_at = ? WHERE id = ?`, u, sada, id); err != nil {
 		return err
 	}
-	_, err = r.zabiljeziUTx(ctx, tx, id)
-	return err
+	if _, err = r.zabiljeziUTx(ctx, tx, id); err != nil || rd.KotaCm == nil {
+		return err
+	}
+	return preracunajOcitanja(ctx, tx, u) // nova letva ima svoju kotu nule
 }
 
 // idOcitanjaLetve vraća identifikatore svih očitanja letve

@@ -374,26 +374,66 @@ func (l *Linker) LinkNewGauges(sec, prev *models.Section) {
 			l.veziNoveIPremjestene(p, stari[kljuc], nestali)
 			continue
 		}
-		l.linkGauges(p, noviVodomjeri(p, stari[kljuc], dodani))
+		l.linkGauges(p, bezZatecenih(noviVodomjeri(p, stari[kljuc], dodani), l.zateceniBezVeze(p, prev.Parts)))
 	}
+}
+
+// zateceniBezVeze su, po nazivu, retci bez veze na letvu koje je poddionica
+// p imala prije spremanja, kad joj je promijenjena voda: takav redak nije
+// nov, nego je s njega letva namjerno maknuta. Poddionica se prepoznaje po
+// oznaci (oznakaPoddionice), ne po rednom broju; kad istu oznaku ima više
+// starih poddionica, broje se retci svih, pa se maknuta letva ne vraća.
+func (l *Linker) zateceniBezVeze(p *models.SectionPart, prije []models.SectionPart) map[string]int {
+	oznaka := oznakaPoddionice(*p)
+	out := map[string]int{}
+	for _, s := range prije {
+		if s.WatercourseCode == p.WatercourseCode || oznakaPoddionice(s) != oznaka {
+			continue
+		}
+		for _, g := range s.Gauges {
+			if g.IsGauge() && l.vezaRedka(s, g) == "" {
+				out[strings.TrimSpace(g.StationName)]++
+			}
+		}
+	}
+	return out
+}
+
+// bezZatecenih iz redaka za vezanje izbacuje onoliko redaka svakog naziva
+// koliko ih je zatečeno bez veze (zateceniBezVeze); ostali se vežu.
+func bezZatecenih(gauges []models.GaugeItem, zateceni map[string]int) []models.GaugeItem {
+	var out []models.GaugeItem
+	for _, g := range gauges {
+		ime := strings.TrimSpace(g.StationName)
+		if zateceni[ime] > 0 {
+			zateceni[ime]--
+			continue
+		}
+		out = append(out, g)
+	}
+	return out
 }
 
 // oznakePoddionica su po vodi, redom, oznake njezinih poddionica: obala, opis
 // dijela i kilometri na metar. Po njima se vidi stoji li poddionica na istom
 // mjestu na kojem je bila pri prošlom spremanju.
 func oznakePoddionica(parts []models.SectionPart) map[string][]string {
+	out := map[string][]string{}
+	for _, p := range parts {
+		out[p.WatercourseCode] = append(out[p.WatercourseCode], oznakaPoddionice(p))
+	}
+	return out
+}
+
+// oznakaPoddionice je obala, opis dijela i kilometri poddionice na metar.
+func oznakaPoddionice(p models.SectionPart) string {
 	km := func(v *float64) string {
 		if v == nil {
 			return "-"
 		}
 		return fmt.Sprintf("%.3f", *v)
 	}
-	out := map[string][]string{}
-	for _, p := range parts {
-		out[p.WatercourseCode] = append(out[p.WatercourseCode],
-			strings.Join([]string{p.Bank, strings.TrimSpace(p.Extent), km(p.KmFrom), km(p.KmTo)}, "|"))
-	}
-	return out
+	return strings.Join([]string{p.Bank, strings.TrimSpace(p.Extent), km(p.KmFrom), km(p.KmTo)}, "|")
 }
 
 // istePoddionice javlja da su poddionice jedne vode ostale iste i istim redom.

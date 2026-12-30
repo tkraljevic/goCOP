@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/url"
 	"testing"
 	"time"
 
@@ -29,7 +30,7 @@ func TestVrijemeIzPoljaBezSekundi(t *testing.T) {
 // Safari šalje skrivene sekunde; ručni vodostaj akta ih mora prihvatiti
 func TestRucnoOcitanjeSaSekundama(t *testing.T) {
 	var z service.ZahtjevAkta
-	if err := rucnoOcitanje(&z, "36", "2026-11-24T12:00:23"); err != nil {
+	if err := rucnoOcitanje(&z, nil, url.Values{"vodostaj_rucno": {"36"}, "vodostaj_kad": {"2026-11-24T12:00:23"}}); err != nil {
 		t.Fatal(err)
 	}
 	want := time.Date(2026, 11, 24, 12, 0, 0, 0, models.Zagreb)

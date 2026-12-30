@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -42,22 +43,29 @@ const daniIspravka = 10
 
 // ulazRucnih je ulaz alata record_manual_readings
 type ulazRucnih struct {
-	Station  string `json:"station"`
-	Readings []struct {
-		At string `json:"at"`
-		Cm *int   `json:"cm"`
-	} `json:"readings"`
-	Observer string `json:"observer"`
+	Station  string       `json:"station"`
+	Readings []rucniUlaza `json:"readings"`
+	Observer string       `json:"observer"`
 	PotvrdaUpisa
+}
+
+// rucniUlaza je jedno očitanje iz ulaza: vodostaj u cm ili kota vode
+type rucniUlaza struct {
+	At         string   `json:"at"`
+	Cm         *int     `json:"cm"`
+	ElevationM *float64 `json:"elevation_m"`
 }
 
 // RucnoJa je jedno ručno očitanje u prijedlogu
 type RucnoJa struct {
 	At         time.Time `json:"at"`
 	ManualCm   int       `json:"manual_cm"`
+	ElevationM *float64  `json:"elevation_m,omitempty"` // kad je upisana kota vode
 	DeviceCm   *int      `json:"device_cm,omitempty"`
 	DifferCm   *int      `json:"manual_minus_device_cm,omitempty"`
 	SkipReason string    `json:"reason,omitempty"`
+	jedinica   string    // models.Reading.Jedinica
+	kota       *int      // upisana kota u cm; ona se upisuje, a ManualCm je po njoj vodostaj na letvi
 }
 
 // IspravakUpisaJa je učinak upisa na ispravak mjernog uređaja
@@ -118,14 +126,15 @@ func alatRecordManualReadings(iz IzvoriUpisa) Alat {
 		Opis: "Skupni upis ručnih očitanja vodostaja jedne letve iz poruka mjeritelja ili nadoknada zaostatka, najviše " +
 			"50 u pozivu. Nije za svakodnevno upisivanje: jedno današnje očitanje korisnik upisuje u programu. Prvi " +
 			"poziv ništa ne upisuje, nego vraća prijedlog: što bi se upisalo, što se preskače jer već postoji, razliku " +
-			"prema mjernom uređaju i novi ispravak. Tek kad korisnik potvrdi, pozovi alat s proposal i confirm=true.",
+			"prema mjernom uređaju i novi ispravak. Tek kad korisnik potvrdi, pozovi alat s proposal i confirm=true. " +
+			"Na letvi akumulacije ili retencije umjesto cm možeš poslati kotu vode (elevation_m).",
 		Modul:  models.ModuleReadings,
 		Upis:   true,
 		Ucinak: UpisSamoDodaje,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"station":{"type":"string","description":"Šifra, ime ili identifikator letve."},` +
-			`"readings":{"type":"array","maxItems":50,"description":"Ručna očitanja: vrijeme (naše vrijeme, npr. 2026-12-09 07:00) i vodostaj u centimetrima.",` +
-			`"items":{"type":"object","properties":{"at":{"type":"string"},"cm":{"type":"integer"}},"required":["at","cm"]}},` +
+			`"readings":{"type":"array","maxItems":50,"description":"Ručna očitanja: vrijeme (naše vrijeme, npr. 2026-12-09 07:00) i vodostaj u centimetrima, a na letvi akumulacije ili retencije cm ili elevation_m (kota vode u m n. J. m.).",` +
+			`"items":{"type":"object","properties":{"at":{"type":"string"},"cm":{"type":"integer"},"elevation_m":{"type":"number"}},"required":["at"]}},` +
 			`"observer":{"type":"string","description":"Tko je očitao, kako stoji u poruci. Prazno: korisnik ključa."},` +
 			SvojstvaPotvrde + `},"additionalProperties":false}`),
 		Izvedi: func(ctx context.Context, k Korisnik, ulaz json.RawMessage) (any, error) {
@@ -217,29 +226,70 @@ func (iz IzvoriUpisa) procitajRucna(st *models.Station, u ulazRucnih) ([]RucnoJa
 	out := make([]RucnoJa, 0, len(u.Readings))
 	vidjena := map[time.Time]bool{}
 	for i, r := range u.Readings {
-		if r.Cm == nil {
-			return nil, upita("Očitanje %d nema vodostaj (cm). Ništa nije upisano.", i+1)
-		}
-		t, err := procitajTrenutak(r.At, false)
+		novo, err := procitajRucno(st, i+1, r, sad)
 		if err != nil {
 			return nil, err
 		}
-		t = t.UTC().Truncate(time.Minute)
-		rd := models.Reading{StationID: st.ID.String(), MeasuredAt: t, LevelCm: r.Cm, Source: models.ReadingSourceManual}
-		if o := models.VrijemeIzvanRaspona(t, sad); o != nil {
-			return nil, upitaZbog(o, "Očitanje %d (%s): %s. Ništa nije upisano.", i+1, r.At, bezTocke(o))
-		}
-		if izvan := models.VrijednostiIzvanRaspona(rd, st.KotaNM); len(izvan) > 0 {
-			return nil, upitaZbog(izvan[0], "Očitanje %d (%s): %s. Ništa nije upisano.", i+1, r.At, bezTocke(izvan[0]))
-		}
-		if vidjena[t] {
+		if vidjena[novo.At] {
 			return nil, upita("Vrijeme %s je dvaput u popisu. Ništa nije upisano; pošalji svako vrijeme jednom.", r.At)
 		}
-		vidjena[t] = true
-		out = append(out, RucnoJa{At: t, ManualCm: *r.Cm})
+		vidjena[novo.At] = true
+		out = append(out, novo)
 	}
 	slices.SortFunc(out, func(a, b RucnoJa) int { return a.At.Compare(b.At) })
 	return out, nil
+}
+
+// procitajRucno provjerava jedno očitanje iz ulaza; redni je njegov broj u
+// popisu, za poruku
+func procitajRucno(st *models.Station, redni int, r rucniUlaza, sad time.Time) (RucnoJa, error) {
+	if r.Cm == nil && r.ElevationM == nil {
+		return RucnoJa{}, upita("Očitanje %d nema vodostaj: pošalji cm ili kotu vode (elevation_m). Ništa nije upisano.", redni)
+	}
+	if r.Cm != nil && r.ElevationM != nil {
+		return RucnoJa{}, upita("Očitanje %d ima i cm i elevation_m; pošalji samo ono što piše u poruci. Ništa nije upisano.", redni)
+	}
+	t, err := procitajTrenutak(r.At, false)
+	if err != nil {
+		return RucnoJa{}, err
+	}
+	novo, err := rucnoIzUlaza(st, r.Cm, r.ElevationM)
+	if err != nil {
+		return RucnoJa{}, neispravnoRucno(redni, r.At, err)
+	}
+	novo.At = t.UTC().Truncate(time.Minute)
+	if o := models.VrijemeIzvanRaspona(novo.At, sad); o != nil {
+		return RucnoJa{}, neispravnoRucno(redni, r.At, o)
+	}
+	rd := models.Reading{StationID: st.ID.String(), MeasuredAt: novo.At, LevelCm: &novo.ManualCm, Source: models.ReadingSourceManual}
+	if izvan := st.VrijednostiIzvanRaspona(rd); len(izvan) > 0 {
+		return RucnoJa{}, neispravnoRucno(redni, r.At, izvan[0])
+	}
+	return novo, nil
+}
+
+// neispravnoRucno je greška uz koju piše koje očitanje iz popisa ne valja
+func neispravnoRucno(redni int, kad string, zbog error) error {
+	return upitaZbog(zbog, "Očitanje %d (%s): %s. Ništa nije upisano.", redni, kad, bezTocke(zbog))
+}
+
+// rucnoIzUlaza je jedno očitanje iz ulaza: cm na letvi ili kota vode, uz istu
+// provjeru jedinice kao u obrascu
+func rucnoIzUlaza(st *models.Station, cm *int, kota *float64) (RucnoJa, error) {
+	if kota != nil {
+		// tko piše elevation_m, jedinicu je naveo, pa i 216 vrijedi kao 216,00
+		decimala := 2
+		if math.Abs(*kota*100-math.Round(*kota*100)) > 1e-6 {
+			decimala = 3
+		}
+		v, err := st.RazinaIzUnosa(*kota, decimala, models.JedinicaM)
+		return RucnoJa{ManualCm: st.NaLetvu(v), ElevationM: kota, jedinica: models.JedinicaM, kota: &v}, err
+	}
+	if !st.UpisujeKotu() {
+		return RucnoJa{ManualCm: *cm}, nil
+	}
+	v, err := st.RazinaIzUnosa(float64(*cm), 0, models.JedinicaCm)
+	return RucnoJa{ManualCm: v, jedinica: models.JedinicaCm}, err
 }
 
 // razvrstajRucna dijeli očitanja na nova i ona koja u istoj minuti već
@@ -262,7 +312,7 @@ func (iz IzvoriUpisa) razvrstajRucna(ctx context.Context, st *models.Station, oc
 			preskocena = append(preskocena, r)
 			continue
 		}
-		if cm, ok := uredjajBlizu(postojeca, st.Umjerenje(), r.At); ok {
+		if cm, ok := uredjajBlizu(postojeca, st.Umjerenje(), r.At); ok && models.JeKota(cm) == models.JeKota(r.ManualCm) {
 			razlika := r.ManualCm - cm
 			r.DeviceCm, r.DifferCm = &cm, &razlika
 		}
@@ -319,7 +369,10 @@ func (iz IzvoriUpisa) upisiRucna(ctx context.Context, k Korisnik, oznaka string)
 	out := &UpisRucnihJa{Station: z.Letva.Name, Code: z.Letva.Code, Added: []RucnoJa{}, Skipped: z.Preskocena + len(preskocena)}
 	for _, r := range nove {
 		cm := r.ManualCm
-		rd := &models.Reading{StationID: z.Letva.ID.String(), MeasuredAt: r.At, LevelCm: &cm, Source: models.ReadingSourceManual,
+		if r.kota != nil {
+			cm = *r.kota // vodostaj na letvi izračuna servis, po nuli kakva je pri upisu
+		}
+		rd := &models.Reading{StationID: z.Letva.ID.String(), MeasuredAt: r.At, LevelCm: &cm, Jedinica: r.jedinica, Source: models.ReadingSourceManual,
 			Origin: models.ReadingOriginPomocnik, Observer: z.Observer}
 		if err := iz.Ocitanja.Create(ctx, k.Perms, rd); err != nil {
 			return out, upitaZbog(err, "Očitanje %s nije upisano: %v. Prije njega upisano je %d. Reci korisniku što je upisano, a "+

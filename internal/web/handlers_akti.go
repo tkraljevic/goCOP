@@ -200,8 +200,11 @@ type AktiPageData struct {
 	// TkoMijenjaVodostaj, a SmijeNoviNacrt da mogu sastaviti nov nacrt.
 	PitanjeKvara            string
 	SmijeZamijenitiVodostaj bool
-	TkoMijenjaVodostaj      string
-	SmijeNoviNacrt          bool
+	// RucniVodostaj je polje za rukom upisan vodostaj na letvi koja smije
+	// primiti kotu; na ostalima je prazno, a polje je u cm
+	RucniVodostaj      PoljeVodostaja
+	TkoMijenjaVodostaj string
+	SmijeNoviNacrt     bool
 
 	// špranca
 	Spranca              models.Spranca
@@ -321,6 +324,7 @@ func (h *AktiHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 	data.Unos = unosObrasca(q)
 	data.OznakaObrasca = novaOznakaObrasca(r)
 	h.letvaObrasca(r.Context(), q.Get("station"), &data)
+	data.RucniVodostaj = h.rucniVodostajAkta(r.Context(), data.Station, data.Unos.RucniCm, data.Unos.RucnaJed)
 	pocetneDionice(r.Context(), h.akti(), q.Get("umjesto"), &data)
 	podrucjaSastavljaca(perms, &data)
 	preventivnaObrana(r.Context(), h.akti(), perms, &data)
@@ -596,6 +600,7 @@ type UnosObrasca struct {
 	OcitanjeID   string
 	BezOcitanja  bool   // izabrano je „— bez očitanja —”
 	RucniCm      string // rukom upisan vodostaj i vrijeme (datetime-local)
+	RucnaJed     string // jedinica rukom upisanog vodostaja
 	RucnoKad     string
 	Tendencija   string
 	PrekidaAktID string
@@ -616,7 +621,7 @@ func unosObrasca(q url.Values) UnosObrasca {
 	u.Vracen = true
 	u.Dionice, u.Dijelovi, u.OcitanjeID = append([]string{}, q["dionica"]...), append([]string{}, q["dio"]...), q.Get("ocitanje_id")
 	u.BezOcitanja = u.OcitanjeID == "" && q.Get("bez_ocitanja") == "1"
-	u.Tendencija, u.RucniCm, u.RucnoKad = q.Get("tendencija"), q.Get("vodostaj_rucno"), q.Get("vodostaj_kad")
+	u.Tendencija, u.RucniCm, u.RucnoKad, u.RucnaJed = q.Get("tendencija"), q.Get("vodostaj_rucno"), q.Get("vodostaj_kad"), q.Get("vodostaj_jedinica")
 	return u
 }
 
@@ -773,21 +778,60 @@ func (u UnosObrasca) Ocitanje(id string, zadano bool) bool {
 }
 
 // rucnoOcitanje čita rukom upisan vodostaj i vrijeme iz obrasca; prazan
-// vodostaj znači da se akt poziva na očitanje s automatike
-func rucnoOcitanje(z *service.ZahtjevAkta, cm, kad string) error {
-	cm = strings.TrimSpace(cm)
+// vodostaj znači da se akt poziva na očitanje s automatike. Na letvi st koja
+// smije primiti kotu vodostaj je u odabranoj jedinici.
+func rucnoOcitanje(z *service.ZahtjevAkta, st *models.Station, f url.Values) error {
+	cm := strings.TrimSpace(f.Get("vodostaj_rucno"))
 	if cm == "" {
 		return nil
 	}
-	v, err := strconv.Atoi(strings.TrimSpace(strings.TrimSuffix(cm, "cm")))
+	rd, err := rucnoNaLetvi(st, cm, f.Get("vodostaj_jedinica"))
 	if err != nil {
-		return fmt.Errorf("vodostaj „%s” nije cijeli broj centimetara", cm)
+		return err
 	}
-	z.RucniCm = &v
-	if t, err := vrijemeIzPolja(kad); err == nil {
+	z.RucniCm, z.RucnaKota, z.RucnaJedinica = rd.LevelCm, rd.KotaCm, rd.Jedinica
+	if t, err := vrijemeIzPolja(f.Get("vodostaj_kad")); err == nil {
 		z.RucnoKad = t
 	}
 	return nil
+}
+
+// rucnoNaLetvi je rukom upisan vodostaj na letvi st: vodostaj u cm, a uz njega
+// jedinica i upisana kota kad letva kotu smije primiti
+func rucnoNaLetvi(st *models.Station, upisano, jedinica string) (rd models.Reading, err error) {
+	var v int
+	if st == nil || !st.UpisujeKotu() {
+		if v, err = strconv.Atoi(strings.TrimSpace(strings.TrimSuffix(upisano, "cm"))); err != nil {
+			return rd, fmt.Errorf("vodostaj „%s” nije cijeli broj centimetara", upisano)
+		}
+		return models.Reading{LevelCm: &v}, nil
+	}
+	if v, jedinica, err = vodostajIzUnosa(*st, upisano, jedinica, nil); err != nil {
+		return rd, err
+	}
+	rd = models.Reading{LevelCm: &v, Jedinica: jedinica}
+	rd.NaPovrsinu(*st)
+	return rd, nil
+}
+
+// letvaAkta je letva akta, da se zna u kojoj se jedinici upisuje vodostaj; nil
+// kad je nema ili se ne da pročitati (to javi servis)
+func (h *AktiHandler) letvaAkta(ctx context.Context, id string) *models.Station {
+	if h.ocitanja == nil {
+		return nil
+	}
+	return h.ocitanja.LetveOcitanja(ctx, &models.Reading{StationID: id})[0]
+}
+
+// rucniVodostajAkta je polje za rukom upisan vodostaj na letvi koja smije
+// primiti kotu; prazno za ostale. unos i jedinica su ono što je već upisano.
+func (h *AktiHandler) rucniVodostajAkta(ctx context.Context, st *models.Station, unos, jedinica string) PoljeVodostaja {
+	if st == nil || !st.UpisujeKotu() || h.ocitanja == nil {
+		return PoljeVodostaja{}
+	}
+	p := poljeVodostaja("vodostaj_jedinica", st, nil, jedinica, h.ocitanja.ZadnjaJedinica(ctx, st.ID.String()))
+	p.Polje, p.Natpis, p.Vrijednost = "vodostaj_rucno", "Upiši vodostaj", unos
+	return p
 }
 
 // natragNaObrazac je povratak na obrazac nakon odbijenog nacrta: obrazac
@@ -799,7 +843,7 @@ func natragNaObrazac(r *http.Request, err error) string {
 	if errors.As(err, &p) {
 		q.Set("potvrdi", "vrijedi")
 	}
-	for _, k := range []string{"radnja", "stupanj", "podrucje", "ocitanje_id", "bez_ocitanja", "vodostaj_rucno", "vodostaj_kad", "tendencija", "prekida_akt_id", "prognoza", "napomena", "led", "otvoren"} {
+	for _, k := range []string{"radnja", "stupanj", "podrucje", "ocitanje_id", "bez_ocitanja", "vodostaj_rucno", "vodostaj_jedinica", "vodostaj_kad", "tendencija", "prekida_akt_id", "prognoza", "napomena", "led", "otvoren"} {
 		q.Set(k, r.FormValue(k))
 	}
 	return natragUzOznaku(r, "/akti/novi?"+q.Encode(), err)
@@ -872,7 +916,7 @@ func (h *AktiHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, "/akti/novi", "error", "Neispravan zahtjev")
 		return
 	}
-	z, err := zahtjevIzObrasca(r)
+	z, err := zahtjevIzObrasca(r, h.letvaAkta(r.Context(), r.FormValue("station_id")))
 	var a *models.Akt
 	var vec bool
 	if err == nil {
@@ -885,8 +929,8 @@ func (h *AktiHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 	redirectWith(w, r, "/akti/"+a.ID, "success", h.porukaNovogAkta(r.Context(), perms, u, z, a, vec))
 }
 
-// zahtjevIzObrasca čita zahtjev za nacrt iz poslanog obrasca
-func zahtjevIzObrasca(r *http.Request) (service.ZahtjevAkta, error) {
+// zahtjevIzObrasca čita zahtjev za nacrt iz poslanog obrasca za letvu st
+func zahtjevIzObrasca(r *http.Request, st *models.Station) (service.ZahtjevAkta, error) {
 	z := service.ZahtjevAkta{
 		StationID: r.FormValue("station_id"), Radnja: r.FormValue("radnja"), Stupanj: models.DefensePhase(r.FormValue("stupanj")),
 		Prognoza: r.FormValue("prognoza"), Napomena: r.FormValue("napomena"), Dionice: r.Form["dionica"], Dijelovi: dijeloviIzObrasca(r.Form),
@@ -900,7 +944,7 @@ func zahtjevIzObrasca(r *http.Request) (service.ZahtjevAkta, error) {
 	if err := oznaceneDionice(r.Form); err != nil {
 		return z, err
 	}
-	return z, rucnoOcitanje(&z, r.FormValue("vodostaj_rucno"), r.FormValue("vodostaj_kad"))
+	return z, rucnoOcitanje(&z, st, r.Form)
 }
 
 // oznaceneDionice: obrazac koji je ponudio dionice mora imati barem jednu
@@ -932,12 +976,12 @@ func (h *AktiHandler) upisiRucnoOcitanje(ctx context.Context, perms *models.User
 		return ""
 	}
 	cm := *z.RucniCm
-	rd := &models.Reading{StationID: z.StationID, MeasuredAt: z.RucnoKad.UTC(), LevelCm: &cm, Source: models.ReadingSourceManual,
+	rd := &models.Reading{StationID: z.StationID, MeasuredAt: z.RucnoKad.UTC(), LevelCm: &cm, KotaCm: z.RucnaKota, Jedinica: z.RucnaJedinica, Source: models.ReadingSourceManual,
 		Observer: u.FullName, Note: "upisano uz nacrt akta"}
 	if err := h.ocitanja.Create(ctx, perms, rd); err != nil {
 		return "Vodostaj nije upisan u Očitanja: " + err.Error() + ". "
 	}
-	return fmt.Sprintf("Vodostaj %d cm upisan je i u Očitanja letve. ", cm)
+	return "Vodostaj " + models.VodostajIliKota(cm) + " upisan je i u Očitanja letve. "
 }
 
 func (h *AktiHandler) ucitaj(w http.ResponseWriter, r *http.Request) (*service.AktService, *models.Akt) {

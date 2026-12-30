@@ -94,8 +94,35 @@ func (h *PrognozeHandler) sadaLetve(ctx context.Context, st models.Station, l *P
 		if l.PolaziOdKvara != "" {
 			// lanac polazi od uređaja, ne od ručnog: natpis o ručnom ne vrijedi
 			l.UredjajNeSlaze = ""
+			return
 		}
+		l.StanjeUredjaja = h.stanjeUredjaja(ctx, st, sva, p, *z, izdano)
 	}
+}
+
+// stanjeUredjaja je rečenica uz mjerenje z u „sada” kad vrijednosti mjernog
+// uređaja prognoza ne uzima: pod ručnom oznakom kvara kaže od kada je uređaj u
+// kvaru, a inače zašto očitanja uređaja novija od z nisu uzeta. Prazno kad
+// se uređaj uzima.
+func (h *PrognozeHandler) stanjeUredjaja(ctx context.Context, st models.Station, sva []models.Reading, p *prognoza.Prosijano,
+	z models.Reading, izdano time.Time) string {
+	if p == nil {
+		return ""
+	}
+	if od, ima := p.OznakaKvaraOd(izdano); ima {
+		return BezMjerenjaKvar + " od " + satUpozorenja(od)
+	}
+	x := zadnjeIzbacenoPoslije(sva, p, &z)
+	if x == nil {
+		return ""
+	}
+	switch h.razlogIzbacenog(ctx, st, *x, *p, izdano) {
+	case BezMjerenjaCekaRucno:
+		return BezMjerenjaCekaRucno
+	case BezMjerenjaNeProvjereno:
+		return "kasnije vrijednosti mjernog uređaja sad se ne daju provjeriti"
+	}
+	return "kasnije vrijednosti mjernog uređaja nisu uzete"
 }
 
 // polazakOdKvara upisuje u l zašto lanac polazi od očitanja uređaja iz
@@ -390,7 +417,7 @@ func bezMjerenjaNatpis(l PregledLetve) (naslov, razlog string) {
 // mjerenja. Izračunati broj pamti se samo kad se od mjerenja razlikuje
 // barem za centimetar: vrh lanca koji kasni drži upravo zadnje mjerenje.
 func (l *PregledLetve) uzmiMjerenje(z models.Reading, racun float64, izdano time.Time) {
-	l.SadaKad = z.MeasuredAt
+	l.SadaKad, l.SadaRucno = z.MeasuredAt, z.Source == models.ReadingSourceManual
 	mjereno := float64(*z.LevelCm)
 	razlikuje := math.Abs(racun-mjereno) >= 1
 	if math.Round(z.MeasuredAt.Sub(izdano).Hours()) == 0 && !razlikuje {
@@ -432,18 +459,36 @@ func zadnjeSVodostajem(rs []models.Reading) *models.Reading {
 	return z
 }
 
-// izmjerenoKad je natpis „izmjereno u 18:10” uz „sada” letve koja u satu
-// izdanja nije izmjerena; prazno kad jest ili kad se ne zna. Dan se piše
-// samo kad nije dan izdanja.
+// izmjerenoKad je natpis „izmjereno u 18:10” ili „ručno očitanje u 18:10” uz
+// „sada” letve koja u satu izdanja nije izmjerena; prazno kad jest ili kad se
+// ne zna. Dan se piše samo kad nije dan izdanja.
 func izmjerenoKad(l PregledLetve, izdano time.Time) string {
 	if l.SadaKad.IsZero() || math.Round(l.SadaKad.Sub(izdano).Hours()) == 0 {
 		return ""
 	}
+	return mjerenjeKad(l, izdano)
+}
+
+// mjerenjeKad je kako je i kad mjereno ono što stoji u „sada”.
+func mjerenjeKad(l PregledLetve, izdano time.Time) string {
+	kako := "izmjereno"
+	if l.SadaRucno {
+		kako = "ručno očitanje"
+	}
 	t, iz := l.SadaKad.In(models.Zagreb), izdano.In(models.Zagreb)
 	if t.YearDay() != iz.YearDay() || t.Year() != iz.Year() {
-		return fmt.Sprintf("izmjereno %d. %d. u %s", t.Day(), int(t.Month()), t.Format("15:04"))
+		return fmt.Sprintf("%s %d. %d. u %s", kako, t.Day(), int(t.Month()), t.Format("15:04"))
 	}
-	return "izmjereno u " + t.Format("15:04")
+	return kako + " u " + t.Format("15:04")
+}
+
+// sadaNatpis je izmjerenoKad za karticu. Kad vrijednosti uređaja prognoza ne
+// uzima, piše i uz ručno očitanje iz sata izdanja, da se vidi odakle je broj.
+func sadaNatpis(l PregledLetve, izdano time.Time) string {
+	if l.StanjeUredjaja != "" && l.SadaRucno {
+		return mjerenjeKad(l, izdano)
+	}
+	return izmjerenoKad(l, izdano)
 }
 
 // izracunatoZa je natpis „izračunato za 19:00: 94 cm”: broj koji je lanac
@@ -471,6 +516,9 @@ func izracunatoOblacic(l PregledLetve) string {
 	case BezMjerenjaRazlikaRucno:
 		return pomocnik.RecenicaRazlikaRucno
 	case "":
+		if l.StanjeUredjaja != "" {
+			return "Vrijednosti mjernog uređaja prognoza ne uzima, pa je ovaj broj izračunat iz susjednih letvi."
+		}
 		return "Letva u satu izdanja još nije javila mjerenje. Ovaj broj je izračunat iz letvi uzvodno."
 	}
 	return "Ovaj broj nije izračunat ni izmjeren: dolazi od očitanja mjernog uređaja, a ono nije mjerenje vode. " +
@@ -481,7 +529,8 @@ func izracunatoOblacic(l PregledLetve) string {
 // letve).
 func opisiSada(opisane []LetvaPrognoze, letve []PregledLetve, izdano time.Time) {
 	for i := range opisane {
-		opisane[i].SadaIzmjereno = izmjerenoKad(letve[i], izdano)
+		opisane[i].SadaIzmjereno = sadaNatpis(letve[i], izdano)
+		opisane[i].SadaStanjeUredjaja = letve[i].StanjeUredjaja
 		opisane[i].SadaIzracunato = izracunatoZa(letve[i], izdano)
 		opisane[i].SadaPolazisteV = letve[i].Polaziste
 		opisane[i].SadaIzracunatoOblacic = izracunatoOblacic(letve[i])
@@ -515,15 +564,17 @@ func (l *PregledLetve) zapisiPolaziste(sva []models.Reading, p *prognoza.Prosija
 
 // napomenaSada su rečenice za izvoz: kojim letvama je u retku „Sada” zadnje
 // mjerenje, a ne sat izdanja, kojima ondje stoji broj od kojeg prognoza
-// polazi jer mjerenja nema, i kojima je mjerenje iz sata izdanja, a
-// prognoza polazi od očitanja uređaja.
+// polazi jer mjerenja nema, kojima je mjerenje iz sata izdanja, a prognoza
+// polazi od očitanja uređaja, i kojima prognoza uređaj ne uzima.
 func napomenaSada(letve []LetvaPrognoze) string {
-	var ranije, bez, polazi []string
+	var ranije, bez, polazi, uredjaj []string
 	for _, x := range letve {
 		ime, _ := imeIDrzava(x.Naziv)
 		switch {
 		case x.SadaRazlogDugi != "":
 			bez = append(bez, ime+" ("+x.SadaRazlogDugi+")")
+		case x.SadaStanjeUredjaja != "":
+			uredjaj = append(uredjaj, ime+": "+strings.Join(neprazno(x.SadaIzmjereno, x.SadaIzracunato, x.SadaStanjeUredjaja), ", "))
 		case x.SadaIzmjereno != "":
 			d := ime + ": " + x.SadaIzmjereno
 			if x.SadaIzracunato != "" {
@@ -534,18 +585,16 @@ func napomenaSada(letve []LetvaPrognoze) string {
 			polazi = append(polazi, ime+" ("+x.SadaPolaziOdKvara+")")
 		}
 	}
-	var b strings.Builder
-	if len(ranije) > 0 {
-		b.WriteString("\nU satu izdanja nisu izmjerene sve letve, pa je u retku „Sada” zadnje mjerenje. " +
-			strings.Join(ranije, "; ") + ".")
+	return recenicaPopisa("U satu izdanja nisu izmjerene sve letve, pa je u retku „Sada” zadnje mjerenje. ", ranije) +
+		recenicaPopisa("U retku „Sada” je broj od kojeg prognoza polazi, a ne potvrđeno mjerenje, za letve: ", bez) +
+		recenicaPopisa("Prognoza polazi od očitanja mjernog uređaja, a ne od mjerenja, za letve: ", polazi) +
+		recenicaPopisa("Vrijednosti mjernog uređaja prognoza ne uzima, pa je u retku „Sada” zadnje dobro očitanje. ", uredjaj)
+}
+
+// recenicaPopisa je redak napomene s popisom letava; bez letava ga nema
+func recenicaPopisa(uvod string, letve []string) string {
+	if len(letve) == 0 {
+		return ""
 	}
-	if len(bez) > 0 {
-		b.WriteString("\nU retku „Sada” je broj od kojeg prognoza polazi, a ne potvrđeno mjerenje, za letve: " +
-			strings.Join(bez, "; ") + ".")
-	}
-	if len(polazi) > 0 {
-		b.WriteString("\nPrognoza polazi od očitanja mjernog uređaja, a ne od mjerenja, za letve: " +
-			strings.Join(polazi, "; ") + ".")
-	}
-	return b.String()
+	return "\n" + uvod + strings.Join(letve, "; ") + "."
 }
