@@ -1630,6 +1630,19 @@ Mapu `data/` kopirati često, npr. svaki dan, kako je opisano gore. Paket
 arhive vodostaja (`.cop`) dovoljno je kopirati jednom: svako izdanje paketa
 je nova datoteka, koja se poslije ne mijenja.
 
+### Povrat izgubljene baze
+
+Kad se baza računala izgubi ili pokvari, treba je vratiti iz sigurnosne
+kopije ili iz mape `kopije` i ostaviti uz nju dosadašnji ključ računala.
+Zatim prvo pokrenuti razmjenu, a tek onda na tom računalu opet upisivati.
+Ono što je nakon kopije upisano i razmijenjeno tada se vrati s drugih
+računala.
+
+Nova prazna baza i ponovno uparivanje ne zamjenjuju kopiju. Razmjena donese
+zapise drugih računala, ali ne i račune, dužnosti i ostale zajedničke zapise
+koje je upisalo samo to računalo. Nema ih ni u izvozu s drugog računala, jer
+se izvoze samo zapisi po području i godini, npr. očitanja i dnevnici.
+
 ## 8. Verzije
 
 | faza | verzija | git oznaka | značenje |
