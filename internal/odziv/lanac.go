@@ -3,6 +3,7 @@ package odziv
 import (
 	"fmt"
 	"math"
+	"slices"
 )
 
 // Ulaz je što se zna u satu izdanja.
@@ -16,6 +17,10 @@ type Ulaz struct {
 	// Kisa je prognoza kiše i otopljenog snijega po UTC danima, od dana izdanja,
 	// prije umjeravanja. NaN znači da za taj dan prognoze nema.
 	Kisa map[string][]float64
+
+	// Krivulje protoka traže letve koje model vodi u protoku. Bez njih se
+	// njihove rupe ne mogu popuniti iz druge letve.
+	Krivulje Krivulje
 }
 
 // IzvorVrh se u Izvor piše umjesto imena čvora kad je letva prognozirana regresijom.
@@ -30,12 +35,18 @@ type Ishod struct {
 	Vrijednosti []float64
 	Izvor       []string
 
+	// SutiSat kaže koliko je sati prije izdanja letva zadnji put mjerila (−1 kad
+	// nije nikad), a PolaznaPogreska koliko u prosjeku griješi procjena kojom je
+	// vrijednost u satu izdanja popunjena: nula kad je izmjerena, NaN kad je nema.
+	SutiSat         int
+	PolaznaPogreska float64
+
 	Razlog   string // zašto prognoze nema ili je nepotpuna; prazno kad je cijela
 	Napomena string // što prognozu slabi iako postoji, npr. vrh koji drži zadnju vrijednost
 }
 
-// Racunaj daje prognozu vrhova, pa svih letava lanca niz rijeku. Rezervni
-// čvorovi i popuna rupa ovdje se još ne koriste.
+// Racunaj daje prognozu vrhova, pa svih letava lanca niz rijeku. Najprije se niz
+// rijeku popune rupe u prošlosti, a zatim se istim redom računa budućnost.
 func (m *Model) Racunaj(u Ulaz) ([]Ishod, error) {
 	if m.neRacuna != nil {
 		return nil, m.neRacuna
@@ -43,6 +54,12 @@ func (m *Model) Racunaj(u Ulaz) ([]Ishod, error) {
 	r, err := m.noviRacun(u)
 	if err != nil {
 		return nil, err
+	}
+	for _, v := range m.p.Vrhovi {
+		r.popuniVrh(v.Letva)
+	}
+	for _, k := range m.red {
+		r.prati(k)
 	}
 	ishodi := make([]Ishod, 0, len(m.p.Vrhovi)+len(m.red))
 	for _, v := range m.p.Vrhovi {
@@ -61,16 +78,23 @@ type racun struct {
 	n       int                  // sati u nizovima; izdanje je zadnji
 	sat     int                  // sat izdanja od 1970.
 	mjereno map[string][]float64 // kako je izmjereno
-	niz     map[string][]float64 // sa zatvorenim kratkim rupama
-	zadnja  map[string]int       // mjesto zadnje vrijednosti letve, −1 kad je nema
+	niz     map[string][]float64 // s popunjenim rupama
+	zadnja  map[string]int       // mjesto zadnje vrijednosti u nizu, −1 kad je nema
+	polazna map[string]float64   // očekivana pogreška vrijednosti u satu izdanja
+	stanja  map[string]pracenje  // čvor → praćeni ostatak
 	kisa    map[string][]float64 // umjerena prognoza kiše po danima
 	putanje map[string][]float64
 	slabo   map[string]string // letva → napomena koju nasljeđuju nizvodne
+
+	krivulje Krivulje
 }
 
 func (m *Model) noviRacun(u Ulaz) (*racun, error) {
 	r := &racun{m: m, n: -1, sat: u.Sat, mjereno: u.Nizovi, niz: map[string][]float64{}, zadnja: map[string]int{},
-		kisa: map[string][]float64{}, putanje: map[string][]float64{}, slabo: map[string]string{}}
+		polazna: map[string]float64{}, stanja: map[string]pracenje{}, krivulje: u.Krivulje, kisa: map[string][]float64{}, putanje: map[string][]float64{}, slabo: map[string]string{}}
+	if r.krivulje == nil {
+		r.krivulje = bezKrivulja{}
+	}
 	for _, ime := range m.treba {
 		if err := r.uzmiNiz(ime); err != nil {
 			return nil, err
@@ -142,24 +166,63 @@ func (r *racun) ishodVrha(v Vrh) Ishod {
 	return o
 }
 
+// ishodLetve računa letvu glavnim čvorom, a sate u kojima ga nema redom
+// rezervnim čvorovima i na kraju rezervnim vrhom.
 func (r *racun) ishodLetve(k Karika) Ishod {
-	v := r.m.cvorovi[k.Cvor]
-	putanja, razlog := r.cvor(v)
-	r.putanje[k.Letva] = putanja
-	o := r.ishod(k.Letva, putanja, izvori(putanja, k.Cvor), razlog)
-	o.Napomena = r.slabo[v.Glavni.Niz]
-	if v.Dodatni != nil && o.Napomena == "" {
-		o.Napomena = r.slabo[v.Dodatni.Niz]
+	putanja, razlog := r.cvor(r.m.cvorovi[k.Cvor])
+	izvor := izvori(putanja, k.Cvor)
+	for _, ime := range k.Rezerve {
+		if slices.ContainsFunc(putanja, math.IsNaN) {
+			p, _ := r.cvor(r.m.cvorovi[ime])
+			dopuniPutanju(putanja, izvor, p, ime)
+		}
 	}
+	for _, v := range r.m.p.RezervniVrhovi {
+		if v.Letva == k.Letva && slices.ContainsFunc(putanja, math.IsNaN) {
+			if p, zasto := r.vrh(v); zasto == "" {
+				dopuniPutanju(putanja, izvor, p, IzvorVrh)
+			}
+		}
+	}
+	r.putanje[k.Letva] = putanja
+	o := r.ishod(k.Letva, putanja, izvor, razlog)
+	o.Napomena = r.naslijedi(o.Izvor)
 	r.slabo[k.Letva] = o.Napomena
 	return o
+}
+
+func dopuniPutanju(putanja []float64, izvor []string, iz []float64, ime string) {
+	for i, v := range putanja {
+		if math.IsNaN(v) && !math.IsNaN(iz[i]) {
+			putanja[i], izvor[i] = iz[i], ime
+		}
+	}
+}
+
+// naslijedi vraća napomenu uz ulaze čvorova koji su dali prognozu.
+func (r *racun) naslijedi(izvor []string) string {
+	for _, ime := range slices.Compact(slices.Clone(izvor)) {
+		v := r.m.cvorovi[ime]
+		if v == nil {
+			continue // prognoze nema ili je od vrha
+		}
+		for _, u := range v.ulazi() {
+			if n := r.slabo[u]; n != "" {
+				return n
+			}
+		}
+	}
+	return ""
 }
 
 // ishod izdvaja dio putanje od sata izdanja nadalje. Razlog ostaje samo ako
 // neke vrijednosti doista nema.
 func (r *racun) ishod(letva string, putanja []float64, izvor []string, razlog string) Ishod {
 	od := r.m.Proslost()
-	o := Ishod{Letva: letva, Vrijednosti: putanja[od:], Izvor: izvor[od:]}
+	o := Ishod{Letva: letva, Vrijednosti: putanja[od:], Izvor: izvor[od:], SutiSat: -1, PolaznaPogreska: r.polazna[letva]}
+	if z := zadnjeMjerenje(r.mjereno[letva]); z >= 0 {
+		o.SutiSat = r.n - 1 - z
+	}
 	for _, v := range o.Vrijednosti {
 		if math.IsNaN(v) {
 			o.Razlog = razlog
@@ -187,8 +250,8 @@ func (r *racun) cvor(v *cvor) ([]float64, string) {
 	if letva < 0 || izdanje-letva > r.m.p.RokLetve {
 		return r.praznaPutanja(), fmt.Sprintf("letva nema mjerenja u zadnjih %d h", r.m.p.RokLetve)
 	}
-	s, zadnji := zadnjeStanje(v.Filtar, r.ostatak(v))
-	if zadnji < 0 || izdanje-zadnji > r.m.p.RokOstatka {
+	s := r.stanja[v.Ime]
+	if s.zadnji < 0 || izdanje-s.zadnji > r.m.p.RokOstatka {
 		return r.praznaPutanja(), fmt.Sprintf("ulaz čvora ima rupu, pa zadnjih %d h nema ostatka", r.m.p.RokOstatka)
 	}
 	ploha := v.zbroji(r.putanje, r.m.lag)
@@ -200,7 +263,7 @@ func (r *racun) cvor(v *cvor) ([]float64, string) {
 			putanja[i] = r.niz[v.Letva][sat]
 			continue
 		}
-		putanja[i] = ploha[i-r.m.lag] + s.pomak + math.Pow(v.Filtar.Prigusenje, float64(sat-zadnji))*s.brzi
+		putanja[i] = ploha[i-r.m.lag] + s.poslije(v.Filtar, sat)
 		if math.IsNaN(putanja[i]) && razlog == "" {
 			razlog = "prognoza ulaza nije potpuna"
 		}
@@ -208,13 +271,9 @@ func (r *racun) cvor(v *cvor) ([]float64, string) {
 	return putanja, razlog
 }
 
-// ostatak je izmjereno manje ploha u svakom satu do izdanja.
-func (r *racun) ostatak(v *cvor) []float64 {
-	o := praznine(r.n)
-	for i, f := range v.zbroji(r.niz, r.m.lag) {
-		o[r.m.lag+i] = r.mjereno[v.Letva][r.m.lag+i] - f
-	}
-	return o
+// plohaPovijesti je što ploha čvora kaže za svaki sat do izdanja.
+func (r *racun) plohaPovijesti(v *cvor) []float64 {
+	return append(praznine(r.m.lag), v.zbroji(r.niz, r.m.lag)...)
 }
 
 // zbroji vraća zbroj ploha čvora od sata prvi nadalje.

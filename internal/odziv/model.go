@@ -2,6 +2,7 @@ package odziv
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -13,7 +14,9 @@ type Model struct {
 	cvorovi map[string]*cvor
 	red     []Karika // letve redom kojim se računaju
 	treba   []string // nizovi koje račun čita
-	lag     int      // koliko sati unatrag ploha čita ulaz
+
+	davateljiOd int // sat od 1970. od kojeg popuna čita druge letve
+	lag         int // koliko sati unatrag ploha čita ulaz
 
 	neRacuna error // zašto se model koji je ispravno zapisan ne može računati
 }
@@ -29,7 +32,7 @@ func pripremi(p *Parametri) (*Model, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parametri modela: %w", err)
 	}
-	m := &Model{p: p, nizovi: map[string]Niz{}, cvorovi: map[string]*cvor{}, lag: c.lag - 1}
+	m := &Model{p: p, nizovi: map[string]Niz{}, cvorovi: map[string]*cvor{}, lag: c.lag - 1, davateljiOd: c.davateljiOd}
 	for _, n := range p.Nizovi {
 		m.nizovi[n.Ime] = n
 	}
@@ -71,17 +74,16 @@ func (m *Model) Letve() []string {
 	return o
 }
 
-// nizoviRacuna su svi nizovi koje čitaju čvorovi lanca i regresije vrhova.
+// nizoviRacuna su svi nizovi koje čitaju čvorovi, regresije vrhova i popuna.
 func (m *Model) nizoviRacuna() []string {
 	treba := map[string]bool{}
 	for _, k := range m.red {
-		v := m.cvorovi[k.Cvor]
-		treba[v.Letva], treba[v.Glavni.Niz] = true, true
-		if v.Dodatni != nil {
-			treba[v.Dodatni.Niz] = true
+		treba[k.Letva] = true
+		for _, u := range m.ulaziKarike(k) {
+			treba[u] = true
 		}
 	}
-	for _, v := range m.p.Vrhovi {
+	for _, v := range slices.Concat(m.p.Vrhovi, m.p.RezervniVrhovi) {
 		treba[v.Letva] = true
 		for _, z := range v.Satni.Znacajke {
 			for _, c := range z.Clanovi {
@@ -89,7 +91,22 @@ func (m *Model) nizoviRacuna() []string {
 			}
 		}
 	}
+	for ime := range maps.Clone(treba) {
+		p := m.popunaLetve(ime)
+		for _, d := range p.Davatelji {
+			treba[p.Razina], treba[d.Niz] = true, true
+		}
+	}
 	return imena(treba)
+}
+
+// ulaziKarike su ulazi glavnog i svih rezervnih čvorova letve.
+func (m *Model) ulaziKarike(k Karika) []string {
+	var o []string
+	for _, ime := range append([]string{k.Cvor}, k.Rezerve...) {
+		o = append(o, m.cvorovi[ime].ulazi()...)
+	}
+	return o
 }
 
 // poredaj slaže letve tako da svaka dođe poslije svih koje čita, glavnim ili
@@ -182,8 +199,12 @@ func (m *Model) ulazi(letva, ime string) ([]string, error) {
 	if v.Letva != letva {
 		return nil, fmt.Errorf("čvor %s računa letvu %s, a u lancu stoji uz %s", ime, v.Letva, letva)
 	}
+	return v.ulazi(), nil
+}
+
+func (v *cvor) ulazi() []string {
 	if v.Dodatni == nil {
-		return []string{v.Glavni.Niz}, nil
+		return []string{v.Glavni.Niz}
 	}
-	return []string{v.Glavni.Niz, v.Dodatni.Niz}, nil
+	return []string{v.Glavni.Niz, v.Dodatni.Niz}
 }

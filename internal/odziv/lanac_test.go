@@ -44,6 +44,11 @@ func model(t *testing.T, kvari func(p *Parametri)) *Model {
 	return m
 }
 
+// bezPopune ostavlja samo glavne čvorove.
+func bezPopune(p *Parametri) {
+	p.Popuna, p.RezervniVrhovi, p.Lanac[0].Rezerve = nil, nil, nil
+}
+
 func ulaz() Ulaz {
 	u := Ulaz{Sat: satIzdanja, Nizovi: map[string][]float64{}, Kisa: map[string][]float64{"kisa_x": {3, (4. - 1) / 0.8}}}
 	for ime, f := range map[string]func(i int) float64{"gornja": gornja, "srednja": srednja, "donja": donja, "pritok": pritok, "kisa_x": kisa} {
@@ -108,7 +113,7 @@ func TestLetvaKojaKratkoSuti(t *testing.T) {
 }
 
 func TestKadPrognozeNema(t *testing.T) {
-	m := model(t, nil)
+	m := model(t, bezPopune)
 	for ime, x := range map[string]struct {
 		kvari          func(u Ulaz)
 		razlog         string

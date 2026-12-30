@@ -9,12 +9,15 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"time"
 )
 
 type provjera struct {
 	p     *Parametri
 	mjere map[string]string // niz → mjera
 	lag   int               // broj kašnjenja u osnovicama (0 = još nepoznat)
+
+	davateljiOd int // sat od 1970.
 }
 
 func (p *Parametri) provjeri() (*provjera, error) {
@@ -163,6 +166,11 @@ func (c *provjera) popuna() error {
 	if c.p.Popuna.RokSat < 1 {
 		return errors.New("popuna: rok mora biti barem 1 h")
 	}
+	od, err := time.Parse(time.DateOnly, c.p.Popuna.DavateljiOd)
+	if err != nil {
+		return fmt.Errorf("popuna: dan od kojeg se čitaju druge letve nije ispravan: %w", err)
+	}
+	c.davateljiOd = int(od.Unix() / 3600)
 	for _, l := range c.p.Popuna.Letve {
 		if err := c.popunaLetve(l); err != nil {
 			return fmt.Errorf("popuna letve %s: %w", l.Letva, err)

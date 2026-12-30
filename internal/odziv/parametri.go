@@ -195,10 +195,12 @@ type Umjeravanje struct {
 	Nagib  []float64 `json:"nagib"`
 }
 
-// Popuna opisuje kako se rupa u nizu letve premošćuje dok letva šuti.
+// Popuna opisuje kako se rupa u nizu letve premošćuje dok letva šuti. Druge
+// letve čitaju se od dana DavateljiOd (UTC); starije rupe popunjava samo čvor.
 type Popuna struct {
-	RokSat int           `json:"rok_h"`
-	Letve  []PopunaLetve `json:"letve"`
+	RokSat      int           `json:"rok_h"`
+	DavateljiOd string        `json:"davatelji_od"`
+	Letve       []PopunaLetve `json:"letve"`
 }
 
 // PopunaLetve su davatelji jedne letve i pogreška kojom čvor sam procjenjuje
