@@ -46,7 +46,7 @@
 </form>
 
 {{with .Jutarnji}}
-<details class="plan-dodaj" id="jutarnji">
+<details class="plan-dodaj" id="jutarnji"{{if .Otvoren}} open{{end}}>
   <summary class="btn btn-secondary plan-dodaj-gumb">Jutarnji vodostaji u Excelu</summary>
   <form method="GET" action="/stations/jutarnji.xlsx" class="plan-obrazac">
     <h2 class="plan-obrazac-naslov">{{icon "download"}} Jutarnji vodostaji u Excelu</h2>

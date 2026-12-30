@@ -15,6 +15,8 @@
   <div class="ocitanja-glava">
     {{if .Okno}}<h2 class="ocitanja-naslov">Očitanja</h2>{{else}}<h1 class="ocitanja-naslov">Očitanja</h1>{{end}}
     <a class="ocitanja-ikona" href="{{.URLKarte}}" title="Letve na karti" aria-label="Letve na karti">{{icon "map"}}</a>
+    {{/* obrazac je na popisu letava, a njega vidi tko ima Registre */}}
+    {{if .Sees "registri"}}<a class="ocitanja-ikona" href="/stations?jutarnji=1#jutarnji" title="Jutarnji vodostaji u Excelu" aria-label="Jutarnji vodostaji u Excelu">{{icon "excel"}}</a>{{end}}
     <button type="button" class="ocitanja-ikona" data-otvori-trazi aria-label="Pretraži letve" aria-expanded="{{if .SearchQuery}}true{{else}}false{{end}}" aria-controls="ocitanja-trazi{{if .Okno}}-okno{{end}}">{{icon "search"}}</button>
   </div>
 

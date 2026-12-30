@@ -765,6 +765,15 @@ func TestJutarnjiVodostajiKrozServer(t *testing.T) {
 	if !regexp.MustCompile(`<option value="30">Zadnjih 30 dana</option>\s*<option value="godina">Godina \d{4}\. do danas</option>\s*<option value="\d{4}">Cijela \d{4}\.</option>`).MatchString(stranica) {
 		t.Error("iza godine do danas ne nudi se cijela prošla godina")
 	}
+	// ikona na Očitanjima vodi na isti obrazac, i to otvoren
+	adresa := regexp.MustCompile(`href="(/stations[^"#]*)#jutarnji" title="Jutarnji vodostaji u Excelu"`).FindStringSubmatch(string(p.dohvati(t, "/readings")))
+	if adresa == nil {
+		t.Fatal("na Očitanjima nema ikone za jutarnje vodostaje")
+	}
+	const otvoren = `id="jutarnji" open>`
+	if strings.Contains(stranica, otvoren) || !strings.Contains(string(p.dohvati(t, adresa[1])), otvoren) {
+		t.Error("obrazac treba biti otvoren samo kad se dođe ikonom s Očitanja")
+	}
 	x := xlsxTekst(t, p.dohvati(t, "/stations/jutarnji.xlsx?podrucje=91&tablica=rijeke&razdoblje=30"))
 	if !strings.Contains(x, "U registru nema letava sa šiframa") {
 		t.Error("ne piše da letava s popisa nema u registru")
