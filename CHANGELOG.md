@@ -4,7 +4,7 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
-## Sljedeće izdanje
+## 0.0.101-alfa — 1. 1. 2027.
 
 Isključen račun i nova lozinka vrijede na svim računalima i kad se osoba prijavi
 na računalu koje za promjenu još ne zna. Veliko preuzimanje prolazi i sporom
@@ -55,6 +55,11 @@ vezom. Kad se satovi računala razlikuju, na oba piše koliko.
 - **Pomoćnik: stari vodostaji i protoci.** Na pitanje kao „koliki je bio vodostaj u
   lipnju 2013.” pomoćnik sad pročita arhivu po danima ili satima. Kaže i odakle su
   vrijednosti i za koje dane podatka nema.
+- **Očitanja: jutarnji vodostaji u Excelu.** Do izvoza sad vodi i ikona Excela na
+  Očitanjima.
+
+**Uz nadogradnju:** prvo nadogradi računalo s ključem mreže, a ostala isti dan. Dok sva
+nisu na ovom izdanju, ne mijenjaj djelatnike i dužnosti.
 
 Poznato: kad se isti račun promijeni na dva računala prije nego što se razmijene,
 vrijedi kasnija izmjena. Zato nakon isključenja računa pokreni razmjenu sa svima,
