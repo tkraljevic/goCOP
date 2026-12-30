@@ -77,10 +77,24 @@ func TestSirenjeRaspona(t *testing.T) {
 	usporedi(t, "raspon rezerve", []float64{x.Raspon.Dolje[48], x.Raspon.Gore[48]}, []float64{x.Vrijednosti[48] + sredina - pola, x.Vrijednosti[48] + sredina + pola})
 }
 
+// Kad se ne zna koliko popuna griješi, raspon ostaje kakav je kod mjerenja.
+func TestRasponBezPoznatePogreskePopune(t *testing.T) {
+	m := model(t, func(p *Parametri) {
+		sRasponom(p)
+		p.Popuna.Letve = nil
+	})
+	u := ulaz()
+	prazni(u.Nizovi["donja"], 36, 40)
+	x := racunaj(t, m, u)["donja"]
+	usporedi(t, "polazna pogreška i granice", []float64{x.PolaznaPogreska, x.Raspon.Dolje[0], x.Raspon.Dolje[1], x.Raspon.Gore[1]},
+		[]float64{nan, nan, x.Vrijednosti[1] - 1, x.Vrijednosti[1] + 1})
+}
+
 func TestNeispravanRaspon(t *testing.T) {
 	for poruka, kvari := range map[string]func(p *Parametri, r *Raspon, l *RasponLetve){
 		"nisu dva rastuća broja":                                func(_ *Parametri, r *Raspon, _ *RasponLetve) { r.Percentili[1] = 0.1 },
 		"dosezi trebaju rasti od 1 do 48 h":                     func(_ *Parametri, r *Raspon, _ *RasponLetve) { r.DoseziSat[1] = 1 },
+		"dosezi trebaju rasti od 1 do 48":                       func(_ *Parametri, r *Raspon, _ *RasponLetve) { r.DoseziSat[2] = 40 },
 		"za koliko je sati šutnje":                              func(_ *Parametri, r *Raspon, _ *RasponLetve) { r.ProvjerenDoSat = 0 },
 		"manje od 24 h prije izdanja":                           func(p *Parametri, _ *Raspon, _ *RasponLetve) { p.RokLetve = 5 },
 		"raspon letve donja naveden je dvaput":                  func(_ *Parametri, r *Raspon, l *RasponLetve) { r.Letve = append(r.Letve, *l) },

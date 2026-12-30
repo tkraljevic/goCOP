@@ -1,7 +1,5 @@
 package odziv
 
-import "math"
-
 // Niz kiše drži u svakom satu vrijednost zadnjeg završenog UTC dana, pa je do
 // kraja dana izdanja poznat. Dan po dan poslije toga dolazi prognoza.
 
@@ -20,16 +18,14 @@ func (m *Model) umjeri(niz string, prognoza []float64) []float64 {
 	return o
 }
 
-// kisaPoslije vraća kišu u satu toliko sati poslije izdanja.
+// kisaPoslije vraća kišu u satu toliko sati poslije izdanja, najviše do kraja
+// dosega. Prognoza ima upravo toliko dana.
 func (r *racun) kisaPoslije(ime string, poznato []float64, sati int) float64 {
 	dan := (r.sat+sati)/24 - r.sat/24
-	switch p := r.kisa[ime]; {
-	case dan == 0:
+	if dan == 0 {
 		return poznato[r.n-1]
-	case dan <= len(p):
-		return p[dan-1]
 	}
-	return math.NaN()
+	return r.kisa[ime][dan-1]
 }
 
 // putanjaKise je izmjerena kiša do izdanja i umjerena prognoza poslije njega.
