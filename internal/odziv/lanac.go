@@ -40,6 +40,13 @@ type Ishod struct {
 	Razine []float64
 	Dnevni []float64
 
+	// Raspon su granice uz Vrijednosti, a RasponRazina iste granice u
+	// centimetrima. RasponNeprovjeren kaže da letva šuti dulje nego što je raspon
+	// provjeren, pa ga uz prognozu treba tako i označiti.
+	Raspon            Pojas
+	RasponRazina      Pojas
+	RasponNeprovjeren bool
+
 	// SutiSat kaže koliko je sati prije izdanja letva zadnji put mjerila (−1 kad
 	// nije nikad), a PolaznaPogreska koliko u prosjeku griješi procjena kojom je
 	// vrijednost u satu izdanja popunjena: nula kad je izmjerena, NaN kad je nema.
@@ -230,6 +237,9 @@ func (r *racun) ishod(letva string, putanja []float64, izvor []string, razlog st
 	if z := zadnjeMjerenje(r.mjereno[letva]); z >= 0 {
 		o.SutiSat = r.n - 1 - z
 	}
+	o.Raspon = r.pojas(letva, putanja, izvor)
+	o.RasponRazina = Pojas{Dolje: r.uCentimetrima(letva, o.Raspon.Dolje), Gore: r.uCentimetrima(letva, o.Raspon.Gore)}
+	o.RasponNeprovjeren = r.m.p.Raspon != nil && o.SutiSat > r.m.p.Raspon.ProvjerenDoSat
 	for _, v := range o.Vrijednosti {
 		if math.IsNaN(v) {
 			o.Razlog = razlog

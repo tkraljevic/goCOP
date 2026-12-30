@@ -95,14 +95,15 @@ func TestDrugaLetvaUlaziKadJeTocnija(t *testing.T) {
 	}
 }
 
-func TestPopunaBezCvora(t *testing.T) {
-	// Pritok (protok) i srednja nemaju drugi izvor: pritok jer je vrh, a srednja
-	// jer ni gornja nije poznata.
-	kvari := func(p *Parametri) {
-		p.Nizovi = append(p.Nizovi, Niz{Ime: "pritok_cm", Mjera: MjeraVodostaj}, Niz{Ime: "druga_obala", Mjera: MjeraVodostaj})
-		d := []Davatelj{{Niz: "druga_obala", Spori: 1, Brzi: 1, Pogreska: []Pogreska{{6, 2}, {12, 2}}}}
-		p.Popuna.Letve = []PopunaLetve{{Letva: "pritok", Razina: "pritok_cm", Davatelji: d}, {Letva: "srednja", Razina: "srednja", Davatelji: d}}
-	}
+// drugaObala je jedini izvor popune za pritok (protok), jer je vrh, i za
+// srednju, jer u ulazu ispod ni gornja nije poznata.
+func drugaObala(p *Parametri) {
+	p.Nizovi = append(p.Nizovi, Niz{Ime: "pritok_cm", Mjera: MjeraVodostaj}, Niz{Ime: "druga_obala", Mjera: MjeraVodostaj})
+	d := []Davatelj{{Niz: "druga_obala", Spori: 1, Brzi: 1, Pogreska: []Pogreska{{6, 2}, {12, 2}}}}
+	p.Popuna.Letve = []PopunaLetve{{Letva: "pritok", Razina: "pritok_cm", Davatelji: d}, {Letva: "srednja", Razina: "srednja", Davatelji: d}}
+}
+
+func ulazDrugeObale() Ulaz {
 	u := ulaz()
 	u.Krivulje = putaTri{}
 	u.Nizovi["pritok_cm"], u.Nizovi["druga_obala"] = make([]float64, povijest), make([]float64, povijest)
@@ -112,16 +113,26 @@ func TestPopunaBezCvora(t *testing.T) {
 	prazni(u.Nizovi["pritok"], 36, 40)
 	prazni(u.Nizovi["gornja"], 34, 40)
 	prazni(u.Nizovi["srednja"], 36, 40)
-	o := racunaj(t, model(t, kvari), u)
-	if x := o["pritok"]; !isto(x.Vrijednosti[0], pritok(35)+3*4) || x.PolaznaPogreska != 2 || x.Napomena != "" || koliko(x.Vrijednosti) != 49 {
-		t.Errorf("pritok je popunjen na %g, napomena %q", x.Vrijednosti[0], x.Napomena)
+	return u
+}
+
+func TestPopunaBezCvora(t *testing.T) {
+	o := racunaj(t, model(t, drugaObala), ulazDrugeObale())
+	x, y := o["pritok"], o["srednja"]
+	usporedi(t, "polazna vrijednost i pogreška pritoka i srednje",
+		[]float64{x.Vrijednosti[0], x.PolaznaPogreska, y.Vrijednosti[0], y.PolaznaPogreska}, []float64{pritok(35) + 3*4, 2, srednja(35) + 4, 2})
+	if x.Napomena != "" || koliko(x.Vrijednosti) != 49 {
+		t.Errorf("popunjeni pritok treba imati cijelu prognozu, a ima %d sati i napomenu %q", koliko(x.Vrijednosti), x.Napomena)
 	}
-	if x := o["srednja"]; !isto(x.Vrijednosti[0], srednja(35)+4) || x.PolaznaPogreska != 2 {
-		t.Errorf("srednja je popunjena na %g, pogreška %g", x.Vrijednosti[0], x.PolaznaPogreska)
-	}
+}
+
+func TestProtokSeBezKrivuljeNePopunjava(t *testing.T) {
+	u := ulazDrugeObale()
 	u.Krivulje = nil
-	if x := racunaj(t, model(t, kvari), u)["pritok"]; x.Vrijednosti[0] != pritok(35) || !math.IsNaN(x.PolaznaPogreska) || x.Napomena == "" {
-		t.Errorf("bez krivulje pritok se ne može popuniti, a javlja %g, napomena %q", x.Vrijednosti[0], x.Napomena)
+	x := racunaj(t, model(t, drugaObala), u)["pritok"]
+	usporedi(t, "polazna vrijednost i pogreška pritoka", []float64{x.Vrijednosti[0], x.PolaznaPogreska}, []float64{pritok(35), nan})
+	if x.Napomena == "" {
+		t.Error("ne piše da pritok drži zadnju vrijednost")
 	}
 }
 

@@ -1,0 +1,103 @@
+package odziv
+
+import (
+	"math"
+	"strings"
+	"testing"
+)
+
+// sRasponom dodaje primjeru raspon donje: dosezi su 1, 25 i 48 h, granica
+// visoke vode je 10 ispod sadašnje razine, a rezervni čvor griješi dvostruko.
+func sRasponom(p *Parametri) {
+	p.RokLetve = 30
+	p.Raspon = &Raspon{Percentili: []float64{0.15, 0.85}, DoseziSat: []int{1, 25, 48}, ProvjerenDoSat: 5, Letve: []RasponLetve{{
+		Letva: "donja", Granica: donja(39) - 10,
+		Dolje:    [][]float64{{-1, 0, 0, 0, 0}, {-3, -0.1, 0, -0.05, 0}, {-5, -0.2, 7, 0, -0.1}},
+		Gore:     [][]float64{{1, 0, 0, 0, 0}, {5, 0.1, 0, 0.05, 0.2}, {9, 0.2, 7, 0, 0.1}},
+		Pogreska: []float64{1, 4, 8},
+		Rezerve:  []OmjerRezerve{{Cvor: "donja_rezerva", Omjer: []float64{1, 2, 3}}},
+	}}}
+}
+
+func TestRaspon(t *testing.T) {
+	m := model(t, sRasponom)
+	o := racunaj(t, m, ulaz())
+	x := o["donja"]
+	z, promjena := x.Vrijednosti, donja(39)-donja(15)
+	rast := func(h int) float64 { return z[h] - z[0] }
+	usporedi(t, "donja granica", []float64{x.Raspon.Dolje[0], x.Raspon.Dolje[1], x.Raspon.Dolje[13], x.Raspon.Dolje[25], x.Raspon.Dolje[48]}, []float64{
+		z[0], z[1] - 1, z[13] - 2 - 0.05*rast(13) - 0.025*promjena, z[25] - 3 - 0.1*rast(25) - 0.05*promjena, z[48] - 5 - 0.2*rast(48) - 1})
+	usporedi(t, "gornja granica", []float64{x.Raspon.Gore[0], x.Raspon.Gore[1], x.Raspon.Gore[25], x.Raspon.Gore[48]}, []float64{
+		z[0], z[1] + 1, z[25] + 5 + 0.1*rast(25) + 0.05*promjena + 2, z[48] + 9 + 0.2*rast(48) + 1})
+	usporedi(t, "granica u cm", x.RasponRazina.Gore, x.Raspon.Gore) // donja je u centimetrima
+	if x.RasponNeprovjeren || koliko(o["srednja"].Raspon.Gore) != 0 {
+		t.Errorf("donja je izmjerena, a raspon neprovjeren: %v; srednja nema koeficijente, a ima %d granica", x.RasponNeprovjeren, koliko(o["srednja"].Raspon.Gore))
+	}
+}
+
+func TestRasponURazinama(t *testing.T) {
+	m := model(t, func(p *Parametri) {
+		sRasponom(p)
+		p.Nizovi[2].Mjera, p.Popuna.Letve = MjeraProtok, nil
+	})
+	if ime := m.p.Nizovi[2].Ime; ime != "donja" {
+		t.Fatalf("treći niz primjera je %s, a treba donja", ime)
+	}
+	u := ulaz()
+	u.Krivulje = putaTri{}
+	x := racunaj(t, m, u)["donja"]
+	if g := x.RasponRazina.Dolje[48]; !isto(g, x.Raspon.Dolje[48]/3) {
+		t.Errorf("granica protoka %g je na razini %g", x.Raspon.Dolje[48], g)
+	}
+}
+
+// Raspon se širi oko svoje sredine: množi se omjerom rezerve i pogreškom od
+// koje izdanje kreće.
+func TestSirenjeRaspona(t *testing.T) {
+	m := model(t, func(p *Parametri) {
+		sRasponom(p)
+		p.Raspon.ProvjerenDoSat = 3
+		p.Popuna.Letve = []PopunaLetve{{Letva: "donja", Razina: "donja", PogreskaCvora: []Pogreska{{1, 6}, {9, 6}}}}
+	})
+	u := ulaz()
+	prazni(u.Nizovi["donja"], 36, 40)
+	x := racunaj(t, m, u)["donja"]
+	if x.PolaznaPogreska != 6 || !math.IsNaN(x.Raspon.Dolje[0]) || !x.RasponNeprovjeren {
+		t.Errorf("polazna pogreška %g, donja granica u satu izdanja %g, neprovjeren %v", x.PolaznaPogreska, x.Raspon.Dolje[0], x.RasponNeprovjeren)
+	}
+	if d, g := x.Vrijednosti[1]-x.Raspon.Dolje[1], x.Raspon.Gore[1]-x.Vrijednosti[1]; !isto(d, math.Sqrt(37)) || !isto(g, d) {
+		t.Errorf("sat poslije raspon je −%g i +%g, a treba %g", d, g, math.Sqrt(37))
+	}
+
+	u = ulaz()
+	prazni(u.Nizovi["pritok"], 0, 40)
+	x = racunaj(t, m, u)["donja"]
+	rast := x.Vrijednosti[48] - x.Vrijednosti[0]
+	sredina, pola := 2., 3*(7+0.2*rast+1)
+	usporedi(t, "raspon rezerve", []float64{x.Raspon.Dolje[48], x.Raspon.Gore[48]}, []float64{x.Vrijednosti[48] + sredina - pola, x.Vrijednosti[48] + sredina + pola})
+}
+
+func TestNeispravanRaspon(t *testing.T) {
+	for poruka, kvari := range map[string]func(p *Parametri, r *Raspon, l *RasponLetve){
+		"nisu dva rastuća broja":                                func(_ *Parametri, r *Raspon, _ *RasponLetve) { r.Percentili[1] = 0.1 },
+		"dosezi trebaju rasti od 1 do 48 h":                     func(_ *Parametri, r *Raspon, _ *RasponLetve) { r.DoseziSat[1] = 1 },
+		"za koliko je sati šutnje":                              func(_ *Parametri, r *Raspon, _ *RasponLetve) { r.ProvjerenDoSat = 0 },
+		"manje od 24 h prije izdanja":                           func(p *Parametri, _ *Raspon, _ *RasponLetve) { p.RokLetve = 5 },
+		"raspon letve donja naveden je dvaput":                  func(_ *Parametri, r *Raspon, l *RasponLetve) { r.Letve = append(r.Letve, *l) },
+		"letva nije u lancu":                                    func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Letva = "gornja" },
+		"granica visoke vode nije broj":                         func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Granica = nan },
+		"koeficijenti: redaka je 2":                             func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Gore = l.Gore[:2] },
+		"pogreška za svaki od 3 dosega treba biti veća od nule": func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Pogreska[0] = 0 },
+		`"srednja" nije rezerva te letve`:                       func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Rezerve[0].Cvor = "srednja" },
+		`"vrh" nije rezerva te letve`:                           func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Rezerve[0].Cvor = IzvorVrh },
+		"treba 3 omjera, svaki barem 1":                         func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Rezerve[0].Omjer[1] = 0.5 },
+		`čvor se ne smije zvati "vrh"`:                          func(p *Parametri, _ *Raspon, _ *RasponLetve) { p.Cvorovi[0].Ime = IzvorVrh },
+	} {
+		p := primjer()
+		sRasponom(p)
+		kvari(p, p.Raspon, &p.Raspon.Letve[0])
+		if _, err := pripremi(p); err == nil || !strings.Contains(err.Error(), poruka) {
+			t.Errorf("treba %q, a javlja: %v", poruka, err)
+		}
+	}
+}

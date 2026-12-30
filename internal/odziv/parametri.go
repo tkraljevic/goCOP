@@ -4,7 +4,7 @@
 //
 // Paket je čist račun: parametri i nizovi ulaze, prognoza izlazi. Nema baze,
 // sata računala ni mreže. Sve što se uči (popis čvorova, plohe, filtri,
-// vrhovi, popuna) stoji u datoteci parametara, pa je drukčije naučen model
+// vrhovi, popuna, raspon) stoji u datoteci parametara, pa je drukčije naučen model
 // druga datoteka, a ne izmjena programa. Ta datoteka sadrži razine stvarnih
 // letava i ne ide u repozitorij.
 package odziv
@@ -47,6 +47,7 @@ type Parametri struct {
 	RezervniVrhovi []Vrh                  `json:"rezervni_vrhovi,omitempty"`
 	Umjeravanje    []Umjeravanje          `json:"umjeravanje_kise,omitempty"`
 	Popuna         *Popuna                `json:"popuna,omitempty"`
+	Raspon         *Raspon                `json:"raspon,omitempty"`
 }
 
 // Niz je satni niz koji model čita. Rupa do PremostiSat sati između dvaju
@@ -267,4 +268,35 @@ func bezPraznina(sadrzaj []byte) error {
 			return fmt.Errorf("u %d. retku stoji prazna vrijednost (null)", red)
 		}
 	}
+}
+
+// Raspon opisuje granice prognoze: za svaki naučeni doseg donji i gornji
+// percentil pogreške. Između dosega vrijedi pravac.
+type Raspon struct {
+	Percentili []float64 `json:"percentili"`
+	DoseziSat  []int     `json:"dosezi_h"`
+
+	// Raspon je provjeren samo dok letva ne šuti dulje od ovoliko sati.
+	ProvjerenDoSat int `json:"provjeren_do_h"`
+
+	Letve []RasponLetve `json:"letve"`
+}
+
+// RasponLetve ima po jedan red koeficijenata za svaki doseg: stalni član,
+// najavljeni rast, najavljeni pad, promjena u zadnja 24 h i visina iznad
+// Granice. Pogreska je prosječna pogreška izdanja koja kreću od mjerenja.
+type RasponLetve struct {
+	Letva    string         `json:"letva"`
+	Granica  float64        `json:"granica"`
+	Dolje    [][]float64    `json:"dolje"`
+	Gore     [][]float64    `json:"gore"`
+	Pogreska []float64      `json:"pogreska"`
+	Rezerve  []OmjerRezerve `json:"rezerve,omitempty"`
+}
+
+// OmjerRezerve kaže koliko puta više od glavnog čvora griješi rezervni, po
+// dosezima. Rezervni vrh piše se kao "vrh".
+type OmjerRezerve struct {
+	Cvor  string    `json:"cvor"`
+	Omjer []float64 `json:"omjer"`
 }

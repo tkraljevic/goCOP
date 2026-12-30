@@ -22,7 +22,7 @@ type provjera struct {
 
 func (p *Parametri) provjeri() (*provjera, error) {
 	c := &provjera{p: p, mjere: map[string]string{}}
-	for _, korak := range []func() error{c.zaglavlje, c.nizovi, c.osnovice, c.cvorovi, c.vrhovi, c.kise, c.popuna} {
+	for _, korak := range []func() error{c.zaglavlje, c.nizovi, c.osnovice, c.cvorovi, c.vrhovi, c.kise, c.popuna, c.raspon} {
 		if err := korak(); err != nil {
 			return nil, err
 		}
@@ -84,6 +84,9 @@ func (c *provjera) cvorovi() error {
 	for _, v := range c.p.Cvorovi {
 		if v.Ime == "" || vidjeno[v.Ime] {
 			return fmt.Errorf("čvor %q nema ime ili je naveden dvaput", v.Ime)
+		}
+		if v.Ime == IzvorVrh {
+			return fmt.Errorf("čvor se ne smije zvati %q, jer to ime znači regresiju vrha", v.Ime)
 		}
 		vidjeno[v.Ime] = true
 		if err := c.cvor(v); err != nil {
