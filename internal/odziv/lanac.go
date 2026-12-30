@@ -19,7 +19,7 @@ type Ulaz struct {
 	Kisa map[string][]float64
 
 	// Krivulje protoka traže letve koje model vodi u protoku. Bez njih se
-	// njihove rupe ne mogu popuniti iz druge letve.
+	// njihove rupe ne mogu popuniti iz druge letve, a prognoza nema vodostaj.
 	Krivulje Krivulje
 }
 
@@ -34,6 +34,11 @@ type Ishod struct {
 	// nema. Izvor kaže koji je čvor dao vrijednost u istom satu.
 	Vrijednosti []float64
 	Izvor       []string
+
+	// Razine su iste vrijednosti kao vodostaj u centimetrima, a Dnevni njihovi
+	// srednjaci po danima od sata izdanja. Za protok trebaju krivulje.
+	Razine []float64
+	Dnevni []float64
 
 	// SutiSat kaže koliko je sati prije izdanja letva zadnji put mjerila (−1 kad
 	// nije nikad), a PolaznaPogreska koliko u prosjeku griješi procjena kojom je
@@ -220,6 +225,8 @@ func (r *racun) naslijedi(izvor []string) string {
 func (r *racun) ishod(letva string, putanja []float64, izvor []string, razlog string) Ishod {
 	od := r.m.Proslost()
 	o := Ishod{Letva: letva, Vrijednosti: putanja[od:], Izvor: izvor[od:], SutiSat: -1, PolaznaPogreska: r.polazna[letva]}
+	o.Razine = r.uCentimetrima(letva, o.Vrijednosti)
+	o.Dnevni = poDanima(o.Razine)
 	if z := zadnjeMjerenje(r.mjereno[letva]); z >= 0 {
 		o.SutiSat = r.n - 1 - z
 	}

@@ -12,7 +12,10 @@ import (
 // od samog čvora. Popunjeni niz čitaju nizvodne letve, a svaki sat koristi samo
 // ono što se tada znalo.
 
-const najmanjeUDanu = 18 // sati koje srednjak dana mora imati
+const (
+	danSati       = 24
+	najmanjeUDanu = 18 // sati koje srednjak dana mora imati da ga popuna koristi
+)
 
 // Krivulje prevode vodostaj u protok i natrag krivuljom koja za letvu vrijedi u
 // satu sat (od 1970., UTC). Izvan krivulje vraćaju NaN.
@@ -47,15 +50,23 @@ func (m *Model) popunaLetve(ime string) PopunaLetve {
 // popuniVrh upisuje u niz vrha procjene iz drugih letava. Vrh nema čvor, pa su
 // mu one jedini izvor.
 func (r *racun) popuniVrh(ime string) {
+	if !math.IsNaN(r.mjereno[ime][r.n-1]) {
+		r.polazna[ime] = 0
+	} else {
+		r.polazna[ime] = math.NaN()
+	}
 	p := r.m.popunaLetve(ime)
 	if len(p.Davatelji) == 0 {
 		return
 	}
-	y := slices.Clone(r.mjereno[ime])
-	for t, v := range r.izDrugih(p).vrijednost {
+	y, druge := slices.Clone(r.mjereno[ime]), r.izDrugih(p)
+	for t, v := range druge.vrijednost {
 		if !math.IsNaN(v) {
 			y[t] = v
 		}
+	}
+	if e := druge.pogreska[r.n-1]; !math.IsNaN(e) {
+		r.polazna[ime] = e
 	}
 	r.niz[ime] = premosti(y, r.m.nizovi[ime].PremostiSat)
 	r.zadnja[ime] = zadnjeMjerenje(y)
@@ -177,11 +188,11 @@ func (r *racun) satNiza(t int) int { return r.sat - (r.n - 1) + t }
 // zadnja 24 sata i odstupanje od njega, svaki sa svojim omjerom.
 func (d Davatelj) doprinos(y []float64, t int) float64 {
 	t -= d.KasnjenjeSat
-	if t < 23 {
+	if t < danSati-1 {
 		return math.NaN()
 	}
 	zbroj, broj := 0.0, 0
-	for _, v := range y[t-23 : t+1] {
+	for _, v := range y[t-danSati+1 : t+1] {
 		if !math.IsNaN(v) {
 			zbroj += v
 			broj++

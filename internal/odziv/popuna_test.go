@@ -113,14 +113,14 @@ func TestPopunaBezCvora(t *testing.T) {
 	prazni(u.Nizovi["gornja"], 34, 40)
 	prazni(u.Nizovi["srednja"], 36, 40)
 	o := racunaj(t, model(t, kvari), u)
-	if x := o["pritok"]; !isto(x.Vrijednosti[0], pritok(35)+3*4) || x.Napomena != "" || koliko(x.Vrijednosti) != 49 {
+	if x := o["pritok"]; !isto(x.Vrijednosti[0], pritok(35)+3*4) || x.PolaznaPogreska != 2 || x.Napomena != "" || koliko(x.Vrijednosti) != 49 {
 		t.Errorf("pritok je popunjen na %g, napomena %q", x.Vrijednosti[0], x.Napomena)
 	}
 	if x := o["srednja"]; !isto(x.Vrijednosti[0], srednja(35)+4) || x.PolaznaPogreska != 2 {
 		t.Errorf("srednja je popunjena na %g, pogreška %g", x.Vrijednosti[0], x.PolaznaPogreska)
 	}
 	u.Krivulje = nil
-	if x := racunaj(t, model(t, kvari), u)["pritok"]; x.Vrijednosti[0] != pritok(35) || x.Napomena == "" {
+	if x := racunaj(t, model(t, kvari), u)["pritok"]; x.Vrijednosti[0] != pritok(35) || !math.IsNaN(x.PolaznaPogreska) || x.Napomena == "" {
 		t.Errorf("bez krivulje pritok se ne može popuniti, a javlja %g, napomena %q", x.Vrijednosti[0], x.Napomena)
 	}
 }
