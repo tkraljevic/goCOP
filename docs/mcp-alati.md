@@ -251,8 +251,8 @@ danima.
 - **Što vraća:** očitanja, najnovije prvo, i sažetak razdoblja. Vrijednosti
   uređaja koji je operater označio u kvaru ostaju na popisu, ali u sažetak ne
   ulaze.
-- **Pazi:** najviše 31 dan; bez razdoblja zadnjih 7 dana. Za staru
-  povijest je `get_history`.
+- **Pazi:** najviše 31 dan; bez razdoblja zadnjih 7 dana. Očitanja
+  starija od 90 dana daje `get_archive_series`.
 - **Primjer:** „Kako se kretala Karašica zadnjih tjedan dana?”
 
 ### `get_latest_readings`
@@ -290,6 +290,25 @@ vodostaji i veliki valovi.
   arhive.
 - **Pazi:** val iz arhive nije proglašena obrana.
 - **Primjer:** „Kad je Dunav kod Batine zadnji put bio ovako visok?”
+
+### `get_archive_series`
+
+Stari vodostaji ili protoci jedne letve iz arhive, po danima ili satima.
+
+- **Tko ga dobiva:** tko ima Očitanja.
+- **Što mu se zadaje:** letva (`station`); prvi i zadnji dan (`from`,
+  `to`); vodostaj ili protok (`quantity`, zadano vodostaj); po danima ili
+  satima (`step`, zadano po danima); samo sažetak bez niza
+  (`summary_only`).
+- **Što vraća:** vrijednosti od najstarije, najvišu i najnižu s danom, broj
+  vrijednosti, izvore i dane ili sate bez podataka. Uz svaki izvor piše je
+  li vrijednost izmjerena, ručna ili preračunata, i je li dnevni srednjak
+  ili jutarnje očitanje.
+- **Pazi:** po satima najviše 31 dan, po danima najviše 50 godina. Dugačak
+  niz dođe u dijelovima. Vrijednosti mjernog uređaja u kvaru nisu u nizu.
+  Ispravci i bilješke upisani na historijatu letve ovdje se ne vide.
+  Računalo bez arhive javi da je nema.
+- **Primjer:** „Koliki je bio vodostaj Drave kod Osijeka u lipnju 2013.?”
 
 ### `get_longitudinal_profile`
 

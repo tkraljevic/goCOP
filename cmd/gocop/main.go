@@ -1094,7 +1094,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 			Vode: watercourseService, Letve: stationService, Ocitanja: readingService, Obrana: aktService, Epizode: episodeService,
 			Imenik: userService, Zid: zid, Ustroj: orgService, Rukovodstvo: orgService, Moduli: moduleService,
 			Granice: server.GranicePomocnika()},
-		povijest: server.PovijestPomocnika(), krajnosti: server.KrajnostiPomocnika(), profili: server.PrognozePomocnika(), propisi: propisiService,
+		povijest: server.PovijestPomocnika(), arhiva: nizoviServera(server), oznake: kvarRepo, krajnosti: server.KrajnostiPomocnika(), profili: server.PrognozePomocnika(), propisi: propisiService,
 		racunalo: pomocnik.IzvoriRacunala{Razmjena: peersService, ZadnjeIzdanje: zadnjeIzdanjeServera(server),
 			Dnevnik: filepath.Join(filepath.Dir(*dbPath), "gocop.log")},
 		prijave: prijaveGresaka,
