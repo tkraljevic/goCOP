@@ -1,0 +1,159 @@
+package odziv
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// Model su provjereni parametri pripremljeni za račun.
+type Model struct {
+	p       *Parametri
+	nizovi  map[string]Niz
+	cvorovi map[string]*cvor
+	red     []Karika // letve redom kojim se računaju
+	lag     int      // koliko sati unatrag ploha čita ulaz
+}
+
+type cvor struct {
+	Cvor
+	glavni  *ploha
+	dodatni *ploha // nil kad čvor ima jedan ulaz
+}
+
+func pripremi(p *Parametri) (*Model, error) {
+	c, err := p.provjeri()
+	if err != nil {
+		return nil, fmt.Errorf("parametri modela: %w", err)
+	}
+	m := &Model{p: p, nizovi: map[string]Niz{}, cvorovi: map[string]*cvor{}, lag: c.lag - 1}
+	for _, n := range p.Nizovi {
+		m.nizovi[n.Ime] = n
+	}
+	for _, v := range p.Cvorovi {
+		x := &cvor{Cvor: v, glavni: novaPloha(v.Glavni, p.Osnovice)}
+		if v.Dodatni != nil {
+			x.dodatni = novaPloha(*v.Dodatni, p.Osnovice)
+		}
+		m.cvorovi[v.Ime] = x
+	}
+	if m.red, err = m.poredaj(); err != nil {
+		return nil, fmt.Errorf("parametri modela: %w", err)
+	}
+	return m, nil
+}
+
+// Inacica je ime inačice modela iz datoteke parametara.
+func (m *Model) Inacica() string { return m.p.Inacica }
+
+// Doseg je broj sati prognoze.
+func (m *Model) Doseg() int { return m.p.DosegSat }
+
+// Proslost je broj sati prije izdanja koje putanja sadrži: koliko ploha čita
+// unatrag, i toliko više koliko zadnje mjerenje letve smije biti staro.
+func (m *Model) Proslost() int { return m.lag + m.p.RokLetve }
+
+// Letve su letve lanca redom kojim se računaju.
+func (m *Model) Letve() []string {
+	o := make([]string, len(m.red))
+	for i, k := range m.red {
+		o[i] = k.Letva
+	}
+	return o
+}
+
+// poredaj slaže letve tako da svaka dođe poslije svih koje čita, glavnim ili
+// rezervnim čvorom. Red u datoteci nije bitan; krug se javlja kao greška.
+func (m *Model) poredaj() ([]Karika, error) {
+	ceka, err := m.ovisnosti()
+	if err != nil {
+		return nil, err
+	}
+	var red []Karika
+	gotovo := map[string]bool{}
+	for len(red) < len(m.p.Lanac) {
+		prije := len(red)
+		for _, k := range m.p.Lanac {
+			spremna := !slices.ContainsFunc(ceka[k.Letva], func(u string) bool { return !gotovo[u] })
+			if !gotovo[k.Letva] && spremna {
+				red, gotovo[k.Letva] = append(red, k), true
+			}
+		}
+		if len(red) == prije {
+			return nil, fmt.Errorf("u lancu je krug: %s", strings.Join(preostale(m.p.Lanac, gotovo), ", "))
+		}
+	}
+	return red, nil
+}
+
+func preostale(lanac []Karika, gotovo map[string]bool) []string {
+	var o []string
+	for _, k := range lanac {
+		if !gotovo[k.Letva] {
+			o = append(o, k.Letva)
+		}
+	}
+	return o
+}
+
+// ovisnosti vraća za svaku letvu lanca druge letve lanca koje mora čekati.
+func (m *Model) ovisnosti() (map[string][]string, error) {
+	uLancu := map[string]bool{}
+	for _, k := range m.p.Lanac {
+		if uLancu[k.Letva] {
+			return nil, fmt.Errorf("letva %s je u lancu dvaput", k.Letva)
+		}
+		uLancu[k.Letva] = true
+	}
+	for _, v := range m.p.Vrhovi {
+		if uLancu[v.Letva] {
+			return nil, fmt.Errorf("letva %s je i vrh i karika lanca", v.Letva)
+		}
+	}
+	o := map[string][]string{}
+	for _, k := range m.p.Lanac {
+		ceka, err := m.cekaLetve(k, uLancu)
+		if err != nil {
+			return nil, err
+		}
+		o[k.Letva] = ceka
+	}
+	return o, nil
+}
+
+func (m *Model) cekaLetve(k Karika, uLancu map[string]bool) ([]string, error) {
+	var o []string
+	for _, ime := range append([]string{k.Cvor}, k.Rezerve...) {
+		ulazi, err := m.ulazi(k.Letva, ime)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range ulazi {
+			if uLancu[u] {
+				o = append(o, u)
+			} else if !m.izvanLanca(u) {
+				return nil, fmt.Errorf("čvor %s čita %s, a za nju nema ni vrha ni čvora", ime, u)
+			}
+		}
+	}
+	return o, nil
+}
+
+// izvanLanca kaže dolazi li putanja ulaza od vrha ili od prognoze kiše.
+func (m *Model) izvanLanca(ime string) bool {
+	return m.nizovi[ime].Mjera == MjeraKisa || slices.ContainsFunc(m.p.Vrhovi, func(v Vrh) bool { return v.Letva == ime })
+}
+
+func (m *Model) ulazi(letva, ime string) ([]string, error) {
+	v := m.cvorovi[ime]
+	if v == nil {
+		return nil, fmt.Errorf("letva %s traži čvor %q koji ne postoji", letva, ime)
+	}
+	if v.Letva != letva {
+		return nil, fmt.Errorf("čvor %s računa letvu %s, a u lancu stoji uz %s", ime, v.Letva, letva)
+	}
+	if v.Dodatni == nil {
+		return []string{v.Glavni.Niz}, nil
+	}
+	return []string{v.Glavni.Niz, v.Dodatni.Niz}, nil
+}
