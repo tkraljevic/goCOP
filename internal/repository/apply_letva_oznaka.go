@@ -103,12 +103,13 @@ func letvaPoPovijestiSifara(ctx context.Context, tx *sql.Tx, id, _ string) (stri
 }
 
 // Uvjeti za verzije letve novije od zadane: pod zadanom oznakom, i sa zadanom
-// šifrom pod bilo kojom. To su dva upita jer SQLite uz „ili” kazala ne
-// koristi. Entitet je upisan u uvjet da vrijedi kazalo po šifri
-// (db.SifraVerzijeLetve).
+// šifrom pod oznakom koja na površini nije zasebna letva. To su dva upita jer
+// SQLite uz „ili” kazala ne koristi. Entitet je upisan u uvjet da vrijedi
+// kazalo po šifri (db.SifraVerzijeLetve).
 const (
 	novijaPodOznakom = `entity = '` + EntityStations + `' AND entity_id = ? AND version_id > ?`
-	novijaPoSifri    = `entity = '` + EntityStations + `' AND ` + db.SifraVerzijeLetve + ` = ? AND version_id > ?`
+	novijaPoSifri    = `entity = '` + EntityStations + `' AND ` + db.SifraVerzijeLetve + ` = ? AND version_id > ?
+		AND entity_id NOT IN (SELECT id FROM stations)`
 )
 
 // letvaZaVerziju vraća letvu na površini na koju ide verzija letve s oznakom
@@ -116,18 +117,24 @@ const (
 // noviju verziju koja ide na površinu, pod svojom ili pod drugom oznakom iste
 // šifre: starija verzija koja stigne kasno ne vraća površinu unatrag.
 //
-// Kad je letva na površini pod oznakom iz verzije, gleda se šifra iz verzije,
-// a ne ona s površine: verzija možda baš mijenja šifru, a staru je
-// otad preuzela druga letva.
+// Po šifri se ne traži kad letva na površini ima drugu šifru od one iz
+// verzije: verzija joj šifru tek mijenja, pa novija verzija s tom šifrom još
+// nije na površini i ovu mora čekati. Ni zasebna letva koja tu šifru preuzima
+// ne zaustavlja brisanje letve koja ju je dotad imala.
 func letvaZaVerziju(ctx context.Context, tx *sql.Tx, v ledger.Version, id, sifra string) (cilj string, preskoci bool, err error) {
 	cilj, err = letvaNaPovrsini(ctx, tx, id, sifra)
-	if err == nil && cilj != id {
-		sifra, err = jednaLetva(ctx, tx, `SELECT code FROM stations WHERE id = ?`, cilj)
+	if err != nil {
+		return cilj, false, err
 	}
+	naPovrsini, err := jednaLetva(ctx, tx, `SELECT code FROM stations WHERE id = ?`, cilj)
 	if err == nil {
 		preskoci, err = imaIspravnu(ctx, tx, novijaPodOznakom, cilj, v.VersionID)
 	}
-	if err == nil && !preskoci && sifra != "" {
+	if cilj != id {
+		sifra = naPovrsini
+	}
+	mijenjaSifru := naPovrsini != "" && naPovrsini != sifra
+	if err == nil && !preskoci && sifra != "" && !mijenjaSifru {
 		preskoci, err = imaIspravnu(ctx, tx, novijaPoSifri, sifra, v.VersionID)
 	}
 	return cilj, preskoci, err
