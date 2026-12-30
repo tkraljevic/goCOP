@@ -488,6 +488,16 @@ func TestPrevelikaDatotekaSeNeReze(t *testing.T) {
 	}
 }
 
+// Poslovi nad cijelom bazom na velikoj bazi traju dulje od običnog roka, a
+// prekinuti se ponište.
+func TestOdrzavanjeBazeImaDugRok(t *testing.T) {
+	for _, posao := range []string{"sazmi", "vacuum", "obnovi", "spomenici", "ocisti-knjigu"} {
+		if ruta := "POST /administracija/baza/" + posao; !pravilaRuta[ruta].dugo {
+			t.Errorf("ruta %s nema dug rok", ruta)
+		}
+	}
+}
+
 // Razmjena koju pokrene korisnik smije trajati koliko i njezine rute, pa
 // velika razmjena sporom vezom ne stane na pola.
 func TestRokRazmjeneKaoRokRute(t *testing.T) {

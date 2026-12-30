@@ -131,11 +131,12 @@ var pravilaRuta = map[string]pravilo{
 	"POST /akti/{id}/posalji":                        {dugo: true},
 
 	// održavanje baze
-	"POST /administracija/baza/sazmi":     {dugo: true},
-	"POST /administracija/baza/vacuum":    {dugo: true},
-	"POST /administracija/baza/obnovi":    {dugo: true},
-	"POST /administracija/baza/spomenici": {dugo: true},
-	"GET /administracija/baza/izvoz":      {dugo: true},
+	"POST /administracija/baza/sazmi":         {dugo: true},
+	"POST /administracija/baza/vacuum":        {dugo: true},
+	"POST /administracija/baza/obnovi":        {dugo: true},
+	"POST /administracija/baza/spomenici":     {dugo: true},
+	"POST /administracija/baza/ocisti-knjigu": {dugo: true},
+	"GET /administracija/baza/izvoz":          {dugo: true},
 
 	// prognoze
 	"POST /prognoze/generiraj":      {dugo: true},
