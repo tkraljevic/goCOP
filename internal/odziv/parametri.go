@@ -50,11 +50,13 @@ type Parametri struct {
 }
 
 // Niz je satni niz koji model čita. Rupa do PremostiSat sati između dvaju
-// mjerenja popunjava se pravcem.
+// mjerenja popunjava se pravcem. U rupi do DrziSat sati, i kad još traje, stoji
+// zadnja vrijednost. Koristi se jedno ili drugo.
 type Niz struct {
 	Ime         string `json:"ime"`
 	Mjera       string `json:"mjera"`
 	PremostiSat int    `json:"premosti_h,omitempty"`
+	DrziSat     int    `json:"drzi_h,omitempty"`
 }
 
 // Cvor pretvara jednu ili dvije uzvodne vrijednosti u vrijednost svoje letve.
@@ -110,7 +112,6 @@ type Uzvodna struct {
 	Niz            string `json:"niz"`
 	RitamElektrane bool   `json:"ritam_elektrane,omitempty"`
 	KasniSat       int    `json:"kasni_h,omitempty"` // podatak stiže toliko sati poslije mjerenja
-	DrziSat        int    `json:"drzi_h,omitempty"`  // rupa do toliko sati drži zadnju vrijednost
 }
 
 // Regresija daje promjenu od sata izdanja za svaki sat dosega.

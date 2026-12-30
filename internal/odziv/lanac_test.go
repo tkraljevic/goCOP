@@ -6,9 +6,34 @@ import (
 	"testing"
 )
 
+const (
+	satIzdanja = 24 * 1000 // ponoć UTC
+	povijest   = 40        // sati u nizovima; izdanje je na 39. mjestu
+)
+
+// Na 39. mjestu je izdanje. Gornja raste 2 u satu, a pritok 1. Srednja je
+// gornja prije 2 sata + kiša + 30, a donja srednja prije sat + pola pritoka − 10.
+func gornja(i int) float64  { return 100 + 2*float64(i) }
+func pritok(i int) float64  { return 50 + float64(i) }
+func kisa(i int) float64    { return float64((satIzdanja-39+i)/24 - 998) } // danas 2, sutra 3
+func srednja(i int) float64 { return gornja(i-2) + kisa(i) + 30 }
+func donja(i int) float64   { return srednja(i-1) + 0.5*pritok(i) - 10 }
+
+// model su parametri primjera bez dnevnog dijela, s regresijama vrhova koje na
+// tim nizovima daju upravo njihov rast: 3 sata prije vrh je bio za 3 rasta
+// niži, a sutrašnja kiša je za jedan veća od sredine.
 func model(t *testing.T, kvari func(p *Parametri)) *Model {
 	t.Helper()
 	p := primjer()
+	for i, rast := range []float64{2, 1} {
+		v := &p.Vrhovi[i]
+		v.Dnevni, v.Uzvodne = nil, nil
+		k := v.Satni.PoSatu[0].Koeficijenti
+		for h := range k {
+			r := rast * float64(h+1)
+			k[h] = []float64{0.5 * r, 0.3 * r / (3 * rast / 5), 0.2 * r / (1. / 3)}
+		}
+	}
 	if kvari != nil {
 		kvari(p)
 	}
@@ -19,28 +44,17 @@ func model(t *testing.T, kvari func(p *Parametri)) *Model {
 	return m
 }
 
-// ulaz slaže nizove od 40 sati. Gornja raste 2 u satu, srednja je gornja
-// prije 2 sata + 30, a donja srednja prije sat + pola pritoka − 10.
-func ulaz(m *Model) Ulaz {
-	const n = 40
-	doseg := m.Doseg()
-	put := func(f func(sat int) float64, od, broj int) []float64 {
-		o := make([]float64, broj)
-		for i := range o {
-			o[i] = f(od + i)
+func ulaz() Ulaz {
+	u := Ulaz{Sat: satIzdanja, Nizovi: map[string][]float64{}, Kisa: map[string][]float64{"kisa_x": {3, (4. - 1) / 0.8}}}
+	for ime, f := range map[string]func(i int) float64{"gornja": gornja, "srednja": srednja, "donja": donja, "pritok": pritok, "kisa_x": kisa} {
+		y := make([]float64, povijest)
+		for i := range y {
+			y[i] = f(i)
 		}
-		return o
+		u.Nizovi[ime] = y
 	}
-	nizovi := map[string][]float64{"gornja": put(gornja, 0, n), "srednja": put(srednja, 0, n), "donja": put(donja, 0, n), "pritok": put(pritok, 0, n), "kisa_x": put(kisa, 0, n)}
-	od, broj := n-1-m.Proslost(), m.Proslost()+1+doseg
-	return Ulaz{Nizovi: nizovi, Putanje: map[string][]float64{"gornja": put(gornja, od, broj), "pritok": put(pritok, od, broj), "kisa_x": put(kisa, od, broj)}}
+	return u
 }
-
-func gornja(sat int) float64  { return 100 + 2*float64(sat) }
-func pritok(sat int) float64  { return 50 + 10*math.Sin(float64(sat)) }
-func kisa(sat int) float64    { return float64(sat / 24) }
-func srednja(sat int) float64 { return gornja(sat-2) + kisa(sat) + 30 }
-func donja(sat int) float64   { return srednja(sat-1) + 0.5*pritok(sat) - 10 }
 
 func racunaj(t *testing.T, m *Model, u Ulaz) map[string]Ishod {
 	t.Helper()
@@ -72,17 +86,18 @@ func prati(t *testing.T, x Ishod, treba func(sat int) float64) {
 
 func TestLanacNosiValINepromijenjenPomak(t *testing.T) {
 	m := model(t, nil)
-	o := racunaj(t, m, ulaz(m))
-	prati(t, o["srednja"], srednja)
-	prati(t, o["donja"], donja)
-	if o["donja"].Cvor != "donja" {
-		t.Errorf("donja je računata čvorom %q", o["donja"].Cvor)
+	o := racunaj(t, m, ulaz())
+	for ime, f := range map[string]func(i int) float64{"gornja": gornja, "pritok": pritok, "srednja": srednja, "donja": donja} {
+		prati(t, o[ime], f)
+	}
+	if d, g := o["donja"].Izvor, o["gornja"].Izvor; len(d) != 49 || d[48] != "donja" || g[48] != IzvorVrh {
+		t.Errorf("donja je iz %q, a gornja iz %q", d, g)
 	}
 }
 
 func TestLetvaKojaKratkoSuti(t *testing.T) {
 	m := model(t, nil)
-	u := ulaz(m)
+	u := ulaz()
 	for s := 35; s < 40; s++ {
 		u.Nizovi["srednja"][s] = nan
 	}
@@ -96,24 +111,106 @@ func TestKadPrognozeNema(t *testing.T) {
 	m := model(t, nil)
 	for ime, x := range map[string]struct {
 		kvari          func(u Ulaz)
-		letva, razlog  string
-		imaDo, iduca   int // sati koji imaju vrijednost, i kod nizvodne
+		razlog         string
+		ima, imaDonja  int // sati koji imaju vrijednost
 		razlogNizvodne string
 	}{
-		"letva šuti predugo":       {func(u Ulaz) { prazni(u.Nizovi["srednja"], 34, 40) }, "srednja", "letva nema mjerenja u zadnjih 5 h", 0, 1, "prognoza ulaza nije potpuna"},
-		"letva nikad nije mjerila": {func(u Ulaz) { prazni(u.Nizovi["srednja"], 0, 40) }, "srednja", "letva nema mjerenja", 0, 0, "ulaz čvora ima rupu"},
-		"ulaz ima dugu rupu":       {func(u Ulaz) { prazni(u.Nizovi["gornja"], 27, 40) }, "srednja", "zadnjih 10 h nema ostatka", 0, 1, "prognoza ulaza nije potpuna"},
-		"vrh nema kraj putanje":    {func(u Ulaz) { prazni(u.Putanje["gornja"], 8+20, 57) }, "srednja", "prognoza ulaza nije potpuna", 20, 20, "prognoza ulaza nije potpuna"},
+		"letva šuti predugo":       {func(u Ulaz) { prazni(u.Nizovi["srednja"], 34, 40) }, "letva nema mjerenja u zadnjih 5 h", 0, 1, "prognoza ulaza nije potpuna"},
+		"letva nikad nije mjerila": {func(u Ulaz) { prazni(u.Nizovi["srednja"], 0, 40) }, "letva nema mjerenja", 0, 0, "ulaz čvora ima rupu"},
+		"ulaz ima dugu rupu":       {func(u Ulaz) { prazni(u.Nizovi["gornja"], 27, 40) }, "zadnjih 10 h nema ostatka", 0, 1, "prognoza ulaza nije potpuna"},
+		"kiše nema za drugi dan":   {func(u Ulaz) { u.Kisa["kisa_x"][1] = nan }, "prognoza ulaza nije potpuna", 48, 48, "prognoza ulaza nije potpuna"},
 	} {
-		u := ulaz(m)
+		u := ulaz()
 		x.kvari(u)
 		o := racunaj(t, m, u)
-		if s := o[x.letva]; !strings.Contains(s.Razlog, x.razlog) || koliko(s.Vrijednosti) != x.imaDo {
+		if s := o["srednja"]; !strings.Contains(s.Razlog, x.razlog) || koliko(s.Vrijednosti) != x.ima {
 			t.Errorf("%s: %d sati, razlog %q", ime, koliko(s.Vrijednosti), s.Razlog)
 		}
-		if d := o["donja"]; !strings.Contains(d.Razlog, x.razlogNizvodne) || koliko(d.Vrijednosti) != x.iduca {
+		if d := o["donja"]; !strings.Contains(d.Razlog, x.razlogNizvodne) || koliko(d.Vrijednosti) != x.imaDonja {
 			t.Errorf("%s: donja %d sati, razlog %q", ime, koliko(d.Vrijednosti), d.Razlog)
 		}
+	}
+}
+
+func TestVrhBezRegresijeDrziZadnjuVrijednost(t *testing.T) {
+	for napomena, kvari := range map[string]func(u *Ulaz){
+		"prognoza kiše nije potpuna":             func(u *Ulaz) { u.Kisa = nil },
+		"vrh nema vrijednost u satu izdanja":     func(u *Ulaz) { prazni(u.Nizovi["pritok"], 38, 40) },
+		"model vrha nije učen za izdanje u 12 h": func(u *Ulaz) { u.Sat += 12 },
+		"niz pritok ima rupu u zadnjim danima":   func(u *Ulaz) { prazni(u.Nizovi["pritok"], 32, 39) },
+	} {
+		u := ulaz()
+		kvari(&u)
+		o := racunaj(t, model(t, nil), u)
+		x, zadnje := o["pritok"], u.Nizovi["pritok"][zadnjeMjerenje(u.Nizovi["pritok"])]
+		if x.Vrijednosti[0] != zadnje || x.Vrijednosti[48] != zadnje || x.Razlog != "" || !strings.Contains(x.Napomena, "vrh pritok drži zadnju vrijednost: "+napomena) {
+			t.Errorf("%s: %v, razlog %q, napomena %q", napomena, x.Vrijednosti, x.Razlog, x.Napomena)
+		}
+		if n := o["donja"].Napomena; !strings.Contains(n, "drži zadnju vrijednost") {
+			t.Errorf("%s: donja ne kaže da vrh drži zadnju vrijednost, nego %q", napomena, n)
+		}
+	}
+	u := ulaz()
+	prazni(u.Nizovi["pritok"], 0, 40)
+	if x := racunaj(t, model(t, nil), u)["pritok"]; koliko(x.Vrijednosti) != 0 || x.Razlog != "vrh nema nijedno mjerenje" || x.Napomena != "" {
+		t.Errorf("vrh bez mjerenja: razlog %q, napomena %q", x.Razlog, x.Napomena)
+	}
+}
+
+func TestVrhNeIdeIspodDna(t *testing.T) {
+	m := model(t, func(p *Parametri) {
+		p.Vrhovi[1].Satni.PoSatu[0].Koeficijenti = jednaka(48, 3, -100)
+	})
+	if v := racunaj(t, m, ulaz())["pritok"].Vrijednosti; v[1] != 0 || v[0] != 89 {
+		t.Errorf("pritok kreće od %g i ide na %g, a dno je 0", v[0], v[1])
+	}
+}
+
+func TestZnacajkeUzvodnePostaje(t *testing.T) {
+	m := model(t, func(p *Parametri) {
+		v := &p.Vrhovi[1]
+		v.Uzvodne = []Uzvodna{{Niz: "izvor", KasniSat: 1}, {Niz: "elektrana"}}
+		v.Satni.Znacajke = []Znacajka{
+			{Ime: "sad", Mjerilo: 10, Sredina: 4, Clanovi: []Clan{{Niz: "pritok", SrednjakSat: 1, Tezina: 1}}},
+			{Ime: "izvor", Skupina: "izvor", Mjerilo: 1, Clanovi: []Clan{{Niz: "izvor", SrednjakSat: 4, Korijen: true, Tezina: 2}}},
+			{Ime: "elektrana", Skupina: "elektrana", Mjerilo: 1, Clanovi: []Clan{{Niz: "elektrana", PomakSat: 30, SrednjakSat: 1, Tezina: 1}}},
+			{Ime: "kisa", Mjerilo: 1, Clanovi: []Clan{{Niz: "kisa_x", PomakSat: -48, SrednjakSat: 48, Tezina: 1}}},
+		}
+		v.Satni.PoSatu = []RegresijaSata{{SatUTC: 0, Sredine: make([]float64, 4), Odstupanja: []float64{1, 1, 1, 1}, Koeficijenti: jednaka(48, 5, 0),
+			Dopune: []Dopuna{{Skupina: "izvor", Postoje: []string{"elektrana"}, Iz: []string{"sad", "elektrana"}, Koeficijenti: [][]float64{{1, 2, 3}}}}}}
+	})
+	v := m.p.Vrhovi[1].Satni
+	x := func(kvari func(u Ulaz)) ([]float64, string) {
+		u := ulaz()
+		u.Nizovi["izvor"], u.Nizovi["elektrana"] = make([]float64, povijest), make([]float64, povijest)
+		for i := range povijest {
+			u.Nizovi["izvor"][i], u.Nizovi["elektrana"][i] = 9, 7
+		}
+		kvari(u)
+		r, err := m.noviRacun(u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.znacajke(v.Znacajke, v.PoSatu[0].Dopune)
+	}
+	sad := (89. - 4) / 10
+	kisaDvaDana := (23*2 + 24*3 + 4) / 48.                  // od sata poslije izdanja do 48. sata
+	z, _ := x(func(u Ulaz) { u.Nizovi["izvor"][39] = nan }) // podatak kasni sat
+	usporedi(t, "sve postoji", z, []float64{sad, 6, 7, kisaDvaDana})
+	z, _ = x(func(u Ulaz) { prazni(u.Nizovi["izvor"], 30, 40) })
+	usporedi(t, "izvor iz dopune", z, []float64{sad, 1 + 2*sad + 3*7, 7, kisaDvaDana})
+	if _, razlog := x(func(u Ulaz) { prazni(u.Nizovi["elektrana"], 0, 40) }); razlog != "uzvodna postaja elektrana nema podatke u satu izdanja" {
+		t.Errorf("bez dopune razlog je %q", razlog)
+	}
+}
+
+func TestDnevniDioVrhaSeJosNeRacuna(t *testing.T) {
+	m, err := pripremi(primjer())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Racunaj(ulaz()); err == nil || !strings.Contains(err.Error(), "vrh pritok ima dnevni dio") {
+		t.Errorf("model s dnevnim dijelom vrha javlja: %v", err)
 	}
 }
 
@@ -140,15 +237,15 @@ func TestNepotpunUlaz(t *testing.T) {
 		kvari  func(u Ulaz)
 	}{
 		{"nema niza pritok", func(u Ulaz) { delete(u.Nizovi, "pritok") }},
-		{"niz donja ima 39 sati", func(u Ulaz) { u.Nizovi["donja"] = u.Nizovi["donja"][1:] }},
+		{"a svi trebaju biti jednako dugi", func(u Ulaz) { u.Nizovi["donja"] = u.Nizovi["donja"][1:] }},
 		{"dulji od 8 sati", func(u Ulaz) {
 			for k, y := range u.Nizovi {
 				u.Nizovi[k] = y[:8]
 			}
 		}},
-		{"putanja ulaza gornja ima 0 sati, a treba ih 57", func(u Ulaz) { delete(u.Putanje, "gornja") }},
+		{"prognoza kiše kisa_x ima 1 dana, a treba ih 2", func(u Ulaz) { u.Kisa["kisa_x"] = []float64{1} }},
 	} {
-		u := ulaz(m)
+		u := ulaz()
 		x.kvari(u)
 		if _, err := m.Racunaj(u); err == nil || !strings.Contains(err.Error(), x.poruka) {
 			t.Errorf("treba %q, a javlja: %v", x.poruka, err)

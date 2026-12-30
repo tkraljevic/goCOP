@@ -12,7 +12,10 @@ type Model struct {
 	nizovi  map[string]Niz
 	cvorovi map[string]*cvor
 	red     []Karika // letve redom kojim se računaju
+	treba   []string // nizovi koje račun čita
 	lag     int      // koliko sati unatrag ploha čita ulaz
+
+	neRacuna error // zašto se model koji je ispravno zapisan ne može računati
 }
 
 type cvor struct {
@@ -40,6 +43,12 @@ func pripremi(p *Parametri) (*Model, error) {
 	if m.red, err = m.poredaj(); err != nil {
 		return nil, fmt.Errorf("parametri modela: %w", err)
 	}
+	for _, v := range p.Vrhovi {
+		if v.Dnevni != nil {
+			m.neRacuna = fmt.Errorf("vrh %s ima dnevni dio, a program ga još ne zna računati", v.Letva)
+		}
+	}
+	m.treba = m.nizoviRacuna()
 	return m, nil
 }
 
@@ -60,6 +69,27 @@ func (m *Model) Letve() []string {
 		o[i] = k.Letva
 	}
 	return o
+}
+
+// nizoviRacuna su svi nizovi koje čitaju čvorovi lanca i regresije vrhova.
+func (m *Model) nizoviRacuna() []string {
+	treba := map[string]bool{}
+	for _, k := range m.red {
+		v := m.cvorovi[k.Cvor]
+		treba[v.Letva], treba[v.Glavni.Niz] = true, true
+		if v.Dodatni != nil {
+			treba[v.Dodatni.Niz] = true
+		}
+	}
+	for _, v := range m.p.Vrhovi {
+		treba[v.Letva] = true
+		for _, z := range v.Satni.Znacajke {
+			for _, c := range z.Clanovi {
+				treba[c.Niz] = true
+			}
+		}
+	}
+	return imena(treba)
 }
 
 // poredaj slaže letve tako da svaka dođe poslije svih koje čita, glavnim ili

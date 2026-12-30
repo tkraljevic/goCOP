@@ -51,7 +51,7 @@ func primjerRegresije(niz string) Regresija {
 func primjer() *Parametri {
 	filtar := Filtar{SumPomaka: 0.01, Prigusenje: 0.9, SumBrzog: 0.5, SumMjerenja: 0.1}
 	pritok := Vrh{Letva: "pritok", Dno: ptr(0.0), Satni: primjerRegresije("pritok"),
-		Uzvodne: []Uzvodna{{Niz: "izvor", KasniSat: 1, DrziSat: 6}, {Niz: "elektrana", RitamElektrane: true, KasniSat: 2, DrziSat: 6}},
+		Uzvodne: []Uzvodna{{Niz: "izvor", KasniSat: 1}, {Niz: "elektrana", RitamElektrane: true, KasniSat: 2}},
 		Dnevni: &Dnevni{
 			SrednjakSat: 24, Korijen: true, ZnacajkaGranice: "z", LomoviSat: []int{24, 36},
 			Znacajke: []Znacajka{
@@ -67,7 +67,7 @@ func primjer() *Parametri {
 		Nizovi: []Niz{
 			{Ime: "gornja", Mjera: MjeraVodostaj, PremostiSat: 4}, {Ime: "srednja", Mjera: MjeraVodostaj, PremostiSat: 4},
 			{Ime: "donja", Mjera: MjeraVodostaj, PremostiSat: 4}, {Ime: "pritok", Mjera: MjeraProtok, PremostiSat: 4},
-			{Ime: "izvor", Mjera: MjeraProtok}, {Ime: "elektrana", Mjera: MjeraProtok}, {Ime: "kisa_x", Mjera: MjeraKisa},
+			{Ime: "izvor", Mjera: MjeraProtok, DrziSat: 6}, {Ime: "elektrana", Mjera: MjeraProtok, DrziSat: 6}, {Ime: "kisa_x", Mjera: MjeraKisa},
 		},
 		Osnovice: map[string][][]float64{"sat_po_sat": {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}},
 		Cvorovi: []Cvor{
@@ -138,7 +138,8 @@ func TestProvjeraParametara(t *testing.T) {
 		{"lanac nema nijednu", func(p *Parametri) { p.Lanac = nil }},
 		{"naveden dvaput", func(p *Parametri) { p.Nizovi[1].Ime = "gornja" }},
 		{"nepoznatu mjeru", func(p *Parametri) { p.Nizovi[0].Mjera = "m" }},
-		{"ne može biti negativno", func(p *Parametri) { p.Nizovi[0].PremostiSat = -1 }},
+		{"ne mogu biti negativni", func(p *Parametri) { p.Nizovi[0].PremostiSat = -1 }},
+		{"ili premošćuje ili drži", func(p *Parametri) { p.Nizovi[0].DrziSat = 2 }},
 		{"osnovica prazna je prazna", func(p *Parametri) { p.Osnovice["prazna"] = nil }},
 		{"u 1. retku je 2 brojeva", func(p *Parametri) { p.Osnovice["zzz"] = jednaka(1, 2, 1) }},
 		{"čvor \"donja\" nema ime", func(p *Parametri) { p.Cvorovi[1].Ime = "donja" }},

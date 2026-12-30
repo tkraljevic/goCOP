@@ -52,8 +52,8 @@ func (c *provjera) nizovi() error {
 		if n.Mjera != MjeraVodostaj && n.Mjera != MjeraProtok && n.Mjera != MjeraKisa {
 			return fmt.Errorf("niz %s ima nepoznatu mjeru %q", n.Ime, n.Mjera)
 		}
-		if n.PremostiSat < 0 {
-			return fmt.Errorf("niz %s: premošćivanje ne može biti negativno", n.Ime)
+		if n.PremostiSat < 0 || n.DrziSat < 0 || n.PremostiSat*n.DrziSat != 0 {
+			return fmt.Errorf("niz %s: rupa se ili premošćuje ili drži zadnju vrijednost, a sati ne mogu biti negativni", n.Ime)
 		}
 		c.mjere[n.Ime] = n.Mjera
 	}

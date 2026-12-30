@@ -30,3 +30,18 @@ func premosti(y []float64, najvise int) []float64 {
 	}
 	return o
 }
+
+// drziZadnju vraća niz u kojem svaka rupa, pa i ona koja još traje, najviše
+// toliko sati drži zadnju vrijednost.
+func drziZadnju(y []float64, najvise int) []float64 {
+	o := append([]float64(nil), y...)
+	prosli := -1
+	for t, v := range y {
+		if !math.IsNaN(v) {
+			prosli = t
+		} else if prosli >= 0 && t-prosli <= najvise {
+			o[t] = y[prosli]
+		}
+	}
+	return o
+}

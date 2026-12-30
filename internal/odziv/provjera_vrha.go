@@ -58,8 +58,8 @@ func (c *provjera) uzvodne(v Vrh) error {
 		if _, ima := ritam[u.Niz]; ima || !c.jeLetva(u.Niz) || u.Niz == v.Letva {
 			return fmt.Errorf("uzvodna postaja %q nije među nizovima ili je navedena dvaput", u.Niz)
 		}
-		if u.KasniSat < 0 || u.DrziSat < u.KasniSat {
-			return fmt.Errorf("uzvodna postaja %s kasni %d h, a zadnju vrijednost drži %d h", u.Niz, u.KasniSat, u.DrziSat)
+		if drzi := c.drzi(u.Niz); u.KasniSat < 0 || drzi < u.KasniSat {
+			return fmt.Errorf("uzvodna postaja %s kasni %d h, a zadnju vrijednost drži %d h", u.Niz, u.KasniSat, drzi)
 		}
 		ritam[u.Niz] = u.RitamElektrane
 	}
@@ -87,6 +87,10 @@ func poznateSkupine(z []Znacajka, uzvodne map[string]bool) error {
 		}
 	}
 	return nil
+}
+
+func (c *provjera) drzi(ime string) int {
+	return c.p.Nizovi[slices.IndexFunc(c.p.Nizovi, func(n Niz) bool { return n.Ime == ime })].DrziSat
 }
 
 // jeLetva kaže je li niz vodostaj ili protok, a ne kiša.
