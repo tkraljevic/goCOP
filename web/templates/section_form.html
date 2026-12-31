@@ -722,10 +722,12 @@ function selectedAreaID() {
 }
 // objekt je u području dionice kad mu je ono matično ili ga prati
 function uPodrucju(x, area) { return x.area === area || x.prate.includes(area); }
-// ponudeniNasipi su nasipi izbornika u retku: iz područja dionice, uz onaj s kojim je redak već vezan
-function ponudeniNasipi(id) { const area = selectedAreaID(); return EMBANKMENTS.filter(e => !area || uPodrucju(e, area) || e.id === id); }
-// istogNaziva uspoređuje kao poslužitelj (normalizeName): bez razlike u velikim slovima i razmacima
-function istogNaziva(nasipi, naziv) { const n = t => t.trim().toLowerCase().replace(/\s+/g, ' '); return nasipi.filter(e => n(e.name) === n(naziv)); }
+// nasipiNaziva su nasipi u području dionice koji se zovu naziv, bez razlike u velikim slovima i razmacima,
+// kao na poslužitelju (normalizeName). Dok područje nije odabrano, tuđi se po nazivu ne uzima.
+function nasipiNaziva(naziv) {
+  const area = selectedAreaID(), n = t => t.trim().toLowerCase().replace(/\s+/g, ' ');
+  return EMBANKMENTS.filter(e => uPodrucju(e, area) && n(e.name) === n(naziv));
+}
 // Nasip s kojim je redak vezan ostaje u izborniku i kad je iz drugog područja;
 // inače bi se veza izgubila, a spremanje upisalo nov nasip istog naziva.
 function fillEmbankmentChoices(row) {
@@ -735,7 +737,7 @@ function fillEmbankmentChoices(row) {
   const area = selectedAreaID();
   const currentID = hidden.value;
   const currentName = input.value.trim();
-  const choices = ponudeniNasipi(currentID);
+  const choices = EMBANKMENTS.filter(e => !area || uPodrucju(e, area) || e.id === currentID);
   // veza na zapis koji popis ne nosi (obrisan nasip) ostaje, kao kod objekata
   if (currentID && !choices.some(e => e.id === currentID)) choices.push({id: currentID, name: currentName, kind: 'više nije među nasipima u registru', area: area, prate: []});
   // u izmjeni dionice područje je stalno i nema izbornika
@@ -747,7 +749,7 @@ function fillEmbankmentChoices(row) {
   }
   const novi = document.createElement('option'); novi.value = '__new__'; novi.textContent = '+ Novi nasip ili brana'; sel.appendChild(novi);
   // po nazivu samo kad šifre nema; dva istog naziva osoba bira sama, a naziv ostaje vidljiv
-  const istog = currentID ? [] : istogNaziva(choices, currentName);
+  const istog = currentID ? [] : nasipiNaziva(currentName);
   const known = choices.find(e => e.id === currentID) || (istog.length === 1 && istog[0]);
   if (known) {
     sel.value = known.id; hidden.value = known.id; input.hidden = true;
@@ -994,7 +996,7 @@ function collectParts() {
         else bezNaziva(el, i, upisanoUNasip(row), 'nije odabran nasip ili brana', 'Odaberi ga iz popisa', izbor);
         continue;
       }
-      const istog = istogNaziva(ponudeniNasipi(''), name), id = g('structure_id');
+      const istog = nasipiNaziva(name), id = g('structure_id');
       if (!id && istog.length > 1) stani(el, 'Dionica nije spremljena: u poddionici ' + (i + 1) + ' više nasipa ili brana zove se „' + name + '”. Odaberi pravi s popisa.', row.querySelector('[data-field=embankment_choice]'));
       const e = { name: name, structure_id: id || (istog.length ? istog[0].id : ''), water_kind: zatecenaVrsta(row, p), data: izTekstaPlana(row.querySelector('[data-plan=data]')), protected_text: izTekstaPlana(row.querySelector('[data-plan=protected_text]')) };
       const wf = kmOf(g('water_from')), wt = kmOf(g('water_to')), ef = kmOf(g('emb_from')), et = kmOf(g('emb_to')), lk = kmOf(g('length_km'));

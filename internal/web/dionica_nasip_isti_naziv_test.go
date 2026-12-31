@@ -22,7 +22,7 @@ func TestNasipIstogNazivaJS(t *testing.T) {
 	kod := `
 const SECTION = {area_id: 1};
 const AREAS = {1: "Prvo", 2: "Drugo", 3: "Treće"};
-let podrucje = 0;
+let podrucje = 1;
 const selectedAreaID = () => podrucje;
 const EMBANKMENTS = [
   {id: "a1", name: "Nasip Proba", area: 1, prate: [], kind: "nasip"},
@@ -91,7 +91,7 @@ console.log(JSON.stringify([
   slucaj('', '', odaberi('a2')),
   slucaj('', 'Nasip Proba'),
   slucaj('', 'Nasip Proba', odaberi('a2')),
-  (podrucje = 1, slucaj('', 'Nasip Drugi')),
+  slucaj('', 'Nasip Drugi'),
   slucaj('', '', upisi('Nasip Proba')),
   slucaj('', '', upisi('Nasip Drugi')),
   slucaj('', '', upisi('Nasip Novi')),
@@ -103,6 +103,8 @@ console.log(JSON.stringify([
   slucaj('', '', upisi('Tuđi')),
   slucaj('', '', upisi('Zajednički')),
   slucaj('d2', 'Tuđi'),
+  (podrucje = 0, slucaj('', 'Tuđi')),
+  slucaj('', 'Tuđi', r => { podrucje = 1; fillEmbankmentChoices(r); }),
 ]));
 ` + izbornik + "\n" + collect
 	skripta := filepath.Join(t.TempDir(), "nasip_istog_naziva.js")
@@ -137,6 +139,10 @@ console.log(JSON.stringify([
 		{prazan, "", "Tuđi", ""},
 		{prazan, "e2", "Zajednički", ""},
 		{[]any{"d2", "d2", "Tuđi", true, "Tuđi"}, "d2", "Tuđi", ""},
+		// nova dionica vraćena poslije greške: područje se odabere tek poslije
+		// redaka, a dotad se redak ne smije vezati na nasip drugog područja
+		{[]any{"__new__", "", "Tuđi", false, "Tuđi"}, "", "Tuđi", ""},
+		{[]any{"__new__", "", "Tuđi", false, "Tuđi"}, "", "Tuđi", ""},
 	}
 	var got [][]any
 	if err := json.Unmarshal(izlaz, &got); err != nil {
