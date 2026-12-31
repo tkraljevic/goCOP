@@ -257,7 +257,7 @@ func TestDrugaOvjeraIstogNacrtaKrozRute(t *testing.T) {
 	stranica := o.zovi(t, o.voditelj, o.vOvl, http.MethodGet, "/akti/"+vukovar.ID, nil)
 	imaNaStranici(t, stranica, "akt s drugom ovjerom")
 	uTraciSukoba(t, stranica, "akt s drugom ovjerom", false, "Isti nacrt ovjeren je i na drugom računalu",
-		"B-6/2026, kod <span class=\"mono\">CCA9623B58</span>, računalo laptop, ovjerio Iva Ivić, 06.10.2026 02:50; elektronički potpis vrijedi",
+		"B-6/2026, kod <span class=\"mono\">CCA9623B58</span>, računalo laptop, ovjerio Iva Ivić, 6. 10. 2026. u 02:50; elektronički potpis vrijedi",
 		"Ovdje stoji ovjera B-7/2026 (kod 806A521E9D, računalo server)", "Označi riješenim")
 	if l := o.zovi(t, o.voditelj, o.vOvl, http.MethodPost, "/akti/"+vukovar.ID+"/oznaka", url.Values{"napomena": {"Primateljima javljeno da vrijedi B-7/2026."}}).Header().Get("Location"); !strings.Contains(l, "success=") {
 		t.Fatalf("rješenje druge ovjere: %s", l)
