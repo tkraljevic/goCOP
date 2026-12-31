@@ -366,3 +366,78 @@ func TestOdredbaDira(t *testing.T) {
 		}
 	}
 }
+
+// Kad ista izmjena mijenja i naslov iznad članka i tekst članka, novi naslov
+// ostaje u Naslov, a tekst članka u Retci — ne miješaju se ni kad se naslov
+// dodaje ili briše.
+func TestPromjeneNaslovaITekstaOdvojeno(t *testing.T) {
+	boje := map[models.IzdanjeNN]int{nnIzmjene: 1}
+	spoji := func(r RedakPromjena) string {
+		var b strings.Builder
+		for _, k := range r.Komadi {
+			b.WriteString(k.Tekst)
+		}
+		return b.String()
+	}
+	for _, c := range []struct {
+		ime               string
+		prije, poslije    models.DioPropisa
+		naslovIma         []string
+		retciNeSmijuImati []string
+	}{
+		{
+			"promijenjeni i naslov i tekst",
+			models.DioPropisa{Naslov: "Predmet uređivanja", Stavci: []models.StavakPropisa{{Tekst: "Stari stavak o vodi."}}},
+			models.DioPropisa{Naslov: "Nadzor nad nasipom", Stavci: []models.StavakPropisa{{Tekst: "Novo pravilo o obrani."}}},
+			[]string{"Predmet uređivanja", "Nadzor nad nasipom"},
+			[]string{"Predmet uređivanja", "Nadzor nad nasipom"},
+		},
+		{
+			"dodan naslov uz novi tekst",
+			models.DioPropisa{Stavci: []models.StavakPropisa{{Tekst: "Stari stavak o vodi."}}},
+			models.DioPropisa{Naslov: "Nadzor nad nasipom", Stavci: []models.StavakPropisa{{Tekst: "Novo pravilo o obrani."}}},
+			[]string{"Nadzor nad nasipom"},
+			[]string{"Nadzor nad nasipom"},
+		},
+		{
+			"obrisan naslov uz novi tekst",
+			models.DioPropisa{Naslov: "Predmet uređivanja", Stavci: []models.StavakPropisa{{Tekst: "Stari stavak o vodi."}}},
+			models.DioPropisa{Stavci: []models.StavakPropisa{{Tekst: "Novo pravilo o obrani."}}},
+			[]string{"Predmet uređivanja"},
+			[]string{"Predmet uređivanja"},
+		},
+		{
+			"promijenjen samo naslov",
+			models.DioPropisa{Naslov: "Predmet uređivanja", Stavci: []models.StavakPropisa{{Tekst: "Isti stavak."}}},
+			models.DioPropisa{Naslov: "Nadzor nad nasipom", Stavci: []models.StavakPropisa{{Tekst: "Isti stavak."}}},
+			[]string{"Predmet uređivanja", "Nadzor nad nasipom"},
+			[]string{"Predmet uređivanja", "Nadzor nad nasipom"},
+		},
+	} {
+		t.Run(c.ime, func(t *testing.T) {
+			pd := promjeneDijela([]propisi.StanjeDijela{{Dio: &c.prije}, {Izmjena: nnIzmjene, Dio: &c.poslije}}, boje)
+			if !pd.Ima || pd.Naslov == nil {
+				t.Fatalf("promjene: Ima=%v Naslov=%+v", pd.Ima, pd.Naslov)
+			}
+			naslov := spoji(*pd.Naslov)
+			for _, zeli := range c.naslovIma {
+				if !strings.Contains(naslov, zeli) {
+					t.Errorf("naslov %q ne sadrži %q", naslov, zeli)
+				}
+			}
+			if strings.Contains(naslov, "stavak") || strings.Contains(naslov, "pravilo") {
+				t.Errorf("tekst članka završio je u naslovu: %q", naslov)
+			}
+			var sviRetci []string
+			for _, r := range pd.Retci {
+				sviRetci = append(sviRetci, spoji(r))
+			}
+			tijelo := strings.Join(sviRetci, "\n")
+			for _, nema := range c.retciNeSmijuImati {
+				if strings.Contains(tijelo, nema) {
+					t.Errorf("naslov %q završio je u tekstu: %q", nema, tijelo)
+				}
+			}
+		})
+	}
+}

@@ -59,7 +59,7 @@ type PromjeneDijela struct {
 
 // promjeneDijela uspoređuje stanja dijela i slaže retke za prikaz
 func promjeneDijela(stanja []propisi.StanjeDijela, boje map[models.IzdanjeNN]int) PromjeneDijela {
-	ods := propisi.UsporediDio(stanja)
+	naslov, ods := propisi.UsporediDio(stanja)
 	if len(ods) == 1 && ods[0].Vrsta == propisi.OdsjecakBrisan {
 		// brisan dio: oznaka „brisan NN …” i prijašnji tekst prekrižen u boji te izmjene
 		out := PromjeneDijela{Brisan: ods[0].Tekst, Boja: boje[ods[0].Izmjena], Ima: true}
@@ -72,25 +72,18 @@ func promjeneDijela(stanja []propisi.StanjeDijela, boje map[models.IzdanjeNN]int
 		}
 		return out
 	}
-	out := PromjeneDijela{}
-	retci := redciPromjena(ods, boje)
-	if imaNaslov(stanja) && len(retci) > 0 {
-		out.Naslov, retci = &retci[0], retci[1:]
-	}
-	out.Retci = retci
-	for _, o := range ods {
-		if o.Vrsta != propisi.OdsjecakIsti {
-			out.Ima = true
-		}
+	out := PromjeneDijela{Retci: redciPromjena(ods, boje), Ima: imaPromjene(naslov) || imaPromjene(ods)}
+	if rn := redciPromjena(naslov, boje); len(rn) > 0 {
+		rn[0].Razina = 0
+		out.Naslov = &rn[0]
 	}
 	return out
 }
 
-// imaNaslov: dio ima naslov iznad članka u barem jednom stanju, pa je prvi
-// redak usporedbe naslov
-func imaNaslov(stanja []propisi.StanjeDijela) bool {
-	for _, s := range stanja {
-		if s.Dio != nil && strings.TrimSpace(s.Dio.Naslov) != "" {
+// imaPromjene javlja ima li među odsječcima barem jedan dodan ili izbrisan
+func imaPromjene(ods []propisi.Odsjecak) bool {
+	for _, o := range ods {
+		if o.Vrsta != propisi.OdsjecakIsti {
 			return true
 		}
 	}

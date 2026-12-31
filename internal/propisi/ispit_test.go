@@ -702,14 +702,18 @@ func (u *usporedbaIspita) provjeri(t *testing.T) {
 	var brisani, dodani []string
 	mijenja := map[models.IzdanjeNN][]string{}
 	for _, o := range u.oznake {
-		sd, st := u.stanjaClanka(o)
-		oo := UsporediDio(sd)
-		if !reflect.DeepEqual(oo, UsporediDio(sd)) {
+		sd, sn, st := u.stanjaClanka(o)
+		on, oo := UsporediDio(sd)
+		on2, oo2 := UsporediDio(sd)
+		if !reflect.DeepEqual(on, on2) || !reflect.DeepEqual(oo, oo2) {
 			t.Errorf("%s: druga usporedba je drukčija", o)
 		}
 		if len(oo) == 1 && oo[0].Vrsta == OdsjecakBrisan {
 			brisani = append(brisani, o)
 			continue
+		}
+		if lose := losaStanja(sn, on); len(lose) != 0 {
+			t.Errorf("%s: iz odsječaka naslova se ne dobiju stanja %v", o, lose)
 		}
 		if lose := losaStanja(st, oo); len(lose) != 0 {
 			t.Errorf("%s: iz odsječaka se ne dobiju stanja %v", o, lose)
@@ -717,10 +721,11 @@ func (u *usporedbaIspita) provjeri(t *testing.T) {
 		if sd[0].Dio == nil {
 			dodani = append(dodani, o)
 		}
-		for nn := range izmjeneUOdsjeccima(oo) {
+		sve := append(append([]Odsjecak(nil), on...), oo...)
+		for nn := range izmjeneUOdsjeccima(sve) {
 			mijenja[nn] = append(mijenja[nn], o)
 		}
-		for _, x := range oo {
+		for _, x := range sve {
 			if x.Dodala != (models.IzdanjeNN{}) {
 				u.dodanoPaIzbrisano++
 			}
@@ -732,19 +737,20 @@ func (u *usporedbaIspita) provjeri(t *testing.T) {
 	}
 }
 
-// stanjaClanka su tri stanja članka kao dijelovi i kao tekstovi.
-func (u *usporedbaIspita) stanjaClanka(oznaka string) ([]StanjeDijela, []StanjeTeksta) {
+// stanjaClanka su tri stanja članka kao dijelovi, naslovi i tekstovi.
+func (u *usporedbaIspita) stanjaClanka(oznaka string) ([]StanjeDijela, []StanjeTeksta, []StanjeTeksta) {
 	sd := make([]StanjeDijela, len(u.stanja))
+	sn := make([]StanjeTeksta, len(u.stanja))
 	st := make([]StanjeTeksta, len(u.stanja))
 	for k, dd := range u.stanja {
-		sd[k], st[k] = StanjeDijela{Izmjena: u.izmjene[k]}, StanjeTeksta{Izmjena: u.izmjene[k]}
+		sd[k], sn[k], st[k] = StanjeDijela{Izmjena: u.izmjene[k]}, StanjeTeksta{Izmjena: u.izmjene[k]}, StanjeTeksta{Izmjena: u.izmjene[k]}
 		for i := range dd {
 			if dd[i].Oznaka == oznaka {
-				sd[k].Dio, st[k].Tekst = &dd[i], tekstZaUsporedbu(dd[i])
+				sd[k].Dio, sn[k].Tekst, st[k].Tekst = &dd[i], strings.Join(strings.Fields(dd[i].Naslov), " "), tekstZaUsporedbu(dd[i])
 			}
 		}
 	}
-	return sd, st
+	return sd, sn, st
 }
 
 func izmjeneUOdsjeccima(oo []Odsjecak) map[models.IzdanjeNN]bool {

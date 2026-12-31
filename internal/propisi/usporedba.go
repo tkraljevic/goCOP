@@ -73,24 +73,27 @@ func Usporedi(stanja []StanjeTeksta) []Odsjecak {
 	return p.odsjecci(stanja)
 }
 
-// UsporediDio uspoređuje stanja istog dijela propisa: naslov iznad članka,
-// pa stavci i točke s oznakama, svaki u svom retku. Dio koji je u zadnjem
-// stanju brisan daje jedan odsječak „brisan NN …” s izmjenom koja ga je
-// brisala (Odluke 29. 11. 2026.). Dio koji je dodala izmjena sav je dodan
-// iz nje.
-func UsporediDio(stanja []StanjeDijela) []Odsjecak {
+// UsporediDio uspoređuje stanja istog dijela propisa, odvojeno naslov
+// iznad članka (ili priloga) i stavke s točkama. Dio koji je u zadnjem
+// stanju brisan daje jedan odsječak „brisan NN …” u tekstu s izmjenom koja
+// ga je brisala (Odluke 29. 11. 2026.). Dio koji je dodala izmjena sav je
+// dodan iz nje.
+func UsporediDio(stanja []StanjeDijela) (naslov, tekst []Odsjecak) {
 	if k := brisanU(stanja); k > 0 {
 		nn := stanja[k].Izmjena
-		return []Odsjecak{{Vrsta: OdsjecakBrisan, Tekst: "brisan " + nn.Kratko(), Izmjena: nn}}
+		return nil, []Odsjecak{{Vrsta: OdsjecakBrisan, Tekst: "brisan " + nn.Kratko(), Izmjena: nn}}
 	}
+	naslovi := make([]StanjeTeksta, len(stanja))
 	tekstovi := make([]StanjeTeksta, len(stanja))
 	for i, s := range stanja {
+		naslovi[i] = StanjeTeksta{Izmjena: s.Izmjena}
 		tekstovi[i] = StanjeTeksta{Izmjena: s.Izmjena}
 		if s.Dio != nil {
+			naslovi[i].Tekst = strings.Join(strings.Fields(s.Dio.Naslov), " ")
 			tekstovi[i].Tekst = tekstZaUsporedbu(*s.Dio)
 		}
 	}
-	return Usporedi(tekstovi)
+	return Usporedi(naslovi), Usporedi(tekstovi)
 }
 
 // brisanU je stanje u kojem je dio brisan, kad ga u zadnjem stanju nema, a
@@ -106,7 +109,7 @@ func brisanU(stanja []StanjeDijela) int {
 	return 0
 }
 
-// tekstZaUsporedbu je dio u recima: naslov, stavak s oznakom, točke svih
+// tekstZaUsporedbu su stavci dijela u recima: stavak s oznakom, točke svih
 // razina s oznakom, rečenica iza nabrajanja i retci tablice.
 func tekstZaUsporedbu(d models.DioPropisa) string {
 	var retci []string
@@ -115,7 +118,6 @@ func tekstZaUsporedbu(d models.DioPropisa) string {
 			retci = append(retci, r)
 		}
 	}
-	dodaj("", d.Naslov)
 	for _, s := range d.Stavci {
 		dodaj(s.Oznaka, s.Tekst)
 		tockeZaUsporedbu(s.Tocke, dodaj)

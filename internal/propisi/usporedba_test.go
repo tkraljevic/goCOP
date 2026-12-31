@@ -251,36 +251,36 @@ func TestUsporediDio(t *testing.T) {
 
 	// NN 7 dodaje stavak 2. ispred dosadašnjeg stavka 2., koji ostaje
 	// „(2)”, a NN 9 novi stavak briše. Dodano pa izbrisano je cijeli redak.
-	const zeli3 = "Dužnosti čuvara\n(1) Čuvar obilazi nasip svaki dan i noću.\n" +
+	const zeli3 = "(1) Čuvar obilazi nasip svaki dan i noću.\n" +
 		"[-(2) Čuvar nosi prsluk.\n|7>9](2) Čuvar nasipa [-piše|7]{+predaje|7} izvješće:\n" +
 		"1. o stanju nasipa\n2. o vodostaju, i to:\n2.1. ujutro\n2.2. navečer\n3. o kvarovima.\nIzvješće ima jednu stranicu.\n" +
 		"([-3|7]{+4|7}) Izvješće se predaje rukovoditelju u roku od [-9|7]{+15|7} dana.\n([-4|7]{+5|7}) Kazna je od 100,00 do 500,00 kuna."
-	if got := ispisOdsjecaka(UsporediDio(stanja("clanak-3"))); got != zeli3 {
-		t.Errorf("članak 3:\n got %q\nželi %q", got, zeli3)
+	if naslov, tekst := UsporediDio(stanja("clanak-3")); ispisOdsjecaka(naslov) != "Dužnosti čuvara" || ispisOdsjecaka(tekst) != zeli3 {
+		t.Errorf("članak 3:\n naslov %q\n got %q\nželi %q", ispisOdsjecaka(naslov), ispisOdsjecaka(tekst), zeli3)
 	}
 	// Samo NN 7: novi stavak je cijeli redak ispred dosadašnjeg stavka 2.
-	if got := ispisOdsjecaka(UsporediDio(stanja("clanak-3")[:2])); !strings.Contains(got, "noću.\n{+(2) Čuvar nosi prsluk.\n|7}(2) Čuvar nasipa [-piše|7]{+predaje|7}") {
-		t.Errorf("članak 3 nakon NN 7: %q", got)
+	if _, tekst := UsporediDio(stanja("clanak-3")[:2]); !strings.Contains(ispisOdsjecaka(tekst), "noću.\n{+(2) Čuvar nosi prsluk.\n|7}(2) Čuvar nasipa [-piše|7]{+predaje|7}") {
+		t.Errorf("članak 3 nakon NN 7: %q", ispisOdsjecaka(tekst))
 	}
-	if got := ispisOdsjecaka(UsporediDio(stanja("clanak-4"))); got != "<brisan NN 9/05|9>" {
-		t.Errorf("članak 4: %q", got)
+	if naslov, tekst := UsporediDio(stanja("clanak-4")); naslov != nil || ispisOdsjecaka(tekst) != "<brisan NN 9/05|9>" {
+		t.Errorf("članak 4: %+v %q", naslov, ispisOdsjecaka(tekst))
 	}
-	if got := ispisOdsjecaka(UsporediDio(stanja("clanak-1"))); got != svedenoIzvorno(osnova, "clanak-1") {
-		t.Errorf("članak 1: %q", got)
+	if naslov, tekst := UsporediDio(stanja("clanak-1")); ispisOdsjecaka(naslov) != "Predmet zakona" || ispisOdsjecaka(tekst) != svedenoIzvorno(osnova, "clanak-1") {
+		t.Errorf("članak 1: %q %q", ispisOdsjecaka(naslov), ispisOdsjecaka(tekst))
 	}
 
 	// Dio brisan u srednjem stanju ostaje brisan iz te izmjene; dio koji je
 	// dodala izmjena sav je dodan; dijela kojeg nigdje nema nema ni u
 	// usporedbi.
 	d4 := dio(osnova.Dijelovi, "clanak-4")
-	if got := ispisOdsjecaka(UsporediDio([]StanjeDijela{{Dio: d4}, {Izmjena: nnA}, {Izmjena: nnB}})); got != "<brisan NN 7/03|7>" {
-		t.Errorf("brisan u NN 7: %q", got)
+	if _, tekst := UsporediDio([]StanjeDijela{{Dio: d4}, {Izmjena: nnA}, {Izmjena: nnB}}); ispisOdsjecaka(tekst) != "<brisan NN 7/03|7>" {
+		t.Errorf("brisan u NN 7: %q", ispisOdsjecaka(tekst))
 	}
-	if got := ispisOdsjecaka(UsporediDio([]StanjeDijela{{}, {Izmjena: nnA, Dio: d4}})); got != "{+Nadzor\nNadzor provodi rukovoditelj obrane.|7}" {
-		t.Errorf("dodan u NN 7: %q", got)
+	if naslov, tekst := UsporediDio([]StanjeDijela{{}, {Izmjena: nnA, Dio: d4}}); ispisOdsjecaka(naslov) != "{+Nadzor|7}" || ispisOdsjecaka(tekst) != "{+Nadzor provodi rukovoditelj obrane.|7}" {
+		t.Errorf("dodan u NN 7: %q / %q", ispisOdsjecaka(naslov), ispisOdsjecaka(tekst))
 	}
-	if oo := UsporediDio([]StanjeDijela{{}, {Izmjena: nnA}}); oo != nil {
-		t.Errorf("dijela nema: %+v", oo)
+	if nn, oo := UsporediDio([]StanjeDijela{{}, {Izmjena: nnA}}); nn != nil || oo != nil {
+		t.Errorf("dijela nema: %+v %+v", nn, oo)
 	}
 }
 
