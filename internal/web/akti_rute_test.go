@@ -469,7 +469,7 @@ func TestAktOdVodomjeraDoOvjereKrozRute(t *testing.T) {
 	// poništenje je upisano u iste dnevnike kao ovjera, s osobom i razlogom
 	ponistenje := func(tekst string) bool {
 		return strings.Contains(tekst, "Poništen je akt RJEŠENJE o prekidu") && strings.Contains(tekst, "(B-2/2026)") &&
-			strings.Contains(tekst, "Razlog: prekid je ovjeren prerano.") && strings.HasSuffix(tekst, "Poništio Uprava Sektora.")
+			strings.Contains(tekst, "Razlog: prekid je ovjeren prerano.") && strings.HasSuffix(tekst, "Poništenje upisano: Uprava Sektora.")
 	}
 	if zapisi, err := js.EntriesForJournal(ctx, dnevnikCOP.ID); err != nil || !slices.ContainsFunc(zapisi, func(e models.JournalEntry) bool {
 		return ponistenje(e.Text) && e.Kind == models.EntryKindNotice && e.UserName == "Uprava Sektora" && e.ReportedBy == "goCOP, poništenje akta B-2/2026"

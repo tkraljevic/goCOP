@@ -163,8 +163,8 @@ func opisAkta(a *models.Akt) string {
 
 // TekstPonistenja je rečenica kako se poništenje akta upisuje u dnevnike
 func TekstPonistenja(a *models.Akt) string {
-	return "Poništen je akt " + opisAkta(a) + ". Razlog: " + strings.TrimSuffix(a.Storno.Razlog, ".") +
-		". Akt ne vrijedi i ne ulazi u stanje obrane. Poništio " + a.Storno.Ponistio + "."
+	return "Poništen je akt " + opisAkta(a) + ". Razlog: " + a.Storno.RazlogRecenica() +
+		" Akt ne vrijedi i ne ulazi u stanje obrane. Poništenje upisano: " + a.Storno.Ponistio + "."
 }
 
 // izvorAkta je početak polja „Javio” u obavijesti o ovjerenom aktu

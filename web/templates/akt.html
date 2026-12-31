@@ -27,7 +27,7 @@
 {{/* Trake: ono što treba vidjeti prije teksta i radnji. Tekstovi su isti kao prije. */}}
 {{with $a.Storno}}
 <div class="akt-traka">{{icon "triangle-alert"}}
-  <div><strong>Akt je poništen (storno):</strong> {{.Razlog}} Poništio {{.Ponistio}}, {{formatDate (localTime .PonistenoAt)}}. Poništen akt ne ulazi u stanje obrane; ako treba, ispravlja ga novi akt.</div>
+  <div><strong>Akt je poništen (storno):</strong> {{with .RazlogRecenica}}{{.}} {{end}}Poništenje upisano: {{.Ponistio}}, {{formatDate (localTime .PonistenoAt)}}. Poništen akt ne ulazi u stanje obrane; ako treba, ispravlja ga novi akt.</div>
 </div>
 {{end}}
 {{with .NijeUzet}}
@@ -160,7 +160,7 @@
        a ispis i sken, ispravak teksta i brisanje u „Još”, kao paneli koji se otvaraju sidrom (:target). */}}
   <section class="list-kartica akt-ovjera" id="ovjera">
     <h2>Ovjera</h2>
-    <p class="akt-ovjera-tko">Sastavio {{$a.Izradio}}, {{formatDate (localTime $a.IzradenoAt)}}. Ovjerava: {{.OvjeravaAkt}}</p>
+    <p class="akt-ovjera-tko">Nacrt: {{$a.Izradio}}, {{formatDate (localTime $a.IzradenoAt)}}. Ovjerava: {{.OvjeravaAkt}}</p>
     {{with .Pregled}}{{with .Upozorenja}}<div class="alert alert-warning">{{icon "triangle-alert"}} <div><strong>Upozorenje uz popis koji ulazi u ovjeru:</strong>
       <ul class="mb-0">{{range .}}<li>{{.}}</li>{{end}}</ul></div></div>
       {{if $.SmijeOvjeriti}}<label class="checkbox-label"><input type="checkbox" name="potvrda_primatelja" value="1" form="ovjera-obrazac" required> Ovjeravam u goCOP-u unatoč upozorenju o popisu primatelja</label>{{end}}{{end}}{{end}}

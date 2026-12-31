@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"strings"
 	"testing"
+	"time"
 
 	"gocop/internal/models"
 	webassets "gocop/web"
@@ -71,5 +72,47 @@ func TestOvjeriteljAkta(t *testing.T) {
 	a.Status, a.UZamjeni, a.OvjerioID = models.AktOvjeren, true, "nije-oznaka"
 	if h.ovjeriteljAkta(a) != nil {
 		t.Error("ovjeritelj s neispravnom oznakom")
+	}
+}
+
+// Poništen akt odvaja razlog točkom samo kad već nema završni znak i ne
+// pretpostavlja rod („Poništenje upisano: Ime, …”), a nacrt piše „Nacrt: Ime”.
+func TestAktPonistenINacrtNatpisi(t *testing.T) {
+	kad := time.Date(2026, 12, 26, 12, 44, 0, 0, models.Zagreb)
+	u := &models.User{FullName: "Ana Anić"}
+	perms := &models.UserPermissions{IsGlobalAdmin: true}
+
+	for _, c := range []struct{ razlog, ocek string }{
+		{"Krivi datum", "Krivi datum. Poništenje upisano: Ana Anić,"},
+		{"Krivi datum.", "Krivi datum. Poništenje upisano: Ana Anić,"},
+		{"Krivi datum?", "Krivi datum? Poništenje upisano: Ana Anić,"},
+		{"Krivi datum!", "Krivi datum! Poništenje upisano: Ana Anić,"},
+		{"Krivi datum…", "Krivi datum… Poništenje upisano: Ana Anić,"},
+	} {
+		a := aktZaZaglavlje(models.PhaseRegular, 16)
+		a.Status = models.AktOvjeren
+		a.Storno = &models.StornoAkta{Ponistio: "Ana Anić", PonistenoAt: kad, Razlog: c.razlog}
+		html := iscrtaj(t, "akt.html", AktiPageData{
+			CurrentUser: u, Permissions: perms, Akt: a,
+			Sektor: sektorZaglavlja, Podrucje: ispostavaZaglavlja,
+		})
+		if !strings.Contains(html, c.ocek) {
+			t.Errorf("akt.html za razlog %q nema %q", c.razlog, c.ocek)
+		}
+		if strings.Contains(html, "Poništio ") {
+			t.Errorf("akt.html za razlog %q još ima „Poništio ”", c.razlog)
+		}
+	}
+
+	nacrt := aktZaZaglavlje(models.PhaseRegular, 16)
+	nacrt.Status = models.AktNacrt
+	nacrt.Izradio = "Ana Anić"
+	nacrt.IzradenoAt = kad
+	htmlNacrt := iscrtaj(t, "akt.html", AktiPageData{
+		CurrentUser: u, Permissions: perms, Akt: nacrt,
+		Sektor: sektorZaglavlja, Podrucje: ispostavaZaglavlja,
+	})
+	if !strings.Contains(htmlNacrt, "Nacrt: Ana Anić,") || strings.Contains(htmlNacrt, "Sastavio ") {
+		t.Errorf("akt.html nacrt nema „Nacrt: Ana Anić,” ili još ima „Sastavio ”")
 	}
 }
