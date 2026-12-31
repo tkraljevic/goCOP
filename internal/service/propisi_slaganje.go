@@ -290,7 +290,7 @@ func odredbeZaClanak(iz *models.IzmjenaPropisa, c propisi.ClanakIzmjene) []Odred
 	}
 	var out []OdredbaIzmjene
 	for _, u := range iz.Upute {
-		if odredbaDira(u, c, broj) {
+		if u.MijenjaPropis() && odredbaDira(u, c, broj) {
 			out = append(out, OdredbaIzmjene{Tekst: u.Tekst, Blok: u.Blok})
 		}
 	}

@@ -760,3 +760,65 @@ func TestOpisTekstaIRaspon(t *testing.T) {
 		t.Errorf("skupine %v", got)
 	}
 }
+
+// Izbor „Ne mijenja članke” uz prepoznatu odredbu (i u već spremljenoj
+// izmjeni) označava je kao odredbu koja ne mijenja propis, pa na potvrdu
+// ne šalje sve članke propisa.
+func TestNeMijenjaClankeNeTraziPotvrduSvihClanaka(t *testing.T) {
+	svc, repo := servisSDohvatom(t, nil)
+	ctx := context.Background()
+	zakon := zakonNasipa()
+	spremiPropise(t, repo, zakon)
+	iz := models.IzmjenaPropisa{
+		ID: zakon.ID + "-izmjena-nn-2026-60-1", PropisID: zakon.ID, Naziv: "Izmjena",
+		NN: models.IzdanjeNN{Godina: 2026, Broj: 60, Akt: 1}, DatumObjave: "2026-06-01",
+		Upute: []models.UputaIzmjene{
+			{Redni: 1, Vrsta: models.UputaZamjenaRijeci, Cilj: models.CiljUpute{Clanci: []string{"clanak-2"}}, Stari: "vodočuvar", Novi: "čuvar"},
+			{Redni: 2, Vrsta: models.UputaCijeliTekst, Stari: "nasip", Novi: "obala"},
+		},
+	}
+	spremljena, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, &PregledIzmjene{Propis: zakon, Izmjena: iz},
+		map[int]string{1: NeMijenjaClanke, 2: NeMijenjaClanke})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range spremljena.Upute {
+		if u.MijenjaPropis() || u.Vrsta != models.UputaVlastita {
+			t.Errorf("spremljena uputa %d: vrsta=%q mijenja=%v", u.Redni, u.Vrsta, u.MijenjaPropis())
+		}
+		if got := stanjeUpute(u); got != "ne mijenja članke" {
+			t.Errorf("stanje upute %d: %q", u.Redni, got)
+		}
+	}
+	if s := propisi.SloziStanje(*zakon, []models.IzmjenaPropisa{*spremljena}, nil, 1); !s.Potvrdeno || len(s.Cekaju) != 0 {
+		t.Fatalf("stanje nove izmjene: potvrđeno=%v, čekaju=%d", s.Potvrdeno, len(s.Cekaju))
+	}
+
+	// Već spremljena izmjena iz starije verzije (Rucno: true, prazni Clanci, stara Vrsta)
+	stara := &models.IzmjenaPropisa{
+		ID: zakon.ID + "-izmjena-nn-2026-61-1", PropisID: zakon.ID, Naziv: "Stara izmjena",
+		NN: models.IzdanjeNN{Godina: 2026, Broj: 61, Akt: 1}, DatumObjave: "2026-07-01",
+		Upute: []models.UputaIzmjene{
+			{Redni: 1, Vrsta: models.UputaZamjenaRijeci, Rucno: true, Stari: "vodočuvar", Novi: "čuvar"},
+			{Redni: 2, Vrsta: models.UputaCijeliTekst, Rucno: true, Stari: "nasip", Novi: "obala"},
+		},
+	}
+	if err := repo.SpremiIzmjenu(ctx, stara); err != nil {
+		t.Fatal(err)
+	}
+	if s := propisi.SloziStanje(*zakon, []models.IzmjenaPropisa{*stara}, nil, 1); !s.Potvrdeno || len(s.Cekaju) != 0 {
+		t.Errorf("već spremljena izmjena: potvrđeno=%v, čekaju=%d", s.Potvrdeno, len(s.Cekaju))
+	}
+	for _, u := range stara.Upute {
+		if got := stanjeUpute(u); got != "ne mijenja članke" {
+			t.Errorf("stanje stare upute %d: %q", u.Redni, got)
+		}
+	}
+	st, err := svc.Propis(ctx, zakon.Adresa)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.CijeliTekst) != 0 {
+		t.Errorf("oznake cijelog teksta za staru izmjenu: %+v", st.CijeliTekst)
+	}
+}

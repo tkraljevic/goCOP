@@ -590,7 +590,7 @@ func rucniCiljevi(upute []models.UputaIzmjene, ciljevi map[int]string, osnova *m
 		case izbor == "":
 			continue
 		case izbor == NeMijenjaClanke:
-			out[i].Cilj.Clanci = nil
+			odredbaNeMijenja(&out[i])
 		case !postoji[izbor]:
 			return nil, porukaCiljNijeUPropisu
 		default:
@@ -602,6 +602,16 @@ func rucniCiljevi(upute []models.UputaIzmjene, ciljevi map[int]string, osnova *m
 		out[i].Rucno = true
 	}
 	return out, nil
+}
+
+// odredbaNeMijenja označava uputu za koju je administrator izabrao „Ne
+// mijenja članke”: prazni ciljane članke i prepoznatu odredbu pretvara u
+// odredbu same izmjene, da ne mijenja propis ni na starijoj verziji.
+func odredbaNeMijenja(u *models.UputaIzmjene) {
+	u.Cilj.Clanci = nil
+	if u.MijenjaPropis() {
+		u.Vrsta = models.UputaVlastita
+	}
 }
 
 // Ukloni miče propis i njegove izmjene sa svih računala; u povijesti zapisa

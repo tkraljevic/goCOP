@@ -47,7 +47,9 @@ func TestUputaKojaNeMijenjaPropis(t *testing.T) {
 		{UputaIzmjene{Vrsta: UputaNeprepoznata}, false},
 		{UputaIzmjene{Vrsta: UputaNeprepoznata, Cilj: CiljUpute{Clanci: []string{"clanak-5"}}, Rucno: true}, true},
 		{UputaIzmjene{Vrsta: UputaZamjenaRijeci, Cilj: CiljUpute{Clanci: []string{"clanak-5"}}}, true},
+		{UputaIzmjene{Vrsta: UputaZamjenaRijeci, Rucno: true}, false},
 		{UputaIzmjene{Vrsta: UputaCijeliTekst}, true},
+		{UputaIzmjene{Vrsta: UputaCijeliTekst, Rucno: true}, false},
 		{UputaIzmjene{Vrsta: UputaBrisanjeDijela, Cilj: CiljUpute{Clanci: []string{"clanak-7"}}}, true},
 	} {
 		if got := s.u.MijenjaPropis(); got != s.zeli {

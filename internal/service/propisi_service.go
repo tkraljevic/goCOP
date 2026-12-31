@@ -375,13 +375,13 @@ func oznakeIzmjena(osnova *models.Propis, izmjene []models.IzmjenaPropisa, danas
 				o.VrijediOd = danHR(iz.StupaNaSnagu)
 			}
 			switch {
-			case u.Vrsta == models.UputaCijeliTekst:
-				o.Vrsta, o.Natpis = OznakaCijeliTekst, "u cijelom tekstu "+iz.NN.Kratko()+odDana(o.VrijediOd)
-				cijeli = dodajOznaku(cijeli, o)
 			case !u.MijenjaPropis():
 				if nepovezana(u) {
 					nepovezane++
 				}
+			case u.Vrsta == models.UputaCijeliTekst:
+				o.Vrsta, o.Natpis = OznakaCijeliTekst, "u cijelom tekstu "+iz.NN.Kratko()+odDana(o.VrijediOd)
+				cijeli = dodajOznaku(cijeli, o)
 			default:
 				for _, cilj := range u.Cilj.Clanci {
 					oznake[cilj] = dodajOznaku(oznake[cilj], oznakaUzDio(o, u, cilj, nazivi[cilj]))
@@ -783,14 +783,15 @@ func retciUputa(p *models.Propis, iz *models.IzmjenaPropisa) []RedakUpute {
 // stanjeUpute je stupac „Stanje” u tablici odredbi izmjene
 func stanjeUpute(u models.UputaIzmjene) string {
 	switch {
+	case !u.MijenjaPropis():
+		if u.Vrsta == models.UputaNeprepoznata && !u.Rucno {
+			return "nije prepoznato"
+		}
+		return "ne mijenja članke"
 	case u.Vrsta == models.UputaCijeliTekst:
 		return "u cijelom tekstu"
-	case u.MijenjaPropis() && (u.Blago || u.Upozorenje != ""):
+	case u.Blago || u.Upozorenje != "":
 		return "uz upozorenje"
-	case u.MijenjaPropis():
-		return "prepoznato"
-	case u.Vrsta == models.UputaNeprepoznata && !u.Rucno:
-		return "nije prepoznato"
 	}
-	return "ne mijenja članke"
+	return "prepoznato"
 }
