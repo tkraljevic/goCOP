@@ -132,3 +132,29 @@ func TestUredjivacRecenicaIzaNabrajanjaKaoCitac(t *testing.T) {
 		})
 	}
 }
+
+// Stavak ili točka s prijelomom retka u izvorniku ostaje jedan stavak ili
+// točka kad prođe kroz uređivač bez izmjena.
+func TestUredjivacPrijelomRetkaUnutarStavka(t *testing.T) {
+	d := models.DioPropisa{
+		Oznaka: "zavrsetak", Vrsta: models.DioZavrsetak,
+		Stavci: []models.StavakPropisa{
+			{Tekst: "Predsjednica\nIva Ivić, v. r."},
+			{Oznaka: "(1)", Tekst: "Prvi redak.\n(2) nije novi stavak", Tocke: []models.TockaPropisa{
+				{Vrsta: models.TockaBroj, Oznaka: "1.", Tekst: "prvi redak točke\ndrugi redak točke"},
+				{Vrsta: models.TockaPodstavak, Tekst: "prvi redak podstavka\ndrugi redak podstavka"},
+			}},
+		},
+	}
+	retci := RetciDijela(d)
+	if strings.Count(retci, "\n") != 3 {
+		t.Fatalf("očekivana 4 retka u uređivaču, dobiveno:\n%s", retci)
+	}
+	natrag, err := DioIzRedaka(d, d.Naslov, retci)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(natrag, d) {
+		t.Errorf("natrag:\n%+v\nželjeno:\n%+v", natrag.Stavci, d.Stavci)
+	}
+}

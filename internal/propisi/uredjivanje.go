@@ -28,6 +28,10 @@ import (
 // RedakTablice stoji u uređivaču umjesto tablice
 const RedakTablice = "[tablica]"
 
+// PrijelomRetka u retcima uređivača označava prijelom retka unutar istog
+// stavka ili točke, da ga uređivač ne razdvoji u dva stavka.
+const PrijelomRetka = "[novi red]"
+
 var (
 	reStavak    = regexp.MustCompile(`^\((\d+[a-zčćđšž]?)\)\s*(.*)$`)
 	rePodbroj   = regexp.MustCompile(`^(\d+\.\d+\.)\s*(.*)$`)
@@ -50,7 +54,7 @@ func RetciDijela(d models.DioPropisa) string {
 			retci = append(retci, RedakTablice)
 			continue
 		}
-		retci = append(retci, strings.TrimSpace(s.Oznaka+" "+s.Tekst))
+		retci = append(retci, strings.TrimSpace(s.Oznaka+" "+upisiPrijelome(s.Tekst)))
 		retci = retciTocaka(retci, s.Tocke, 1)
 		if s.Nastavak != "" {
 			retci = append(retci, s.Nastavak)
@@ -68,7 +72,7 @@ func retciTocaka(retci []string, tocke []models.TockaPropisa, razina int) []stri
 		if t.Vrsta == models.TockaPodstavak {
 			oznaka = "–"
 		}
-		retci = append(retci, strings.Repeat("  ", razina)+strings.TrimSpace(oznaka+" "+t.Tekst))
+		retci = append(retci, strings.Repeat("  ", razina)+strings.TrimSpace(oznaka+" "+upisiPrijelome(t.Tekst)))
 		retci = retciTocaka(retci, t.Tocke, razina+1)
 		if t.Nastavak != "" {
 			retci = append(retci, t.Nastavak)
@@ -192,24 +196,39 @@ func (sl *slaganjeRedaka) tablica(n int) error {
 // „2.1.”, „a)” ili podstavak „–”; redak bez oznake je rečenica
 func procitajRedak(r string, uvlaka int) redakUredjivaca {
 	if m := reStavak.FindStringSubmatch(r); m != nil && uvlaka < 2 {
-		return redakUredjivaca{stavak: &models.StavakPropisa{Oznaka: "(" + m[1] + ")", Tekst: m[2]}}
+		return redakUredjivaca{stavak: &models.StavakPropisa{Oznaka: "(" + m[1] + ")", Tekst: vratiPrijelome(m[2])}}
 	}
 	for _, p := range []struct {
 		re    *regexp.Regexp
 		vrsta string
 	}{{rePodbroj, models.TockaPodbroj}, {reBroj, models.TockaBroj}, {reZagrada, models.TockaZagrada}, {reSlovo, models.TockaSlovo}} {
 		if m := p.re.FindStringSubmatch(r); m != nil {
-			return redakTocke(models.TockaPropisa{Vrsta: p.vrsta, Oznaka: m[1], Tekst: m[2]}, uvlaka)
+			return redakTocke(models.TockaPropisa{Vrsta: p.vrsta, Oznaka: m[1], Tekst: vratiPrijelome(m[2])}, uvlaka)
 		}
 	}
 	if m := rePodstavak.FindStringSubmatch(r); m != nil {
-		return redakTocke(models.TockaPropisa{Vrsta: models.TockaPodstavak, Tekst: m[1]}, uvlaka)
+		return redakTocke(models.TockaPropisa{Vrsta: models.TockaPodstavak, Tekst: vratiPrijelome(m[1])}, uvlaka)
 	}
 	if uvlaka >= 2 {
 		// uvučen redak bez oznake je točka bez oznake (podstavak bez crtice)
-		return redakTocke(models.TockaPropisa{Vrsta: models.TockaPodstavak, Tekst: r}, uvlaka)
+		return redakTocke(models.TockaPropisa{Vrsta: models.TockaPodstavak, Tekst: vratiPrijelome(r)}, uvlaka)
 	}
-	return redakUredjivaca{tekst: r}
+	return redakUredjivaca{tekst: vratiPrijelome(r)}
+}
+
+// upisiPrijelome pretvara prijelom retka unutar stavka ili točke u oznaku
+// PrijelomRetka, pa stavak ostaje u jednom retku uređivača.
+func upisiPrijelome(s string) string {
+	return strings.ReplaceAll(s, "\n", " "+PrijelomRetka+" ")
+}
+
+// vratiPrijelome vraća oznaku PrijelomRetka natrag u prijelom retka, uz
+// čišćenje razmaka oko njega.
+func vratiPrijelome(s string) string {
+	if !strings.Contains(s, PrijelomRetka) {
+		return s
+	}
+	return ocisti(strings.ReplaceAll(s, PrijelomRetka, "\n"))
 }
 
 // redakTocke: razina iz uvlake (dva razmaka po razini), a bez uvlake iz
