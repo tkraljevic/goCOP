@@ -357,7 +357,7 @@ func znakovaUDijelovima(d []models.DioPropisa) int {
 
 // OdabirPropisa je ono što administrator upiše na provjeri podjele
 type OdabirPropisa struct {
-	Adresa, Skupina string
+	Adresa, Skupina, StupaNaSnagu string
 }
 
 // Spremi sprema propis iz pregleda. Novi propis dobije upisanu stalnu
@@ -367,19 +367,8 @@ func (s *PropisiService) Spremi(ctx context.Context, perms *models.UserPermissio
 	if err := requireGlobalAdmin(perms, "spremanje propisa"); err != nil {
 		return nil, err
 	}
-	propis := p.Propis
-	propis.Dijelovi = append([]models.DioPropisa(nil), p.Propis.Dijelovi...)
-	if !imaClanak(propis.Dijelovi) {
-		return nil, porukaBezClanka
-	}
-	propis.Skupina = skupinaIliOstali(o.Skupina)
-	postoji, err := s.zapisPropisa(ctx, propis.ID)
+	propis, err := s.pripremiPropis(ctx, p, o)
 	if err != nil {
-		return nil, err
-	}
-	if postoji != nil {
-		propis.Adresa, propis.CreatedAt = postoji.Adresa, postoji.CreatedAt
-	} else if propis.Adresa, err = s.novaAdresa(ctx, o.Adresa, propis); err != nil {
 		return nil, err
 	}
 	propis.Ucitao, propis.UcitaoID = tko.FullName, tko.ID.String()
@@ -387,6 +376,43 @@ func (s *PropisiService) Spremi(ctx context.Context, perms *models.UserPermissio
 		return nil, porukaSpremanja(err)
 	}
 	return &propis, nil
+}
+
+// pripremiPropis provjerava i upisuje izbore administratora u kopiju propisa.
+func (s *PropisiService) pripremiPropis(ctx context.Context, p *PregledPropisa, o OdabirPropisa) (models.Propis, error) {
+	propis := p.Propis
+	propis.Dijelovi = append([]models.DioPropisa(nil), p.Propis.Dijelovi...)
+	if !imaClanak(propis.Dijelovi) {
+		return models.Propis{}, porukaBezClanka
+	}
+	var err error
+	if propis.StupaNaSnagu, err = stupaIzUnosa(propis.StupaNaSnagu, o.StupaNaSnagu); err != nil {
+		return models.Propis{}, err
+	}
+	propis.Skupina = skupinaIliOstali(o.Skupina)
+	postoji, err := s.zapisPropisa(ctx, propis.ID)
+	if err != nil {
+		return models.Propis{}, err
+	}
+	if postoji != nil {
+		propis.Adresa, propis.CreatedAt = postoji.Adresa, postoji.CreatedAt
+		return propis, nil
+	}
+	propis.Adresa, err = s.novaAdresa(ctx, o.Adresa, propis)
+	return propis, err
+}
+
+// stupaIzUnosa provjerava ručno upisani dan stupanja na snagu (GGGG-MM-DD);
+// prazan unos ostavlja dan koji je program prepoznao.
+func stupaIzUnosa(postojeci, upisani string) (string, error) {
+	s := strings.TrimSpace(upisani)
+	if s == "" {
+		return postojeci, nil
+	}
+	if _, err := time.Parse("2006-01-02", s); err != nil {
+		return "", GreskaPropisa("Dan stupanja na snagu upiši kao GGGG-MM-DD.")
+	}
+	return s, nil
 }
 
 // zapisPropisa je spremljeni propis s tom oznakom zapisa, s adresom koja
@@ -544,8 +570,9 @@ const NeMijenjaClanke = "-"
 
 // SpremiIzmjenu sprema izmjenu iz pregleda. Ciljevi su ručni izbori po
 // rednom broju odredbe: prazno ostavlja prepoznato, „-” kaže da odredba ne
-// mijenja članke, a oznaka mora biti članak ili točka propisa.
-func (s *PropisiService) SpremiIzmjenu(ctx context.Context, perms *models.UserPermissions, tko *models.User, p *PregledIzmjene, ciljevi map[int]string) (*models.IzmjenaPropisa, error) {
+// mijenja članke, a oznaka mora biti članak ili točka propisa. Kad program
+// nije našao dan stupanja na snagu, administrator ga može upisati u stupaNaSnagu.
+func (s *PropisiService) SpremiIzmjenu(ctx context.Context, perms *models.UserPermissions, tko *models.User, p *PregledIzmjene, ciljevi map[int]string, stupaNaSnagu string) (*models.IzmjenaPropisa, error) {
 	if err := requireGlobalAdmin(perms, "spremanje izmjene propisa"); err != nil {
 		return nil, err
 	}
@@ -557,7 +584,7 @@ func (s *PropisiService) SpremiIzmjenu(ctx context.Context, perms *models.UserPe
 		return nil, err
 	}
 	iz := p.Izmjena
-	if iz.Upute, err = rucniCiljevi(iz.Upute, ciljevi, osnova); err != nil {
+	if err := pripremiIzmjenu(&iz, ciljevi, stupaNaSnagu, osnova); err != nil {
 		return nil, err
 	}
 	postoji, err := s.repo.Izmjena(ctx, iz.ID)
@@ -572,6 +599,16 @@ func (s *PropisiService) SpremiIzmjenu(ctx context.Context, perms *models.UserPe
 		return nil, porukaSpremanja(err)
 	}
 	return &iz, nil
+}
+
+// pripremiIzmjenu upisuje ručne ciljeve i dan stupanja na snagu u izmjenu.
+func pripremiIzmjenu(iz *models.IzmjenaPropisa, ciljevi map[int]string, stupaNaSnagu string, osnova *models.Propis) error {
+	var err error
+	if iz.Upute, err = rucniCiljevi(iz.Upute, ciljevi, osnova); err != nil {
+		return err
+	}
+	iz.StupaNaSnagu, err = stupaIzUnosa(iz.StupaNaSnagu, stupaNaSnagu)
+	return err
 }
 
 // rucniCiljevi primjenjuje izbore administratora na kopiju uputa. Odredba

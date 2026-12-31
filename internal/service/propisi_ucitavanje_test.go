@@ -108,7 +108,7 @@ func TestUcitavanjeSamoGlobalniAdministrator(t *testing.T) {
 		_, greske["procitaj"] = svc.Procitaj(ctx, perms, ulazZakona)
 		_, greske["spremi"] = svc.Spremi(ctx, perms, upisivac, &PregledPropisa{Propis: *zakon}, OdabirPropisa{})
 		_, greske["procitaj izmjenu"] = svc.ProcitajIzmjenu(ctx, perms, zakon.Adresa, UlazPropisa{BrojNN: "47/2026", BrojAkta: "808"})
-		_, greske["spremi izmjenu"] = svc.SpremiIzmjenu(ctx, perms, upisivac, &PregledIzmjene{Propis: zakon, Izmjena: *izmjenaNasipa(zakon)}, nil)
+		_, greske["spremi izmjenu"] = svc.SpremiIzmjenu(ctx, perms, upisivac, &PregledIzmjene{Propis: zakon, Izmjena: *izmjenaNasipa(zakon)}, nil, "")
 		_, greske["ukloni"] = svc.Ukloni(ctx, perms, upisivac, zakon.Adresa, "krivo")
 		_, greske["ukloni izmjenu"] = svc.UkloniIzmjenu(ctx, perms, upisivac, zakon.Adresa, nnIzmjene.ID(), "krivo")
 		for ime, err := range greske {
@@ -475,10 +475,10 @@ func TestRucniCiljIzmjene(t *testing.T) {
 	zakon := zakonNasipa()
 	spremiPropise(t, repo, zakon)
 	pr := &PregledIzmjene{Propis: zakon, Izmjena: *izmjenaNasipa(zakon)}
-	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr, map[int]string{7: "clanak-999"}); !errors.Is(err, porukaCiljNijeUPropisu) {
+	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr, map[int]string{7: "clanak-999"}, ""); !errors.Is(err, porukaCiljNijeUPropisu) {
 		t.Fatalf("kriv članak: %v", err)
 	}
-	iz, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr, map[int]string{7: " clanak-119 ", 1: NeMijenjaClanke, 2: "", 9: "clanak-4", 10: "clanak-1"})
+	iz, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr, map[int]string{7: " clanak-119 ", 1: NeMijenjaClanke, 2: "", 9: "clanak-4", 10: "clanak-1"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -516,7 +516,7 @@ func TestRucniCiljIzmjene(t *testing.T) {
 		t.Errorf("učitao %q", iz.Ucitao)
 	}
 	// ponovno spremanje iste izmjene zadrži datum prvog dodavanja
-	drugi, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr, nil)
+	drugi, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr, nil, "")
 	if err != nil || !drugi.CreatedAt.Equal(iz.CreatedAt) {
 		t.Errorf("%v %v", drugi, err)
 	}
@@ -547,7 +547,7 @@ func TestNeprepoznataSeSpremaBezOznake(t *testing.T) {
 	if pr.Odredbi != 9 || pr.Nepovezano != 1 || pr.Prepoznato != 8 {
 		t.Errorf("zbroj: %d od %d, %d nepovezanih", pr.Prepoznato, pr.Odredbi, pr.Nepovezano)
 	}
-	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr, nil); err != nil {
+	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	st, err := svc.Propis(ctx, zakon.Adresa)
@@ -564,7 +564,7 @@ func TestNeprepoznataSeSpremaBezOznake(t *testing.T) {
 	if _, err := svc.Ukloni(ctx, adminPropisa, upisivac, zakon.Adresa, "krivo učitan"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr, nil); !errors.Is(err, ErrNemaPropisa) {
+	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr, nil, ""); !errors.Is(err, ErrNemaPropisa) {
 		t.Errorf("izmjena uklonjenog propisa: %v", err)
 	}
 }
@@ -682,7 +682,7 @@ func TestUcitavanjeKvarBaze(t *testing.T) {
 	_, greske["spremi postojeći"] = svc.Spremi(ctx, adminPropisa, upisivac, pr, OdabirPropisa{})
 	_, greske["spremi novi"] = svc.Spremi(ctx, adminPropisa, upisivac, novi, OdabirPropisa{})
 	_, greske["procitaj izmjenu"] = svc.ProcitajIzmjenu(ctx, adminPropisa, zakon.Adresa, ulazIzmjene)
-	_, greske["spremi izmjenu"] = svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, izmjena, nil)
+	_, greske["spremi izmjenu"] = svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, izmjena, nil, "")
 	_, greske["ukloni izmjenu"] = svc.UkloniIzmjenu(ctx, adminPropisa, upisivac, zakon.Adresa, nnIzmjene.ID(), "krivo")
 	_, greske["ukloni"] = svc.Ukloni(ctx, adminPropisa, upisivac, zakon.Adresa, "krivo")
 	for ime, err := range greske {
@@ -712,7 +712,7 @@ func TestUcitavanjeKvarIzmjenaIPrevelikPropis(t *testing.T) {
 	if _, err := svc.Procitaj(ctx, adminPropisa, UlazPropisa{IzTeksta: true, BrojNN: "12/2026", BrojAkta: "201", Tekst: "Članak 1.", Naziv: "Zakon"}); err == nil {
 		t.Error("izmjene se nisu mogle pročitati, a pregled je složen")
 	}
-	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, &PregledIzmjene{Propis: zakon, Izmjena: *izmjenaNasipa(zakon)}, nil); err == nil {
+	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, &PregledIzmjene{Propis: zakon, Izmjena: *izmjenaNasipa(zakon)}, nil, ""); err == nil {
 		t.Error("izmjena spremljena bez tablice")
 	}
 	if _, err := svc.ProcitajIzmjenu(ctx, adminPropisa, zakon.Adresa, UlazPropisa{IzTeksta: true, BrojNN: "47/2026", BrojAkta: "808", Naziv: "I", Tekst: "Članak 1."}); err == nil {
@@ -728,7 +728,7 @@ func TestUcitavanjeKvarIzmjenaIPrevelikPropis(t *testing.T) {
 	if _, err := baza.Exec(`ALTER TABLE propisi_izmjene_stare RENAME TO propisi_izmjene`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, &PregledIzmjene{Propis: zakon, Izmjena: velikaIzmjena}, nil); !errors.Is(err, porukaPrevelikPropis) {
+	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, &PregledIzmjene{Propis: zakon, Izmjena: velikaIzmjena}, nil, ""); !errors.Is(err, porukaPrevelikPropis) {
 		t.Errorf("prevelika izmjena: %v", err)
 	}
 	mali := pregledTeksta(t, svc, "7/2026", "3", "Plan malen", "Članak 1.\nTekst.")
@@ -778,7 +778,7 @@ func TestNeMijenjaClankeNeTraziPotvrduSvihClanaka(t *testing.T) {
 		},
 	}
 	spremljena, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, &PregledIzmjene{Propis: zakon, Izmjena: iz},
-		map[int]string{1: NeMijenjaClanke, 2: NeMijenjaClanke})
+		map[int]string{1: NeMijenjaClanke, 2: NeMijenjaClanke}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -820,5 +820,40 @@ func TestNeMijenjaClankeNeTraziPotvrduSvihClanaka(t *testing.T) {
 	}
 	if len(st.CijeliTekst) != 0 {
 		t.Errorf("oznake cijelog teksta za staru izmjenu: %+v", st.CijeliTekst)
+	}
+}
+
+// Kad program nije našao dan stupanja na snagu, administrator ga može
+// upisati rukom pri spremanju propisa ili izmjene; krivi oblik datuma se odbija.
+func TestRucnoStupanjeNaSnagu(t *testing.T) {
+	svc, repo := servisSDohvatom(t, nil)
+	ctx := context.Background()
+	pr := pregledTeksta(t, svc, "12/2026", "201", "Pravilnik bez stupanja", "Članak 1.\nTekst.")
+	if pr.Stupa() != "" {
+		t.Fatalf("očekivano prazno Stupa, dobiveno %q", pr.Stupa())
+	}
+	var g GreskaPropisa
+	if _, err := svc.Spremi(ctx, adminPropisa, upisivac, pr, OdabirPropisa{StupaNaSnagu: "32.13.2026"}); !errors.As(err, &g) {
+		t.Fatalf("kriv datum propisa: %v", err)
+	}
+	p, err := svc.Spremi(ctx, adminPropisa, upisivac, pr, OdabirPropisa{StupaNaSnagu: "2026-04-10"})
+	if err != nil || p.StupaNaSnagu != "2026-04-10" {
+		t.Fatalf("spremljeni propis: %v %+v", err, p)
+	}
+	iz := models.IzmjenaPropisa{
+		ID: p.ID + "-izmjena-nn-2026-47-808", PropisID: p.ID, Naziv: "Izmjena",
+		NN: models.IzdanjeNN{Godina: 2026, Broj: 47, Akt: 808}, DatumObjave: "2026-05-01",
+	}
+	prIz := &PregledIzmjene{Propis: p, Izmjena: iz}
+	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, prIz, nil, "krivi-datum"); !errors.As(err, &g) {
+		t.Fatalf("kriv datum izmjene: %v", err)
+	}
+	sp, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, prIz, nil, "2026-05-09")
+	if err != nil || sp.StupaNaSnagu != "2026-05-09" {
+		t.Fatalf("spremljena izmjena: %v %+v", err, sp)
+	}
+	got, err := repo.Izmjena(ctx, sp.ID)
+	if err != nil || got == nil || got.StupaNaSnagu != "2026-05-09" {
+		t.Errorf("izmjena u bazi: %v %+v", err, got)
 	}
 }
