@@ -176,10 +176,15 @@ func (f Filtar) provjeri() error {
 
 func (c *provjera) kise() error {
 	dana := c.p.DosegSat / 24
+	vidjeno := map[string]bool{}
 	for _, u := range c.p.Umjeravanje {
 		if c.mjere[u.Niz] != MjeraKisa {
 			return fmt.Errorf("umjeravanje kiše: %q nije niz kiše", u.Niz)
 		}
+		if vidjeno[u.Niz] {
+			return fmt.Errorf("umjeravanje kiše: %q je navedena dvaput", u.Niz)
+		}
+		vidjeno[u.Niz] = true
 		if !brojeva(u.Stalno, dana) || !brojeva(u.Nagib, dana) {
 			return fmt.Errorf("umjeravanje kiše %s treba po %d brojeva", u.Niz, dana)
 		}
@@ -199,7 +204,10 @@ func (c *provjera) popuna() error {
 		return fmt.Errorf("popuna: dan od kojeg se čitaju druge letve nije ispravan: %w", err)
 	}
 	c.davateljiOd = int(od.Unix() / 3600)
-	for _, l := range c.p.Popuna.Letve {
+	for i, l := range c.p.Popuna.Letve {
+		if slices.ContainsFunc(c.p.Popuna.Letve[:i], func(x PopunaLetve) bool { return x.Letva == l.Letva }) {
+			return fmt.Errorf("popuna letve %s: navedena je dvaput", l.Letva)
+		}
 		if err := c.popunaLetve(l); err != nil {
 			return fmt.Errorf("popuna letve %s: %w", l.Letva, err)
 		}
@@ -208,32 +216,45 @@ func (c *provjera) popuna() error {
 }
 
 func (c *provjera) popunaLetve(l PopunaLetve) error {
-	if _, ima := c.mjere[l.Letva]; !ima {
+	if !c.jeLetva(l.Letva) {
 		return errors.New("letva nije među nizovima")
 	}
-	if c.mjere[l.Razina] != MjeraVodostaj {
+	if len(l.Davatelji) > 0 && c.mjere[l.Razina] != MjeraVodostaj {
 		return fmt.Errorf("razina %q nije niz vodostaja", l.Razina)
 	}
-	if err := pogreske(l.PogreskaCvora); err != nil {
-		return err
+	if len(l.PogreskaCvora) > 0 {
+		if err := pogreske(l.PogreskaCvora); err != nil {
+			return err
+		}
 	}
 	for _, d := range l.Davatelji {
-		if c.mjere[d.Niz] != MjeraVodostaj {
-			return fmt.Errorf("davatelj %q nije niz vodostaja", d.Niz)
-		}
-		if d.KasnjenjeSat < 0 || !konacni([]float64{d.Spori, d.Brzi}) {
-			return fmt.Errorf("davatelj %s ima neispravno kašnjenje ili omjer", d.Niz)
-		}
-		if err := pogreske(d.Pogreska); err != nil {
-			return fmt.Errorf("davatelj %s: %w", d.Niz, err)
+		if err := c.davatelj(d); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
+func (c *provjera) davatelj(d Davatelj) error {
+	if c.mjere[d.Niz] != MjeraVodostaj {
+		return fmt.Errorf("davatelj %q nije niz vodostaja", d.Niz)
+	}
+	if d.KasnjenjeSat < 0 || !konacni([]float64{d.Spori, d.Brzi}) {
+		return fmt.Errorf("davatelj %s ima neispravno kašnjenje ili omjer", d.Niz)
+	}
+	if err := pogreske(d.Pogreska); err != nil {
+		return fmt.Errorf("davatelj %s: %w", d.Niz, err)
+	}
+	return nil
+}
+
+// pogreske traži barem dva trajanja, jer se između njih računa pravcem.
 func pogreske(p []Pogreska) error {
+	if len(p) < 2 {
+		return errors.New("pogreška treba barem dva trajanja")
+	}
 	for i, x := range p {
-		if !konacni([]float64{x.Iznos}) || x.Iznos < 0 || (i > 0 && x.Sati <= p[i-1].Sati) {
+		if !konacni([]float64{x.Iznos}) || x.Iznos <= 0 || x.Sati < 1 || (i > 0 && x.Sati <= p[i-1].Sati) {
 			return fmt.Errorf("%d. pogreška po trajanju je neispravna ili nije po redu", i+1)
 		}
 	}

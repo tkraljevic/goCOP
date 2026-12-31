@@ -101,20 +101,21 @@ func TestRasponLetveKojaSutiBezPopune(t *testing.T) {
 
 func TestNeispravanRaspon(t *testing.T) {
 	for poruka, kvari := range map[string]func(p *Parametri, r *Raspon, l *RasponLetve){
-		"nisu dva rastuća broja":                                func(_ *Parametri, r *Raspon, _ *RasponLetve) { r.Percentili[1] = 0.1 },
-		"dosezi trebaju rasti od 1 do 48 h":                     func(_ *Parametri, r *Raspon, _ *RasponLetve) { r.DoseziSat[1] = 1 },
-		"dosezi trebaju rasti od 1 do 48":                       func(_ *Parametri, r *Raspon, _ *RasponLetve) { r.DoseziSat[2] = 40 },
-		"za koliko je sati šutnje":                              func(_ *Parametri, r *Raspon, _ *RasponLetve) { r.ProvjerenDoSat = 0 },
-		"manje od 24 h prije izdanja":                           func(p *Parametri, _ *Raspon, _ *RasponLetve) { p.RokLetve = 5 },
-		"raspon letve donja naveden je dvaput":                  func(_ *Parametri, r *Raspon, l *RasponLetve) { r.Letve = append(r.Letve, *l) },
-		"letva nije u lancu":                                    func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Letva = "gornja" },
-		"granica visoke vode nije broj":                         func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Granica = nan },
-		"koeficijenti: redaka je 2":                             func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Gore = l.Gore[:2] },
-		"pogreška za svaki od 3 dosega treba biti veća od nule": func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Pogreska[0] = 0 },
-		`"srednja" nije rezerva te letve`:                       func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Rezerve[0].Cvor = "srednja" },
-		`"vrh" nije rezerva te letve`:                           func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Rezerve[0].Cvor = IzvorVrh },
-		"treba 3 omjera, svaki barem 1":                         func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Rezerve[0].Omjer[1] = 0.5 },
-		`čvor se ne smije zvati "vrh"`:                          func(p *Parametri, _ *Raspon, _ *RasponLetve) { p.Cvorovi[0].Ime = IzvorVrh },
+		"nisu dva rastuća broja":                                       func(_ *Parametri, r *Raspon, _ *RasponLetve) { r.Percentili[1] = 0.1 },
+		"dosezi trebaju rasti od 1 do 48 h":                            func(_ *Parametri, r *Raspon, _ *RasponLetve) { r.DoseziSat[1] = 1 },
+		"dosezi trebaju rasti od 1 do 48":                              func(_ *Parametri, r *Raspon, _ *RasponLetve) { r.DoseziSat[2] = 40 },
+		"za koliko je sati šutnje":                                     func(_ *Parametri, r *Raspon, _ *RasponLetve) { r.ProvjerenDoSat = 0 },
+		"manje od 24 h prije izdanja":                                  func(p *Parametri, _ *Raspon, _ *RasponLetve) { p.RokLetve = 5 },
+		"raspon letve donja naveden je dvaput":                         func(_ *Parametri, r *Raspon, l *RasponLetve) { r.Letve = append(r.Letve, *l) },
+		"letva nije u lancu":                                           func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Letva = "gornja" },
+		"granica visoke vode nije broj":                                func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Granica = nan },
+		"koeficijenti: redaka je 2":                                    func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Gore = l.Gore[:2] },
+		"pogreška za svaki od 3 dosega treba biti veća od nule":        func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Pogreska[0] = 0 },
+		`"srednja" nije rezerva te letve`:                              func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Rezerve[0].Cvor = "srednja" },
+		`"donja_rezerva" nije rezerva te letve ili je navedena dvaput`: func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Rezerve = append(l.Rezerve, l.Rezerve[0]) },
+		`"vrh" nije rezerva te letve`:                                  func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Rezerve[0].Cvor = IzvorVrh },
+		"treba 3 omjera, svaki barem 1":                                func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Rezerve[0].Omjer[1] = 0.5 },
+		`čvor se ne smije zvati "vrh"`:                                 func(p *Parametri, _ *Raspon, _ *RasponLetve) { p.Cvorovi[0].Ime = IzvorVrh },
 	} {
 		p := primjer()
 		sRasponom(p)

@@ -247,8 +247,8 @@ func (t Tlo) provjeri() (int, error) {
 		return 0, fmt.Errorf("dan od kojeg se računa nije ispravan: %w", err)
 	case !konacni([]float64{t.Kapacitet, t.Zaliha}) || t.Zaliha < 0 || t.Kapacitet <= 0 || t.Zaliha > t.Kapacitet:
 		return 0, errors.New("zaliha mora biti od nule do kapaciteta")
-	case !brojeva(t.Isparavanje, 366):
-		return 0, errors.New("isparavanje treba 366 brojeva")
+	case !brojeva(t.Isparavanje, 366) || slices.Min(t.Isparavanje) < 0:
+		return 0, errors.New("isparavanje treba 366 brojeva, a nijedan ne može biti negativan")
 	}
 	return int(od.Unix() / 3600 / danSati), nil
 }
@@ -330,10 +330,16 @@ func dopune(popis []Dopuna, z []Znacajka) error {
 	for _, x := range z {
 		broj[x.Skupina]++
 	}
+	vidjeno := map[string]bool{}
 	for _, d := range popis {
-		if d.Skupina == "" || broj[d.Skupina] == 0 || slices.Contains(d.Postoje, d.Skupina) {
-			return fmt.Errorf("dopuna za skupinu %q nema smisla", d.Skupina)
+		slucaj, err := d.slucaj(broj)
+		if err != nil {
+			return err
 		}
+		if vidjeno[slucaj] {
+			return fmt.Errorf("%s navedena je dvaput", slucaj)
+		}
+		vidjeno[slucaj] = true
 		for _, ime := range d.Iz {
 			if !d.poznaje(ime, z) {
 				return fmt.Errorf("dopuna za %s čita značajku %q koje tada nema", d.Skupina, ime)
@@ -344,6 +350,20 @@ func dopune(popis []Dopuna, z []Znacajka) error {
 		}
 	}
 	return nil
+}
+
+// slucaj opisuje kad dopuna vrijedi, bez obzira na red kojim su postaje navedene.
+func (d Dopuna) slucaj(skupine map[string]int) (string, error) {
+	if d.Skupina == "" || skupine[d.Skupina] == 0 || slices.Contains(d.Postoje, d.Skupina) {
+		return "", fmt.Errorf("dopuna za skupinu %q nema smisla", d.Skupina)
+	}
+	postoje := slices.Sorted(slices.Values(d.Postoje))
+	for i, s := range postoje {
+		if s == "" || skupine[s] == 0 || (i > 0 && s == postoje[i-1]) {
+			return "", fmt.Errorf("dopuna za %s: postaja %q nije na popisu ili je navedena dvaput", d.Skupina, s)
+		}
+	}
+	return fmt.Sprintf("dopuna za %s kad postoje %v", d.Skupina, postoje), nil
 }
 
 func (d Dopuna) poznaje(ime string, z []Znacajka) bool {

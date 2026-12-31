@@ -75,9 +75,9 @@ func (c *provjera) rasponLetve(l RasponLetve, doseza int) error {
 }
 
 func (c *provjera) omjeriRezervi(k Karika, rezerve []OmjerRezerve, doseza int) error {
-	for _, r := range rezerve {
-		if !c.jeRezerva(k, r.Cvor) {
-			return fmt.Errorf("%q nije rezerva te letve", r.Cvor)
+	for i, r := range rezerve {
+		if !c.jeRezerva(k, r.Cvor) || slices.ContainsFunc(rezerve[:i], func(x OmjerRezerve) bool { return x.Cvor == r.Cvor }) {
+			return fmt.Errorf("%q nije rezerva te letve ili je navedena dvaput", r.Cvor)
 		}
 		if !brojeva(r.Omjer, doseza) || slices.Min(r.Omjer) < 1 {
 			return fmt.Errorf("rezerva %s treba %d omjera, svaki barem 1", r.Cvor, doseza)
