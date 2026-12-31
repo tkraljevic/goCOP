@@ -90,6 +90,15 @@ func TestRasponBezPoznatePogreskePopune(t *testing.T) {
 		[]float64{nan, nan, x.Vrijednosti[1] - 1, x.Vrijednosti[1] + 1})
 }
 
+// Bez popune se pogreška polazne vrijednosti ne zna, pa ni raspon u satu izdanja.
+func TestRasponLetveKojaSutiBezPopune(t *testing.T) {
+	m, u := model(t, func(p *Parametri) { sRasponom(p); p.Popuna = nil }), ulaz()
+	prazni(u.Nizovi["donja"], 36, 40)
+	o := racunaj(t, m, u)
+	x, y := o["donja"], o["srednja"]
+	usporedi(t, "pogreška i raspon donje, pogreška srednje", []float64{x.PolaznaPogreska, x.Raspon.Dolje[0], x.Raspon.Gore[0], y.PolaznaPogreska}, []float64{nan, nan, nan, 0})
+}
+
 func TestNeispravanRaspon(t *testing.T) {
 	for poruka, kvari := range map[string]func(p *Parametri, r *Raspon, l *RasponLetve){
 		"nisu dva rastuća broja":                                func(_ *Parametri, r *Raspon, _ *RasponLetve) { r.Percentili[1] = 0.1 },

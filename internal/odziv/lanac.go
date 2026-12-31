@@ -150,7 +150,10 @@ func (r *racun) uzmiNiz(u Ulaz, ime string) error {
 	} else {
 		r.niz[ime] = premosti(y, n.PremostiSat)
 	}
-	r.mjereno[ime], r.zadnja[ime] = y, zadnjeMjerenje(y)
+	r.mjereno[ime], r.zadnja[ime], r.polazna[ime] = y, zadnjeMjerenje(y), 0
+	if math.IsNaN(y[r.n-1]) {
+		r.polazna[ime] = math.NaN()
+	}
 	return nil
 }
 

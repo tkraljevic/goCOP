@@ -50,11 +50,6 @@ func (m *Model) popunaLetve(ime string) PopunaLetve {
 // popuniVrh upisuje u niz vrha procjene iz drugih letava. Vrh nema čvor, pa su
 // mu one jedini izvor.
 func (r *racun) popuniVrh(ime string) {
-	if !math.IsNaN(r.mjereno[ime][r.n-1]) {
-		r.polazna[ime] = 0
-	} else {
-		r.polazna[ime] = math.NaN()
-	}
 	p := r.m.popunaLetve(ime)
 	if len(p.Davatelji) == 0 {
 		return
