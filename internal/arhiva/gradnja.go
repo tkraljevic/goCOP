@@ -2110,12 +2110,30 @@ func stupacMape(db Izvrsitelj) string {
 	return "mapa"
 }
 
-// PostaviIzvor mijenja jedan izvor i javlja koje letve zbog toga treba ponovno
-// spojiti — one koje od njega imaju ijedan niz. Spajanje se ne pokreće ovdje:
-// na velikoj letvi traje sekundama, pa je odluka kad ga pokrenuti na pozivatelju.
+// PostaviIzvor mijenja jedan izvor i u istoj transakciji ponovno spaja letve
+// koje od njega imaju ijedan niz. Ako spajanje ne uspije, vraća se i postavka
+// izvora da arhiva ne ostane napola. Vraća popis ponovno spojenih letava.
 func PostaviIzvor(db *sql.DB, i Izvor) ([]string, error) {
+	var letve []string
+	err := uTransakciji(db, func(q Izvrsitelj) error {
+		var err error
+		letve, err = postaviIzvorU(q, i)
+		if err != nil {
+			return err
+		}
+		return spojiLetveU(q, letve)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return letve, nil
+}
+
+// postaviIzvorU upisuje izmjenu izvora unutar otvorene transakcije i vraća
+// letve koje zbog toga treba ponovno spojiti.
+func postaviIzvorU(q Izvrsitelj, i Izvor) ([]string, error) {
 	var prije Izvor
-	err := db.QueryRow(`SELECT tocnost, red, ukljucen, `+stupacMape(db)+`, napomena FROM izvori WHERE naziv=?`,
+	err := q.QueryRow(`SELECT tocnost, red, ukljucen, `+stupacMape(q)+`, napomena FROM izvori WHERE naziv=?`,
 		i.Naziv).Scan(&prije.Tocnost, &prije.Red, &prije.Ukljucen, &prije.Mapa, &prije.Napomena)
 	if err != nil {
 		return nil, fmt.Errorf("izvor %q: %w", i.Naziv, err)
@@ -2124,7 +2142,7 @@ func PostaviIzvor(db *sql.DB, i Izvor) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := db.Exec(`UPDATE izvori SET tocnost=?, red=?, ukljucen=?, mapa=?, napomena=? WHERE naziv=?`,
+	if _, err := q.Exec(`UPDATE izvori SET tocnost=?, red=?, ukljucen=?, mapa=?, napomena=? WHERE naziv=?`,
 		i.Tocnost, i.Red, i.Ukljucen, i.Mapa, i.Napomena, i.Naziv); err != nil {
 		return nil, fmt.Errorf("upis izvora %q: %w", i.Naziv, err)
 	}
@@ -2133,10 +2151,20 @@ func PostaviIzvor(db *sql.DB, i Izvor) ([]string, error) {
 	if !mijenjaSpoj(prije, i) {
 		return nil, nil
 	}
-	return letveIzvora(db, i.Naziv)
+	return letveIzvora(q, i.Naziv)
 }
 
-func letveIzvora(db *sql.DB, naziv string) ([]string, error) {
+// spojiLetveU spaja sve zadane letve unutar iste transakcije.
+func spojiLetveU(q Izvrsitelj, letve []string) error {
+	for _, l := range letve {
+		if _, err := SpojiU(q, l); err != nil {
+			return fmt.Errorf("ponovno spajanje letve %s: %w", l, err)
+		}
+	}
+	return nil
+}
+
+func letveIzvora(db Izvrsitelj, naziv string) ([]string, error) {
 	rows, err := db.Query(`SELECT DISTINCT letva FROM nizovi WHERE izvor=? ORDER BY letva`, naziv)
 	if err != nil {
 		return nil, err

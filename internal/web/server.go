@@ -2486,30 +2486,27 @@ func (s *Server) ponovoOtvoriArhivu() error {
 	return nil
 }
 
-// PostaviIzvor mijenja izvor u arhivi i ponovno spaja letve kojih se tiče.
-// Arhiva je otvorena samo za čitanje, pa se za upis otvara zasebno i po
-// završetku se čitač zamjenjuje novim — inače bi stranice još neko vrijeme
-// pokazivale spoj kakav je bio prije promjene.
+// PostaviIzvor pod bravom arhive mijenja izvor i u istoj transakciji ponovno
+// spaja letve kojih se tiče. Arhiva je otvorena samo za čitanje, pa se za upis
+// otvara zasebno i po završetku se čitač zamjenjuje novim — inače bi stranice
+// još neko vrijeme pokazivale spoj kakav je bio prije promjene.
 func (s *Server) PostaviIzvor(i arhiva.Izvor) ([]string, error) {
 	if s.arhivaPut == "" {
 		return nil, fmt.Errorf("nije poznato gdje arhiva stoji")
 	}
+	brava, err := arhiva.Uzmi(s.arhivaPut, "promjena izvora "+i.Naziv, "")
+	if err != nil {
+		return nil, err
+	}
+	defer brava.Pusti()
 	db, err := sql.Open("sqlite", gocopdb.ZaPisanje(s.arhivaPut, "_pragma=journal_mode(WAL)"))
 	if err != nil {
 		return nil, err
 	}
 	defer db.Close()
 	letve, err := arhiva.PostaviIzvor(db, i)
-	if err != nil {
+	if err != nil || len(letve) == 0 {
 		return nil, err
-	}
-	for _, l := range letve {
-		if _, err := arhiva.Spoji(db, l); err != nil {
-			return nil, fmt.Errorf("ponovno spajanje letve %s: %w", l, err)
-		}
-	}
-	if len(letve) == 0 {
-		return nil, nil
 	}
 	return letve, s.ponovoOtvoriArhivu()
 }

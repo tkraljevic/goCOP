@@ -168,6 +168,15 @@ func TestServerMetodePonovnoOtvarajuArhivu(t *testing.T) {
 	if l, err := s.PostaviIzvor(ciljIzvor); err != nil || len(l) == 0 {
 		t.Errorf("PostaviIzvor promjena točnosti: %v, %v", l, err)
 	}
+	brava, err := arhiva.Uzmi(ciljPut, "drugi posao", "cvor-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ciljIzvor.Tocnost += 1
+	if _, err := s.PostaviIzvor(ciljIzvor); !arhiva.JeZauzeta(err) {
+		t.Errorf("PostaviIzvor dok je arhiva zauzeta: %v", err)
+	}
+	brava.Pusti()
 
 	// IzgradiLetvu: bez stabla, bez putanje, nepostojeća letva, pa uspješna gradnja
 	if _, err := (&Server{}).IzgradiLetvu("primjerovo", nil); err == nil {
