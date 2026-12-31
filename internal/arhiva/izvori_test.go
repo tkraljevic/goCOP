@@ -397,3 +397,15 @@ func TestDopunaNePomiceZateceno(t *testing.T) {
 		t.Errorf("dopuna je promijenila zatečeno:\n%q\numjesto\n%q", string(b), izvorno)
 	}
 }
+
+// Kad se napomena izvora ne da zamijeniti, greška stiže do onoga tko je
+// tražio dopunu, i to s razlogom.
+func TestOsvjeziStareNapomeneGreska(t *testing.T) {
+	db := praznaArhiva(t)
+	for _, kvar := range []string{"SET napomena = ? WHERE napomena = ?", "WHERE naziv = ? AND napomena = ?"} {
+		err := upisiZadaneIzvore(upitSKvarom{db, kvar, nemaTablice})
+		if err == nil || !strings.HasPrefix(err.Error(), "napomena ") || !strings.Contains(err.Error(), "nema_tablice") {
+			t.Errorf("upis koji ne uspije na %q: %v", kvar, err)
+		}
+	}
+}
