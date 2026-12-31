@@ -60,9 +60,6 @@ type Ishod struct {
 // Racunaj daje prognozu vrhova, pa svih letava lanca niz rijeku. Najprije se niz
 // rijeku popune rupe u prošlosti, a zatim se istim redom računa budućnost.
 func (m *Model) Racunaj(u Ulaz) ([]Ishod, error) {
-	if m.neRacuna != nil {
-		return nil, m.neRacuna
-	}
 	r, err := m.noviRacun(u)
 	if err != nil {
 		return nil, err
@@ -96,14 +93,16 @@ type racun struct {
 	stanja  map[string]pracenje  // čvor → praćeni ostatak
 	kisa    map[string][]float64 // umjerena prognoza kiše po danima
 	putanje map[string][]float64
+	tla     map[string]zaliha // niz kiše → stanje tla
 	slabo   map[string]string // letva → napomena koju nasljeđuju nizvodne
+	uzVrh   map[string]string // letva → napomena koja vrijedi samo za njezin vrh
 
 	krivulje Krivulje
 }
 
 func (m *Model) noviRacun(u Ulaz) (*racun, error) {
 	r := &racun{m: m, n: -1, sat: u.Sat, mjereno: u.Nizovi, niz: map[string][]float64{}, zadnja: map[string]int{},
-		polazna: map[string]float64{}, stanja: map[string]pracenje{}, krivulje: u.Krivulje, kisa: map[string][]float64{}, putanje: map[string][]float64{}, slabo: map[string]string{}}
+		polazna: map[string]float64{}, stanja: map[string]pracenje{}, krivulje: u.Krivulje, kisa: map[string][]float64{}, putanje: map[string][]float64{}, tla: map[string]zaliha{}, slabo: map[string]string{}, uzVrh: map[string]string{}}
 	if r.krivulje == nil {
 		r.krivulje = bezKrivulja{}
 	}
@@ -117,6 +116,13 @@ func (m *Model) noviRacun(u Ulaz) (*racun, error) {
 		if err := r.uzmiKisu(u, ime); err != nil {
 			return nil, err
 		}
+	}
+	for _, t := range m.tla {
+		z, err := r.stanjeTla(t)
+		if err != nil {
+			return nil, err
+		}
+		r.tla[t.Niz] = z
 	}
 	return r, nil
 }
@@ -132,7 +138,11 @@ func (r *racun) uzmiNiz(ime string) error {
 	if len(y) != r.n || r.n <= r.m.Proslost() {
 		return fmt.Errorf("niz %s ima %d sati, a svi trebaju biti jednako dugi i dulji od %d sati", ime, len(y), r.m.Proslost())
 	}
-	if n := r.m.nizovi[ime]; n.DrziSat > 0 {
+	n := r.m.nizovi[ime]
+	if n.NulaJeRupa {
+		y = bezNula(y)
+	}
+	if n.DrziSat > 0 {
 		r.niz[ime] = drziZadnju(y, n.DrziSat)
 	} else {
 		r.niz[ime] = premosti(y, n.PremostiSat)
@@ -174,7 +184,9 @@ func (r *racun) ishodVrha(v Vrh) Ishod {
 	if razlog != "" && o.Razlog == "" {
 		o.Napomena = fmt.Sprintf("vrh %s drži zadnju vrijednost: %s", v.Letva, razlog)
 		r.slabo[v.Letva] = o.Napomena
+		return o
 	}
+	o.Napomena = r.uzVrh[v.Letva]
 	return o
 }
 
@@ -200,6 +212,9 @@ func (r *racun) ishodLetve(k Karika) Ishod {
 	o := r.ishod(k.Letva, putanja, izvor, razlog)
 	o.Napomena = r.naslijedi(o.Izvor)
 	r.slabo[k.Letva] = o.Napomena
+	if o.Napomena == "" && slices.Contains(o.Izvor, IzvorVrh) {
+		o.Napomena = r.uzVrh[k.Letva]
+	}
 	return o
 }
 

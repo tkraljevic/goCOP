@@ -18,11 +18,12 @@ type provjera struct {
 	lag   int               // broj kašnjenja u osnovicama (0 = još nepoznat)
 
 	davateljiOd int // sat od 1970.
+	tla         []tlo
 }
 
 func (p *Parametri) provjeri() (*provjera, error) {
 	c := &provjera{p: p, mjere: map[string]string{}}
-	for _, korak := range []func() error{c.zaglavlje, c.nizovi, c.osnovice, c.cvorovi, c.vrhovi, c.kise, c.popuna, c.raspon} {
+	for _, korak := range []func() error{c.zaglavlje, c.nizovi, c.osnovice, c.cvorovi, c.tlo, c.vrhovi, c.kise, c.popuna, c.raspon} {
 		if err := korak(); err != nil {
 			return nil, err
 		}

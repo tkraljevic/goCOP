@@ -46,18 +46,21 @@ type Parametri struct {
 	Vrhovi         []Vrh                  `json:"vrhovi"`
 	RezervniVrhovi []Vrh                  `json:"rezervni_vrhovi,omitempty"`
 	Umjeravanje    []Umjeravanje          `json:"umjeravanje_kise,omitempty"`
+	Tlo            []Tlo                  `json:"tlo,omitempty"`
 	Popuna         *Popuna                `json:"popuna,omitempty"`
 	Raspon         *Raspon                `json:"raspon,omitempty"`
 }
 
 // Niz je satni niz koji model čita. Rupa do PremostiSat sati između dvaju
 // mjerenja popunjava se pravcem. U rupi do DrziSat sati, i kad još traje, stoji
-// zadnja vrijednost. Koristi se jedno ili drugo.
+// zadnja vrijednost. Koristi se jedno ili drugo. Uz NulaJeRupa točna nula nije
+// mjerenje: elektrana i kad stoji nešto propušta.
 type Niz struct {
 	Ime         string `json:"ime"`
 	Mjera       string `json:"mjera"`
 	PremostiSat int    `json:"premosti_h,omitempty"`
 	DrziSat     int    `json:"drzi_h,omitempty"`
+	NulaJeRupa  bool   `json:"nula_je_rupa,omitempty"`
 }
 
 // Cvor pretvara jednu ili dvije uzvodne vrijednosti u vrijednost svoje letve.
@@ -94,98 +97,6 @@ type Karika struct {
 	Letva   string   `json:"letva"`
 	Cvor    string   `json:"cvor"`
 	Rezerve []string `json:"rezerve,omitempty"`
-}
-
-// Vrh je letva iznad koje lanac nema druge: prognozira se izravnom
-// regresijom. Satni dio daje svaki sat dosega. Dnevni dio, kad ga ima, daje
-// srednjake dana, a težina po danu kaže koliko se satni dio njima privlači.
-type Vrh struct {
-	Letva   string    `json:"letva"`
-	Dno     *float64  `json:"dno,omitempty"` // prognoza ne ide ispod
-	Uzvodne []Uzvodna `json:"uzvodne,omitempty"`
-	Satni   Regresija `json:"satni"`
-	Dnevni  *Dnevni   `json:"dnevni,omitempty"`
-}
-
-// Uzvodna je postaja iznad vrha koju čitaju njegove značajke. Postaja s ritmom
-// elektrane smije ući samo u dnevni dio, jer bi satni dio prenio taj ritam.
-type Uzvodna struct {
-	Niz            string `json:"niz"`
-	RitamElektrane bool   `json:"ritam_elektrane,omitempty"`
-	KasniSat       int    `json:"kasni_h,omitempty"` // podatak stiže toliko sati poslije mjerenja
-}
-
-// Regresija daje promjenu od sata izdanja za svaki sat dosega.
-type Regresija struct {
-	Znacajke []Znacajka      `json:"znacajke"`
-	PoSatu   []RegresijaSata `json:"po_satu"`
-}
-
-// RegresijaSata su koeficijenti za izdanja u jednom satu dana. Značajka se
-// prije množenja svodi na (vrijednost − sredina) / odstupanje.
-type RegresijaSata struct {
-	SatUTC       int         `json:"sat_utc"`
-	Sredine      []float64   `json:"sredine"`
-	Odstupanja   []float64   `json:"odstupanja"`
-	Koeficijenti [][]float64 `json:"koeficijenti"` // sat dosega × (stalni član i značajke)
-	Dopune       []Dopuna    `json:"dopune,omitempty"`
-}
-
-// Znacajka je zbroj članova umanjen za Sredina i podijeljen s Mjerilo.
-// Skupina je uzvodna postaja od koje značajka ovisi; prazno znači da je
-// značajka samog vrha ili kiše.
-type Znacajka struct {
-	Ime     string  `json:"ime"`
-	Skupina string  `json:"skupina,omitempty"`
-	Clanovi []Clan  `json:"clanovi"`
-	Sredina float64 `json:"sredina,omitempty"`
-	Mjerilo float64 `json:"mjerilo"`
-}
-
-// Clan je Tezina puta vrijednost niza prije PomakSat sati (negativno: poslije
-// izdanja, dopušteno samo za kišu), uzeta kao srednjak SrednjakSat sati koji
-// ondje završavaju. Korijen znači da se uzima drugi korijen tog srednjaka.
-type Clan struct {
-	Niz         string  `json:"niz"`
-	PomakSat    int     `json:"pomak_h"`
-	SrednjakSat int     `json:"srednjak_h"`
-	Korijen     bool    `json:"korijen,omitempty"`
-	Tezina      float64 `json:"tezina"`
-}
-
-// Dopuna računa značajke uzvodne postaje koja u satu izdanja nema podatke, iz
-// značajki koje postoje. Vrijedi kad su dostupne upravo skupine Postoje.
-type Dopuna struct {
-	Skupina      string      `json:"skupina"`
-	Postoje      []string    `json:"postoje"`
-	Iz           []string    `json:"iz"`
-	Koeficijenti [][]float64 `json:"koeficijenti"` // značajka skupine × (stalni član i Iz)
-}
-
-// Dnevni je dnevni dio vrha: promjena srednjaka zadnjih SrednjakSat sati (ili
-// njegova korijena) za svaki dan dosega, s posebnim koeficijentima kad je
-// značajka ZnacajkaGranice iznad granice.
-type Dnevni struct {
-	SrednjakSat     int          `json:"srednjak_h"`
-	Korijen         bool         `json:"korijen,omitempty"`
-	Znacajke        []Znacajka   `json:"znacajke"`
-	ZnacajkaGranice string       `json:"znacajka_granice"`
-	PoSatu          []DnevniSata `json:"po_satu"`
-
-	// Popravak satnog dijela je izlomljen pravac: nula do prvog sata, lom u
-	// ostalima, a poslije zadnjeg stalan. Lomova poslije prvog ima jedan manje
-	// nego dana dosega.
-	LomoviSat []int `json:"lomovi_h"`
-}
-
-// DnevniSata su koeficijenti dnevnog dijela za izdanja u jednom satu dana.
-type DnevniSata struct {
-	SatUTC  int         `json:"sat_utc"`
-	Granica float64     `json:"granica"`
-	Ispod   [][]float64 `json:"ispod"` // dan × (stalni član i značajke)
-	Iznad   [][]float64 `json:"iznad"`
-	Tezine  []float64   `json:"tezine"` // po danu dosega, 0 = ostaje satni dio
-	Dopune  []Dopuna    `json:"dopune,omitempty"`
 }
 
 // Umjeravanje svodi prognoziranu kišu jednog sliva: Stalno + Nagib × prognoza,

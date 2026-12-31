@@ -25,9 +25,10 @@ func donja(i int) float64   { return srednja(i-1) + 0.5*pritok(i) - 10 }
 func model(t *testing.T, kvari func(p *Parametri)) *Model {
 	t.Helper()
 	p := primjer()
+	p.Tlo = nil
 	for i, rast := range []float64{2, 1} {
 		v := &p.Vrhovi[i]
-		v.Dnevni, v.Uzvodne = nil, nil
+		*v = Vrh{Letva: v.Letva, Dno: v.Dno, Satni: primjerRegresije(v.Letva)}
 		k := v.Satni.PoSatu[0].Koeficijenti
 		for h := range k {
 			r := rast * float64(h+1)
@@ -174,10 +175,10 @@ func TestVrhNeIdeIspodDna(t *testing.T) {
 func TestZnacajkeUzvodnePostaje(t *testing.T) {
 	m := model(t, func(p *Parametri) {
 		v := &p.Vrhovi[1]
-		v.Uzvodne = []Uzvodna{{Niz: "izvor", KasniSat: 1}, {Niz: "elektrana"}}
+		v.Uzvodne = []Uzvodna{{Niz: "izvor"}, {Niz: "elektrana"}}
 		v.Satni.Znacajke = []Znacajka{
 			{Ime: "sad", Mjerilo: 10, Sredina: 4, Clanovi: []Clan{{Niz: "pritok", SrednjakSat: 1, Tezina: 1}}},
-			{Ime: "izvor", Skupina: "izvor", Mjerilo: 1, Clanovi: []Clan{{Niz: "izvor", SrednjakSat: 4, Korijen: true, Tezina: 2}}},
+			{Ime: "izvor", Skupina: "izvor", Mjerilo: 1, Clanovi: []Clan{{Niz: "izvor", PomakSat: 1, SrednjakSat: 4, Korijen: true, Tezina: 2}}},
 			{Ime: "elektrana", Skupina: "elektrana", Mjerilo: 1, Clanovi: []Clan{{Niz: "elektrana", PomakSat: 30, SrednjakSat: 1, Tezina: 1}}},
 			{Ime: "kisa", Mjerilo: 1, Clanovi: []Clan{{Niz: "kisa_x", PomakSat: -48, SrednjakSat: 48, Tezina: 1}}},
 		}
@@ -196,7 +197,7 @@ func TestZnacajkeUzvodnePostaje(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return r.znacajke(v.Znacajke, v.PoSatu[0].Dopune)
+		return polaziste{r: r, letva: "pritok", y: r.niz["pritok"], mjesto: povijest - 1}.znacajke(v.Znacajke, v.PoSatu[0].Dopune)
 	}
 	sad := (89. - 4) / 10
 	kisaDvaDana := (23*2 + 24*3 + 4) / 48.                  // od sata poslije izdanja do 48. sata
@@ -206,16 +207,6 @@ func TestZnacajkeUzvodnePostaje(t *testing.T) {
 	usporedi(t, "izvor iz dopune", z, []float64{sad, 1 + 2*sad + 3*7, 7, kisaDvaDana})
 	if _, razlog := x(func(u Ulaz) { prazni(u.Nizovi["elektrana"], 0, 40) }); razlog != "uzvodna postaja elektrana nema podatke u satu izdanja" {
 		t.Errorf("bez dopune razlog je %q", razlog)
-	}
-}
-
-func TestDnevniDioVrhaSeJosNeRacuna(t *testing.T) {
-	m, err := pripremi(primjer())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := m.Racunaj(ulaz()); err == nil || !strings.Contains(err.Error(), "vrh pritok ima dnevni dio") {
-		t.Errorf("model s dnevnim dijelom vrha javlja: %v", err)
 	}
 }
 

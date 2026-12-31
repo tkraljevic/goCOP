@@ -45,3 +45,14 @@ func drziZadnju(y []float64, najvise int) []float64 {
 	}
 	return o
 }
+
+// bezNula vraća niz u kojem su točne nule rupe.
+func bezNula(y []float64) []float64 {
+	o := append([]float64(nil), y...)
+	for t, v := range y {
+		if v == 0 {
+			o[t] = math.NaN()
+		}
+	}
+	return o
+}

@@ -15,10 +15,10 @@ type Model struct {
 	red     []Karika // letve redom kojim se računaju
 	treba   []string // nizovi koje račun čita
 
+	tla []tlo
+
 	davateljiOd int // sat od 1970. od kojeg popuna čita druge letve
 	lag         int // koliko sati unatrag ploha čita ulaz
-
-	neRacuna error // zašto se model koji je ispravno zapisan ne može računati
 }
 
 type cvor struct {
@@ -32,7 +32,7 @@ func pripremi(p *Parametri) (*Model, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parametri modela: %w", err)
 	}
-	m := &Model{p: p, nizovi: map[string]Niz{}, cvorovi: map[string]*cvor{}, lag: c.lag - 1, davateljiOd: c.davateljiOd}
+	m := &Model{p: p, nizovi: map[string]Niz{}, cvorovi: map[string]*cvor{}, tla: c.tla, lag: c.lag - 1, davateljiOd: c.davateljiOd}
 	for _, n := range p.Nizovi {
 		m.nizovi[n.Ime] = n
 	}
@@ -45,11 +45,6 @@ func pripremi(p *Parametri) (*Model, error) {
 	}
 	if m.red, err = m.poredaj(); err != nil {
 		return nil, fmt.Errorf("parametri modela: %w", err)
-	}
-	for _, v := range p.Vrhovi {
-		if v.Dnevni != nil {
-			m.neRacuna = fmt.Errorf("vrh %s ima dnevni dio, a program ga još ne zna računati", v.Letva)
-		}
 	}
 	m.treba = m.nizoviRacuna()
 	return m, nil
@@ -85,11 +80,14 @@ func (m *Model) nizoviRacuna() []string {
 	}
 	for _, v := range slices.Concat(m.p.Vrhovi, m.p.RezervniVrhovi) {
 		treba[v.Letva] = true
-		for _, z := range v.Satni.Znacajke {
+		for _, z := range v.znacajke() {
 			for _, c := range z.Clanovi {
 				treba[c.Niz] = true
 			}
 		}
+	}
+	for _, t := range m.tla {
+		treba[t.Niz] = true
 	}
 	for ime := range maps.Clone(treba) {
 		p := m.popunaLetve(ime)
@@ -98,6 +96,20 @@ func (m *Model) nizoviRacuna() []string {
 		}
 	}
 	return imena(treba)
+}
+
+// znacajke su značajke svih dijelova vrha.
+func (v Vrh) znacajke() []Znacajka {
+	o := slices.Clone(v.Satni.Znacajke)
+	if v.Dnevni != nil {
+		o = append(o, v.Dnevni.Znacajke...)
+	}
+	if v.VelikaVoda != nil {
+		for _, g := range v.VelikaVoda.Racuni {
+			o = append(o, g.Znacajke...)
+		}
+	}
+	return o
 }
 
 // ulaziKarike su ulazi glavnog i svih rezervnih čvorova letve.
