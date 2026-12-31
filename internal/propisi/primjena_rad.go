@@ -12,7 +12,8 @@ import (
 // izmjene: dijelovi redom, a stavci i točke kao stablo čvorova koji pamte
 // svoj broj iz teksta prije izmjene.
 type tekstURadu struct {
-	dijelovi []*radniDio
+	dijelovi     []*radniDio
+	promijenjeno bool // tekuća uputa je promijenila tekst
 }
 
 // radniDio je dio propisa sa stavcima u obliku stabla.

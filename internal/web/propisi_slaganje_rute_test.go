@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"gocop/internal/models"
 	"gocop/internal/service"
 )
 
@@ -196,5 +197,57 @@ func TestSlaganjeNepoznatoIZadnjiClanak(t *testing.T) {
 	bez.ObrazacIspravka(w, httptest.NewRequest(http.MethodGet, "/propisi/x/slaganje/y/ispravi", nil))
 	if w.Code != http.StatusServiceUnavailable {
 		t.Errorf("uređivač bez servisa: %d", w.Code)
+	}
+}
+
+// Stranica „Ispravi” razlikuje napomenu uz već primijenjenu odredbu
+// (npr. provjera tablice) od napomene uz odredbu koju program nije
+// primijenio.
+func TestIspraviRazlikujePrimijenjenuINeprimijenjenuNapomenu(t *testing.T) {
+	o := novaOkolinaPropisa(t)
+	defer o.zatvori()
+	ctx := context.Background()
+	nn := models.IzdanjeNN{Godina: 2026, Broj: 15, Akt: 301}
+	nnIz := models.IzdanjeNN{Godina: 2026, Broj: 50, Akt: 901}
+	p := &models.Propis{
+		ID: nn.ID(), Adresa: "pravilnik-tablica", Naziv: "Pravilnik o tablicama", Skupina: "Pravilnici",
+		NN: nn, DatumObjave: "2026-03-01", Izvor: models.IzvorPropisaNN,
+		Dijelovi: []models.DioPropisa{{
+			Oznaka: "clanak-1", Vrsta: models.DioClanak, Broj: "1.",
+			Stavci: []models.StavakPropisa{
+				{Oznaka: "(1)", Tekst: "Stari tekst prvog stavka."},
+				{Tablica: &models.TablicaPropisa{Retci: [][]models.CelijaTablice{{{Tekst: "A"}, {Tekst: "B"}}}}},
+				{Oznaka: "(2)", Tekst: "Prva rečenica. Druga rečenica."},
+			},
+		}},
+	}
+	if err := o.repo.Spremi(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	iz := &models.IzmjenaPropisa{
+		ID: nnIz.ID(), PropisID: p.ID, Naziv: "Izmjena pravilnika", NN: nnIz, DatumObjave: "2026-06-01",
+		Upute: []models.UputaIzmjene{
+			{Redni: 1, Vrsta: models.UputaNoviTekst, Cilj: models.CiljUpute{Clanci: []string{"clanak-1"}, Stavci: []string{"1"}},
+				Tekst: "U članku 1. stavak 1. mijenja se i glasi:", Blok: []string{"»(1) Novi tekst prvog stavka.«."}},
+			{Redni: 2, Vrsta: models.UputaBrisanjeRijeci, Cilj: models.CiljUpute{Clanci: []string{"clanak-1"}, Stavci: []string{"2"}},
+				Tekst: "U članku 1. stavku 2. druga rečenica briše se.", Stari: "druga rečenica"},
+		},
+	}
+	if err := o.repo.SpremiIzmjenu(ctx, iz); err != nil {
+		t.Fatal(err)
+	}
+	w := o.get("/propisi/pravilnik-tablica/slaganje/"+nnIz.ID()+"/ispravi?clanak=clanak-1", o.admin)
+	tijelo := w.Body.String()
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d\n%s", w.Code, tijelo)
+	}
+	if !strings.Contains(tijelo, "Program je primijenio odredbu izmjene, ali treba provjeriti: Uz stavak je tablica.") {
+		t.Errorf("nema rečenice za primijenjenu odredbu uz tablicu:\n%s", tijelo)
+	}
+	if strings.Contains(tijelo, "Program nije primijenio odredbu izmjene: Uz stavak je tablica.") {
+		t.Errorf("tablica je i dalje označena kao neprimijenjena")
+	}
+	if !strings.Contains(tijelo, "Program nije primijenio odredbu izmjene: Program ne briše rečenice sam") {
+		t.Errorf("nema rečenice za neprimijenjenu odredbu:\n%s", tijelo)
 	}
 }

@@ -406,3 +406,62 @@ func TestUsporedbaPodstavkaSCrticom(t *testing.T) {
 		t.Errorf("tekst za usporedbu: %q", got)
 	}
 }
+
+// Napomena uz odredbu koju je program već primijenio (npr. tablica uz stavak
+// ili djelomična zamjena u cijelom tekstu) označena je za provjeru, a
+// neprimijenjena odredba (ili nepromijenjen članak kod cijelog teksta) nije.
+func TestJeProvjeraRazlikujePrimijenjenuOdNeprimijenjene(t *testing.T) {
+	tab := &models.TablicaPropisa{Retci: [][]models.CelijaTablice{{{Tekst: "UPRAVA"}, {Tekst: "mjera"}}}}
+	p := models.Propis{
+		ID: "p-provjera", NN: models.IzdanjeNN{Godina: 2026, Broj: 12, Akt: 201}, DatumObjave: "2026-01-01",
+		Dijelovi: []models.DioPropisa{
+			{Oznaka: "clanak-1", Vrsta: models.DioClanak, Broj: "1.", Stavci: []models.StavakPropisa{
+				{Oznaka: "(1)", Tekst: "Uprava vodi popis."},
+				{Tablica: tab},
+				{Oznaka: "(2)", Tekst: "Prva rečenica. Druga rečenica."},
+			}},
+			{Oznaka: "clanak-2", Vrsta: models.DioClanak, Broj: "2.", Stavci: []models.StavakPropisa{
+				{Tablica: tab},
+			}},
+		},
+	}
+	// 1. Isti članak ima jednu primijenjenu (s tablicom) i jednu neprimijenjenu uputu.
+	iz1 := models.IzmjenaPropisa{
+		ID: "iz-1", PropisID: p.ID, NN: nnStanjaA, DatumObjave: "2026-06-01",
+		Upute: []models.UputaIzmjene{
+			{Redni: 1, Vrsta: models.UputaNoviTekst, Cilj: models.CiljUpute{Clanci: []string{"clanak-1"}, Stavci: []string{"1"}},
+				Tekst: "U članku 1. stavak 1. mijenja se i glasi:", Blok: []string{"»(1) Novi popis.«."}},
+			{Redni: 2, Vrsta: models.UputaBrisanjeRijeci, Cilj: models.CiljUpute{Clanci: []string{"clanak-1"}, Stavci: []string{"2"}},
+				Tekst: "U članku 1. stavku 2. druga rečenica briše se.", Stari: "druga rečenica"},
+		},
+	}
+	s := SloziStanje(p, []models.IzmjenaPropisa{iz1}, nil, 1)
+	if len(s.Cekaju) != 1 || len(s.Cekaju[0].Napomene) != 2 {
+		t.Fatalf("čekaju %+v", s.Cekaju)
+	}
+	c := s.Cekaju[0]
+	if !c.JeProvjera(napomenaTablicaUzStavak) || c.JeProvjera(napomenaRecenica) {
+		t.Errorf("JeProvjera: napomene=%v provjere=%v", c.Napomene, c.Provjere)
+	}
+
+	// 2. Zamjena u cijelom tekstu: članak 1. je promijenjen (provjera), a
+	// članak 2. ima samo velika slova u tablici pa nije promijenjen.
+	iz2 := models.IzmjenaPropisa{
+		ID: "iz-2", PropisID: p.ID, NN: nnStanjaB, DatumObjave: "2026-07-01",
+		Upute: []models.UputaIzmjene{
+			{Redni: 1, Vrsta: models.UputaCijeliTekst, Tekst: "U cijelom tekstu riječ »Uprava« zamjenjuje se riječju »Ministarstvo«.",
+				Stari: "Uprava", Novi: "Ministarstvo"},
+		},
+	}
+	s2 := SloziStanje(p, []models.IzmjenaPropisa{iz2}, nil, 1)
+	if len(s2.Cekaju) != 2 {
+		t.Fatalf("cijeli tekst čekaju %+v", s2.Cekaju)
+	}
+	c1, c2 := s2.Cekaju[0], s2.Cekaju[1]
+	if len(c1.Napomene) != 1 || !c1.JeProvjera(c1.Napomene[0]) {
+		t.Errorf("promijenjeni članak 1: napomene=%v provjere=%v", c1.Napomene, c1.Provjere)
+	}
+	if len(c2.Napomene) != 1 || c2.JeProvjera(c2.Napomene[0]) {
+		t.Errorf("nepromijenjeni članak 2: napomene=%v provjere=%v", c2.Napomene, c2.Provjere)
+	}
+}

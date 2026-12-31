@@ -56,13 +56,20 @@ type CekaPotvrdu struct {
 	Izmjena   models.IzdanjeNN
 	Oznaka    string
 	Prijedlog *models.DioPropisa // tekst koji predlaže program; nil kad dijela u prijedlogu nema (brisan je)
-	Napomene  []string           // zašto program neku uputu za taj dio nije primijenio
+	Napomene  []string           // napomene uz upute koje program nije primijenio ili koje treba provjeriti
+	Provjere  []string           // napomene iz Napomene uz odredbe koje je program već primijenio
 
 	// otisci za potvrdu ovog prijedloga (models.PotvrdaClanka)
 	OtisakIzmjene, OtisakPrije string
 
 	Zastarjela   bool                  // dio ima potvrdu, ali izmjena ili prethodni tekst su se poslije promijenili
 	StaraPotvrda *models.PotvrdaClanka // zastarjela potvrda; nil kad je nema
+}
+
+// JeProvjera javlja je li napomena uz odredbu koju je program već primijenio
+// (u cijelosti ili djelomice), a samo traži provjeru.
+func (c CekaPotvrdu) JeProvjera(napomena string) bool {
+	return slices.Contains(c.Provjere, napomena)
 }
 
 // StanjePropisa je tekst propisa nakon jedne izmjene, složen iz potvrda.
@@ -218,7 +225,7 @@ func (s *StanjePropisa) primijeniIzmjenu(iz *models.IzmjenaPropisa, potvrde []mo
 	for _, o := range redPotvrda(prijedlog.Dijelovi, vazece) {
 		s.potvrdi(vazece[o], iz, prijedlog.Dijelovi)
 	}
-	diraju, napomene := dira(prije, prijedlog, iz.Upute)
+	diraju, napomene, provjere := dira(prije, prijedlog, iz.Upute)
 	for _, o := range redPotvrda(nil, zastarjele) {
 		if !slices.Contains(diraju, o) {
 			diraju = append(diraju, o)
@@ -231,7 +238,7 @@ func (s *StanjePropisa) primijeniIzmjenu(iz *models.IzmjenaPropisa, potvrde []mo
 	}
 	si := StanjeIzmjene{Izmjena: iz}
 	for _, o := range redomTeksta(diraju, prije, prijedlog.Dijelovi) {
-		c := ClanakIzmjene{CekaPotvrdu: cekaPotvrdu(iz, o, otisak, prije, prijedlog, napomene[o], zastarjele)}
+		c := ClanakIzmjene{CekaPotvrdu: cekaPotvrdu(iz, o, otisak, prije, prijedlog, napomene[o], provjere[o], zastarjele)}
 		if i := indeksDijela(prije, o); i >= 0 {
 			c.Prije = &prije[i]
 		}
@@ -290,8 +297,8 @@ func razvrstajPotvrde(potvrde []models.PotvrdaClanka, otisak string, prije []mod
 // cekaPotvrdu je dio o koji čeka potvrdu: prijedlog programa ako ga ima i
 // stara potvrda kad je zastarjela
 func cekaPotvrdu(iz *models.IzmjenaPropisa, o, otisak string, prije []models.DioPropisa, prijedlog Primjena,
-	napomene []string, zastarjele map[string]models.PotvrdaClanka) CekaPotvrdu {
-	c := CekaPotvrdu{IzmjenaID: iz.ID, Izmjena: iz.NN, Oznaka: o, Napomene: napomene,
+	napomene, provjere []string, zastarjele map[string]models.PotvrdaClanka) CekaPotvrdu {
+	c := CekaPotvrdu{IzmjenaID: iz.ID, Izmjena: iz.NN, Oznaka: o, Napomene: napomene, Provjere: provjere,
 		OtisakIzmjene: otisak, OtisakPrije: otisakUStanju(prije, o)}
 	if i := indeksDijela(prijedlog.Dijelovi, o); i >= 0 {
 		c.Prijedlog = &prijedlog.Dijelovi[i]
@@ -423,8 +430,8 @@ func redPotvrda(prijedlog []models.DioPropisa, potvrdjeno map[string]models.Potv
 // dodaje novi ostaje isti, pa ne čeka); kod upute za cijeli tekst dijelovi
 // koje je prijedlog promijenio, a kad je program nije primijenio, dijelovi
 // sa starim riječima upute; i na kraju dijelovi koje je izmjena dodala.
-func dira(prije []models.DioPropisa, prijedlog Primjena, upute []models.UputaIzmjene) ([]string, map[string][]string) {
-	d := diranje{prije: prije, prijedlog: prijedlog, napomene: map[string][]string{}, stari: map[int]string{}}
+func dira(prije []models.DioPropisa, prijedlog Primjena, upute []models.UputaIzmjene) ([]string, map[string][]string, map[string][]string) {
+	d := diranje{prije: prije, prijedlog: prijedlog, napomene: map[string][]string{}, provjere: map[string][]string{}, stari: map[int]string{}}
 	for _, u := range upute {
 		d.stari[u.Redni] = u.Stari
 	}
@@ -433,10 +440,10 @@ func dira(prije []models.DioPropisa, prijedlog Primjena, upute []models.UputaIzm
 	}
 	for _, dio := range prijedlog.Dijelovi {
 		if indeksDijela(prije, dio.Oznaka) < 0 {
-			d.dodaj(dio.Oznaka, "")
+			d.dodaj(dio.Oznaka, "", false)
 		}
 	}
-	return d.out, d.napomene
+	return d.out, d.napomene, d.provjere
 }
 
 // diranje skuplja dijelove koje izmjena dira, s napomenama uputa
@@ -445,16 +452,34 @@ type diranje struct {
 	prijedlog Primjena
 	out       []string
 	napomene  map[string][]string
+	provjere  map[string][]string
 	stari     map[int]string // stare riječi upute po rednom broju
 }
 
-func (d *diranje) dodaj(o, napomena string) {
+func (d *diranje) dodaj(o, napomena string, provjera bool) {
 	if !slices.Contains(d.out, o) {
 		d.out = append(d.out, o)
 	}
-	if napomena != "" && !slices.Contains(d.napomene[o], napomena) {
+	d.dodajNapomenu(o, napomena, provjera)
+}
+
+// dodajNapomenu bilježi napomenu uz dio i pamti je li odredba primijenjena.
+func (d *diranje) dodajNapomenu(o, napomena string, provjera bool) {
+	if napomena == "" {
+		return
+	}
+	if !slices.Contains(d.napomene[o], napomena) {
 		d.napomene[o] = append(d.napomene[o], napomena)
 	}
+	if provjera && !slices.Contains(d.provjere[o], napomena) {
+		d.provjere[o] = append(d.provjere[o], napomena)
+	}
+}
+
+// dodajUzProvjeru dodaje dio i napomenu upute, označavajući napomenu kao
+// provjeru kad je uputa primijenjena i promijenila taj dio.
+func (d *diranje) dodajUzProvjeru(o string, is IshodUpute) {
+	d.dodaj(o, is.Napomena, is.Provjera && d.promijenjen(o))
 }
 
 // promijenjen: dio je u prijedlogu drukčiji ili ga više nema
@@ -469,7 +494,7 @@ func (d *diranje) promijenjen(o string) bool {
 func (d *diranje) ishod(is IshodUpute) {
 	for _, o := range is.Dijelovi {
 		if !is.Primijenjena || d.promijenjen(o) {
-			d.dodaj(o, is.Napomena)
+			d.dodajUzProvjeru(o, is)
 		}
 	}
 	if len(is.Dijelovi) > 0 {
@@ -478,7 +503,7 @@ func (d *diranje) ishod(is IshodUpute) {
 	korijeni := Korijeni(d.stari[is.Redni])
 	for _, dio := range d.prije {
 		if d.promijenjen(dio.Oznaka) || !is.Primijenjena && (len(korijeni) == 0 || ImaSveKorijene(Svedi(TekstDijela(dio)), korijeni)) {
-			d.dodaj(dio.Oznaka, is.Napomena)
+			d.dodajUzProvjeru(dio.Oznaka, is)
 		}
 	}
 }

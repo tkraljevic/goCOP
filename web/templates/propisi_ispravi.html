@@ -20,7 +20,7 @@
   </div>
 </div>
 
-{{range $c.Napomene}}<div class="dash-traka propis-traka" role="status">{{icon "triangle-alert"}}<span>Program nije primijenio odredbu izmjene: {{.}} Ispravi članak ručno, prema prethodnom stanju i odredbi izmjene.</span></div>{{end}}
+{{range $c.Napomene}}<div class="dash-traka propis-traka" role="status">{{icon "triangle-alert"}}<span>{{if $c.JeProvjera .}}Program je primijenio odredbu izmjene, ali treba provjeriti: {{.}} U polju je već predloženi tekst; provjeri ga prema prethodnom stanju i odredbi izmjene.{{else}}Program nije primijenio odredbu izmjene: {{.}} Ispravi članak ručno, prema prethodnom stanju i odredbi izmjene.{{end}}</span></div>{{end}}
 {{with .Greska}}<div class="dash-traka propis-traka propis-greska" role="alert">{{icon "triangle-alert"}}<span>{{.}}</span></div>{{end}}
 
 <div class="propis-slaganje-stupci propis-ispravak-izvori">

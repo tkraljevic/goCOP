@@ -18,30 +18,30 @@ func (t *tekstURadu) noviTekst(u models.UputaIzmjene) string {
 	if len(retci) == 0 {
 		return napomenaBlok
 	}
-	return t.uClancimaSUpozorenjem(u, func(d *radniDio) (string, string) { return noviTekstDijela(d, u.Cilj, retci) })
+	return t.uClancimaSUpozorenjem(u, func(d *radniDio) (string, string, bool) { return noviTekstDijela(d, u.Cilj, retci) })
 }
 
 // noviTekstDijela daje novi tekst cilju u jednom dijelu. Uz stavak koji ima
 // tablicu tablica ostaje gdje je bila, a upozorenje (druga vrijednost) kaže
 // da treba provjeriti je li na pravom mjestu.
-func noviTekstDijela(d *radniDio, c models.CiljUpute, retci []Odlomak) (string, string) {
+func noviTekstDijela(d *radniDio, c models.CiljUpute, retci []Odlomak) (string, string, bool) {
 	if c.NaslovIznad {
 		d.dio.Naslov = spojiRetke(retci)
-		return "", ""
+		return "", "", true
 	}
 	if c.UvodnaRecenica {
-		return noviUvod(d, c, retci), ""
+		return noviUvod(d, c, retci), "", false
 	}
 	m, napomena := d.mjesta(c)
 	if napomena != "" {
-		return napomena, ""
+		return napomena, "", false
 	}
 	if m == nil {
-		return d.noviStavci(retci), ""
+		return d.noviStavci(retci), "", false
 	}
 	novi := noviCvorovi(m[0].c, retci)
 	if novi == nil {
-		return napomenaBlok, ""
+		return napomenaBlok, "", false
 	}
 	tablica := napomenaUzTablicu(m)
 	if len(m) == 1 && len(novi) == 1 {
@@ -51,7 +51,7 @@ func noviTekstDijela(d *radniDio, c models.CiljUpute, retci []Odlomak) (string, 
 	for _, x := range m[1:] {
 		x.ukloni()
 	}
-	return "", tablica
+	return "", tablica, true
 }
 
 // napomenaUzTablicu je napomena kad neki stavak cilja ima tablicu: program
@@ -184,26 +184,26 @@ func (t *tekstURadu) noviDijelovi(retci []Odlomak, roditelj string) ([]*radniDio
 // brisanjeDijela briše članke, stavke ili točke iz cilja upute. Brojevi
 // ostalih stavaka i točaka ostaju, osim kad ih izmjena izričito mijenja.
 func (t *tekstURadu) brisanjeDijela(u models.UputaIzmjene) string {
-	return t.uClancimaSUpozorenjem(u, func(d *radniDio) (string, string) { return t.obrisiUDijelu(d, u.Cilj) })
+	return t.uClancimaSUpozorenjem(u, func(d *radniDio) (string, string, bool) { return t.obrisiUDijelu(d, u.Cilj) })
 }
 
 // obrisiUDijelu briše cilj u jednom dijelu. Tablica obrisanog stavka
 // ostaje, a upozorenje (druga vrijednost) kaže da je treba provjeriti.
-func (t *tekstURadu) obrisiUDijelu(d *radniDio, c models.CiljUpute) (string, string) {
+func (t *tekstURadu) obrisiUDijelu(d *radniDio, c models.CiljUpute) (string, string, bool) {
 	m, napomena := d.mjesta(c)
 	if napomena != "" {
-		return napomena, ""
+		return napomena, "", false
 	}
 	if m == nil {
 		i := t.polozaj(d)
 		t.dijelovi = append(append([]*radniDio(nil), t.dijelovi[:i]...), t.dijelovi[i+1:]...)
-		return "", ""
+		return "", "", true
 	}
 	tablica := napomenaUzTablicu(m)
 	for _, x := range m {
 		x.ukloni()
 	}
-	return "", tablica
+	return "", tablica, true
 }
 
 // preoznacavanje daje dosadašnjim stavcima ili točkama nove brojeve

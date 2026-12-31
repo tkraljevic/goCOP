@@ -86,6 +86,7 @@ func (t *tekstURadu) cijeliTekst(u models.UputaIzmjene) string {
 		z.tekstovi(tekstoviCvorova(d.stavci, false))
 		z.celije(celijeTablica(d.stavci))
 	}
+	t.promijenjeno = z.zamijenjeno > 0
 	return z.napomena()
 }
 
@@ -225,7 +226,7 @@ func brojPogodaka(s, izraz string) int {
 // cilja. Bez ijednog pogotka u članku vraća napomenu. Napomena o tablici
 // ili naslovu ne zaustavlja zamjenu u ostalim člancima.
 func (t *tekstURadu) uTekstovima(u models.UputaIzmjene, stari, novi string) string {
-	return t.uClancimaSUpozorenjem(u, func(d *radniDio) (string, string) { return zamijeniUDijelu(d, u, stari, novi) })
+	return t.uClancimaSUpozorenjem(u, func(d *radniDio) (string, string, bool) { return zamijeniUDijelu(d, u, stari, novi) })
 }
 
 // zamijeniUDijelu zamjenjuje izraz u cilju upute unutar jednog dijela.
@@ -234,11 +235,11 @@ func (t *tekstURadu) uTekstovima(u models.UputaIzmjene, stari, novi string) stri
 // mijenja i ćelije njegovih tablica, istim pravilom kao u cijelom tekstu.
 // Tablicu uz stavak ili točku program ne mijenja, nego napomenom (druga
 // vrijednost) kaže da je treba provjeriti kad su riječi i u njoj.
-func zamijeniUDijelu(d *radniDio, u models.UputaIzmjene, stari, novi string) (string, string) {
+func zamijeniUDijelu(d *radniDio, u models.UputaIzmjene, stari, novi string) (string, string, bool) {
 	c := u.Cilj
 	m, napomena := d.mjesta(c)
 	if napomena != "" {
-		return napomena, ""
+		return napomena, "", false
 	}
 	if m == nil {
 		z := zamjenaRijeci{stari: stari, novi: novi, vrsta: u.Vrsta}
@@ -248,9 +249,9 @@ func zamijeniUDijelu(d *radniDio, u models.UputaIzmjene, stari, novi string) (st
 		}
 		naslov := naslovPriloga(d, stari)
 		if z.uTablici {
-			return "", spojiNapomene(z.napomena(), naslov)
+			return "", spojiNapomene(z.napomena(), naslov), z.zamijenjeno > 0
 		}
-		return z.napomena(), naslov
+		return z.napomena(), naslov, z.zamijenjeno > 0
 	}
 	ukupno := 0
 	var bez []string
@@ -264,12 +265,12 @@ func zamijeniUDijelu(d *radniDio, u models.UputaIzmjene, stari, novi string) (st
 	tablica := tablicaUzMjesta(d, m, stari)
 	switch {
 	case ukupno == 0:
-		return nemaRijeci(stari), tablica
+		return nemaRijeci(stari), tablica, false
 	case len(bez) > 0:
 		return "Riječi »" + stari + "« nema u " + nazivRazine(m[0].c) + " " + popisZaNapomenu(bez) +
-			", pa ondje nisu zamijenjene. Provjeri odredbu.", tablica
+			", pa ondje nisu zamijenjene. Provjeri odredbu.", tablica, true
 	}
-	return "", tablica
+	return "", tablica, true
 }
 
 // naslovPriloga je napomena kad su riječi i u naslovu priloga na koji se
