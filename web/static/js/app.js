@@ -621,22 +621,23 @@ function kljuceviNeposlanih() {
   });
 }
 
-// zapamtiNeposlano pri slanju obrasca f zapamti vidljiva polja ostalih obrazaca
-// stranice u kojima je nešto promijenjeno, a netaknute i sam f zaboravi. Obrazac
-// u koji je vratiPoslano vratio već poslano, a osoba ga nije mijenjala, nije
-// neposlan. Lozinka i datoteka se ne pamte (poljaZaPamcenje).
+// zapamtiNeposlano pri slanju obrasca f zapamti što je osoba promijenila u
+// ostalim obrascima stranice, i što je na tim mjestima pisalo prije toga, a
+// netaknute obrasce i sam f zaboravi. Obrazac u koji je vratiPoslano vratio već
+// poslano, a osoba ga nije mijenjala, nije neposlan. Ne pamte se lozinka i
+// datoteka (poljaZaPamcenje) ni pismo: primatelje osoba bira pred samo slanje.
 function zapamtiNeposlano(f, osoba) {
   const poslano = (window.history.state || {}).poslano;
   const vecPoslan = (k) => Boolean(poslano && !poslano.mijenjano && k.startsWith(NEPOSLANO + poslano.kljuc + "#"));
   kljuceviNeposlanih().forEach(([g, k]) => {
-    const vidljiva = poljaZaPamcenje(g).filter((x) => x.p.type !== "hidden");
-    if (g === f || vecPoslan(k) || vidljiva.every((x) => istaVrijednost(x.p[x.vrijednost], saStranice(x)))) {
+    const promijenjena = poljaZaPamcenje(g).filter((x) => x.p.type !== "hidden" && !istaVrijednost(x.p[x.vrijednost], saStranice(x)));
+    if (g === f || vecPoslan(k) || g.hasAttribute("data-slanje-poste") || !promijenjena.length) {
       spremisteUpisanog((s) => s.removeItem(k));
       return;
     }
-    const polja = {};
-    vidljiva.forEach((x) => { polja[x.ime] = x.p[x.vrijednost]; });
-    spremisteUpisanog((s) => s.setItem(k, JSON.stringify({ osoba, polja })));
+    const upisano = { osoba, polja: {}, prije: {} };
+    promijenjena.forEach((x) => { upisano.polja[x.ime] = x.p[x.vrijednost]; upisano.prije[x.ime] = saStranice(x); });
+    spremisteUpisanog((s) => s.setItem(k, JSON.stringify(upisano)));
   });
 }
 
@@ -648,12 +649,30 @@ function vratiNeposlano(osoba) {
   const procitaj = (k) => spremisteUpisanog((s) => JSON.parse(s.getItem(k)));
   parovi.forEach(([g, k]) => {
     const neposlano = procitaj(k);
-    if (neposlano && neposlano.osoba === osoba) vratiUpisano(g, neposlano);
+    if (neposlano && neposlano.osoba === osoba) vratiUObrazac(g, neposlano, () => spremisteUpisanog((s) => s.removeItem(k)));
   });
   (spremisteUpisanog((s) => Object.keys(s).filter((k) => k.startsWith(NEPOSLANO))) || []).forEach((k) => {
     const neposlano = procitaj(k);
     if (!neposlano || osoba && neposlano.osoba !== osoba || parovi.length && !naStranici.has(k)) spremisteUpisanog((s) => s.removeItem(k));
   });
+}
+
+// vratiUObrazac vrati neposlano samo u polja u kojima piše isto što i kad je
+// osoba počela pisati. Gdje je u međuvremenu spremljeno drugo, npr. novi
+// vodostaj u tekstu akta, ostaje spremljeno, a upisano se pokaže na vrhu.
+function vratiUObrazac(f, neposlano, zaboravi) {
+  const polja = {}, ostalo = [], upisana = vidljivaUpisana(f, neposlano);
+  // izbor i redci istog imena čine cjelinu, pa se vraćaju zajedno ili nikako
+  const drugo = new Set(upisana.filter((x) => !istaVrijednost(saStranice(x), neposlano.prije[x.ime])).map((x) => x.p.name));
+  upisana.forEach((x) => {
+    const upisano = neposlano.polja[x.ime];
+    if (!drugo.has(x.p.name)) polja[x.ime] = upisano;
+    else if (typeof upisano === "string" && upisano.trim() && !istaVrijednost(saStranice(x), upisano)) ostalo.push((natpisPolja(x.p) ? natpisPolja(x.p) + ": " : "") + upisano.trim());
+  });
+  if (Object.keys(polja).length) vratiUpisano(f, { polja });
+  if (!ostalo.length) return;
+  const poruka = porukaNaVrhu("U međuvremenu je u obrascu spremljeno nešto drugo, pa dio upisanog nije vraćen. Prepiši što ti treba. ",
+    sklopljenTekst("Pokaži upisano", ostalo.join("\n")), gumbOdbaci(() => { zaboravi(); poruka.remove(); }));
 }
 
 function initZadrziUpisano() {

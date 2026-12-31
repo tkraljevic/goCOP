@@ -730,6 +730,58 @@ function pokreni() {
     upisi(n2);
     jednako("već poslano što je vraćeno na Natrag nije neposlano", [o2.p.razina.value, kljucevi("neposlano:")], ["120", 0]);
   });
+  proba("drugi obrazac kad je u međuvremenu spremljeno drugo", "", () => {
+    // tekst nacrta i njegov vodostaj mijenjaju se u dva obrasca iste stranice
+    const nacrtAkta = (uvod, napomena) => {
+      const t = { uvod: polje("uvod", uvod, { type: "textarea", labels: [{ textContent: "Uvod", querySelector: () => null }] }), napomena: polje("napomena", napomena, { type: "textarea" }), brisi: polje("brisi", "1", { type: "checkbox" }) };
+      const v = { razina: polje("vodostaj", "") }, m = { primatelj: polje("primatelj", "1", { type: "checkbox" }) };
+      return { t, v, m, tekst: obrazac("/akti/1/tekst", Object.values(t)), vodostaj: obrazac("/akti/1/vodostaj", Object.values(v)), pismo: obrazac("/akti/1/posalji", Object.values(m), { "data-slanje-poste": "x" }) };
+    };
+    const otvoriAkt = (uvod, napomena) => { const a = nacrtAkta(uvod, napomena); a.vrh = otvori("/akti/1", "pero", [a.pismo, a.vodostaj, a.tekst]); return a; };
+    const zamijeni = (uredi) => {
+      spremljeno.clear();
+      kolacici.clear();
+      program = "1";
+      const a = otvoriAkt("vodostaj 1", "stara");
+      uredi(a);
+      a.v.razina.value = "2";
+      a.vodostaj.posalji();
+    };
+    zamijeni((a) => { a.t.napomena.value = "moja"; });
+    let a = otvoriAkt("vodostaj 2", "stara");
+    jednako("polje koje osoba nije mijenjala ostaje kakvo je spremljeno", [a.t.uvod.value, a.t.napomena.value, a.vrh.length], ["vodostaj 2", "moja", 0]);
+    zamijeni((a) => { a.t.uvod.value = "vodostaj 1, moj uvod"; a.t.napomena.value = "moja"; });
+    a = otvoriAkt("vodostaj 2", "stara");
+    jednako("upisano ne ide preko onoga što je u međuvremenu spremljeno", [a.t.uvod.value, a.t.napomena.value], ["vodostaj 2", "moja"]);
+    jednako("nego se pokaže za prepisivanje", [a.vrh.length, a.vrh[0] && a.vrh[0].dijelovi[0], a.vrh[0] && a.vrh[0].dijelovi[1].dijelovi[1].textContent],
+      [1, "U međuvremenu je u obrascu spremljeno nešto drugo, pa dio upisanog nije vraćen. Prepiši što ti treba. ", "Uvod: vodostaj 1, moj uvod"]);
+    jednako("ostaje i kad se stranica učita ponovno", otvoriAkt("vodostaj 2", "stara").vrh.length, 1);
+    a = otvoriAkt("vodostaj 2", "stara");
+    if (a.vrh[0]) a.vrh[0].dijelovi[2].klik();
+    a = otvoriAkt("vodostaj 2", "stara");
+    jednako("dok se ne odbaci", [a.vrh.length, a.t.napomena.value], [0, "stara"]);
+    zamijeni((a) => { a.t.uvod.value = "vodostaj 2"; });
+    a = otvoriAkt("vodostaj 2", "stara");
+    jednako("kad je spremljeno isto što je i upisano, ne piše ništa", [a.t.uvod.value, a.vrh.length], ["vodostaj 2", 0]);
+    const izbor = (da, ne) => {
+      const p = [["DA", da], ["NE", ne], ["JOS", false]].map(([v, checked]) => polje("status", v, { type: "radio", checked }));
+      return { p, f: obrazac("/vodocuvar/spremi", p) };
+    };
+    const saIzborom = (r) => { const n = nacrt("a"); otvori("/vodocuvar/1", "pero", [r.f, n.f]); return n; };
+    let r = izbor(false, true);
+    const n = saIzborom(r);
+    r.p[1].checked = false;
+    r.p[2].checked = true;
+    upisi(n);
+    r = izbor(false, true);
+    saIzborom(r);
+    jednako("neposlan izbor se vrati", r.p.map((p) => p.checked), [false, false, true]);
+    r = izbor(true, false);
+    saIzborom(r);
+    jednako("ali ne preko izbora koji je u međuvremenu spremljen", r.p.map((p) => p.checked), [true, false, false]);
+    zamijeni((a) => { a.m.primatelj.checked = true; });
+    jednako("odabrani primatelji pisma se ne pamte", [otvoriAkt("vodostaj 2", "stara").m.primatelj.checked, [...spremljeno.keys()].filter((k) => k.startsWith("neposlano:")).length], [false, 0]);
+  });
   console.log(greske.length ? greske.join("\n") : "sve u redu");
 }
 setTimeout(pokreni);
