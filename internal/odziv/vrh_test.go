@@ -2,6 +2,7 @@ package odziv
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -223,6 +224,93 @@ func TestCijeliPrimjer(t *testing.T) {
 	for ime, x := range racunaj(t, m, ulazSUzvodnima()) {
 		if x.Razlog != "" || x.Napomena != "" || koliko(x.Vrijednosti) != 49 {
 			t.Errorf("%s: %d sati, razlog %q, napomena %q", ime, koliko(x.Vrijednosti), x.Razlog, x.Napomena)
+		}
+	}
+}
+
+// Regresija pritoka u satu u kojem stane daje njegov pravi rast, pa i izdanje bez
+// zadnjih sati mora dati isto što i potpuno.
+func TestVrhKojiKasniKreceOdZadnjegSata(t *testing.T) {
+	kasni := func(p *Parametri) {
+		v := &p.Vrhovi[1]
+		v.StarostSat = 3
+		v.Satni = stalniPomak(0, 0)
+		s := v.Satni.PoSatu[0]
+		v.Satni.PoSatu = nil
+		for sat := range danSati {
+			x := s
+			x.SatUTC, x.Koeficijenti = sat, jednaka(48, 1, 0)
+			for h := range x.Koeficijenti {
+				x.Koeficijenti[h][0] = float64(h + 1)
+			}
+			v.Satni.PoSatu = append(v.Satni.PoSatu, x)
+		}
+	}
+	m := model(t, kasni)
+	for sati := range 4 {
+		u := ulaz()
+		prazni(u.Nizovi["pritok"], povijest-sati, povijest)
+		o := racunaj(t, m, u)
+		prati(t, o["pritok"], pritok)
+		prati(t, o["donja"], donja)
+		if n := o["pritok"].Napomena + o["donja"].Napomena; n != "" || o["pritok"].SutiSat != sati {
+			t.Errorf("bez %d h: napomena %q, šuti %d h", sati, n, o["pritok"].SutiSat)
+		}
+	}
+	u := ulaz()
+	prazni(u.Nizovi["pritok"], povijest-4, povijest)
+	o := racunaj(t, m, u)
+	if x := o["pritok"]; x.Vrijednosti[48] != pritok(35) || !strings.Contains(x.Napomena, "drži zadnju vrijednost: zadnja vrijednost vrha stara je 4 h") || o["donja"].Napomena != x.Napomena {
+		t.Errorf("prestar podatak: %g, napomena %q, donja %q", x.Vrijednosti[48], x.Napomena, o["donja"].Napomena)
+	}
+}
+
+// Polazni sat je u danu prije izdanja: kiša koja je dotad u nizu već pala, prvi je
+// dan značajke, a prognoza dolazi tek za njim.
+func TestPolazakIzPrethodnogDana(t *testing.T) {
+	g := stalniPomak(0, 0)
+	g.Znacajke = []Znacajka{
+		{Ime: "danas", Mjerilo: 1, Clanovi: []Clan{{Niz: "kisa_x", PomakSat: -24, SrednjakSat: 1, Tezina: 1}}},
+		{Ime: "sutra", Mjerilo: 1, Clanovi: []Clan{{Niz: "kisa_x", PomakSat: -48, SrednjakSat: 1, Tezina: 1}}},
+	}
+	g.PoSatu[0].SatUTC, g.PoSatu[0].Sredine, g.PoSatu[0].Odstupanja, g.PoSatu[0].Koeficijenti = 22, []float64{0, 0}, []float64{1, 1}, jednaka(48, 3, 0)
+	for h := range 48 {
+		g.PoSatu[0].Koeficijenti[h] = []float64{0, 1, 100}
+	}
+	m := samoPritok(t, Vrh{Satni: g, StarostSat: 2})
+	u := ulaz()
+	prazni(u.Nizovi["pritok"], povijest-2, povijest)
+	x := racunaj(t, m, u)["pritok"]
+	if treba := pritok(37) + kisa(39) + 100*3; x.Vrijednosti[0] != treba || x.Vrijednosti[48] != treba {
+		t.Errorf("prognoza je %g i %g, a treba %g", x.Vrijednosti[0], x.Vrijednosti[48], treba)
+	}
+	u.Sat += 5 // polazni sat tada nije onaj za koji je model učen
+	if n := racunaj(t, m, u)["pritok"].Napomena; !strings.Contains(n, "nije učen za prognozu od 3 h") {
+		t.Errorf("napomena je %q", n)
+	}
+}
+
+func TestProdulji(t *testing.T) {
+	y := make([]float64, 26)
+	for i := range y {
+		y[i] = float64(i + (i%24)*(i%24))
+	}
+	o := produlji(slices.Clone(y), 3)
+	usporedi(t, "produljenje", o, append(y, 26+4, 27+9, 28+16))
+}
+
+// Dulja rupa u prošlosti vrha premošćuje se samo za značajke.
+func TestDugaRupaPremosceneSamoZaZnacajke(t *testing.T) {
+	for premosti, ima := range map[int]bool{0: false, 5: false, 6: true} {
+		m := model(t, func(p *Parametri) { p.Vrhovi[1].PremostiSat = premosti })
+		u := ulaz()
+		prazni(u.Nizovi["pritok"], 34, 39) // razmak mjerenja je 6 h, a niz premošćuje 4 h
+		x := racunaj(t, m, u)["pritok"]
+		if ima != (x.Napomena == "") || ima != (x.Vrijednosti[48] == pritok(87)) {
+			t.Errorf("premošćivanje %d h: zadnji sat %g, napomena %q", premosti, x.Vrijednosti[48], x.Napomena)
+		}
+		if y := m; y.nizovi["pritok"].PremostiSat != 4 {
+			t.Error("niz u ostatku lanca ne smije se mijenjati")
 		}
 	}
 }

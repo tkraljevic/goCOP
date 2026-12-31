@@ -60,7 +60,7 @@ func primjerVrha() Vrh {
 			Oblik: make([]float64, 48), Tezine: []float64{0.5}}
 		return g
 	}
-	return Vrh{Letva: "pritok", Dno: ptr(0.0), Satni: satni(izvor),
+	return Vrh{Letva: "pritok", Dno: ptr(0.0), StarostSat: 3, PremostiSat: 24, Satni: satni(izvor),
 		Uzvodne: []Uzvodna{{Niz: "izvor"}, {Niz: "elektrana", RitamElektrane: true}},
 		Dnevni: &Dnevni{
 			Razina: "z", LomoviSat: []int{24, 36},
@@ -184,6 +184,8 @@ func TestProvjeraParametara(t *testing.T) {
 		{"letva nije među nizovima", func(p *Parametri) { vrh(p).Letva = "nema" }},
 		{"dno je neispravan", func(p *Parametri) { vrh(p).Dno = &nan }},
 		{"uzvodna postaja \"nema\"", func(p *Parametri) { vrh(p).Uzvodne[0].Niz = "nema" }},
+		{"starost zadnjeg sata", func(p *Parametri) { vrh(p).StarostSat = 6 }},
+		{"premošćivanje ne može", func(p *Parametri) { vrh(p).PremostiSat = -1 }},
 		{"nije na popisu uzvodnih", func(p *Parametri) { vrh(p).Uzvodne = vrh(p).Uzvodne[1:] }},
 		{"smije samo kad je voda velika", func(p *Parametri) { vrh(p).Satni.Znacajke[0].Skupina = "elektrana" }},
 		{"značajka \"promjena\" nema ime ili", func(p *Parametri) { vrh(p).Satni.Znacajke[1].Ime = "promjena" }},

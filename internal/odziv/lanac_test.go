@@ -138,12 +138,12 @@ func TestKadPrognozeNema(t *testing.T) {
 	}
 }
 
-func TestVrhBezRegresijeDrziZadnjuVrijednost(t *testing.T) {
+func TestVrhBezPrognozeDrziZadnjuVrijednost(t *testing.T) {
 	for napomena, kvari := range map[string]func(u *Ulaz){
-		"prognoza kiše nije potpuna":             func(u *Ulaz) { u.Kisa = nil },
-		"vrh nema vrijednost u satu izdanja":     func(u *Ulaz) { prazni(u.Nizovi["pritok"], 38, 40) },
-		"model vrha nije učen za izdanje u 12 h": func(u *Ulaz) { u.Sat += 12 },
-		"niz pritok ima rupu u zadnjim danima":   func(u *Ulaz) { prazni(u.Nizovi["pritok"], 32, 39) },
+		"prognoza kiše nije potpuna":               func(u *Ulaz) { u.Kisa = nil },
+		"zadnja vrijednost vrha stara je 2 h":      func(u *Ulaz) { prazni(u.Nizovi["pritok"], 38, 40) },
+		"model vrha nije učen za prognozu od 12 h": func(u *Ulaz) { u.Sat += 12 },
+		"niz pritok ima rupu u zadnjim danima":     func(u *Ulaz) { prazni(u.Nizovi["pritok"], 32, 39) },
 	} {
 		u := ulaz()
 		kvari(&u)

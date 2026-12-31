@@ -36,6 +36,9 @@ func (c *provjera) vrh(v Vrh) error {
 	if v.Dno != nil && !konacni([]float64{*v.Dno}) {
 		return errors.New("dno je neispravan broj")
 	}
+	if v.StarostSat < 0 || v.StarostSat > c.p.RokLetve || v.PremostiSat < 0 {
+		return fmt.Errorf("starost zadnjeg sata mora biti od 0 do %d h, a premošćivanje ne može biti negativno", c.p.RokLetve)
+	}
 	if err := c.uzvodne(v); err != nil {
 		return err
 	}

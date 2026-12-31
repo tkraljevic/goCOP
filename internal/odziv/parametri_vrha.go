@@ -11,6 +11,14 @@ type Vrh struct {
 	Dno     *float64  `json:"dno,omitempty"` // prognoza ne ide ispod
 	Uzvodne []Uzvodna `json:"uzvodne,omitempty"`
 
+	// Zadnji sat vrha često još nije stigao kad se izdanje računa. Prognoza tada
+	// kreće od zadnjeg koji ima, ako nije stariji od StarostSat.
+	StarostSat int `json:"starost_h,omitempty"`
+
+	// Rupa u prošlosti vrha do PremostiSat sati premošćuje se pravcem, ali samo
+	// za značajke; ostatak lanca vidi rupu kakva jest.
+	PremostiSat int `json:"premosti_h,omitempty"`
+
 	Satni      Regresija   `json:"satni"`
 	Dnevni     *Dnevni     `json:"dnevni,omitempty"`
 	VelikaVoda *VelikaVoda `json:"velika_voda,omitempty"`

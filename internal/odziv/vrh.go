@@ -10,40 +10,51 @@ import (
 // Vrh nema letvu iznad sebe koju bi lanac računao, pa se njegova promjena
 // prognozira izravno, posebnom regresijom za svaki sat dosega.
 
-// polaziste je mjesto u nizovima od kojeg prognoza vrha kreće.
+// polaziste je mjesto u nizovima od kojeg prognoza vrha kreće: sat izdanja, a kad
+// on za vrh još nije stigao, zadnji sat koji ima.
 type polaziste struct {
 	r      *racun
 	letva  string
-	y      []float64 // niz vrha
+	y      []float64 // niz vrha, s dulje premošćenim rupama nego u ostatku lanca
 	mjesto int
 }
 
-// vrh vraća putanju vrha: izmjereno do sata izdanja, a dalje prognoza. Kad nje
-// nema, drži se zadnja vrijednost; razlog tada kaže zašto.
+// vrh vraća putanju vrha: izmjereno, a od sata poslije zadnje vrijednosti
+// prognoza. Kad nje nema, drži se zadnja vrijednost; razlog tada kaže zašto.
 func (r *racun) vrh(v Vrh) (putanja []float64, razlog string) {
 	putanja = r.praznaPutanja()
-	proslost, izdanje, zadnja := r.m.Proslost(), r.n-1, r.zadnja[v.Letva]
-	if zadnja < 0 {
+	prvi, zadnji := r.n-1-r.m.Proslost(), r.zadnja[v.Letva]
+	if zadnji < 0 {
 		return putanja, "vrh nema nijedno mjerenje"
 	}
 	for i := range putanja {
-		putanja[i] = r.niz[v.Letva][min(izdanje-proslost+i, zadnja)]
+		putanja[i] = r.niz[v.Letva][min(prvi+i, zadnji)]
 	}
-	prognoza, razlog := r.prognozaVrha(v)
+	prognoza, razlog := r.prognozaVrha(v, zadnji)
 	if razlog == "" {
-		copy(putanja[proslost:], prognoza)
+		copy(putanja[zadnji-prvi:], prognoza)
 	}
 	return putanja, razlog
 }
 
-func (r *racun) prognozaVrha(v Vrh) ([]float64, string) {
+// prognozaVrha daje vrijednosti od zadnjeg sata vrha (prva) do kraja dosega.
+func (r *racun) prognozaVrha(v Vrh, zadnji int) ([]float64, string) {
+	starost, sat := r.n-1-zadnji, r.satNiza(zadnji)
 	switch {
-	case r.zadnja[v.Letva] != r.n-1:
-		return nil, "vrh nema vrijednost u satu izdanja"
-	case v.Satni.uSatu(r.sat) == nil:
-		return nil, fmt.Sprintf("model vrha nije učen za izdanje u %d h", r.sat%danSati)
+	case starost > v.StarostSat:
+		return nil, fmt.Sprintf("zadnja vrijednost vrha stara je %d h", starost)
+	case v.Satni.uSatu(sat) == nil:
+		return nil, fmt.Sprintf("model vrha nije učen za prognozu od %d h", sat%danSati)
 	}
-	return polaziste{r: r, letva: v.Letva, y: r.niz[v.Letva], mjesto: r.n - 1}.prognoza(v)
+	o, razlog := polaziste{r: r, letva: v.Letva, y: premosti(r.niz[v.Letva], v.PremostiSat), mjesto: zadnji}.prognoza(v)
+	if razlog != "" {
+		return nil, razlog
+	}
+	o = produlji(o, starost)
+	for i := range o {
+		o[i] = v.iznadDna(o[i])
+	}
+	return o, ""
 }
 
 func (g Regresija) uSatu(sat int) *RegresijaSata {
@@ -53,6 +64,16 @@ func (g Regresija) uSatu(sat int) *RegresijaSata {
 		}
 	}
 	return nil
+}
+
+// produlji dodaje putanji još toliko sati, s hodom koji je imala dan ranije.
+func produlji(putanja []float64, sati int) []float64 {
+	kraj := len(putanja) - 1
+	pomak := putanja[kraj] - putanja[kraj-danSati]
+	for i := range sati {
+		putanja = append(putanja, putanja[kraj-danSati+1+i]+pomak)
+	}
+	return putanja
 }
 
 func (v Vrh) iznadDna(x float64) float64 {
