@@ -25,42 +25,55 @@ import (
 // kota vode dok letva nema kotu nule, ni bilješka uz njih (vodostajUlazi). Bilješka uz vodostaj vrijedi samo za
 // vodostaj, pa izmjerena temperatura i protok istog očitanja ulaze
 // (Odluke (19. 12. 2026.)).
-func razvrstaj(o []models.Reading) (iz razvrstano, nisu nisuUlozena) {
+func razvrstaj(o []models.Reading, u models.Umjerenje) (iz razvrstano, nisu nisuUlozena) {
 	for _, r := range o {
 		if nisu.preskoci(r) {
 			continue
 		}
 		rucno := r.Source == models.ReadingSourceManual
-		vodostaj := vodostajUlazi(r)
-		if vodostaj {
-			iz.vodostaj(r, rucno)
+		if vodostajUlazi(r) {
+			iz.vodostaj(r, rucno, u)
 		}
 		iz.temperatura(r, rucno)
-		iz.protok(r, rucno, vodostaj)
+		iz.protok(r, rucno)
 		iz.ulozeniID = append(iz.ulozeniID, r.ID.String())
 	}
 	return iz, nisu
 }
 
 // vodostaj razvrsta vodostaj očitanja i dodaje bilješku uz njega.
-func (iz *razvrstano) vodostaj(r models.Reading, rucno bool) {
+func (iz *razvrstano) vodostaj(r models.Reading, rucno bool, u models.Umjerenje) {
 	if r.LevelCm != nil {
-		red := arhiva.Redak{Vrijeme: r.MeasuredAt.UTC(), Vrijednost: float64(*r.LevelCm)}
-		switch {
-		case r.Quality == models.QualityReconstructed:
-			iz.preracunato = append(iz.preracunato, red)
-		case rucno:
-			// Čovjek pred letvom nije dojava. Podrijetlo se ne smije stopiti:
-			// pri maloj vodi je ručno očitanje jedina neovisna provjera onoga
-			// što telemetrija javlja.
-			iz.rucno = append(iz.rucno, red)
-		default:
-			iz.mjereno = append(iz.mjereno, red)
-		}
+		iz.vodostajRed(r, rucno, u)
 	}
 	if r.Note != "" || r.VrstaBiljeske != "" {
 		iz.biljeske = append(iz.biljeske, sBiljeskom{
 			Vrijeme: r.MeasuredAt.UTC(), Vrsta: r.VrstaBiljeske, Tekst: r.Note, Tko: r.Observer})
+	}
+}
+
+// vodostajRed svrstava vodostaj u odgovarajući niz. Preuzeto očitanje s
+// vrijednošću uređaja (SirovoCm) ulaže umjerenu vrijednost uređaja u izvorni
+// niz, a kad je ispravljeno po ručnom, ispravljeni vodostaj ide u zaseban niz.
+func (iz *razvrstano) vodostajRed(r models.Reading, rucno bool, u models.Umjerenje) {
+	kad := r.MeasuredAt.UTC()
+	red := arhiva.Redak{Vrijeme: kad, Vrijednost: float64(*r.LevelCm)}
+	switch {
+	case r.Quality == models.QualityReconstructed:
+		iz.preracunato = append(iz.preracunato, red)
+	case rucno:
+		// Čovjek pred letvom nije dojava. Podrijetlo se ne smije stopiti:
+		// pri maloj vodi je ručno očitanje jedina neovisna provjera onoga
+		// što telemetrija javlja.
+		iz.rucno = append(iz.rucno, red)
+	case r.SirovoCm != nil:
+		uredjaj := float64(u.Umjeri(*r.SirovoCm))
+		iz.mjereno = append(iz.mjereno, arhiva.Redak{Vrijeme: kad, Vrijednost: uredjaj})
+		if uredjaj != red.Vrijednost {
+			iz.ispravljeno = append(iz.ispravljeno, red)
+		}
+	default:
+		iz.mjereno = append(iz.mjereno, red)
 	}
 }
 
@@ -78,13 +91,18 @@ func (iz *razvrstano) temperatura(r models.Reading, rucno bool) {
 	}
 }
 
-// protok dodaje protok i bilješku uz njega. Uz vodostaj koji ne ulazi ne
-// ulazi ni protok izračunat iz njega.
-func (iz *razvrstano) protok(r models.Reading, rucno, vodostaj bool) {
-	if r.FlowM3s == nil || !vodostaj && models.ProtokIzNaseKrivulje(r.FlowMethod, r.FlowNote) {
+// protok dodaje izmjereni ili dojavljeni protok i bilješku uz njega. Protok
+// izračunat našom krivuljom ne ulazi; ako je zamijenio protok izvora uz
+// ispravljeni vodostaj, ulaže se protok izvora bez naše bilješke.
+func (iz *razvrstano) protok(r models.Reading, rucno bool) {
+	q := models.ProtokIzvora(r.FlowM3s, r.FlowMethod, r.FlowNote)
+	if q == nil {
 		return
 	}
-	iz.dodaj("protok", rucno, arhiva.Redak{Vrijeme: r.MeasuredAt.UTC(), Vrijednost: *r.FlowM3s})
+	iz.dodaj("protok", rucno, arhiva.Redak{Vrijeme: r.MeasuredAt.UTC(), Vrijednost: *q})
+	if models.ProtokIzNaseKrivulje(r.FlowMethod, r.FlowNote) {
+		return
+	}
 	tekst := r.FlowNote
 	if r.FlowMethod != "" {
 		tekst = strings.TrimSpace(models.FlowMethodLabel(r.FlowMethod) + "; " + tekst)
@@ -105,7 +123,7 @@ type nisuUlozena struct {
 // preskaču samo kad uz njih nema mjerenja koje ulazi.
 func (n *nisuUlozena) preskoci(r models.Reading) bool {
 	switch {
-	case !r.HasLevel() && !r.HasTemp() && !r.HasFlow():
+	case !r.HasLevel() && !mjerenjeUzVodostaj(r):
 		n.bezVrijednosti++
 	case r.Quality == models.QualityUncertain:
 		n.sumnjivo++
@@ -122,9 +140,9 @@ func (n *nisuUlozena) preskoci(r models.Reading) bool {
 }
 
 // mjerenjeUzVodostaj javlja ima li očitanje temperaturu ili izmjereni
-// protok, koji ulaze i kad vodostaj ne smije u račun.
+// protok izvora, koji ulaze i kad vodostaj ne smije u račun.
 func mjerenjeUzVodostaj(r models.Reading) bool {
-	return r.TempC != nil || r.FlowM3s != nil && !models.ProtokIzNaseKrivulje(r.FlowMethod, r.FlowNote)
+	return r.TempC != nil || models.ProtokIzvora(r.FlowM3s, r.FlowMethod, r.FlowNote) != nil
 }
 
 // nepouzdanoRucno javlja da ručno očitanje ne ulazi kakvo jest
@@ -247,14 +265,16 @@ func upisiIzvorRucnog(arhivaPut, naziv string) error {
 func PostajaPoSifri(ctx context.Context, baza *sql.DB, sifra string) (models.Station, error) {
 	var st models.Station
 	var id string
-	err := baza.QueryRowContext(ctx, `SELECT id, code, name FROM stations WHERE lower(code)=lower(?)`,
-		sifra).Scan(&id, &st.Code, &st.Name)
+	var odsjecak, nagib sql.NullFloat64
+	err := baza.QueryRowContext(ctx, `SELECT id, code, name, umjerenje_odsjecak, umjerenje_nagib FROM stations WHERE lower(code)=lower(?)`,
+		sifra).Scan(&id, &st.Code, &st.Name, &odsjecak, &nagib)
 	if err == sql.ErrNoRows {
 		return st, fmt.Errorf("postaja %q nije u registru", sifra)
 	}
 	if err != nil {
 		return st, err
 	}
+	st.UmjerenjeOdsjecak, st.UmjerenjeNagib = decimalniIliNil(odsjecak), decimalniIliNil(nagib)
 	st.ID, err = uuid.Parse(id)
 	return st, err
 }
@@ -262,7 +282,7 @@ func PostajaPoSifri(ctx context.Context, baza *sql.DB, sifra string) (models.Sta
 // stupciUlaganja su stupci koje ulaganje čita iz očitanja. Što od njih ide
 // u arhivu, mora biti u repository.StupciArhive: izmjena tih stupaca briše
 // oznaku izdanja, pa se očitanje ulaže ponovno.
-const stupciUlaganja = "id, measured_at, level_cm, temp_c, flow_m3s, temp_note, flow_method, flow_note, quality, source, observer, note, vrsta_biljeske, kota_cm, izdanje"
+const stupciUlaganja = "id, measured_at, level_cm, sirovo_cm, temp_c, flow_m3s, temp_note, flow_method, flow_note, quality, source, observer, note, vrsta_biljeske, kota_cm, izdanje"
 
 // ocitanjaZaUlaganje vraća ona koja još nisu uložena. Već uloženo se preskače:
 // drugo ulaganje istoga ne bi ništa pokvarilo, ali bi ga drugi put označilo
@@ -283,9 +303,9 @@ func ocitanjaZaUlaganje(ctx context.Context, baza *sql.DB, stationID string,
 	for rows.Next() {
 		var r models.Reading
 		var id, otisak string
-		var level, kota sql.NullInt64
+		var level, sirovo, kota sql.NullInt64
 		var temp, flow sql.NullFloat64
-		if err := rows.Scan(&id, &r.MeasuredAt, &level, &temp, &flow, &r.TempNote, &r.FlowMethod, &r.FlowNote, &r.Quality, &r.Source, &r.Observer,
+		if err := rows.Scan(&id, &r.MeasuredAt, &level, &sirovo, &temp, &flow, &r.TempNote, &r.FlowMethod, &r.FlowNote, &r.Quality, &r.Source, &r.Observer,
 			&r.Note, &r.VrstaBiljeske, &kota, &r.Izdanje, &otisak); err != nil {
 			return nil, nil, err
 		}
@@ -297,7 +317,7 @@ func ocitanjaZaUlaganje(ctx context.Context, baza *sql.DB, stationID string,
 			v := int(level.Int64)
 			r.LevelCm = &v
 		}
-		r.KotaCm = brojIliNil(kota)
+		r.SirovoCm, r.KotaCm = brojIliNil(sirovo), brojIliNil(kota)
 		if temp.Valid {
 			v := temp.Float64
 			r.TempC = &v

@@ -113,6 +113,7 @@ func (p *Pregled) Ima() bool {
 
 type razvrstano struct {
 	mjereno     []arhiva.Redak
+	ispravljeno []arhiva.Redak
 	rucno       []arhiva.Redak
 	preracunato []arhiva.Redak
 	// Temperatura vode i izmjereni protok idu kao vlastiti nizovi iste
@@ -190,7 +191,7 @@ func Pripremi(ctx context.Context, z Zahtjev) (*Pregled, error) {
 	p := &Pregled{Postaja: postaja, Sliv: sliv, Ukupno: len(ocitanja),
 		Izvor: z.izvor(), IzvorRucnog: z.izvorRucnog(), otisci: otisci}
 	var nisu nisuUlozena
-	p.razvrstano, nisu = razvrstaj(ocitanja)
+	p.razvrstano, nisu = razvrstaj(ocitanja, postaja.Umjerenje())
 	p.Sumnjivo, p.NepouzdanoRucno, p.KotaBezNule, p.BezVrijednosti = nisu.sumnjivo, nisu.nepouzdanoRucno, nisu.kotaBezNule, nisu.bezVrijednosti
 	p.Mjereno, p.Rucno, p.Preracunato = len(p.mjereno), len(p.rucno), len(p.preracunato)
 	p.Temperatura, p.Protok = p.broj("temperatura"), p.broj("protok")
@@ -277,7 +278,7 @@ func (p *Pregled) Ulozi(ctx context.Context, z Zahtjev, zapisi io.Writer) (*Isho
 	}
 
 	javi(zapisi, "zapisujem u stablo", 0, 0)
-	if err := upisi(p.Izvor, p.Vrsta, p.mjereno); err != nil {
+	if err := p.upisiDojavu(upisi); err != nil {
 		return nil, err
 	}
 	// Ručno očitanje ide kao satni niz, iako nije satno: arhiva u satnom nizu
@@ -358,11 +359,21 @@ func (p *Pregled) Ulozi(ctx context.Context, z Zahtjev, zapisi io.Writer) (*Isho
 	return iz, nil
 }
 
+// upisiDojavu zapisuje izvorni vodostaj uređaja i, kad postoji, odvojeni
+// ispravljeni niz.
+func (p *Pregled) upisiDojavu(upisi func(izvor, vrsta string, redci []arhiva.Redak) error) error {
+	if err := upisi(p.Izvor, p.Vrsta, p.mjereno); err != nil {
+		return err
+	}
+	return upisi(arhiva.Ispravljeni(p.Izvor), p.Vrsta, p.ispravljeno)
+}
+
 // nizoviZaProvjeru kaže gdje svaka skupina mora završiti. Isti raspored po
 // kojem se i upisuje, pa se ne može razići s njim.
 func (p *Pregled) nizoviZaProvjeru() []UNizu {
 	out := []UNizu{
 		{Izvor: p.Izvor, Velicina: "vodostaj", Vrsta: p.Vrsta, Redci: p.mjereno},
+		{Izvor: arhiva.Ispravljeni(p.Izvor), Velicina: "vodostaj", Vrsta: p.Vrsta, Redci: p.ispravljeno},
 		{Izvor: p.IzvorRucnog, Velicina: "vodostaj", Vrsta: p.VrstaRucnog, Redci: p.rucno},
 		{Izvor: "preracun-" + p.Izvor, Velicina: "vodostaj", Vrsta: p.Vrsta, Redci: p.preracunato},
 	}

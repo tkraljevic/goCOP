@@ -22,7 +22,7 @@ func TestNepouzdanoRucnoUlazeSamoMjerenja(t *testing.T) {
 	preracunato := ocit(8, 152, models.QualityReconstructed, "", models.BiljeskaIznad)
 	preracunato.Source = models.ReadingSourceManual
 
-	iz, nisu := razvrstaj([]models.Reading{procjena, krivulja, preracunato})
+	iz, nisu := razvrstaj([]models.Reading{procjena, krivulja, preracunato}, models.Umjerenje{})
 	if nisu.nepouzdanoRucno != 3 {
 		t.Errorf("ručnih bez pouzdanog vodostaja %d, želim 3", nisu.nepouzdanoRucno)
 	}
@@ -63,7 +63,7 @@ func TestPreracunatoRucnoNeUlazi(t *testing.T) {
 	uvezeno := ocit(9, 153, models.QualityReconstructed, "", "")
 	uvezeno.Source = models.ReadingSourceImport
 
-	iz, nisu := razvrstaj([]models.Reading{rucno, uvezeno})
+	iz, nisu := razvrstaj([]models.Reading{rucno, uvezeno}, models.Umjerenje{})
 	if nisu.nepouzdanoRucno != 1 || len(iz.preracunato) != 1 || iz.preracunato[0].Vrijednost != 153 {
 		t.Errorf("ručnih izvan računa %d, preračun %+v; želim jedno i samo uvezeno", nisu.nepouzdanoRucno, iz.preracunato)
 	}
@@ -88,7 +88,7 @@ func TestRucnoNepouzdaneKvaliteteNeUlazi(t *testing.T) {
 	krivulja.Source, krivulja.TempC, krivulja.FlowM3s = models.ReadingSourceManual, &temp, &izKrivulje
 	krivulja.FlowMethod, krivulja.FlowNote = models.FlowMethodKrivulja, models.BiljeskaNaseKrivulje
 
-	iz, nisu := razvrstaj([]models.Reading{preracunato, nova, krivulja})
+	iz, nisu := razvrstaj([]models.Reading{preracunato, nova, krivulja}, models.Umjerenje{})
 	if nisu.nepouzdanoRucno != 3 {
 		t.Errorf("ručnih izvan računa %d, želim 3", nisu.nepouzdanoRucno)
 	}
@@ -115,7 +115,7 @@ func TestProcjenaBezVodostajaNeUlazeKaoBiljeska(t *testing.T) {
 	napomena := ocit(7, 0, models.QualityMeasured, "letva oštećena", "")
 	napomena.Source, napomena.LevelCm, napomena.TempC = models.ReadingSourceManual, nil, &temp
 
-	iz, nisu := razvrstaj([]models.Reading{procjena, napomena})
+	iz, nisu := razvrstaj([]models.Reading{procjena, napomena}, models.Umjerenje{})
 	if nisu.nepouzdanoRucno != 0 || iz.broj("temperatura") != 2 {
 		t.Errorf("ručnih izvan računa %d, temperatura %d; želim 0 i 2", nisu.nepouzdanoRucno, iz.broj("temperatura"))
 	}

@@ -75,13 +75,15 @@ func probnaBaza(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	if _, err := baza.Exec(`
-		CREATE TABLE stations (id TEXT PRIMARY KEY, code TEXT, name TEXT);
+		CREATE TABLE stations (id TEXT PRIMARY KEY, code TEXT, name TEXT,
+			umjerenje_odsjecak REAL, umjerenje_nagib REAL);
 		CREATE TABLE readings (id TEXT PRIMARY KEY, station_id TEXT, measured_at DATETIME,
-			level_cm INTEGER, kota_cm INTEGER, temp_c REAL, flow_m3s REAL, quality TEXT DEFAULT '', source TEXT DEFAULT '',
+			level_cm INTEGER, sirovo_cm INTEGER, kota_cm INTEGER, temp_c REAL, flow_m3s REAL,
+			flow_method TEXT DEFAULT '', flow_note TEXT DEFAULT '', quality TEXT DEFAULT '', source TEXT DEFAULT '',
 			observer TEXT DEFAULT '', note TEXT DEFAULT '', vrsta_biljeske TEXT DEFAULT '',
 			izdanje TEXT DEFAULT '', updated_at DATETIME);
 		CREATE TABLE record_versions (entity TEXT, entity_id TEXT);
-		INSERT INTO stations VALUES ('st-1','batina','Batina');`); err != nil {
+		INSERT INTO stations (id, code, name) VALUES ('st-1','batina','Batina');`); err != nil {
 		t.Fatal(err)
 	}
 	kad := time.Date(2026, 9, 5, 7, 0, 0, 0, time.UTC)

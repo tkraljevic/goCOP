@@ -16,6 +16,7 @@ import (
 	"slices"
 	"time"
 
+	"gocop/internal/arhiva"
 	"gocop/internal/models"
 )
 
@@ -183,7 +184,8 @@ func Zaboravi(ctx context.Context, baza *sql.DB, arhivaPut, stationID string,
 	// biti. Brisanje se ne smije osloniti na to da je negdje u arhivi nešto s
 	// istim vremenom — mora biti baš ta vrijednost u baš tom nizu.
 	rows, err := baza.QueryContext(ctx, `
-		SELECT r.id, r.measured_at, r.level_cm, r.kota_cm, r.temp_c, r.flow_m3s, r.quality, r.source, r.vrsta_biljeske, s.code
+		SELECT r.id, r.measured_at, r.level_cm, r.sirovo_cm, r.kota_cm, r.temp_c, r.flow_m3s, r.flow_method, r.flow_note,
+		       r.quality, r.source, r.vrsta_biljeske, s.code, s.umjerenje_odsjecak, s.umjerenje_nagib
 		FROM readings r JOIN stations s ON s.id = r.station_id
 		WHERE r.station_id = ? AND `+zaZaboravljanje+`
 		ORDER BY r.measured_at`, append([]any{stationID}, mladoRucno()...)...)
@@ -192,18 +194,19 @@ func Zaboravi(ctx context.Context, baza *sql.DB, arhivaPut, stationID string,
 	}
 	var ids []string
 	var ocitanja []models.Reading
-	letva := ""
+	var postaja models.Station
 	for rows.Next() {
 		var r models.Reading
-		var id, code string
-		var level, kota sql.NullInt64
-		var temp, flow sql.NullFloat64
-		if err := rows.Scan(&id, &r.MeasuredAt, &level, &kota, &temp, &flow, &r.Quality, &r.Source, &r.VrstaBiljeske, &code); err != nil {
+		var id string
+		var level, sirovo, kota sql.NullInt64
+		var temp, flow, odsjecak, nagib sql.NullFloat64
+		if err := rows.Scan(&id, &r.MeasuredAt, &level, &sirovo, &kota, &temp, &flow, &r.FlowMethod, &r.FlowNote,
+			&r.Quality, &r.Source, &r.VrstaBiljeske, &postaja.Code, &odsjecak, &nagib); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		letva = code
-		r.KotaCm = brojIliNil(kota)
+		postaja.UmjerenjeOdsjecak, postaja.UmjerenjeNagib = decimalniIliNil(odsjecak), decimalniIliNil(nagib)
+		r.SirovoCm, r.KotaCm = brojIliNil(sirovo), brojIliNil(kota)
 		r.LevelCm, r.TempC, r.FlowM3s = brojIliNil(level), decimalniIliNil(temp), decimalniIliNil(flow)
 		if izvanArhive(r) {
 			continue // nije u arhivi, pa ostaje u bazi
@@ -218,8 +221,9 @@ func Zaboravi(ctx context.Context, baza *sql.DB, arhivaPut, stationID string,
 	if len(ids) == 0 {
 		return nil, fmt.Errorf("ta letva nema uloženih očitanja koja bi se pospremila")
 	}
+	letva := postaja.Code
 
-	razvrstano, _ := razvrstaj(ocitanja)
+	razvrstano, _ := razvrstaj(ocitanja, postaja.Umjerenje())
 	nizovi, err := nizoviZaPospremanje(arhivaPut, letva, razvrstano)
 	if err != nil {
 		return nil, err
@@ -256,6 +260,7 @@ func Zaboravi(ctx context.Context, baza *sql.DB, arhivaPut, stationID string,
 func nizoviZaPospremanje(arhivaPut, letva string, r razvrstano) ([]UNizu, error) {
 	nizovi := []UNizu{
 		{Izvor: IzvorDojave, Velicina: "vodostaj", Redci: r.mjereno},
+		{Izvor: arhiva.Ispravljeni(IzvorDojave), Velicina: "vodostaj", Redci: r.ispravljeno},
 		{Izvor: IzvorRucnog, Velicina: "vodostaj", Redci: r.rucno},
 		{Izvor: "preracun-" + IzvorDojave, Velicina: "vodostaj", Redci: r.preracunato},
 	}
