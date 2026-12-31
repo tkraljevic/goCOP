@@ -143,14 +143,14 @@ func TestPaketLetveIzMapeKojaJeDrugdje(t *testing.T) {
 	nemaMape(t, err, projekt, "pakete", "pakete")
 
 	for _, mapa := range []string{"", filepath.Join(projekt, "pakete")} {
-		if izdanje, err := izdanjeUKatalogu(mapa, "vukovar"); izdanje != 0 || err != nil {
-			t.Errorf("mapa %q: izdanje %d, %v", mapa, izdanje, err)
+		if po, err := katalogPoLetvi(mapa); len(po) != 0 || err != nil {
+			t.Errorf("mapa %q: %+v, %v", mapa, po, err)
 		}
 	}
 	if err := os.WriteFile(filepath.Join(projekt, "pakete", ImeKataloga), []byte("{"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := izdanjeUKatalogu(filepath.Join(projekt, "pakete"), "vukovar"); err == nil {
+	if _, err := katalogPoLetvi(filepath.Join(projekt, "pakete")); err == nil {
 		t.Error("oštećen katalog prošao")
 	}
 }

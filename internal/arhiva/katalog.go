@@ -288,8 +288,9 @@ type zadnjeIzdanje struct {
 func zadnjeIzdanjeLetve(db *sql.DB, poLetvi map[string]UPaketu, letva string, uMrezi UMrezi) zadnjeIzdanje {
 	z := zadnjeIzdanje{}
 	z.prije, z.imaPrije = poLetvi[letva]
-	if !z.imaPrije {
-		z.primljeno, _ = Primljeno(db, letva) // bez zapisa o primanju letva je nova
+	if prim, err := Primljeno(db, letva); err == nil && prim != nil && (!z.imaPrije || prim.Izdanje > z.prije.Izdanje) {
+		z.imaPrije = false
+		z.primljeno = prim
 	}
 	if uMrezi != nil {
 		z.mreza, z.mrezaOtisak = uMrezi(letva)
@@ -514,67 +515,50 @@ func zapisiKatalog(mapa string, k Katalog) error {
 }
 
 // SljedeceIzdanje sastavlja paket jedne letve s brojem koji joj po katalogu
-// pripada: isti broj ako se sadržaj nije promijenio, sljedeći ako jest.
+// i primljenim izdanjima u bazi pripada: isti broj ako se sadržaj nije
+// promijenio, sljedeći ako jest.
 //
 // Postoji zato što je izvoz s letvine stranice dosad uzimao broj iz URL-a, pa
-// je čovjek mogao izdati vukovar_v1.cop s današnjim sadržajem — a drugi čvorovi
+// je osoba mogla izdati vukovar_v1.cop s današnjim sadržajem — a drugi čvorovi
 // već drže pravi v1 pod tim imenom. Broj sad odlučuje otisak, isto pravilo kao
 // pri izdavanju cijele arhive, samo bez pisanja u mapu.
 func SljedeceIzdanje(db *sql.DB, mapa, letva, izdao string, w io.Writer) (Manifest, error) {
-	prije, err := izdanjeUKatalogu(mapa, letva)
+	poLetvi, err := katalogPoLetvi(mapa)
 	if err != nil {
 		return Manifest{}, err
 	}
-	izdanje := prije
-	if izdanje < 1 {
-		izdanje = 1
-	}
+	z := zadnjeIzdanjeLetve(db, poLetvi, letva, nil)
+	izdanje := z.broj()
 
 	var b bytes.Buffer
 	m, err := Izvezi(db, letva, izdanje, izdao, &b)
 	if err != nil {
 		return m, err
 	}
-	if prije > 0 {
-		if red, ima := poLetvi(mapa, letva); ima && red.Otisak != m.Otisak {
-			b.Reset()
-			if m, err = Izvezi(db, letva, prije+1, izdao, &b); err != nil {
-				return m, err
-			}
+	if !z.isto(m.Otisak) && z.treba(izdanje, m.Otisak) {
+		b.Reset()
+		if m, err = Izvezi(db, letva, izdanje+1, izdao, &b); err != nil {
+			return m, err
 		}
 	}
 	_, err = w.Write(b.Bytes())
 	return m, err
 }
 
-// izdanjeUKatalogu je zadnje izdanje letve u katalogu mape paketa; 0 kad
-// mapa nije zadana ili letva još nije izdana. Mapa paketa koja je vjerojatno
-// drugdje odbija se kao pri izdavanju: prazan katalog dao bi paketu prvo
-// izdanje, a drugi čvorovi već drže v1 pod tim imenom.
-func izdanjeUKatalogu(mapa, letva string) (int, error) {
+// katalogPoLetvi čita retke kataloga po letvi iz mape paketa; kad mapa nije
+// zadana, vraća prazno. Mapa paketa koja je vjerojatno drugdje odbija se kao
+// pri izdavanju: prazan katalog dao bi paketu prvo izdanje, a drugi čvorovi
+// već drže v1 pod tim imenom.
+func katalogPoLetvi(mapa string) (map[string]UPaketu, error) {
 	if mapa == "" {
-		return 0, nil
+		return nil, nil
 	}
 	if err := provjeriMapu(mapa, "pakete"); err != nil {
-		return 0, err
+		return nil, err
 	}
 	k, err := UcitajKatalog(mapa)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return k.IzdanjeZa(letva), nil
-}
-
-// poLetvi vraća zadnji izdani redak za letvu.
-func poLetvi(mapa, letva string) (UPaketu, bool) {
-	k, err := UcitajKatalog(mapa)
-	if err != nil {
-		return UPaketu{}, false
-	}
-	for _, p := range k.Paketi {
-		if p.Letva == letva {
-			return p, true
-		}
-	}
-	return UPaketu{}, false
+	return k.PoLetvi(), nil
 }
