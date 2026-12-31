@@ -226,6 +226,7 @@ func TestProvjeraParametara(t *testing.T) {
 		{"dnevni dio: značajka z: nema članova", func(p *Parametri) { vrh(p).Dnevni.Znacajke[0].Clanovi = nil }},
 		{"značajka razine \"nema\"", func(p *Parametri) { vrh(p).Dnevni.Razina = "nema" }},
 		{"lomova popravka treba biti 2", func(p *Parametri) { vrh(p).Dnevni.LomoviSat = []int{24, 60} }},
+		{"lomova popravka treba biti 2, po redu", func(p *Parametri) { vrh(p).Dnevni.LomoviSat = []int{36, 24} }},
 		{"granica je neispravan", func(p *Parametri) { vrh(p).Dnevni.PoSatu[0].Granica = nan }},
 		{"ispod granice", func(p *Parametri) { vrh(p).Dnevni.PoSatu[0].Ispod = nil }},
 		{"iznad granice", func(p *Parametri) { vrh(p).Dnevni.PoSatu[0].Iznad = nil }},

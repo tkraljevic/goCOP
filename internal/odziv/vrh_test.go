@@ -340,4 +340,13 @@ func TestSkupElektranaKojiNijeUcen(t *testing.T) {
 			t.Errorf("%s: napomena %q, prognoza %g", ime, x.Napomena, x.Vrijednosti[48])
 		}
 	}
+
+	// Elektrana koju ne čita nijedan račun nije izostavljena, pa napomene nema.
+	m = model(t, func(p *Parametri) {
+		v.VelikaVoda = &VelikaVoda{Od: 1, Do: 2, Racuni: []Regresija{stalniPomak(3, 0)}}
+		p.Vrhovi[1] = v
+	})
+	if n := racunaj(t, m, u)["pritok"].Napomena; n != "" {
+		t.Errorf("napomena je %q, a treba biti prazna", n)
+	}
 }
