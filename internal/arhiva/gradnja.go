@@ -1108,12 +1108,16 @@ func promjeneKote(db *sql.DB, koren string, zapisi io.Writer) (map[string][]prom
 	return out, nil
 }
 
-// upisiPromjeneKote upisuje sve promjene kote nule iz datoteke u jednoj
-// transakciji. Svaki redak su vrijednosti letva, datum, pomak u cm, izvor i
-// napomena. Redak datoteke koji se ne da pročitati tako ne ostavi upisane
-// one prije sebe.
+// upisiPromjeneKote usklađuje tablicu promjena kote nule sa sadržajem datoteke
+// u jednoj transakciji, ne dirajući letve primljene paketom. Svaki redak su
+// vrijednosti letva, datum, pomak u cm, izvor i napomena. Redak datoteke koji
+// se ne da pročitati tako ne ostavi upisane one prije sebe.
 func upisiPromjeneKote(db *sql.DB, upisi [][]any) error {
 	return uTransakciji(db, func(q Izvrsitelj) error {
+		if _, err := q.Exec(`DELETE FROM promjene_kote
+			WHERE NOT EXISTS (SELECT 1 FROM primljena_izdanja p WHERE p.letva = promjene_kote.letva)`); err != nil {
+			return err
+		}
 		for _, u := range upisi {
 			if _, err := q.Exec(`INSERT OR REPLACE INTO promjene_kote (letva, datum, pomak_cm, izvor, napomena)
 				VALUES (?,?,?,?,?)`, u...); err != nil {
