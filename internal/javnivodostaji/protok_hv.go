@@ -22,11 +22,15 @@ import (
 // AdresaProtokaPostaje je stranica protoka jedne postaje
 const AdresaProtokaPostaje = "https://mvodostaji.voda.hr/Home/PregledProtokaPostaje"
 
+// separatorTisucicaHV je razmak ili točka između tisućica u tablici Hrvatskih
+// voda (npr. „1 001,20” ili „1.001,20”).
+const separatorTisucicaHV = `(?:` + razmakTisucica + `|\.)`
+
 // reProtokRedak prepoznaje redak tablice protoka: datum s dvoznamenkastom
-// godinom, sat i vrijednost sa zarezom. Trend se ne čita, izvodi se iz
-// vrijednosti.
+// godinom, sat i vrijednost sa zarezom, po želji s razmakom ili točkom između
+// tisućica. Trend se ne čita, izvodi se iz vrijednosti.
 var reProtokRedak = regexp.MustCompile(
-	`(\d{2})\.(\d{2})\.(\d{2})\.?\s+(\d{1,2}):(\d{2})\s+(-?\d+(?:,\d+)?)`)
+	`(\d{2})\.(\d{2})\.(\d{2})\.?\s+(\d{1,2}):(\d{2})\s+(-?\d+(?:` + separatorTisucicaHV + `\d{3})*(?:,\d+)?)`)
 
 // AdresaProtoka je adresa stranice protoka za zadanu postaju
 func AdresaProtoka(p Postaja) string {
@@ -58,10 +62,9 @@ func CitajProtokHV(html string) ([]Redak, error) {
 	if strings.Contains(html, "an error occurred") {
 		return nil, fmt.Errorf("stranica je javila grešku umjesto podataka")
 	}
-	// Oznake se prvo maknu: vrijednosti su razasute po ćelijama, a razmak
-	// među njima nije uvijek isti.
-	tekst := reOznakeHV.ReplaceAllString(html, " ")
-	tekst = strings.Join(strings.Fields(tekst), " ")
+	// Oznake se prvo maknu, ali granice ćelija ostaju odvojene novim retkom
+	// da se broj ne bi spojio sa sljedećim stupcem.
+	tekst := tekstTabliceHV(html)
 
 	var out []Redak
 	for _, m := range reProtokRedak.FindAllStringSubmatch(tekst, -1) {
@@ -70,7 +73,8 @@ func CitajProtokHV(html string) ([]Redak, error) {
 		g, _ := strconv.Atoi(m[3])
 		h, _ := strconv.Atoi(m[4])
 		min, _ := strconv.Atoi(m[5])
-		q, err := strconv.ParseFloat(strings.ReplaceAll(m[6], ",", "."), 64)
+		s := strings.ReplaceAll(reSepTisucicaHV.ReplaceAllString(m[6], ""), ",", ".")
+		q, err := strconv.ParseFloat(s, 64)
 		if err != nil {
 			continue
 		}
@@ -80,7 +84,25 @@ func CitajProtokHV(html string) ([]Redak, error) {
 	return out, nil
 }
 
-var reOznakeHV = regexp.MustCompile(`<[^>]+>`)
+// tekstTabliceHV uklanja HTML oznake čuvajući granice ćelija novim retkom,
+// kako se broj u ćeliji ne bi spojio sa sljedećim stupcem.
+func tekstTabliceHV(html string) string {
+	dijelovi := reCelijeHV.Split(html, -1)
+	retci := make([]string, 0, len(dijelovi))
+	for _, d := range dijelovi {
+		cisto := strings.Join(strings.Fields(reOznakeHV.ReplaceAllString(d, " ")), " ")
+		if cisto != "" {
+			retci = append(retci, cisto)
+		}
+	}
+	return strings.Join(retci, "\n")
+}
+
+var (
+	reOznakeHV      = regexp.MustCompile(`<[^>]+>`)
+	reCelijeHV      = regexp.MustCompile(`(?i)</?(?:td|th|tr)\b[^>]*>`)
+	reSepTisucicaHV = regexp.MustCompile(separatorTisucicaHV)
+)
 
 // reSektorAdrese čita sektor obrane iz adrese postaje
 var reSektorAdrese = regexp.MustCompile(`(?i)sektorID=(\d+)`)
