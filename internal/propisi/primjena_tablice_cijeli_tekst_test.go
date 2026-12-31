@@ -313,3 +313,59 @@ func TestNapomenaTabliceINaslova(t *testing.T) {
 		t.Errorf("napomena %q", got)
 	}
 }
+
+// Brisanje riječi u cijelom tekstu, članku ili stavku ne briše riječ s
+// velikim početnim slovom na početku rečenice i to javlja napomenom.
+func TestBrisanjeRijeciNaPocetkuReceniceDajeNapomenu(t *testing.T) {
+	dijelovi := []models.DioPropisa{
+		{Oznaka: "clanak-1", Vrsta: models.DioClanak, Broj: "1.", Stavci: []models.StavakPropisa{
+			{Oznaka: "(1)", Tekst: "Čuvar obilazi nasip. Taj čuvar vodi dnevnik."},
+		}},
+		{Oznaka: "clanak-2", Vrsta: models.DioClanak, Broj: "2.", Stavci: []models.StavakPropisa{
+			{Oznaka: "(1)", Tekst: "Nasip čuva čuvar."},
+		}},
+	}
+	zeli := "U tekstu riječi »čuvar« počinju velikim slovom ili su pisane velikim slovima, " +
+		"pa ih program ondje nije obrisao. Ostale su obrisane. Provjeri tekst."
+
+	// 1. Cijeli tekst
+	pr := Primijeni(dijelovi, []models.UputaIzmjene{{Redni: 1, Vrsta: models.UputaCijeliTekst,
+		Tekst: "U cijelom tekstu briše se riječ »čuvar«.", Stari: "čuvar"}})
+	if len(pr.Ishodi) != 1 || pr.Ishodi[0].Primijenjena || !pr.Ishodi[0].Provjera || pr.Ishodi[0].Napomena != zeli {
+		t.Fatalf("cijeli tekst: %+v", pr.Ishodi)
+	}
+	if got := pr.Dijelovi[0].Stavci[0].Tekst; got != "Čuvar obilazi nasip. Taj vodi dnevnik." {
+		t.Errorf("članak 1.: %q", got)
+	}
+
+	// 2. Cijeli članak i pojedini stavak
+	for _, cilj := range []models.CiljUpute{
+		{Clanci: []string{"clanak-1"}},
+		{Clanci: []string{"clanak-1"}, Stavci: []string{"1"}},
+	} {
+		pr = Primijeni(dijelovi, []models.UputaIzmjene{{Redni: 1, Vrsta: models.UputaBrisanjeRijeci, Cilj: cilj, Stari: "čuvar"}})
+		if len(pr.Ishodi) != 1 || pr.Ishodi[0].Primijenjena || !pr.Ishodi[0].Provjera || pr.Ishodi[0].Napomena != zeli {
+			t.Errorf("cilj %+v: %+v", cilj, pr.Ishodi)
+		}
+	}
+
+	// 3. Riječ postoji samo s velikim početnim slovom (ništa nije obrisano)
+	samoVeliko := []models.DioPropisa{{Oznaka: "clanak-1", Vrsta: models.DioClanak, Broj: "1.", Stavci: []models.StavakPropisa{
+		{Oznaka: "(1)", Tekst: "Čuvar obilazi nasip."},
+	}}}
+	pr = Primijeni(samoVeliko, []models.UputaIzmjene{{Redni: 1, Vrsta: models.UputaCijeliTekst, Stari: "čuvar"}})
+	zeliBez := "U tekstu riječi »čuvar« počinju velikim slovom ili su pisane velikim slovima, pa ih program ondje nije obrisao. Provjeri tekst."
+	if len(pr.Ishodi) != 1 || pr.Ishodi[0].Primijenjena || pr.Ishodi[0].Provjera || pr.Ishodi[0].Napomena != zeliBez {
+		t.Errorf("samo veliko slovo: %+v", pr.Ishodi)
+	}
+
+	// 4. Tekst, tablica i naslov zajedno
+	z := zamjenaRijeci{stari: "čuvar", vrsta: models.UputaCijeliTekst}
+	t1, t2, t3 := "Čuvar obilazi.", "ČUVAR", "Čuvar nasipa"
+	z.tekstovi([]*string{&t1})
+	z.celije([]*string{&t2})
+	z.naslov(&t3)
+	if got := z.napomena(); !strings.HasPrefix(got, "U tekstu, tablici i naslovu") || !strings.HasSuffix(got, "Provjeri tekst, tablicu i naslov.") {
+		t.Errorf("sva tri mjesta: %q", got)
+	}
+}

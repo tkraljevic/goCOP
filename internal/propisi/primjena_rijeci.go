@@ -93,16 +93,23 @@ func (t *tekstURadu) cijeliTekst(u models.UputaIzmjene) string {
 // zamjenaRijeci zamjenjuje riječi u tekstovima, naslovima i ćelijama i
 // pamti koliko je zamijenila. Naslov i ćeliju u kojima riječi stoje
 // velikim slovima („POPIS RUKOVODITELJA” u naslovu priloga) ili prelaze u
-// novi redak ćelije ne mijenja, nego to kaže napomenom.
+// novi redak ćelije ne mijenja, nego to kaže napomenom; isto vrijedi za
+// tekst stavaka kad ostanu nesigurne riječi (npr. na početku rečenice kod
+// brisanja).
 type zamjenaRijeci struct {
-	stari, novi        string
-	vrsta              string // models.Uputa*: o njoj ovisi tekst napomene
-	zamijenjeno        int
-	uTablici, uNaslovu bool // ondje su riječi ostale nezamijenjene
+	stari, novi                 string
+	vrsta                       string // models.Uputa*: o njoj ovisi tekst napomene
+	zamijenjeno                 int
+	uTekstu, uTablici, uNaslovu bool // ondje su riječi ostale nezamijenjene
 }
 
 func (z *zamjenaRijeci) tekstovi(tt []*string) {
 	z.zamijenjeno += zamijeniUSvima(tt, z.stari, z.novi)
+	for _, p := range tt {
+		if z.nesigurno(*p) {
+			z.uTekstu = true
+		}
+	}
 }
 
 func (z *zamjenaRijeci) celije(tt []*string) {
@@ -110,7 +117,7 @@ func (z *zamjenaRijeci) celije(tt []*string) {
 		if z.nesigurno(*p) {
 			z.uTablici = true
 		} else {
-			z.tekstovi([]*string{p})
+			z.zamijenjeno += zamijeniUSvima([]*string{p}, z.stari, z.novi)
 		}
 	}
 }
@@ -119,32 +126,41 @@ func (z *zamjenaRijeci) naslov(p *string) {
 	if z.nesigurno(*p) {
 		z.uNaslovu = true
 	} else {
-		z.tekstovi([]*string{p})
+		z.zamijenjeno += zamijeniUSvima([]*string{p}, z.stari, z.novi)
 	}
 }
 
 // nesigurno: riječi stoje onako kako ih zamjena ne pogađa. Brisanje ne
-// briše riječi s velikim početnim slovom (zamijeniUSvima), pa je i takva
-// ćelija ili naslov nesiguran.
+// briše riječi s velikim početnim slovom (zamijeniUSvima), pa je i takav
+// tekst, ćelija ili naslov nesiguran.
 func (z *zamjenaRijeci) nesigurno(s string) bool {
 	v := velikoPrvo(z.stari)
 	return nesigurno(s, z.stari) || z.novi == "" && v != z.stari && brojPogodaka(s, v) > 0
 }
 
+// imaNesigurnih javlja jesu li negdje u tekstu ili tablici ostale
+// nepromijenjene riječi za provjeru.
+func (z *zamjenaRijeci) imaNesigurnih() bool {
+	return z.uTekstu || z.uTablici
+}
+
+// upozorenjeTeksta vraća napomenu kad su u tekstu stavaka ostale
+// nepromijenjene riječi, inače prazno.
+func (z *zamjenaRijeci) upozorenjeTeksta() string {
+	if !z.uTekstu {
+		return ""
+	}
+	return z.napomena()
+}
+
 // napomena je prazna kad je sve zamijenjeno. Rečenica da su ostale riječi
 // zamijenjene ide samo kad je nešto stvarno zamijenjeno.
 func (z *zamjenaRijeci) napomena() string {
-	var gdje, provjeri string
-	switch {
-	case z.uTablici && z.uNaslovu:
-		gdje, provjeri = "U tablici i naslovu", "tablicu i naslov"
-	case z.uTablici:
-		gdje, provjeri = "U tablici", "tablicu"
-	case z.uNaslovu:
-		gdje, provjeri = "U naslovu", "naslov"
-	case z.zamijenjeno == 0:
-		return nemaRijeci(z.stari)
-	default:
+	gdje, provjeri := z.mjestaNapomene()
+	if gdje == "" {
+		if z.zamijenjeno == 0 {
+			return nemaRijeci(z.stari)
+		}
 		return ""
 	}
 	kako, radnja, ostale := z.recenice()
@@ -155,17 +171,44 @@ func (z *zamjenaRijeci) napomena() string {
 	return s + " Provjeri " + provjeri + "."
 }
 
+// mjestaNapomene slaže lokativ („U tekstu i tablici”) i akuzativ („tekst i
+// tablicu”) za mjesta na kojima su riječi ostale nepromijenjene.
+func (z *zamjenaRijeci) mjestaNapomene() (gdje, provjeri string) {
+	var lok, aku []string
+	if z.uTekstu {
+		lok, aku = append(lok, "tekstu"), append(aku, "tekst")
+	}
+	if z.uTablici {
+		lok, aku = append(lok, "tablici"), append(aku, "tablicu")
+	}
+	if z.uNaslovu {
+		lok, aku = append(lok, "naslovu"), append(aku, "naslov")
+	}
+	if len(lok) == 0 {
+		return "", ""
+	}
+	return "U " + spojiPopis(lok), spojiPopis(aku)
+}
+
+// spojiPopis spaja stavke zarezom i veznikom „i”.
+func spojiPopis(ss []string) string {
+	if len(ss) <= 1 {
+		return strings.Join(ss, "")
+	}
+	return strings.Join(ss[:len(ss)-1], ", ") + " i " + ss[len(ss)-1]
+}
+
 // recenice su dijelovi napomene po vrsti upute: kako riječi stoje, što
 // program nije napravio i što je napravio na ostalim mjestima.
 func (z *zamjenaRijeci) recenice() (kako, radnja, ostale string) {
-	switch z.vrsta {
-	case models.UputaBrisanjeRijeci:
+	switch {
+	case z.vrsta == models.UputaBrisanjeRijeci || z.novi == "":
 		kako = "počinju velikim slovom ili su pisane velikim slovima"
 		if z.uTablici {
 			kako = "počinju velikim slovom, pisane su velikim slovima ili su prelomljene u dva retka"
 		}
 		return kako, "ih program ondje nije obrisao", "Ostale su obrisane"
-	case models.UputaDodavanjeRijeci:
+	case z.vrsta == models.UputaDodavanjeRijeci:
 		radnja, ostale = "program ondje nije dodao riječi", "Na ostalim mjestima su dodane"
 	default:
 		radnja, ostale = "ih program ondje nije zamijenio", "Ostale su zamijenjene"
@@ -248,29 +291,30 @@ func zamijeniUDijelu(d *radniDio, u models.UputaIzmjene, stari, novi string) (st
 			z.celije(celijeTablica(d.stavci))
 		}
 		naslov := naslovPriloga(d, stari)
-		if z.uTablici {
+		if z.imaNesigurnih() {
 			return "", spojiNapomene(z.napomena(), naslov), z.zamijenjeno > 0
 		}
 		return z.napomena(), naslov, z.zamijenjeno > 0
 	}
-	ukupno := 0
+	z := zamjenaRijeci{stari: stari, novi: novi, vrsta: u.Vrsta}
 	var bez []string
 	for _, x := range m {
-		n := zamijeniUSvima(tekstoviCvorova(x.sviCvorovi(), c.UvodnaRecenica), stari, novi)
-		if n == 0 {
+		prije := z.zamijenjeno
+		z.tekstovi(tekstoviCvorova(x.sviCvorovi(), c.UvodnaRecenica))
+		if z.zamijenjeno == prije {
 			bez = append(bez, x.c.staro)
 		}
-		ukupno += n
 	}
 	tablica := tablicaUzMjesta(d, m, stari)
+	upozorenje := spojiNapomene(z.upozorenjeTeksta(), tablica)
 	switch {
-	case ukupno == 0:
-		return nemaRijeci(stari), tablica, false
+	case z.zamijenjeno == 0:
+		return z.napomena(), tablica, false
 	case len(bez) > 0:
 		return "Riječi »" + stari + "« nema u " + nazivRazine(m[0].c) + " " + popisZaNapomenu(bez) +
-			", pa ondje nisu zamijenjene. Provjeri odredbu.", tablica, true
+			", pa ondje nisu zamijenjene. Provjeri odredbu.", upozorenje, true
 	}
-	return "", tablica, true
+	return "", upozorenje, true
 }
 
 // naslovPriloga je napomena kad su riječi i u naslovu priloga na koji se
