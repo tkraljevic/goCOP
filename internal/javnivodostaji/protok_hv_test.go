@@ -92,13 +92,15 @@ func TestCitajProtokHVTisucice(t *testing.T) {
 <tr><td>14.05.26.</td><td>03:00</td><td>12.345,50</td><td>0,00</td></tr>
 <tr><td>14.05.26.</td><td>02:00</td><td>12</td><td>100</td></tr>
 <tr><td>14.05.26.</td><td>01:30</td><td>` + strings.Repeat("9", 310) + `</td><td>0,00</td></tr>
-<tr><td>14.05.26.</td><td>01:00</td><td>229,86</td><td>0,00</td></tr></table>`
+<tr><td>14.05.26.</td><td>01:00</td><td>229,86</td><td>0,00</td></tr>
+<tr><td>14.05.26.</td><td>00:30</td><td>0.125</td><td>0,00</td></tr>
+<tr><td>14.05.26.</td><td>00:00</td><td>1234 100</td><td>0,00</td></tr></table>`
 
 	r, err := CitajProtokHV(html)
 	if err != nil {
 		t.Fatal(err)
 	}
-	zelim := []float64{1001.20, 1001.20, 1234.50, 1500.75, 12345.67, 2500.00, 12345.50, 12, 229.86}
+	zelim := []float64{1001.20, 1001.20, 1234.50, 1500.75, 12345.67, 2500.00, 12345.50, 12, 229.86, 0, 1234}
 	if len(r) != len(zelim) {
 		t.Fatalf("redaka %d, očekivano %d", len(r), len(zelim))
 	}

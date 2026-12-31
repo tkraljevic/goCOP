@@ -28,9 +28,10 @@ const separatorTisucicaHV = `(?:` + razmakTisucica + `|\.)`
 
 // reProtokRedak prepoznaje redak tablice protoka: datum s dvoznamenkastom
 // godinom, sat i vrijednost sa zarezom, po želji s razmakom ili točkom između
-// tisućica. Trend se ne čita, izvodi se iz vrijednosti.
+// tisućica. Skupina ispred razdjelnika ima do tri znamenke i ne počinje nulom,
+// da se „0.125” ne pročita kao 125. Trend se ne čita, izvodi se iz vrijednosti.
 var reProtokRedak = regexp.MustCompile(
-	`(\d{2})\.(\d{2})\.(\d{2})\.?\s+(\d{1,2}):(\d{2})\s+(-?\d+(?:` + separatorTisucicaHV + `\d{3})*(?:,\d+)?)`)
+	`(\d{2})\.(\d{2})\.(\d{2})\.?\s+(\d{1,2}):(\d{2})\s+(-?(?:[1-9]\d{0,2}(?:` + separatorTisucicaHV + `\d{3})+|\d+)(?:,\d+)?)`)
 
 // AdresaProtoka je adresa stranice protoka za zadanu postaju
 func AdresaProtoka(p Postaja) string {
