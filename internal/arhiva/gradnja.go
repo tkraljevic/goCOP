@@ -1932,10 +1932,10 @@ var zadaniIzvori = []Izvor{
 	// Kao svaki preračun ne ulazi u red spajanja nego na kraj, samo gdje
 	// mjerenja nema — zato isključen; točnost mu se ipak čita.
 	{"preracun-bezdan", 5, 30, false, "", "Batina 1960.–2001. preračunata iz Bezdana (RHMZ): Batina = Bezdan + 20,2 − 0,0099·Bezdan; protok isti kao Bezdanov"},
-	{"his2000-cs", 0, 10, false, "", "Donji Miholjac — odlučuje se kad dođe Drava"},
-	{"his2000-spojeno", 0, 10, false, "", "Donji Miholjac — odlučuje se kad dođe Drava"},
-	{"his2000-ukinuta-nizv", 0, 10, false, "", "Donji Miholjac — odlučuje se kad dođe Drava"},
-	{"his2000-ukinuto", 0, 10, false, "", "Donji Miholjac — odlučuje se kad dođe Drava"},
+	{"his2000-cs", 0, 10, false, "", napomenaMiholjac},
+	{"his2000-spojeno", 0, 10, false, "", napomenaMiholjac},
+	{"his2000-ukinuta-nizv", 0, 10, false, "", napomenaMiholjac},
+	{"his2000-ukinuto", 0, 10, false, "", napomenaMiholjac},
 	// s letve — ono što je čovjek očitao; ovjereni niz je zaglađen i takve
 	// trenutke zna izgubiti, pa stoji ispred dojava
 	{izvorRucnog, 1, 15, true, "", "očitanje s letve, upisano u programu"},
@@ -2007,9 +2007,25 @@ func ZadanaTocnost(izvor string) float64 { return zadanaTocnost(izvor) }
 func ZadaniIzvori() []Izvor { return slices.Clone(zadaniIzvori) }
 
 const (
-	napomenaNoviIzvor = "novi izvor — uključiti ručno"
-	napomenaKvar      = "sati mjernog uređaja u kvaru; ne ulazi u račun"
+	napomenaNoviIzvor     = "novi izvor — uključiti ručno"
+	napomenaKvar          = "sati mjernog uređaja u kvaru; ne ulazi u račun"
+	napomenaStariMiholjac = "Donji Miholjac — odlučuje se kad dođe Drava"
+	napomenaMiholjac      = "stariji niz Donjeg Miholjca, ne ulazi u spojeni niz"
 )
+
+// osvjeziStareNapomene zamjenjuje zastarjele zadane napomene izvora novima
+// na postojećoj arhivi; napomene koje je upisao operater ostaju kakve jesu.
+func osvjeziStareNapomene(db Izvrsitelj) error {
+	for _, z := range []struct{ staro, novo string }{
+		{napomenaPrijeSpoja, napomenaIspravljeno},
+		{napomenaStariMiholjac, napomenaMiholjac},
+	} {
+		if _, err := db.Exec(`UPDATE izvori SET napomena = ? WHERE napomena = ?`, z.novo, z.staro); err != nil {
+			return fmt.Errorf("osvježenje napomene izvora: %w", err)
+		}
+	}
+	return nil
+}
 
 // upisiZadaneIzvore puni tablicu prvi put i dopunjuje ju izvorima koji su se
 // u međuvremenu pojavili u nizovima. Novi izvor ulazi **isključen**: bolje da
@@ -2026,8 +2042,8 @@ func upisiZadaneIzvore(db Izvrsitelj) error {
 		zadanaTocnost(""), napomenaIspravljeno, "%"+NastavakIspravljeno); err != nil {
 		return fmt.Errorf("upis ispravljenih izvora: %w", err)
 	}
-	if _, err := db.Exec(`UPDATE izvori SET napomena = ? WHERE napomena = ?`, napomenaIspravljeno, napomenaPrijeSpoja); err != nil {
-		return fmt.Errorf("napomena ispravljenih izvora: %w", err)
+	if err := osvjeziStareNapomene(db); err != nil {
+		return err
 	}
 	if err := upisiKvarIzvore(db); err != nil {
 		return err
