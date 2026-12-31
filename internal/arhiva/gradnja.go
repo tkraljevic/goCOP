@@ -2469,6 +2469,7 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 		}
 		defer r.Close()
 		t := tocnost(n.izvor)
+		zona := zonaIzvora(n.izvor)
 		for r.Next() {
 			var kad int64
 			var v float64
@@ -2476,7 +2477,7 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 				return err
 			}
 			if poDanu {
-				kad = PocetakDana(kad)
+				kad = danUZoni(kad, zona)
 			}
 			if prije, ima := cilj[kad]; ima && prije.tocnost <= t {
 				continue

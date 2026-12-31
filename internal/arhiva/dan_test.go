@@ -79,3 +79,70 @@ func TestGradnjaDanPrije1970(t *testing.T) {
 		t.Errorf("dnevni spoj %v, želim %v", dani, zeli)
 	}
 }
+
+// Dnevna vrijednost uvezena s lokalnom ponoći 00:00 (zimi 23:00 UTC, ljeti
+// 22:00 UTC prethodnog dana) u dnevnom spoju mora pripasti svom danu, a ne
+// prethodnom. Nizovi samo s datumom, s jutarnjim satom i UTC izvori ostaju
+// na istim danima kao prije.
+func TestGradnjaDnevniSPonociOstajeUSvomDanu(t *testing.T) {
+	koren := t.TempDir()
+	baza := filepath.Join(t.TempDir(), "arhiva.db")
+	vodograd := filepath.Join(koren, "drava", "vodograd")
+	zapisiDatoteku(t, filepath.Join(vodograd, "vodograd_letva-hv_vodostaj_srednjak_2025.csv"),
+		"vrijeme_utc;vodostaj_cm\n2025-01-01 00:00:00;150\n2025-07-01 00:00:00;180\n")
+	zapisiDatoteku(t, filepath.Join(vodograd, "vodograd_cop_vodostaj_dnevni_2025.csv"),
+		"vrijeme_utc;vodostaj_cm\n2025-02-10 00:00:00;160\n")
+
+	// Letva bez ponoći u našoj zoni: samo datum, jutarnji sat i UTC izvor.
+	mirnovod := filepath.Join(koren, "drava", "mirnovod")
+	zapisiDatoteku(t, filepath.Join(mirnovod, "mirnovod_his2000_vodostaj_srednjak_2025.csv"),
+		"datum;vodostaj_cm\n2025-01-01;200\n2025-07-01;210\n")
+	zapisiDatoteku(t, filepath.Join(mirnovod, "mirnovod_cop_vodostaj_jutarnji_2025.csv"),
+		"vrijeme_utc;vodostaj_cm\n2025-03-05 07:00:00;220\n")
+	zapisiDatoteku(t, filepath.Join(mirnovod, "mirnovod_vituki_vodostaj_dnevni_2025.csv"),
+		"vrijeme_utc;vodostaj_cm\n2025-04-01 00:00:00;230\n")
+
+	var gradnjaErr error
+	uhvatiIspis(t, &os.Stdout, func() { _, gradnjaErr = Izgradi(koren, baza, "", nil) })
+	if gradnjaErr != nil {
+		t.Fatal(gradnjaErr)
+	}
+	db, err := sql.Open("sqlite", baza)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	citajDane := func(letva string) map[string]float64 {
+		t.Helper()
+		r, err := db.Query(`SELECT vrijeme, vrijednost FROM spoj WHERE letva = ? AND korak = 'dnevni'`, letva)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		out := map[string]float64{}
+		for r.Next() {
+			var kad int64
+			var v float64
+			if err := r.Scan(&kad, &v); err != nil {
+				t.Fatal(err)
+			}
+			out[time.Unix(kad, 0).UTC().Format(time.DateOnly)] = v
+		}
+		if err := r.Err(); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	gotV := citajDane("vodograd")
+	zeliV := map[string]float64{"2025-01-01": 150, "2025-02-10": 160, "2025-07-01": 180}
+	if !maps.Equal(gotV, zeliV) {
+		t.Errorf("vodograd dnevni spoj = %v, želim %v", gotV, zeliV)
+	}
+	gotM := citajDane("mirnovod")
+	zeliM := map[string]float64{"2025-01-01": 200, "2025-03-05": 220, "2025-04-01": 230, "2025-07-01": 210}
+	if !maps.Equal(gotM, zeliM) {
+		t.Errorf("mirnovod dnevni spoj = %v, želim %v", gotM, zeliM)
+	}
+}
