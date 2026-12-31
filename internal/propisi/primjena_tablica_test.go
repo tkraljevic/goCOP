@@ -339,3 +339,41 @@ func TestUputaZaTockuIzaTabliceUStavku(t *testing.T) {
 		}
 	}
 }
+
+// Kad u članku samo dio stavaka ima oznaku „(1)”, uputa za stavak čiji broj
+// nije označen daje napomenu umjesto da tiho pogodi neoznačeni stavak.
+// Označeni stavak u takvom članku i dalje se pogađa, kao i stavci u članku
+// bez ikakvih oznaka.
+func TestMijesaniOznaceniINeoznaceniStavci(t *testing.T) {
+	mijesani := clanakBezOznaka(
+		models.StavakPropisa{Oznaka: "(1)", Tekst: "Prvi stavak."},
+		models.StavakPropisa{Tablica: tablicaZaBrojanje()},
+		models.StavakPropisa{Tekst: "Prvi bez broja."},
+		models.StavakPropisa{Tekst: "Drugi bez broja."},
+	)
+	p := Primijeni(mijesani, []models.UputaIzmjene{{Redni: 1, Vrsta: models.UputaBrisanjeDijela,
+		Cilj: models.CiljUpute{Clanci: []string{"clanak-1"}, Stavci: []string{"2"}}}})
+	if len(p.Ishodi) != 1 || p.Ishodi[0].Primijenjena || p.Ishodi[0].Provjera ||
+		!strings.Contains(p.Ishodi[0].Napomena, "Samo dio stavaka ima broj") {
+		t.Fatalf("miješani stavak 2.: ishodi %+v", p.Ishodi)
+	}
+	if got := tekstoviStavaka(p.Dijelovi[0]); !strings.Contains(got, "Drugi bez broja.") {
+		t.Errorf("neoznačeni stavak je obrisan: %s", got)
+	}
+
+	// Označeni stavak (1) u istom članku i dalje se mijenja bez napomene.
+	p = Primijeni(mijesani, []models.UputaIzmjene{{Redni: 1, Vrsta: models.UputaNoviTekst,
+		Cilj: models.CiljUpute{Clanci: []string{"clanak-1"}, Stavci: []string{"1"}},
+		Blok: []string{"»(1) Novi prvi stavak.«."}}})
+	if len(p.Ishodi) != 1 || p.Ishodi[0].Napomena != napomenaTablicaUzStavak || !p.Ishodi[0].Provjera {
+		t.Errorf("označeni stavak 1.: ishodi %+v", p.Ishodi)
+	}
+
+	// Članak bez ikakvih oznaka za nepostojeći stavak javlja da ga nema.
+	bezOznaka := clanakBezOznaka(models.StavakPropisa{Tekst: "Jedini stavak."})
+	p = Primijeni(bezOznaka, []models.UputaIzmjene{{Redni: 1, Vrsta: models.UputaBrisanjeDijela,
+		Cilj: models.CiljUpute{Clanci: []string{"clanak-1"}, Stavci: []string{"5"}}}})
+	if len(p.Ishodi) != 1 || p.Ishodi[0].Napomena != "U tekstu nema stavka 5." {
+		t.Errorf("bez oznaka stavak 5.: ishodi %+v", p.Ishodi)
+	}
+}
