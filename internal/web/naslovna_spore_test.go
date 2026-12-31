@@ -207,7 +207,7 @@ func TestKarticaZaRijesiti(t *testing.T) {
 		}
 	}
 	if k.Redovi[1].Sporedno != "Sektor B · najstariji od 28. 10." || k.Redovi[1].URL != "/vodocuvar?sektor=B&ceka=predaja" ||
-		k.Redovi[3].Sporedno != "Odluči na računalu s ključem mreže" || k.Redovi[4].Sporedno != "Ivo Proba, prijavio se jučer" {
+		k.Redovi[3].Sporedno != "Odluči na računalu s ključem mreže" || k.Redovi[4].Sporedno != "Ivo Proba, zadnja prijava: jučer" {
 		t.Errorf("pojedinosti: %+v", k.Redovi)
 	}
 	if r := redakPrava(1, repository.OdlukaOvdje); r.Glavno != "1 promjena prava čeka potvrdu" || r.Sporedno != "Odluči na stranici Stanje razmjene" {

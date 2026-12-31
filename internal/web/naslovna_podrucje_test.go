@@ -251,7 +251,7 @@ func TestKarticaZadatakaPodrucja(t *testing.T) {
 	if r := k.Redovi[2]; r.Sporedno != "Ana Proba · zadan danas 06:00" {
 		t.Errorf("otvoren: %+v", r)
 	}
-	if r := k.Redovi[3]; r.Sporedno != "Iva Proba · za 3. 11. · zadao Ivo Proba" {
+	if r := k.Redovi[3]; r.Sporedno != "Iva Proba · za 3. 11. · zadatak od: Ivo Proba" {
 		t.Errorf("planiran: %+v", r)
 	}
 	if k := karticaZadatakaPodrucja(nil, nil, ja, "B", 16, sadNaslovne); k.Prazno == nil || len(k.Gumbi) != 1 {

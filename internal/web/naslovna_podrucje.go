@@ -827,7 +827,7 @@ func redakOtvorenogZadatka(z models.Zadatak, vodocuvar, ja string, sad time.Time
 		dio[1] = fmt.Sprintf("za %d. %d.", dan.Day(), int(dan.Month()))
 	}
 	if z.ZadaoID != ja && z.Zadao != "" {
-		dio = append(dio, "zadao "+z.Zadao)
+		dio = append(dio, "zadatak od: "+z.Zadao)
 	}
 	return RedakKartice{Ikona: "clipboard-list", Glavno: skrati(z.Tekst, 100), Sporedno: strings.TrimPrefix(strings.Join(dio, " · "), " · "), URL: "/vodocuvar/dan"}
 }
