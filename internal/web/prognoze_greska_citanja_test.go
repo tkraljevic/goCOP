@@ -90,6 +90,13 @@ func (d *uhvacenDnevnik) String() string {
 	return d.b.String()
 }
 
+// Reset briše dosad uhvaćene retke dnevnika.
+func (d *uhvacenDnevnik) Reset() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.b.Reset()
+}
+
 // hvatajDnevnik preusmjerava log.Printf u spremnik dok test traje.
 func hvatajDnevnik(t *testing.T) *uhvacenDnevnik {
 	t.Helper()

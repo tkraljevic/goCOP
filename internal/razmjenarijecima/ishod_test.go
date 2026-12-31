@@ -5,11 +5,46 @@ import (
 	"errors"
 	"log"
 	"maps"
-	"os"
+	"sync"
 	"testing"
 
 	"gocop/internal/peers"
 )
+
+// uhvacenDnevnik čuva zapise dnevnika programa uz zaključavanje, jer u njega
+// mogu pisati i pozadinski poslovi dok test čita.
+type uhvacenDnevnik struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (d *uhvacenDnevnik) Write(p []byte) (int, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.b.Write(p)
+}
+
+func (d *uhvacenDnevnik) String() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.b.String()
+}
+
+// hvatajDnevnik preusmjerava dnevnik bez vremenske oznake u zaključani spremnik
+// i na kraju testa vraća prijašnji izlaz i zastavice zapisnika.
+func hvatajDnevnik(t *testing.T) *uhvacenDnevnik {
+	t.Helper()
+	d := &uhvacenDnevnik{}
+	stari := log.Writer()
+	stareZastavice := log.Flags()
+	log.SetOutput(d)
+	log.SetFlags(0)
+	t.Cleanup(func() {
+		log.SetOutput(stari)
+		log.SetFlags(stareZastavice)
+	})
+	return d
+}
 
 // Ishod razmjene rečenicom je isti kao prije, kad ga je slagala razmjena
 // (syncPeers, SyncAll i SyncDue)
@@ -33,10 +68,7 @@ func TestRecenicaIshodaRazmjene(t *testing.T) {
 		t.Errorf("ishodi:\n%q\nočekivano\n%q", got, want)
 	}
 
-	var buf bytes.Buffer
-	log.SetOutput(&buf)
-	log.SetFlags(0)
-	t.Cleanup(func() { log.SetOutput(os.Stderr); log.SetFlags(log.LstdFlags) })
+	buf := hvatajDnevnik(t)
 	ZapisiIshod(peers.PovodKrug, "ured-vukovar", ishodi["ured-vukovar"])
 	ZapisiIshod(peers.PovodUparivanje, "los-kljuc", ishodi["los-kljuc"])
 	ZapisiIshod(peers.PovodPriprema, "laptop-ilok", ishodi["laptop-ilok"])

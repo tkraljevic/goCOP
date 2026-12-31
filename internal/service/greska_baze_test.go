@@ -10,6 +10,7 @@ import (
 	"log"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -58,13 +59,40 @@ func TestJeTehnickaGreskaBaze(t *testing.T) {
 	}
 }
 
-func uhvatiDnevnik(t *testing.T) *bytes.Buffer {
+// uhvacenDnevnik čuva zapise dnevnika programa uz zaključavanje, jer u njega
+// mogu pisati i pozadinski poslovi dok test čita.
+type uhvacenDnevnik struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (d *uhvacenDnevnik) Write(p []byte) (int, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.b.Write(p)
+}
+
+func (d *uhvacenDnevnik) String() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.b.String()
+}
+
+func (d *uhvacenDnevnik) Reset() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.b.Reset()
+}
+
+// uhvatiDnevnik preusmjerava log.Printf u zaključani spremnik i na kraju testa
+// vraća prijašnji izlaz zapisnika.
+func uhvatiDnevnik(t *testing.T) *uhvacenDnevnik {
 	t.Helper()
-	var buf bytes.Buffer
+	d := &uhvacenDnevnik{}
 	stari := log.Writer()
-	log.SetOutput(&buf)
+	log.SetOutput(d)
 	t.Cleanup(func() { log.SetOutput(stari) })
-	return &buf
+	return d
 }
 
 // bezUpisaNaList: predan list i novija shema zadržavaju svoju poruku, a

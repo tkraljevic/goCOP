@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -48,10 +47,7 @@ func TestPonovoOtvoriArhivuZadrzavaStaruPriKvaru(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.SetArhivaPut(ostecena)
-	var buf bytes.Buffer
-	stariIzlaz := log.Writer()
-	log.SetOutput(&buf)
-	defer log.SetOutput(stariIzlaz)
+	buf := hvatajDnevnik(t)
 
 	if err := s.ponovoOtvoriArhivu(); err != nil {
 		t.Fatalf("izmjena je upisana, a javlja se greška: %v", err)
