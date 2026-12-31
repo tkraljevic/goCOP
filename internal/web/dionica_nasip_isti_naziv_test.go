@@ -21,11 +21,18 @@ func TestNasipIstogNazivaJS(t *testing.T) {
 	collect := "function collectParts(" + dioDatoteke(t, obrazac, "function collectParts(", "function areaChanged(")
 	kod := `
 const SECTION = {area_id: 1};
-const AREAS = {1: "Prvo"}, selectedAreaID = () => 0;
+const AREAS = {1: "Prvo", 2: "Drugo", 3: "Treće"};
+let podrucje = 0;
+const selectedAreaID = () => podrucje;
 const EMBANKMENTS = [
   {id: "a1", name: "Nasip Proba", area: 1, prate: [], kind: "nasip"},
   {id: "a2", name: "Nasip Proba", area: 1, prate: [], kind: "nasip"},
   {id: "b", name: "Nasip Drugi", area: 1, prate: [], kind: "nasip"},
+  {id: "b2", name: "Nasip Drugi", area: 2, prate: [], kind: "nasip"},
+  {id: "c2", name: "Lijeva obala", area: 2, prate: [], kind: "nasip"},
+  {id: "c3", name: "Lijeva obala", area: 3, prate: [], kind: "nasip"},
+  {id: "d2", name: "Tuđi", area: 2, prate: [], kind: "nasip"},
+  {id: "e2", name: "Zajednički", area: 2, prate: [1], kind: "nasip"},
 ];
 const TERR_LABELS = {};
 function kmOf() { return null; }
@@ -84,11 +91,18 @@ console.log(JSON.stringify([
   slucaj('', '', odaberi('a2')),
   slucaj('', 'Nasip Proba'),
   slucaj('', 'Nasip Proba', odaberi('a2')),
-  slucaj('', 'Nasip Drugi'),
+  (podrucje = 1, slucaj('', 'Nasip Drugi')),
   slucaj('', '', upisi('Nasip Proba')),
   slucaj('', '', upisi('Nasip Drugi')),
   slucaj('', '', upisi('Nasip Novi')),
   slucaj('x', 'Obrisani'),
+  slucaj('', '', upisi('Lijeva obala')),
+  slucaj('', 'Lijeva obala'),
+  slucaj('', 'nasip proba'),
+  slucaj('', '', upisi('nasip drugi')),
+  slucaj('', '', upisi('Tuđi')),
+  slucaj('', '', upisi('Zajednički')),
+  slucaj('d2', 'Tuđi'),
 ]));
 ` + izbornik + "\n" + collect
 	skripta := filepath.Join(t.TempDir(), "nasip_istog_naziva.js")
@@ -100,6 +114,7 @@ console.log(JSON.stringify([
 		t.Fatalf("node: %v\n%s", err, izlaz)
 	}
 	const vise = "Dionica nije spremljena: u poddionici 1 više nasipa ili brana zove se „Nasip Proba”. Odaberi pravi s popisa."
+	const viseMalim = "Dionica nije spremljena: u poddionici 1 više nasipa ili brana zove se „nasip proba”. Odaberi pravi s popisa."
 	prazan := []any{"", "", "", true, ""}
 	dvojben := []any{"", "", "Nasip Proba", false, "Nasip Proba"}
 	zeli := [][]any{
@@ -112,6 +127,16 @@ console.log(JSON.stringify([
 		{prazan, "b", "Nasip Drugi", ""},
 		{prazan, "", "Nasip Novi", ""},
 		{[]any{"x", "x", "Obrisani", true, "Obrisani"}, "x", "Obrisani", ""},
+		// po nazivu se gledaju samo nasipi koje izbornik nudi: istoimeni u drugim
+		// područjima ne smetaju novom, a poslužitelj ga upiše u područje dionice
+		{prazan, "", "Lijeva obala", ""},
+		{[]any{"__new__", "", "Lijeva obala", false, "Lijeva obala"}, "", "Lijeva obala", ""},
+		// mala slova: poslužitelj ih ne razlikuje, pa bi uzeo prvi
+		{[]any{"", "", "nasip proba", false, "nasip proba"}, "", "", viseMalim},
+		{prazan, "b", "nasip drugi", ""},
+		{prazan, "", "Tuđi", ""},
+		{prazan, "e2", "Zajednički", ""},
+		{[]any{"d2", "d2", "Tuđi", true, "Tuđi"}, "d2", "Tuđi", ""},
 	}
 	var got [][]any
 	if err := json.Unmarshal(izlaz, &got); err != nil {
