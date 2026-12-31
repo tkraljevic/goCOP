@@ -28,6 +28,13 @@ import (
 // ImeBrave je datoteka koja stoji uz arhivu dok posao traje.
 const ImeBrave = ".brava"
 
+// rokPisanjaBrave je najdulje vrijeme za koje se prazna datoteka brave smatra
+// upravo stvorenom u drugom poslu prije nego što stigne zapisati svoje stanje.
+const rokPisanjaBrave = 5 * time.Second
+
+// errPraznaBrava označava praznu datoteku brave bez upisanog stanja.
+var errPraznaBrava = errors.New("prazna brava")
+
 // stanjeBrave je ono što piše u njoj.
 type stanjeBrave struct {
 	Sto string    `json:"sto"` // čime se posao bavi
@@ -136,17 +143,57 @@ var stvoriBravu = func(put string) (*os.File, error) {
 // prekinuti posao mogao ostaviti nered; nil kad se to ne zna ili kad je brave
 // u međuvremenu nestalo. Brava koju netko drži ostaje, a greška je *Zauzeto.
 func makniMrtvu(put string) (*stanjeBrave, error) {
-	staro, err := procitajBravu(put)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err == nil && staro.drzi() {
-		return nil, staro.zauzeto()
+	staro, nestala, err := provjeriBravu(put)
+	if nestala || err != nil {
+		return nil, err
 	}
 	if err := os.Remove(put); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
 	return staro, nil
+}
+
+// provjeriBravu čita bravu i javlja je li u međuvremenu nestala ili je živa
+// (*Zauzeto). Prazna datoteka mlađa od rokPisanjaBrave drži se živom.
+func provjeriBravu(put string) (staro *stanjeBrave, nestala bool, err error) {
+	staro, err = procitajBravu(put)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, true, nil
+	case err == nil && staro.drzi():
+		return nil, false, staro.zauzeto()
+	case errors.Is(err, errPraznaBrava):
+		return nil, false, stanjePrazneBrave(put)
+	default:
+		return staro, false, nil
+	}
+}
+
+// stanjePrazneBrave provjerava praznu datoteku brave: ako je drugi posao u
+// međuvremenu zapisao živo stanje vraća njegovo *Zauzeto, ako je još prazna i
+// mlađa od rokPisanjaBrave vraća *Zauzeto, a inače nil da se može ukloniti.
+func stanjePrazneBrave(put string) error {
+	fi, err := os.Stat(put)
+	if err != nil {
+		return nil
+	}
+	if fi.Size() > 0 {
+		if s, err := procitajBravu(put); err == nil && s.drzi() {
+			return s.zauzeto()
+		}
+		return nil
+	}
+	return svjezaPrazna(fi)
+}
+
+// svjezaPrazna vraća *Zauzeto dok je prazna datoteka brave mlađa od
+// rokPisanjaBrave; starija prazna datoteka ostala je od prekinutog posla.
+func svjezaPrazna(fi fs.FileInfo) error {
+	starost := time.Since(fi.ModTime())
+	if starost > -time.Second && starost < rokPisanjaBrave {
+		return &Zauzeto{}
+	}
+	return nil
 }
 
 // drzi javlja drži li bravu posao koji još traje. Bravu s brojem ovog procesa,
@@ -202,6 +249,9 @@ func procitajBravu(put string) (*stanjeBrave, error) {
 	b, err := os.ReadFile(put)
 	if err != nil {
 		return nil, err
+	}
+	if len(b) == 0 {
+		return nil, errPraznaBrava
 	}
 	var s stanjeBrave
 	if err := json.Unmarshal(b, &s); err != nil {
