@@ -61,6 +61,18 @@ type datoteka[T any] struct {
 	sadrzaj             T
 }
 
+// ima javlja stoji li u mapi ijedna datoteka parametara.
+func (d *Datoteke) ima() bool {
+	for _, vrsta := range []string{"lanac", "zamjena"} {
+		if putovi, err := filepath.Glob(uzorak(d.Mapa, vrsta)); err != nil || len(putovi) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func uzorak(mapa, vrsta string) string { return filepath.Join(mapa, vrsta+"-*.json.gz") }
+
 // Ucitaj vraća parametre, a nil kad u mapi nema nijedne datoteke: tada se novi
 // lanac ne računa.
 func (d *Datoteke) Ucitaj() (*Parametri, error) {
@@ -97,7 +109,7 @@ func (d *Datoteke) spoji() (*Parametri, error) {
 
 // osvjezi pročita datoteku te vrste ako je nova ili promijenjena.
 func osvjezi[T any](d *datoteka[T], mapa, vrsta string, procitaj func(io.Reader) (T, error)) (novo bool, err error) {
-	putovi, err := filepath.Glob(filepath.Join(mapa, vrsta+"-*.json.gz"))
+	putovi, err := filepath.Glob(uzorak(mapa, vrsta))
 	if err != nil {
 		return false, err
 	}

@@ -20,6 +20,7 @@ const rokRacuna = time.Minute
 
 // racunalo daje izdanje za zadani sat, a nil kad se novi lanac ne računa.
 type racunalo interface {
+	Ukljucen() bool
 	Izracunaj(ctx context.Context, sada int64, oborine *prognoza.OborinskiIzvor) (*Izdanje, error)
 }
 
@@ -44,9 +45,10 @@ func NovaProba(r *Racun, baza string, prognoze *sql.DB) *Proba {
 }
 
 // Pokreni pokrene račun za zadani sat i ne čeka ga. Kad prošli još radi, ovaj sat
-// se preskoči. Prazna proba ne radi ništa.
+// se preskoči. Prazna proba i proba bez datoteka parametara ne rade ništa i ne
+// upisuju se među poslove u pozadini.
 func (p *Proba) Pokreni(ctx context.Context, sat int64, oborine *prognoza.OborinskiIzvor) {
-	if p == nil {
+	if p == nil || !p.racun.Ukljucen() {
 		return
 	}
 	if !p.uRadu.CompareAndSwap(false, true) {

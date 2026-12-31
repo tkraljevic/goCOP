@@ -34,6 +34,9 @@ func Novi(mapa string, citac Citac, arh *sql.DB) *Racun {
 	return &Racun{datoteke: Datoteke{Mapa: mapa}, citac: citac, arhiva: arhiva{db: arh}}
 }
 
+// Ukljucen javlja ima li datoteka parametara, dakle treba li računati.
+func (r *Racun) Ukljucen() bool { return r.datoteke.ima() }
+
 // Izracunaj daje izdanje za sat sada, a nil kad parametara nema.
 func (r *Racun) Izracunaj(ctx context.Context, sada int64, oborine *prognoza.OborinskiIzvor) (*Izdanje, error) {
 	pocetak := time.Now()

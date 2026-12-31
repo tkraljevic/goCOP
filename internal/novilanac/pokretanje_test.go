@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"gocop/internal/odziv"
+	"gocop/internal/potrosnja"
 	"gocop/internal/prognoza"
 )
 
@@ -57,6 +58,8 @@ func (f racunFn) Izracunaj(ctx context.Context, sada int64, _ *prognoza.Oborinsk
 	return f(ctx, sada)
 }
 
+func (racunFn) Ukljucen() bool { return true }
+
 func TestProbaSpremaIzdanje(t *testing.T) {
 	dnevnik := uhvatiDnevnik(t)
 	put := filepath.Join(t.TempDir(), ImeBaze)
@@ -79,6 +82,7 @@ func TestProbaSpremaIzdanje(t *testing.T) {
 func TestProbaBezParametaraNeOstavljaTrag(t *testing.T) {
 	dnevnik := uhvatiDnevnik(t)
 	put := filepath.Join(t.TempDir(), ImeBaze)
+	prije, _ := potrosnja.Posao(potrosnja.NoviLanac)
 	p := NovaProba(Novi(filepath.Join(t.TempDir(), "nema"), mirnaRijeka(), probnaArhiva(t)), put, praznePrognoze(t))
 	p.Pokreni(context.Background(), satProbe, probnaKisa())
 	docekaj(t, p)
@@ -86,8 +90,19 @@ func TestProbaBezParametaraNeOstavljaTrag(t *testing.T) {
 	if _, err := os.Stat(put); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("baza je nastala (%v)", err)
 	}
+	if poslije, _ := potrosnja.Posao(potrosnja.NoviLanac); poslije.Pokretanja != prije.Pokretanja {
+		t.Error("posao je upisan među poslove u pozadini")
+	}
 	if z := dnevnik.String(); z != "" {
 		t.Errorf("u dnevniku piše %q", z)
+	}
+}
+
+// Parametri maknuti tik poslije pokretanja: računa nema, a nema ni greške.
+func TestParametriMaknutiUzRacun(t *testing.T) {
+	p := &Proba{baza: filepath.Join(t.TempDir(), ImeBaze), racun: Novi(t.TempDir(), mirnaRijeka(), probnaArhiva(t))}
+	if err := p.izdaj(context.Background(), satProbe, probnaKisa()); err != nil {
+		t.Error(err)
 	}
 }
 
