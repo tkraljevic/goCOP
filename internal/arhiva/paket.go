@@ -764,10 +764,26 @@ type Sadrzaj struct {
 	// se ondje ne zna s čime je spojeni niz nastao.
 	Izvori []izvorUPaketu
 
+	// BezGubitka traži od Ugradi da unutar transakcije ugradnje (pod bravom,
+	// neposredno prije brisanja) provjeri bi li paket odnio očitanja koja su
+	// u međuvremenu uložena u arhivu, i da u tom slučaju vrati GreskaGubitka.
+	BezGubitka bool
+
 	// unatrag je uključen samo na kopiji koju ugrađuje UgradiUnatrag: takav
 	// paket smije biti stariji od onoga što čvor već ima. Nije zajednička
 	// varijabla, pa istodobna obična ugradnja ne preskače tu provjeru.
 	unatrag bool
+}
+
+// GreskaGubitka javlja da bi ugradnja paketa odnijela očitanja koja arhiva
+// već ima, pa je ugradnja zaustavljena prije brisanja.
+type GreskaGubitka struct {
+	Gubitak Gubitak
+}
+
+// Error opisuje koliko bi očitanja ugradnja paketa odnijela.
+func (e GreskaGubitka) Error() string {
+	return fmt.Sprintf("ugradnja bi odnijela %d očitanja", e.Gubitak.Ocitanja)
 }
 
 // PostavkeIzvora vraća ono s čime je paket složen, za usporedbu s onim što
@@ -934,6 +950,36 @@ func UgradiUnatrag(db *sql.DB, baza string, s *Sadrzaj, razlog string) error {
 		"vraćeno unatrag: "+strings.TrimSpace(razlog))
 }
 
+// pripremiZamjenu pod bravom i u transakciji ugradnje provjerava bi li paket
+// odnio očitanja (kad je zatražena zaštita BezGubitka), pa čisti skupine
+// prethodnog izdanja.
+func pripremiZamjenu(tx Izvrsitelj, s *Sadrzaj) (porijekla, error) {
+	if err := provjeriGubitakUgradnje(tx, s); err != nil {
+		return porijekla{}, err
+	}
+	porijeklo, err := ocistiZaPaket(tx, s)
+	if err != nil {
+		return porijekla{}, fmt.Errorf("čišćenje prethodnog izdanja: %w", err)
+	}
+	return porijeklo, nil
+}
+
+// provjeriGubitakUgradnje provjerava unutar transakcije ugradnje bi li paket
+// odnio očitanja iz arhive kad je na paketu uključeno BezGubitka.
+func provjeriGubitakUgradnje(tx Izvrsitelj, s *Sadrzaj) error {
+	if !s.BezGubitka {
+		return nil
+	}
+	g, err := GubitakUArhivi(tx, s)
+	if err != nil {
+		return fmt.Errorf("provjera gubitka očitanja: %w", err)
+	}
+	if g.Ima() {
+		return GreskaGubitka{Gubitak: g}
+	}
+	return nil
+}
+
 // Ugradi upisuje paket u arhivu i pregrađuje spojeni niz. Sve u jednoj
 // transakciji: arhiva ne smije ostati s pola letve.
 //
@@ -972,10 +1018,12 @@ func Ugradi(db *sql.DB, baza string, s *Sadrzaj) error {
 	defer tx.Rollback()
 
 	// Skupine koje paket ne nosi ostaju: primatelj ih je možda sam sagradio,
-	// ili ih je primio od drugog izdavatelja.
-	porijeklo, err := ocistiZaPaket(tx, s)
+	// ili ih je primio od drugog izdavatelja. Kad je zatražena zaštita
+	// BezGubitka, provjera gubitka se ponavlja ovdje, pod bravom i u istoj
+	// transakciji, neposredno prije brisanja.
+	porijeklo, err := pripremiZamjenu(tx, s)
 	if err != nil {
-		return fmt.Errorf("čišćenje prethodnog izdanja: %w", err)
+		return err
 	}
 	if err := pospremiSirotista(tx); err != nil {
 		return err

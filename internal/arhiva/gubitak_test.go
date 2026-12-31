@@ -3,8 +3,10 @@ package arhiva
 import (
 	"bytes"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -418,5 +420,37 @@ func TestPraznaSkupinaNijeGubitak(t *testing.T) {
 	imamo.dodaj("his", "temperatura", "satni")
 	if g := nestaje(imamo, vremenaSkupina{}, true); g.Ima() {
 		t.Errorf("prazna skupina javlja gubitak %+v", g)
+	}
+}
+
+// Ugradi s uključenom zaštitom BezGubitka zaustavlja paket koji bi odnio
+// očitanja pod bravom, vraća GreskaGubitka i čuva postojeću arhivu; kvar
+// čitanja u provjeri također zaustavlja ugradnju, a paket bez gubitka prolazi.
+func TestUgradiBezGubitkaPodBravom(t *testing.T) {
+	r := novoRacunalo(t, "primatelj")
+	r.upisi("cop", 0, 14)
+	r.gradi()
+
+	kraci := paketOd(t, "drugi", 2, nizProbe{"cop", "vodostaj", satni(0, 8)})
+	kraci.BezGubitka = true
+	err := Ugradi(r.db, r.baza, kraci)
+	var gg GreskaGubitka
+	if !errors.As(err, &gg) || gg.Gubitak.Ocitanja != 6 {
+		t.Fatalf("očekivana GreskaGubitka za 6 očitanja, dobiveno: %v", err)
+	}
+	if got := gg.Error(); !strings.Contains(got, "6 očitanja") {
+		t.Errorf("poruka GreskaGubitka: %q", got)
+	}
+
+	// Kvar čitanja u provjeri gubitka zaustavlja pripremu zamjene.
+	if err := provjeriGubitakUgradnje(upitSKvarom{r.db, "JOIN ocitanja o", "SELECT 1 FROM nema_takve_tablice"}, kraci); err == nil {
+		t.Error("očekivana greška kad čitanje očitanja u provjeri gubitka zakaže")
+	}
+
+	// Paket bez gubitka s uključenim BezGubitka prolazi kao i prije.
+	potpuni := paketOd(t, "drugi", 2, nizProbe{"cop", "vodostaj", satni(0, 14)})
+	potpuni.BezGubitka = true
+	if err := Ugradi(r.db, r.baza, potpuni); err != nil {
+		t.Fatalf("potpuni paket s BezGubitka: %v", err)
 	}
 }

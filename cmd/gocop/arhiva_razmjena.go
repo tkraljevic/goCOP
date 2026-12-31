@@ -647,21 +647,40 @@ func (r *razmjenaArhive) ugradiPaket(ro *sql.DB, autor string, p paketUKnjizi, b
 		return false, fmt.Errorf("arhiva se ne da pročitati: %w", err)
 	}
 	if g.Ima() {
-		izdao := s.Manifest.Izdao
-		r.javiJednom(fmt.Sprintf("neuspjelo:%s|%d", p.Letva, p.Izdanje),
-			"arhiva: paket letve %s (v%d) s računala %s nije ugrađen, jer bi nestalo %d očitanja %s Na računalu %s treba dopuniti izvorne datoteke; ovdje ostaju dosadašnja očitanja.",
-			p.Letva, p.Izdanje, izdao, g.Ocitanja, g.Razdoblje(models.Zagreb), izdao)
-		r.zapamtiZapelu("primanje:"+p.Letva, zapeliPaket{letva: p.Letva, racunalo: izdao, razdoblje: g.Razdoblje(models.Zagreb)})
+		r.javiGubitakPrimanja(s, p, g)
 		return true, nil
 	}
+	s.BezGubitka = true
 	if err := r.ugradi(s); err != nil {
-		if jeTrajnaGreskaUgradnje(err) {
-			return false, trajnaGreskaPaketa{err}
-		}
-		return false, err
+		return r.obradiGreskuPaketa(s, p, err)
 	}
 	r.makniZapelu("primanje:" + p.Letva)
 	return false, nil
+}
+
+// javiGubitakPrimanja zapisuje u dnevnik i na pločicu da paket nije ugrađen
+// jer bi odnio očitanja koja arhiva već ima.
+func (r *razmjenaArhive) javiGubitakPrimanja(s *arhiva.Sadrzaj, p paketUKnjizi, g arhiva.Gubitak) {
+	izdao := s.Manifest.Izdao
+	r.javiJednom(fmt.Sprintf("neuspjelo:%s|%d", p.Letva, p.Izdanje),
+		"arhiva: paket letve %s (v%d) s računala %s nije ugrađen, jer bi nestalo %d očitanja %s Na računalu %s treba dopuniti izvorne datoteke; ovdje ostaju dosadašnja očitanja.",
+		p.Letva, p.Izdanje, izdao, g.Ocitanja, g.Razdoblje(models.Zagreb), izdao)
+	r.zapamtiZapelu("primanje:"+p.Letva, zapeliPaket{letva: p.Letva, racunalo: izdao, razdoblje: g.Razdoblje(models.Zagreb)})
+}
+
+// obradiGreskuPaketa razvrstava grešku ugradnje paketa: gubitak očitanja
+// opažen tek pod bravom javlja isto kao početna provjera, trajnu grešku
+// paketa označava za odbijanje, a privremenu vraća za idući krug.
+func (r *razmjenaArhive) obradiGreskuPaketa(s *arhiva.Sadrzaj, p paketUKnjizi, err error) (bool, error) {
+	var gg arhiva.GreskaGubitka
+	if errors.As(err, &gg) {
+		r.javiGubitakPrimanja(s, p, gg.Gubitak)
+		return true, nil
+	}
+	if jeTrajnaGreskaUgradnje(err) {
+		return false, trajnaGreskaPaketa{err}
+	}
+	return false, err
 }
 
 // gubitakPrimanja kaže što bi paket s odnio iz arhive ro: rupe u skupinama
