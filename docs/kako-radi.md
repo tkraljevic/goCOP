@@ -32,7 +32,7 @@ na svom disku, pa ona radi i bez mreže (vidi
 Izmjena ne prepisuje stari zapis. Svaka izmjena ostaje kao nova verzija
 zapisa, s računalom na kojem je nastala i vremenom, a starije verzije
 ostaju u povijesti zapisa, dok ih administrator ne sažme na stranici
-Održavanje baze. U programu se ta povijest zove knjiga verzija.
+Održavanje baze. U programu se ta povijest zove povijest izmjena.
 Kad se dva računala spoje, svako drugome pošalje verzije koje ono još nema.
 Ponovljena razmjena ništa ne kvari: verzija koju računalo već ima samo se
 preskoči.
@@ -160,16 +160,17 @@ Sat svakog računala mora biti točan na pet minuta. Svaki zapis nosi
 vrijeme kad je nastao, a računalo ne prima zapis s vremenom više od pet
 minuta ispred svog sata: takav stigne tek kad mu vrijeme dođe. Ako sat
 jednog računala žuri ili kasni više od toga, njegovi novi podaci na ostala
-računala stižu sa zakašnjenjem. Stanje razmjene javi kad sat drugog ili
-ovog računala odstupa. Razmjena, arhiva i paket `.cop` primaju samo
-verziju s oznakom u obliku koji program sam daje; ostale se preskoče, a
-razmjena ide dalje.
+računala stižu sa zakašnjenjem. Kad se satovi dvaju računala razlikuju, na
+oba u Stanju razmjene piše koji ide naprijed i koliko. Razmjena, arhiva i
+paket `.cop` primaju samo verziju s oznakom u obliku koji program sam daje;
+ostale se preskoče, a razmjena ide dalje.
 
-Zapise koje razmjena danas ne bi primila, a u knjigu su ušli prije, npr. s
-vremenom iz budućnosti, stranica Održavanje baze pokaže i nudi njihovo
-brisanje. Briše samo globalni administrator, s tog računala ili iz lokalne
-mreže. Dnevnik programa zapiše tko je to napravio i odakle, a zapisi se
-zatim obnove iz knjige.
+Zapise koje razmjena danas ne bi primila, a u povijest izmjena ušli su
+prije, npr. s vremenom iz budućnosti, stranica Održavanje baze pokaže i nudi
+njihovo brisanje. Briše samo globalni administrator, s tog računala ili iz
+lokalne mreže, nakon potvrde da je sat računala točan. Dnevnik programa
+zapiše tko je to napravio i odakle, a zapisi kojih se brisanje tiče zatim se
+obnove iz povijesti izmjena.
 
 Kad računala nemaju isto izdanje programa, novi dio razgovora ide samo ako
 ga znaju oba. Novi dio poruke koji starije izdanje ne poznaje ono zanemari,
@@ -216,8 +217,9 @@ kopija od prije napada. Kako se takva kopija radi, piše u
 [uputama administratoru](INSTALACIJA.md#kopija-u-koju-mreža-ne-piše).
 Promjene prava globalnog administratora i uprave organizacije s drugog
 računala ipak čekaju potvrdu ključem mreže (vidi [Tko smije u
-mrežu](#tko-smije-u-mrežu)). Potpisani zapisi i poništavanje svega što je
-jedno računalo upisalo od nekog trenutka u planu su razvoja.
+mrežu](#tko-smije-u-mrežu)). Svaka promjena nosi potpis računala koje ju je
+upisalo, a poništavanje svega što je jedno računalo upisalo od nekog
+trenutka u planu je razvoja.
 
 ## Uloga računala
 
@@ -293,11 +295,11 @@ kopiju ključa za hladni disk. Lozinka kopije ima najmanje 12 znakova i čuva
 se odvojeno od diska. Kad to računalo propadne, drugo računalo iste mreže
 učita kopiju i od tada ono prima i obnavlja članstva i ovlasti. Kopija se
 sprema i učitava samo s tog računala ili iz lokalne mreže, a spremanje
-traži i lozinku računa. Svaki takav događaj ide u knjigu, a administratori
-s adresom za PIN o njemu dobiju e-poštu, odmah s tog računala ili, kad ono
-nema račun za slanje, s drugog koje ga ima, sat ili više kasnije. Pločica
-računala s ključem upozorava dok kopija nije spremljena i dok ovlast za
-primanje nemaju barem dva računala.
+traži i lozinku računa. Svaki takav događaj ide u povijest izmjena, a
+administratori s adresom za PIN o njemu dobiju e-poštu, odmah s tog računala
+ili, kad ono nema račun za slanje, s drugog koje ga ima, sat ili više
+kasnije. Pločica računala s ključem upozorava dok kopija nije spremljena i
+dok ovlast za primanje nemaju barem dva računala.
 
 Promjena prava koja stigne s drugog računala, razmjenom, paketom ili
 arhivom, ne vrijedi dok je ne potvrdi globalni administrator. To vrijedi
@@ -307,7 +309,9 @@ administratora. Ostale izmjene istog računa stižu odmah. U mreži se
 potvrđuje ili odbija jednom, na računalu koje drži ključ mreže, na
 stranici Stanje razmjene. Odluka se potpiše ključem mreže i vrijedi na
 svakom računalu čim do njega stigne razmjenom; ondje se o njoj više ne
-odlučuje, a popis se samo vidi. Izmjena prava napravljena na računalu s
+odlučuje, a popis se samo vidi. Promjena nakon koje mreža ne bi imala
+nijednog trajnog globalnog administratora ne može se potvrditi (dužnost s
+rokom ne broji se). Izmjena prava napravljena na računalu s
 ključem mreže ne čeka potvrdu ni na jednom računalu. Računalo koje još
 nije u mreži odlučuje samo za sebe (Odluke (30. 10. 2026.)).
 

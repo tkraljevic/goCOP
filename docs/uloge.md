@@ -137,7 +137,8 @@ učiniti stalnom. Nitko ne dodjeljuje dužnost sam sebi: vlastitu dužnost
 daje, mijenja i opoziva viša razina. Rukovoditelja obrane izvođača i
 zamjenika daju samo uprava sektora i globalni administrator.
 
-Dužnosti su stalne dok ih uprava ne izmijeni ili opozove. Iznimke su
+Dužnosti su stalne dok ih uprava ne izmijeni ili opozove. Dužnost vrijedi i
+kad je račun koji ju je dodijelio poslije obrisan. Iznimke su
 dužnost s upisanim rokom, kao kod dežurnog operatera, i privremeno
 imenovanje, kad za obranu nedostaje ljudi. Privremeno imenovanje prestaje
 kad na njegovim dionicama, odnosno u branjenom području, prestane obrana
@@ -260,7 +261,9 @@ razine 1, i to samo kad im to pravo nije privremeno. Kad se to pravo ili
 dužnost uprave organizacije promijeni na računalu bez ključa mreže, na tom
 računalu vrijedi odmah, a na ostalima tek kad je globalni administrator
 potvrdi na računalu koje drži ključ mreže, na stranici Stanje razmjene.
-Promjena napravljena na računalu s ključem mreže ne čeka potvrdu.
+Promjena napravljena na računalu s ključem mreže ne čeka potvrdu. Promjena
+nakon koje mreža ne bi imala nijednog trajnog globalnog administratora ne
+može se potvrditi (dužnost s rokom ne broji se).
 Neka mreža ima barem dva globalna administratora. Kad jedan zaboravi
 lozinku, drugi mu je poništi.
 

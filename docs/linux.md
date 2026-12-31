@@ -507,7 +507,10 @@ Uz ikonu u traci isto se radi iz njezina izbornika, *Nadogradi na …*
 
 Napomene:
 
-- Stalni čvor ažurira se prvi, pa ostali (redoslijed je u INSTALACIJA.md).
+- Redoslijed ažuriranja ovisi o izdanju: za 0.0.101-alfa prvo se nadograđuje
+  računalo s ključem mreže, a ostala isti dan, a dotad se ne mijenjaju
+  djelatnici i dužnosti (vidi [popis izmjena](../CHANGELOG.md) i
+  [INSTALACIJA.md](INSTALACIJA.md)).
 - Program pri pokretanju sam prilagodi bazu novom izdanju, pa starije
   izdanje s takvom bazom možda neće raditi kako treba. Iz ikone u traci
   starije izdanje postavlja se samo kad ga dopusti globalni administrator

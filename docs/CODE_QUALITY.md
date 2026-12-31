@@ -50,7 +50,7 @@ najsloženijih funkcija:
 | funkcije iznad granice u dijelovima o kojima ovisi obrana | 559 | 275 | 251 |
 
 Cilj od 85 % za cijeli kod je dostignut. Referentno mjerenje, s kojim
-provjera uspoređuje svaku izmjenu, i dalje je od 20. 10. 2026.
+provjera uspoređuje svaku izmjenu, je od 9. 12. 2026.
 
 Izmjereno je 13.512 funkcija, od toga 4.315 u dijelovima o kojima ovisi
 obrana. Gotovo četiri od pet funkcija imaju pet ili manje putova, a
