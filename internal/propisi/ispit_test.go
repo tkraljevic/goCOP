@@ -703,11 +703,11 @@ func (u *usporedbaIspita) provjeri(t *testing.T) {
 	mijenja := map[models.IzdanjeNN][]string{}
 	for _, o := range u.oznake {
 		sd, sn, st := u.stanjaClanka(o)
-		on, oo := UsporediDio(sd)
-		on2, oo2 := UsporediDio(sd)
-		if !reflect.DeepEqual(on, on2) || !reflect.DeepEqual(oo, oo2) {
+		got := UsporediDio(sd)
+		if !reflect.DeepEqual(got, UsporediDio(sd)) {
 			t.Errorf("%s: druga usporedba je drukčija", o)
 		}
+		on, oo := got.Naslov, got.Tekst
 		if len(oo) == 1 && oo[0].Vrsta == OdsjecakBrisan {
 			brisani = append(brisani, o)
 			continue

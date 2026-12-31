@@ -79,15 +79,6 @@ func TestUredjivacGreske(t *testing.T) {
 	}
 }
 
-func TestRazineRedaka(t *testing.T) {
-	retci := []string{"(1) Nasip čuvaju:", "– danju", "– noću", "(2) Čuvari su:", "1. vodočuvar", "– na nasipu", "a) ophodar",
-		"– noću", "2. strojar", "b) pomoćnik", "ako nije drukčije određeno.", "a) slovo odmah ispod rečenice"}
-	want := []int{0, 1, 1, 0, 1, 2, 2, 3, 1, 2, 0, 1}
-	if got := RazineRedaka(retci); !reflect.DeepEqual(got, want) {
-		t.Fatalf("razine %v, a treba %v", got, want)
-	}
-}
-
 // Rečenica iza nabrajanja točke u uređivaču je redak bez uvlake iza točaka
 // te točke, a iz redaka se vraća na istu točku
 func TestUredjivacNastavakTocke(t *testing.T) {

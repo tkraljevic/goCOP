@@ -441,3 +441,50 @@ func TestPromjeneNaslovaITekstaOdvojeno(t *testing.T) {
 		})
 	}
 }
+
+// U prikazu promjena točka „1.” pod podstavkom ima razinu 2 (a ne 1),
+// njezina podtočka razinu 3, a retci tablice koji počinju s „1.”, „a)” ili
+// „–” ostaju na razini 0 umjesto da budu uvučeni kao nabrajanje.
+func TestRazinePromjenaIzPodjele(t *testing.T) {
+	prije := models.DioPropisa{
+		Oznaka: "prilog-1", Vrsta: models.DioPrilog, Broj: "1.",
+		Stavci: []models.StavakPropisa{
+			{Oznaka: "(1)", Tekst: "Sektor obuhvaća:", Tocke: []models.TockaPropisa{
+				{Vrsta: models.TockaPodstavak, Tekst: "mali sliv koji obuhvaća:", Tocke: []models.TockaPropisa{
+					{Vrsta: models.TockaBroj, Oznaka: "1.", Tekst: "Probnu županiju:", Tocke: []models.TockaPropisa{
+						{Vrsta: models.TockaPodbroj, Oznaka: "1.1.", Tekst: "grad Primjerovo"},
+					}},
+				}},
+			}},
+			{Tablica: &models.TablicaPropisa{Retci: [][]models.CelijaTablice{
+				{{Tekst: "Red"}, {Tekst: "Naziv"}},
+				{{Tekst: "1."}, {Tekst: "Nasip A"}},
+				{{Tekst: "a)"}, {Tekst: "Voda B"}},
+				{{Tekst: "–"}, {Tekst: "Sliv C"}},
+			}}},
+		},
+	}
+	poslije := prije
+	poslije.Stavci = append([]models.StavakPropisa(nil), prije.Stavci...)
+	poslije.Stavci[1].Tablica = &models.TablicaPropisa{Retci: [][]models.CelijaTablice{
+		{{Tekst: "Red"}, {Tekst: "Naziv"}},
+		{{Tekst: "1."}, {Tekst: "Nasip A novi"}},
+		{{Tekst: "a)"}, {Tekst: "Voda B"}},
+		{{Tekst: "–"}, {Tekst: "Sliv C"}},
+	}}
+	pd := promjeneDijela([]propisi.StanjeDijela{{Dio: &prije}, {Izmjena: nnIzmjene, Dio: &poslije}}, map[models.IzdanjeNN]int{nnIzmjene: 1})
+	zeli := []int{0, 1, 2, 3, 0, 0, 0, 0}
+	var got []int
+	for _, r := range pd.Retci {
+		got = append(got, r.Razina)
+	}
+	if len(got) != len(zeli) {
+		t.Fatalf("broj redaka %d (%v), želi %d (%v)", len(got), got, len(zeli), zeli)
+	}
+	for i := range zeli {
+		if got[i] != zeli[i] {
+			t.Errorf("razine %v, želi %v", got, zeli)
+			break
+		}
+	}
+}

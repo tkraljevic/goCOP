@@ -255,33 +255,46 @@ func TestUsporediDio(t *testing.T) {
 		"[-(2) Čuvar nosi prsluk.\n|7>9](2) Čuvar nasipa [-piše|7]{+predaje|7} izvješće:\n" +
 		"1. o stanju nasipa\n2. o vodostaju, i to:\n2.1. ujutro\n2.2. navečer\n3. o kvarovima.\nIzvješće ima jednu stranicu.\n" +
 		"([-3|7]{+4|7}) Izvješće se predaje rukovoditelju u roku od [-9|7]{+15|7} dana.\n([-4|7]{+5|7}) Kazna je od 100,00 do 500,00 kuna."
-	if naslov, tekst := UsporediDio(stanja("clanak-3")); ispisOdsjecaka(naslov) != "Dužnosti čuvara" || ispisOdsjecaka(tekst) != zeli3 {
-		t.Errorf("članak 3:\n naslov %q\n got %q\nželi %q", ispisOdsjecaka(naslov), ispisOdsjecaka(tekst), zeli3)
+	if u := UsporediDio(stanja("clanak-3")); ispisOdsjecaka(u.Naslov) != "Dužnosti čuvara" || ispisOdsjecaka(u.Tekst) != zeli3 {
+		t.Errorf("članak 3:\n naslov %q\n got %q\nželi %q", ispisOdsjecaka(u.Naslov), ispisOdsjecaka(u.Tekst), zeli3)
 	}
 	// Samo NN 7: novi stavak je cijeli redak ispred dosadašnjeg stavka 2.
-	if _, tekst := UsporediDio(stanja("clanak-3")[:2]); !strings.Contains(ispisOdsjecaka(tekst), "noću.\n{+(2) Čuvar nosi prsluk.\n|7}(2) Čuvar nasipa [-piše|7]{+predaje|7}") {
-		t.Errorf("članak 3 nakon NN 7: %q", ispisOdsjecaka(tekst))
+	if u := UsporediDio(stanja("clanak-3")[:2]); !strings.Contains(ispisOdsjecaka(u.Tekst), "noću.\n{+(2) Čuvar nosi prsluk.\n|7}(2) Čuvar nasipa [-piše|7]{+predaje|7}") {
+		t.Errorf("članak 3 nakon NN 7: %q", ispisOdsjecaka(u.Tekst))
 	}
-	if naslov, tekst := UsporediDio(stanja("clanak-4")); naslov != nil || ispisOdsjecaka(tekst) != "<brisan NN 9/05|9>" {
-		t.Errorf("članak 4: %+v %q", naslov, ispisOdsjecaka(tekst))
+	if u := UsporediDio(stanja("clanak-4")); u.Naslov != nil || ispisOdsjecaka(u.Tekst) != "<brisan NN 9/05|9>" {
+		t.Errorf("članak 4: %+v", u)
 	}
-	if naslov, tekst := UsporediDio(stanja("clanak-1")); ispisOdsjecaka(naslov) != "Predmet zakona" || ispisOdsjecaka(tekst) != svedenoIzvorno(osnova, "clanak-1") {
-		t.Errorf("članak 1: %q %q", ispisOdsjecaka(naslov), ispisOdsjecaka(tekst))
+	if u := UsporediDio(stanja("clanak-1")); ispisOdsjecaka(u.Naslov) != "Predmet zakona" || ispisOdsjecaka(u.Tekst) != svedenoIzvorno(osnova, "clanak-1") {
+		t.Errorf("članak 1: %q %q", ispisOdsjecaka(u.Naslov), ispisOdsjecaka(u.Tekst))
 	}
 
 	// Dio brisan u srednjem stanju ostaje brisan iz te izmjene; dio koji je
 	// dodala izmjena sav je dodan; dijela kojeg nigdje nema nema ni u
 	// usporedbi.
 	d4 := dio(osnova.Dijelovi, "clanak-4")
-	if _, tekst := UsporediDio([]StanjeDijela{{Dio: d4}, {Izmjena: nnA}, {Izmjena: nnB}}); ispisOdsjecaka(tekst) != "<brisan NN 7/03|7>" {
-		t.Errorf("brisan u NN 7: %q", ispisOdsjecaka(tekst))
+	if u := UsporediDio([]StanjeDijela{{Dio: d4}, {Izmjena: nnA}, {Izmjena: nnB}}); ispisOdsjecaka(u.Tekst) != "<brisan NN 7/03|7>" {
+		t.Errorf("brisan u NN 7: %q", ispisOdsjecaka(u.Tekst))
 	}
-	if naslov, tekst := UsporediDio([]StanjeDijela{{}, {Izmjena: nnA, Dio: d4}}); ispisOdsjecaka(naslov) != "{+Nadzor|7}" || ispisOdsjecaka(tekst) != "{+Nadzor provodi rukovoditelj obrane.|7}" {
-		t.Errorf("dodan u NN 7: %q / %q", ispisOdsjecaka(naslov), ispisOdsjecaka(tekst))
+	if u := UsporediDio([]StanjeDijela{{}, {Izmjena: nnA, Dio: d4}}); ispisOdsjecaka(u.Naslov) != "{+Nadzor|7}" || ispisOdsjecaka(u.Tekst) != "{+Nadzor provodi rukovoditelj obrane.|7}" {
+		t.Errorf("dodan u NN 7: %q / %q", ispisOdsjecaka(u.Naslov), ispisOdsjecaka(u.Tekst))
 	}
-	if nn, oo := UsporediDio([]StanjeDijela{{}, {Izmjena: nnA}}); nn != nil || oo != nil {
-		t.Errorf("dijela nema: %+v %+v", nn, oo)
+	if u := UsporediDio([]StanjeDijela{{}, {Izmjena: nnA}}); u.Naslov != nil || u.Tekst != nil || u.Razine != nil {
+		t.Errorf("dijela nema: %+v", u)
 	}
+	if u := UsporediDio(nil); u.Naslov != nil || u.Tekst != nil || u.Razine != nil {
+		t.Errorf("prazna stanja: %+v", u)
+	}
+}
+
+// tekstZaUsporedbu spaja retke iz redciZaUsporedbu u jedan tekst za testove.
+func tekstZaUsporedbu(d models.DioPropisa) string {
+	rr := redciZaUsporedbu(d)
+	out := make([]string, len(rr))
+	for i, r := range rr {
+		out[i] = r.tekst
+	}
+	return strings.Join(out, "\n")
 }
 
 func svedenoIzvorno(p *models.Propis, oznaka string) string {
@@ -303,5 +316,53 @@ func TestTekstZaUsporedbu(t *testing.T) {
 	const zeli = "(1) Obrazac ima stupce:\na) postaja\nime\nObrazac se predaje.\nPostaja | | 7 m\nOsijek"
 	if got := tekstZaUsporedbu(d); got != zeli {
 		t.Errorf("got %q, želi %q", got, zeli)
+	}
+}
+
+// Razine redaka u usporedbi dolaze iz same podjele dijela: točka „1.” pod
+// podstavkom ima razinu 2, njezina podtočka razinu 3, retci tablice imaju
+// razinu 0 i kad počinju s „1.” ili „–”, a izbrisani redak zadržava svoju
+// staru razinu.
+func TestRazineUsporedbeIzPodjele(t *testing.T) {
+	prije := models.DioPropisa{Stavci: []models.StavakPropisa{
+		{Oznaka: "(1)", Tekst: "Područje:", Tocke: []models.TockaPropisa{
+			{Vrsta: models.TockaPodstavak, Tekst: "sliv A:", Tocke: []models.TockaPropisa{
+				{Vrsta: models.TockaBroj, Oznaka: "1.", Tekst: "prva županija", Tocke: []models.TockaPropisa{
+					{Vrsta: models.TockaPodbroj, Oznaka: "1.1.", Tekst: "grad Primjerovo"},
+				}},
+				{Vrsta: models.TockaBroj, Oznaka: "2.", Tekst: "brisana općina"},
+			}},
+		}},
+		{Tablica: &models.TablicaPropisa{Retci: [][]models.CelijaTablice{
+			{{Tekst: "1."}, {Tekst: "Nasip"}},
+			{{Tekst: "–"}, {Tekst: "Kanal"}},
+		}}},
+	}}
+	poslije := models.DioPropisa{Stavci: []models.StavakPropisa{
+		{Oznaka: "(1)", Tekst: "Područje:", Tocke: []models.TockaPropisa{
+			{Vrsta: models.TockaPodstavak, Tekst: "sliv A:", Tocke: []models.TockaPropisa{
+				{Vrsta: models.TockaBroj, Oznaka: "1.", Tekst: "prva županija", Tocke: []models.TockaPropisa{
+					{Vrsta: models.TockaPodbroj, Oznaka: "1.1.", Tekst: "grad Primjerovo"},
+				}},
+			}},
+		}},
+		{Tablica: &models.TablicaPropisa{Retci: [][]models.CelijaTablice{
+			{{Tekst: "1."}, {Tekst: "Nasip"}},
+			{{Tekst: "–"}, {Tekst: "Kanal"}},
+		}}},
+	}}
+	u := UsporediDio([]StanjeDijela{{Dio: &prije}, {Izmjena: nnA, Dio: &poslije}})
+	// retci: (1) Područje: (0), – sliv A: (1), 1. prva županija (2),
+	// 1.1. grad Primjerovo (3), brisana 2. brisana općina (2), 1. | Nasip (0), – | Kanal (0)
+	zeli := []int{0, 1, 2, 3, 2, 0, 0}
+	if !reflect.DeepEqual(u.Razine, zeli) {
+		t.Errorf("razine %v, želi %v\ntekst: %q", u.Razine, zeli, ispisOdsjecaka(u.Tekst))
+	}
+	// prazan redak u rastaviRedaka i razinaRetka preskače se bez panike
+	if rr := rastaviRedaka([]redakZaUsporedbu{{razina: 1, tekst: "  "}, {razina: 2, tekst: "tekst"}}, 0); len(rr) != 1 || rr[0].razina != 2 {
+		t.Errorf("rastaviRedaka: %+v", rr)
+	}
+	if raz, ok := razinaRetka([]rijec{{tekst: " "}}); ok || raz != 0 {
+		t.Errorf("prazan redak: %d %v", raz, ok)
 	}
 }

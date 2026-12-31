@@ -269,27 +269,3 @@ func tockeIspod(redovi []redakUredjivaca, i, roditelj int) ([]models.TockaPropis
 	}
 	return out, i
 }
-
-// RazineRedaka su razine redaka teksta za usporedbu (0 stavak i rečenica,
-// 1… točka nabrajanja). Retci nemaju uvlake, pa se razina točke čita iz
-// retka iznad: slovo ili podbroj ispod brojčane točke je druga razina, a
-// odmah ispod stavka prva; podstavak je razinu ispod zadnje točke.
-func RazineRedaka(retci []string) []int {
-	out := make([]int, len(retci))
-	zadnja := 0 // razina zadnje točke s oznakom u stavku
-	for i, r := range retci {
-		red := procitajRedak(ocisti(r), 0)
-		switch {
-		case red.razina == 0:
-			zadnja = 0
-		case red.tocka.Vrsta == models.TockaPodstavak:
-			out[i] = min(zadnja+1, 3)
-		case red.razina == 1:
-			out[i], zadnja = 1, 1
-		default:
-			out[i] = min(zadnja+1, 2)
-			zadnja = out[i]
-		}
-	}
-	return out
-}
