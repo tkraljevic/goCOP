@@ -198,3 +198,24 @@ func TestPretragaRijecUNaslovuClanka(t *testing.T) {
 		t.Errorf("„prava” u naslovu pogurala je članak ispred ovlaštenja: %s", pp[0].Adresa)
 	}
 }
+
+// Pretraga po oznaci priloga („Prilog III.a”, „Prilog III. a”, „Prilog 1”)
+// vraća taj prilog kao izravan pogodak.
+func TestPretragaPrilogaPoOznaci(t *testing.T) {
+	s, repo, _ := servisPropisa(t)
+	p := &models.Propis{
+		ID: "nn-2026-14-1", Adresa: "pravilnik-s-prilogom", Naziv: "Pravilnik o prilozima",
+		NN: models.IzdanjeNN{Godina: 2026, Broj: 14, Akt: 1}, DatumObjave: "2026-04-01",
+		Dijelovi: []models.DioPropisa{
+			{Oznaka: "clanak-1", Vrsta: models.DioClanak, Broj: "1.", Stavci: []models.StavakPropisa{{Tekst: "Tekst."}}},
+			{Oznaka: "prilog-iiia", Vrsta: models.DioPrilog, Broj: "III.a", Naslov: "OBRAZAC", Stavci: []models.StavakPropisa{{Tekst: "Podaci."}}},
+		},
+	}
+	spremiPropise(t, repo, p)
+	for _, upit := range []string{"Prilog III.a", "Prilog III. a", "Prilog IIIa", "pril. iii.a."} {
+		rez, err := s.Trazi(context.Background(), upit, "")
+		if err != nil || rez.Izravno == nil || rez.Izravno.Adresa != "/propisi/pravilnik-s-prilogom/prilog-iiia" {
+			t.Errorf("%q: izravno %+v, err %v", upit, rez.Izravno, err)
+		}
+	}
+}

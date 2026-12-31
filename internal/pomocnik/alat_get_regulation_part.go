@@ -177,8 +177,8 @@ func oznakaDijela(dijelovi []models.DioPropisa, upit string) (string, error) {
 	if ima(upit) {
 		return upit, nil
 	}
-	if u := propisi.RastaviUpit(upit); u.Tocka+u.Clanak != "" && ima(u.Tocka+u.Clanak) {
-		return u.Tocka + u.Clanak, nil
+	if o := propisi.RastaviUpit(upit).Oznaka(); o != "" && ima(o) {
+		return o, nil
 	}
 	q := strings.TrimSuffix(svediNaziv(upit), ".")
 	for _, d := range dijelovi {
