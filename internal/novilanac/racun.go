@@ -3,7 +3,9 @@ package novilanac
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -44,25 +46,9 @@ func (r *Racun) Izracunaj(ctx context.Context, sada int64, oborine *prognoza.Obo
 	if err != nil || p == nil {
 		return nil, err
 	}
-	r.arhiva.provjeri(pocetakPovijesti(sada, p))
-	nizovi, err := r.arhiva.nizovi(ctx, r.citac, p, sada)
+	kisa, u, err := r.ulaz(ctx, p, sada, oborine)
 	if err != nil {
 		return nil, err
-	}
-	kisa, err := r.arhiva.kisa(oborine, p, sada)
-	if err != nil {
-		return nil, err
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	zamjene, err := popuni(p.Zamjena, zamjena.Ulaz{Sat: int(sada), Nizovi: nizovi})
-	if err != nil {
-		return nil, fmt.Errorf("zamjene: %w", err)
-	}
-	u := odziv.Ulaz{Sat: int(sada), Nizovi: nizovi, Kisa: kisa.prognoza, ProsjecnoTlo: len(kisa.bezT) > 0, Zamjene: zamjene, Krivulje: r.arhiva.krivulje()}
-	for ime, y := range kisa.nizovi {
-		u.Nizovi[ime] = y
 	}
 	ishodi, err := p.Lanac.Racunaj(u)
 	if err != nil {
@@ -73,6 +59,25 @@ func (r *Racun) Izracunaj(ctx context.Context, sada int64, oborine *prognoza.Obo
 		o.Napomena = "nema temperature za sliv " + strings.Join(kisa.bezT, ", ") + ": snijeg je uzet kao kiša, a vlaga tla kao prosječna"
 	}
 	return o, nil
+}
+
+// ulaz skupi mjerenja i kišu do sata sada i popuni letve koje šute.
+func (r *Racun) ulaz(ctx context.Context, p *Parametri, sada int64, oborine *prognoza.OborinskiIzvor) (*kisaRacuna, odziv.Ulaz, error) {
+	r.arhiva.provjeri(pocetakPovijesti(sada, p))
+	nizovi, err := r.arhiva.nizovi(ctx, r.citac, p, sada)
+	if err != nil {
+		return nil, odziv.Ulaz{}, err
+	}
+	kisa, err := r.arhiva.kisa(oborine, p, sada)
+	if err = errors.Join(err, ctx.Err()); err != nil {
+		return nil, odziv.Ulaz{}, err
+	}
+	zamjene, err := popuni(p.Zamjena, zamjena.Ulaz{Sat: int(sada), Nizovi: nizovi})
+	if err != nil {
+		return nil, odziv.Ulaz{}, fmt.Errorf("zamjene: %w", err)
+	}
+	maps.Copy(nizovi, kisa.nizovi)
+	return kisa, odziv.Ulaz{Sat: int(sada), Nizovi: nizovi, Kisa: kisa.prognoza, ProsjecnoTlo: len(kisa.bezT) > 0, Zamjene: zamjene, Krivulje: r.arhiva.krivulje()}, nil
 }
 
 // krivulje su krivulje svih pročitanih letava.

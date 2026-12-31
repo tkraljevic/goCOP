@@ -106,6 +106,16 @@ func TestIzdanjeNeUspije(t *testing.T) {
 	if _, err := Novi(mapa, mirnaRijeka(), arhiva).Izracunaj(prekinut, satProbe, probnaKisa()); !errors.Is(err, context.Canceled) {
 		t.Errorf("prekinut račun: %v", err)
 	}
+	uzKisu, prekini := context.WithCancel(context.Background())
+	kisa := probnaKisa()
+	satne := kisa.Satne
+	kisa.Satne = func(od, do int64) (map[string]map[int64]float64, error) {
+		prekini()
+		return satne(od, do)
+	}
+	if _, err := Novi(mapa, mirnaRijeka(), arhiva).Izracunaj(uzKisu, satProbe, kisa); !errors.Is(err, context.Canceled) {
+		t.Errorf("račun prekinut uz čitanje kiše: %v", err)
+	}
 	izvrsi(t, arhiva, `DROP TABLE spoj`)
 	if _, err := Novi(mapa, mirnaRijeka(), arhiva).Izracunaj(context.Background(), satProbe, probnaKisa()); err == nil {
 		t.Error("bez arhive se ne smije računati")

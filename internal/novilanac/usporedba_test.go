@@ -83,6 +83,14 @@ func TestUsporedbaStareINovePrognoze(t *testing.T) {
 	}
 }
 
+func TestDopusteno(t *testing.T) {
+	for dan, treba := range []float64{1: 10, 2: 10, 3: 20, 4: 20, 5: 30, 6: 30} {
+		if dan > 0 && Dopusteno(dan) != treba {
+			t.Errorf("%d. dan: %v cm, a treba %v", dan, Dopusteno(dan), treba)
+		}
+	}
+}
+
 func TestUsporedbaSamoOnogaStoDanNemaJos(t *testing.T) {
 	dnevnik := uhvatiDnevnik(t)
 	proba, prognoze, citac := prognozeZaUsporedbu(t)

@@ -60,6 +60,10 @@ func TestSatniIzArhive(t *testing.T) {
 	if len(sati) != 2 || sati[100] != 2 || sati[101] != 3 {
 		t.Errorf("sati: %v", sati)
 	}
+	izvrsi(t, db, `INSERT INTO spoj VALUES ('gornja', 'protok', 'satni', 100*3600, 'nije broj')`)
+	if _, err := SatniIzArhive(context.Background(), db, "gornja", "protok", 100); !errors.Is(err, ErrArhiva) {
+		t.Errorf("vrijednost koja nije broj: %v", err)
+	}
 	db.Close()
 	if _, err := SatniIzArhive(context.Background(), db, "gornja", "vodostaj", 100); !errors.Is(err, ErrArhiva) {
 		t.Errorf("greška: %v", err)

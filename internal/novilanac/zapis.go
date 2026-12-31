@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 
 	gocopdb "gocop/internal/db"
@@ -69,7 +70,8 @@ var tablice = []string{"izdanja", "letve", "vrijednosti", "kisa"}
 
 // OtvoriBazu otvara bazu probnih izdanja i složi je ako je nema.
 func OtvoriBazu(put string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", gocopdb.ZaPisanje(put, "_pragma=journal_mode(WAL)"))
+	adresa := gocopdb.ZaPisanje(put, "_pragma=journal_mode(WAL)")
+	db, err := sql.Open("sqlite", adresa)
 	if err != nil {
 		return nil, err
 	}
@@ -148,12 +150,8 @@ func (z *zapis) letve(iz *Izdanje) {
 
 // uProtoku kaže računa li se letva u protoku.
 func (p *Parametri) uProtoku(letva string) bool {
-	for _, n := range p.nizovi {
-		if n.ime == letva {
-			return n.protok
-		}
-	}
-	return false
+	i := slices.IndexFunc(p.nizovi, func(n niz) bool { return n.ime == letva })
+	return i >= 0 && p.nizovi[i].protok
 }
 
 // milimetri je y[h] iz centimetara, a NULL kad vrijednosti nema.
