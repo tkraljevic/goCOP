@@ -78,11 +78,12 @@ func (s *sutnja) popuni(t int) {
 			continue
 		}
 		if !math.IsNaN(s.zamjena(i, t)) {
-			s.nastavi(i, t)
+			s.nastavi(i, t-1)
+			s.upisi(t, s.pogreska(i, t-s.zadnje))
 			return
 		}
-		if s.r.kasni(&s.l.Zamjene[i], t) {
-			s.dokKasni(i, t)
+		if u := s.r.stiglo(&s.l.Zamjene[i], t); u > s.zadnje && !math.IsNaN(s.o.Vrijednosti[u]) {
+			s.dokKasni(i, u, t)
 			return
 		}
 	}
@@ -91,62 +92,69 @@ func (s *sutnja) popuni(t int) {
 
 // smije kaže griješi li i-ta zamjena poslije toliko sati manje nego da se
 // vrijednost ostavi, i je li joj odmak poznat. Zamjena za nuždu smije samo dok
-// nijedna druga ne postoji.
+// nijedna druga ne može dati broj, ni sada ni kad stignu mjerenja koja kasne.
 func (s *sutnja) smije(i, t, sati int) bool {
 	z, trajanja := &s.l.Zamjene[i], s.r.a.p.TrajanjaSat
 	if math.IsNaN(s.odmaci[i].dan) || poTrajanju(trajanja, z.Pogreska, sati) >= poTrajanju(trajanja, s.l.Zadrzano, sati) {
 		return false
 	}
-	return !z.ZaNuzdu || !slices.ContainsFunc(s.l.Zamjene, func(d Zamjena) bool { return !d.ZaNuzdu && s.r.postoji(&d, t) })
+	return !z.ZaNuzdu || !s.imaRedovne(t)
 }
 
-// nastavi popunjava sat t i-tom zamjenom. Kad je do prethodnog sata popunjavala
-// druga, nova nastavlja od njezine vrijednosti, pa ni tada nema skoka.
-func (s *sutnja) nastavi(i, t int) {
-	if s.spoj.zamjena != i {
-		s.spoj = s.odZadnjegMjerenja(i)
-		if e := s.zamjena(i, t-1) - s.o.Vrijednosti[t-1]; !math.IsNaN(e) {
-			s.spoj = spoj{zamjena: i, od: t - 1, odmak: e}
+func (s *sutnja) imaRedovne(t int) bool {
+	for i := range s.l.Zamjene {
+		z := &s.l.Zamjene[i]
+		if !z.ZaNuzdu && !math.IsNaN(s.odmaci[i].dan) && (!math.IsNaN(s.zamjena(i, t)) || s.r.stiglo(z, t) >= 0) {
+			return true
 		}
 	}
-	s.upisi(s.spoj, t, s.pogreska(i, t-s.zadnje))
+	return false
 }
 
-func (s *sutnja) odZadnjegMjerenja(i int) spoj {
-	return spoj{zamjena: i, od: s.zadnje, odmak: s.odmaci[i].zadnji}
+// nastavi određuje odakle i-ta zamjena nastavlja u satu t. Kad je prije nje
+// popunjavala druga, nastavlja od popunjenog niza u satu prije, pa skoka nema.
+// Ako tada nije mjerila, nego se tek vratila, nastavlja od zadnjeg mjerenja
+// letve. Niz se pritom može pomaknuti, i to na točnije: razlika je ono za što se
+// prethodna u međuvremenu razišla s rijekom.
+func (s *sutnja) nastavi(i, prije int) {
+	if s.spoj.zamjena == i {
+		return
+	}
+	s.spoj = spoj{zamjena: i, od: s.zadnje, odmak: s.odmaci[i].zadnji}
+	if e := s.zamjena(i, prije) - s.o.Vrijednosti[prije]; !math.IsNaN(e) {
+		s.spoj = spoj{zamjena: i, od: prije, odmak: e}
+	}
 }
 
 func (s *sutnja) pogreska(i, sati int) float64 {
 	return poTrajanju(s.r.a.p.TrajanjaSat, s.l.Zamjene[i].Pogreska, sati)
 }
 
-func (s *sutnja) upisi(k spoj, t int, pogreska float64) {
+// upisi popunjava sat t zamjenom iz spoja.
+func (s *sutnja) upisi(t int, pogreska float64) {
+	k := s.spoj
 	dan := s.odmaci[k.zamjena].dan
 	ostaje := dan + (k.odmak-dan)*math.Pow(s.r.a.p.Prigusenje, float64(t-k.od))
 	s.o.Vrijednosti[t], s.o.Pogreska[t], s.o.Izvor[t] = s.zamjena(k.zamjena, t)-ostaje, pogreska, s.l.Zamjene[k.zamjena].Naziv
 }
 
-// dokKasni popunjava sat za koji i-ta zamjena obično još nije stigla. Od zadnjeg
-// sata koji je stigao nastavlja se prvom zamjenom koja je za tih sat ili dva
-// točnija od toga da se vrijednost ostavi. Kad takve nema, sat ostaje prazan.
-func (s *sutnja) dokKasni(i, t int) {
-	stiglo := s.r.n - 1 - s.r.kasniSat(&s.l.Zamjene[i])
-	if stiglo <= s.zadnje || math.IsNaN(s.o.Vrijednosti[stiglo]) {
-		for j := range s.l.Zamjene {
-			if s.smije(j, t, t-s.zadnje) && !math.IsNaN(s.zamjena(j, t)) {
-				s.upisi(s.odZadnjegMjerenja(j), t, s.pogreska(j, t-s.zadnje))
-				return
-			}
-		}
-		return
+// dokKasni popunjava sat t za koji i-ta zamjena još nije stigla. Od zadnjeg sata
+// koji je stigao nastavlja se prvom zamjenom koja je za tih nekoliko sati točnija
+// od toga da se vrijednost ostavi. Kad takve nema, sat ostaje prazan. Takav sat
+// nije točniji nego da je i-ta zamjena stigla.
+func (s *sutnja) dokKasni(i, stiglo, t int) {
+	prije := t - 1
+	for math.IsNaN(s.o.Vrijednosti[prije]) {
+		prije--
 	}
 	for j := range s.l.Zamjene {
-		e := s.zamjena(j, stiglo) - s.o.Vrijednosti[stiglo]
-		if s.smije(j, t, t-stiglo) && !math.IsNaN(e) && !math.IsNaN(s.zamjena(j, t)) {
-			s.upisi(spoj{zamjena: j, od: stiglo, odmak: e}, t, math.Hypot(s.o.Pogreska[stiglo], s.pogreska(j, t-stiglo)))
+		if s.smije(j, t, t-stiglo) && !math.IsNaN(s.zamjena(j, t)) && (s.spoj.zamjena == j || !math.IsNaN(s.zamjena(j, prije))) {
+			s.nastavi(j, prije)
+			s.upisi(t, max(math.Hypot(s.o.Pogreska[stiglo], s.pogreska(j, t-stiglo)), s.pogreska(i, t-s.zadnje)))
 			return
 		}
 	}
+	s.spoj.zamjena = -1
 }
 
 // poTrajanju je pogreška poslije toliko sati: između zapisanih trajanja pravac,

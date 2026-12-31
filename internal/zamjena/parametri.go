@@ -43,7 +43,8 @@ type Parametri struct {
 // Niz je satni niz koji adapter čita. KasniSat kaže koliko zadnjih sati u satu
 // izdanja obično još nije stiglo iako letva mjeri. Uz NulaJeRupa točna nula nije
 // mjerenje, a uz NajnizaRazina nije ni ono ispod nje: letva u rukavcu pri niskoj
-// vodi ostane na suhom i više ne prati rijeku.
+// vodi ostane na suhom i više ne prati rijeku. Iz nje se opet zamjenjuje tek kad
+// je dan iznad te razine.
 type Niz struct {
 	Ime           string   `json:"ime"`
 	KasniSat      int      `json:"kasni_h,omitempty"`
@@ -61,7 +62,7 @@ type Letva struct {
 
 // Zamjena računa letvu iz drugih letava, krivuljom ili padom vode. Naziv se
 // ispisuje uz popunjene sate. ZaNuzdu znači da se uzima samo u satu u kojem
-// nijedna druga zamjena te letve ne mjeri.
+// nijedna druga zamjena te letve ne može dati broj.
 type Zamjena struct {
 	Naziv    string    `json:"naziv"`
 	ZaNuzdu  bool      `json:"za_nuzdu,omitempty"`

@@ -28,6 +28,35 @@ func TestUstaljeniPadZadovoljavaJednadzbu(t *testing.T) {
 	}
 }
 
+// Pad i dubina ovise jedno o drugom, a ni najneobičniji ulaz ne smije dati pad
+// koji uz svoju dubinu ne izlazi.
+func TestPadSeUvijekSmiri(t *testing.T) {
+	strm := probniPad()
+	strm.EksponentDubine, strm.Dno, strm.NajmanjaDubina, strm.Mnozitelj = 4, 0, 10, 1e6
+	for _, x := range []struct {
+		p              *Pad
+		razina, protok float64
+	}{{probniPad(), -1000, 5000}, {strm, 0, 100}, {probniPad(), 200, 1e-12}, {probniPad(), 200, 1e20}, {probniPad(), 1500, 9000}} {
+		pad, poProtoku, poRazini := x.p.ustaljen(x.razina, x.protok)
+		treba := x.p.Mnozitelj * math.Pow(x.protok, x.p.EksponentProtoka) / math.Pow(x.p.dubina(x.razina, pad), x.p.EksponentDubine)
+		if !(math.Abs(pad/treba-1) < 1e-9) || !(poProtoku > 0) || !(poRazini > -1 && poRazini <= 1) {
+			t.Errorf("razina %g, protok %g: pad %g, a uz svoju dubinu %g; po protoku %g, po razini %g", x.razina, x.protok, pad, treba, poProtoku, poRazini)
+		}
+	}
+}
+
+func TestPadBezKonacnogBroja(t *testing.T) {
+	p := sPadom()
+	p.Letve[0].Zamjene = p.Letve[0].Zamjene[3:]
+	p.Letve[0].Zamjene[0].Pad.NajmanjaDubina, p.Letve[0].Zamjene[0].Pad.Dno = 1e-200, 0
+	u := mirna(40)
+	u.Nizovi["dotok"], u.Nizovi["donja"] = jednaki(40, 300), jednaki(40, -100)
+	brisi(u, "srednja", 30, 40)
+	if o := srednja(t, p, u); !math.IsNaN(o.Vrijednosti[39]) || o.Izvor[39] != "" {
+		t.Errorf("%v iz %q", o.Vrijednosti[39], o.Izvor[39])
+	}
+}
+
 func TestVisaNizvodnaVodaSmanjujePad(t *testing.T) {
 	p := probniPad()
 	niska, _, _ := p.ustaljen(100, 500)

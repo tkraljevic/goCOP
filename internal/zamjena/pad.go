@@ -7,8 +7,7 @@ import (
 
 const (
 	promjenaSati = 12  // razmak u kojem se gleda promjena nizvodne razine
-	koraka       = 40  // pad i dubina ovise jedno o drugom, pa se pad traži ponavljanjem
-	polazniPad   = 100 // cm; ishod o njemu ne ovisi
+	koraka       = 100 // najviše raspolavljanja kad se traži pad
 )
 
 func (r *racun) pad(p *Pad, t int) float64 {
@@ -33,17 +32,39 @@ func (r *racun) pad(p *Pad, t int) float64 {
 // ustaljen vraća pad kad voda miruje i koliko se letva mijenja po jedinici
 // protoka i po centimetru nizvodne razine.
 func (p *Pad) ustaljen(razina, protok float64) (pad, poProtoku, poRazini float64) {
-	brojnik := p.Mnozitelj * math.Pow(protok, p.EksponentProtoka)
-	pad = polazniPad
-	for range koraka {
-		dubina := max(razina+pad/2+p.Dno, p.NajmanjaDubina)
-		pad = (pad + brojnik/math.Pow(dubina, p.EksponentDubine)) / 2
-	}
+	pad = p.mirni(razina, p.Mnozitelj*math.Pow(protok, p.EksponentProtoka))
 	k := 0.0
-	if dubina := razina + pad/2 + p.Dno; dubina > p.NajmanjaDubina {
-		k = p.EksponentDubine * pad / dubina
+	if p.dubina(razina, pad) > p.NajmanjaDubina {
+		k = p.EksponentDubine * pad / p.dubina(razina, pad)
 	}
 	return pad, p.EksponentProtoka * pad / protok / (1 + k/2), 1 - k/(1+k/2)
+}
+
+func (p *Pad) dubina(razina, pad float64) float64 {
+	return max(razina+pad/2+p.Dno, p.NajmanjaDubina)
+}
+
+// mirni rješava pad = brojnik / dubina^EksponentDubine. Veći pad znači i veću
+// dubinu, pa je rješenje jedno i leži između dviju granica: pad s najmanjom
+// mogućom dubinom je prevelik, a onaj s dubinom koju bi taj dao premalen.
+// Razmak se raspolavlja u omjeru, jer se granice mogu razlikovati za redove
+// veličine.
+func (p *Pad) mirni(razina, brojnik float64) float64 {
+	uz := func(pad float64) float64 { return brojnik / math.Pow(p.dubina(razina, pad), p.EksponentDubine) }
+	gore := uz(0)
+	dolje := uz(gore)
+	for range koraka {
+		pad := math.Sqrt(dolje) * math.Sqrt(gore)
+		if pad <= dolje || pad >= gore {
+			break
+		}
+		if uz(pad) > pad {
+			dolje = pad
+		} else {
+			gore = pad
+		}
+	}
+	return gore
 }
 
 func (p *Pad) ispravak(protok, razina float64) float64 {

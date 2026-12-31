@@ -13,44 +13,47 @@ func (z *Zamjena) letve() []string {
 	return z.Krivulja.Nizovi
 }
 
-// procjena je što zamjena kaže za sat t; NaN kad joj tada neka letva ne mjeri.
+// procjena je što zamjena kaže za sat t; NaN kad joj tada neka letva ne mjeri
+// ili kad račun ne da konačan broj.
 func (r *racun) procjena(z *Zamjena, t int) float64 {
-	if !r.mjere(z, t) {
+	if slices.ContainsFunc(z.letve(), func(d string) bool { return math.IsNaN(r.izvor[d][t]) }) {
 		return math.NaN()
 	}
+	o := 0.0
 	if z.Pad != nil {
-		return r.pad(z.Pad, t)
+		o = r.pad(z.Pad, t)
+	} else {
+		o = r.krivulja(z.Krivulja, t)
 	}
-	return r.krivulja(z.Krivulja, t)
-}
-
-func (r *racun) mjere(z *Zamjena, t int) bool {
-	return !slices.ContainsFunc(z.letve(), func(d string) bool { return math.IsNaN(r.mjereno[d][t]) })
-}
-
-// kasniSat je koliko zadnjih sati zamjena u satu izdanja obično nema.
-func (r *racun) kasniSat(z *Zamjena) int {
-	o := 0
-	for _, d := range z.letve() {
-		o = max(o, r.a.nizovi[d].KasniSat)
+	if math.IsInf(o, 0) {
+		return math.NaN()
 	}
 	return o
 }
 
-// kasni kaže nema li zamjene u satu t samo zato što njezina mjerenja uvijek
-// stižu kasnije: letva koja je tada morala stići je stigla, a u zadnjem satu
-// koji je već trebao stići mjere sve.
-func (r *racun) kasni(z *Zamjena, t int) bool {
-	jos, kasni := r.n-1-t, r.kasniSat(z)
-	if kasni <= jos || kasni >= r.n || math.IsNaN(r.procjena(z, r.n-1-kasni)) {
-		return false
+// stiglo je zadnji sat do kojeg su stigla mjerenja svih letava zamjene, kad ih
+// za sat t nema samo zato što još nisu stigla. Vraća −1 kad koja letva šuti
+// dulje nego što inače kasni.
+//
+// Gleda se iz sata izdanja, pa ista zamjena za isti sat u kasnijem izdanju može
+// dati drugi broj: dotad se zna da izvor ne kasni, nego šuti.
+func (r *racun) stiglo(z *Zamjena, t int) int {
+	o := t
+	for _, d := range z.letve() {
+		if !math.IsNaN(r.izvor[d][t]) {
+			continue
+		}
+		zadnje := r.zadnje[d]
+		if zadnje > t || zadnje < max(r.n-1-r.a.nizovi[d].KasniSat, 0) {
+			return -1
+		}
+		o = min(o, zadnje)
 	}
-	return !slices.ContainsFunc(z.letve(), func(d string) bool {
-		return math.IsNaN(r.mjereno[d][t]) && r.a.nizovi[d].KasniSat <= jos
-	})
+	if o == t || math.IsNaN(r.procjena(z, o)) {
+		return -1
+	}
+	return o
 }
-
-func (r *racun) postoji(z *Zamjena, t int) bool { return r.mjere(z, t) || r.kasni(z, t) }
 
 // prije je vrijednost niza toliko sati prije sata t, s premošćenim rupama.
 func (r *racun) prije(niz string, t, sati int) float64 {

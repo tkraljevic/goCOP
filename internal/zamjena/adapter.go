@@ -11,6 +11,10 @@ import (
 // naziv zamjene, a uz sat bez zamjene ništa.
 const Izmjereno = "izmjereno"
 
+// cekaSati je koliko letva poslije niske vode mora biti iznad najniže razine da
+// bi se iz nje opet zamjenjivalo.
+const cekaSati = 24
+
 // Adapter su provjereni parametri pripremljeni za račun.
 type Adapter struct {
 	p      *Parametri
@@ -60,7 +64,7 @@ func (a *Adapter) Nizovi() []string {
 }
 
 // Popuni vraća niz svake letve iz parametara. Svaki popunjeni sat koristi samo
-// ono što se u njemu znalo.
+// ono što je do njega izmjereno.
 func (a *Adapter) Popuni(u Ulaz) (map[string]Popunjeno, error) {
 	r, err := a.noviRacun(u)
 	if err != nil {
@@ -81,10 +85,13 @@ type racun struct {
 	sat        int
 	mjereno    map[string][]float64
 	premosteno map[string][]float64
+	izvor      map[string][]float64 // mjereno, bez sati u kojima iz niza ne treba zamjenjivati
+	zadnje     map[string]int       // zadnji sat niza izvor; −1 kad ga nema
 }
 
 func (a *Adapter) noviRacun(u Ulaz) (*racun, error) {
-	r := &racun{a: a, n: -1, sat: u.Sat, mjereno: map[string][]float64{}, premosteno: map[string][]float64{}}
+	r := &racun{a: a, n: -1, sat: u.Sat,
+		mjereno: map[string][]float64{}, premosteno: map[string][]float64{}, izvor: map[string][]float64{}, zadnje: map[string]int{}}
 	for _, n := range a.p.Nizovi {
 		y, ima := u.Nizovi[n.Ime]
 		if !ima {
@@ -99,8 +106,9 @@ func (a *Adapter) noviRacun(u Ulaz) (*racun, error) {
 		if slices.ContainsFunc(y, func(v float64) bool { return math.IsInf(v, 0) }) {
 			return nil, fmt.Errorf("niz %s ima beskonačan broj", n.Ime)
 		}
-		y = n.samoMjerenja(y)
-		r.mjereno[n.Ime], r.premosteno[n.Ime] = y, premosti(y, a.p.PremostiSat)
+		m, izvor := n.mjerenja(y)
+		r.mjereno[n.Ime], r.premosteno[n.Ime] = m, premosti(m, a.p.PremostiSat)
+		r.izvor[n.Ime], r.zadnje[n.Ime] = izvor, zadnjeMjerenje(izvor)
 	}
 	if r.n == 0 {
 		return nil, errors.New("nizovi su prazni")
@@ -131,15 +139,34 @@ func (r *racun) popuni(l *Letva) Popunjeno {
 	return o
 }
 
-// samoMjerenja vraća niz u kojem su očitanja koja nisu mjerenje pretvorena u rupe.
-func (n Niz) samoMjerenja(y []float64) []float64 {
-	o := slices.Clone(y)
+// mjerenja vraća niz u kojem su očitanja koja nisu mjerenje pretvorena u rupe, i
+// isti niz kao izvor zamjene. Izvor se poslije niske vode vraća tek kad je razina
+// neko vrijeme iznad najniže, da se zamjena ne pali i gasi dok titra oko granice.
+func (n Niz) mjerenja(y []float64) (sva, izvor []float64) {
+	sva, izvor = slices.Clone(y), slices.Clone(y)
+	opet := 0
 	for t, v := range y {
-		if n.NulaJeRupa && v == 0 || n.NajnizaRazina != nil && v < *n.NajnizaRazina {
-			o[t] = math.NaN()
+		nisko := n.NajnizaRazina != nil && v < *n.NajnizaRazina
+		if nisko {
+			opet = t + 1 + cekaSati
+		}
+		if nisko || n.NulaJeRupa && v == 0 {
+			sva[t] = math.NaN()
+		}
+		if t < opet || math.IsNaN(sva[t]) {
+			izvor[t] = math.NaN()
 		}
 	}
-	return o
+	return sva, izvor
+}
+
+func zadnjeMjerenje(y []float64) int {
+	for t := len(y) - 1; t >= 0; t-- {
+		if !math.IsNaN(y[t]) {
+			return t
+		}
+	}
+	return -1
 }
 
 // premosti popunjava pravcem rupe između dvaju mjerenja razmaknutih najviše
