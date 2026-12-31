@@ -46,15 +46,22 @@ var rangTocke = map[string]int{
 	models.TockaBroj: 1, models.TockaZagrada: 1, models.TockaPodbroj: 2, models.TockaSlovo: 2, models.TockaPodstavak: 3,
 }
 
+// samoTablica govori je li stavak sama tablica bez teksta, oznake, točaka i nastavka.
+func samoTablica(s models.StavakPropisa) bool {
+	return s.Tablica != nil && s.Tekst == "" && s.Oznaka == "" && len(s.Tocke) == 0 && s.Nastavak == ""
+}
+
 // RetciDijela piše dio propisa u retke uređivača
 func RetciDijela(d models.DioPropisa) string {
 	var retci []string
 	for _, s := range d.Stavci {
-		if s.Tablica != nil && s.Tekst == "" && s.Oznaka == "" && len(s.Tocke) == 0 {
+		if samoTablica(s) {
 			retci = append(retci, RedakTablice)
 			continue
 		}
-		retci = append(retci, strings.TrimSpace(s.Oznaka+" "+upisiPrijelome(s.Tekst)))
+		if r := strings.TrimSpace(s.Oznaka + " " + upisiPrijelome(s.Tekst)); r != "" {
+			retci = append(retci, r)
+		}
 		retci = retciTocaka(retci, s.Tocke, 1)
 		if s.Nastavak != "" {
 			retci = append(retci, s.Nastavak)
@@ -101,7 +108,7 @@ func DioIzRedaka(osnova models.DioPropisa, naslov, tekst string) (models.DioProp
 		Roditelj: osnova.Roditelj, Naslov: ocisti(naslov)}}
 	for _, s := range osnova.Stavci {
 		if s.Tablica != nil {
-			sl.tablice = append(sl.tablice, s.Tablica)
+			sl.tablice = append(sl.tablice, tablicaOsnove{tablica: s.Tablica, uzStavak: !samoTablica(s)})
 		}
 	}
 	tekst = strings.ReplaceAll(strings.ReplaceAll(tekst, "\r\n", "\n"), "\r", "\n")
@@ -117,10 +124,16 @@ func DioIzRedaka(osnova models.DioPropisa, naslov, tekst string) (models.DioProp
 	return sl.d, nil
 }
 
+// tablicaOsnove pamti tablicu iz osnove i je li stajala u istom stavku s tekstom.
+type tablicaOsnove struct {
+	tablica  *models.TablicaPropisa
+	uzStavak bool
+}
+
 // slaganjeRedaka slaže dio iz redaka uređivača, stavak po stavak
 type slaganjeRedaka struct {
 	d        models.DioPropisa
-	tablice  []*models.TablicaPropisa // tablice osnove koje još nisu upotrijebljene
+	tablice  []tablicaOsnove // tablice osnove koje još nisu upotrijebljene
 	trenutni *models.StavakPropisa
 	redovi   []redakUredjivaca // točke trenutnog stavka
 }
@@ -181,14 +194,21 @@ func (sl *slaganjeRedaka) nastavak(tekst string) {
 	sl.redovi = append(sl.redovi, redakUredjivaca{nastavak: true, tekst: tekst})
 }
 
-// tablica stavlja sljedeću tablicu osnove kao zaseban stavak
+// tablica vraća sljedeću tablicu osnove u trenutni stavak (ako je bila uz
+// tekst) ili kao zaseban stavak.
 func (sl *slaganjeRedaka) tablica(n int) error {
 	if len(sl.tablice) == 0 {
 		return fmt.Errorf("U %d. retku stoji „%s”, a tablice u tekstu nema. Obriši taj redak.", n, RedakTablice)
 	}
-	sl.zatvori()
-	sl.d.Stavci = append(sl.d.Stavci, models.StavakPropisa{Tablica: sl.tablice[0]})
+	t := sl.tablice[0]
 	sl.tablice = sl.tablice[1:]
+	if t.uzStavak && sl.trenutni != nil {
+		sl.trenutni.Tablica = t.tablica
+		sl.zatvori()
+		return nil
+	}
+	sl.zatvori()
+	sl.d.Stavci = append(sl.d.Stavci, models.StavakPropisa{Tablica: t.tablica})
 	return nil
 }
 

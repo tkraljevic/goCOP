@@ -158,3 +158,59 @@ func TestUredjivacPrijelomRetkaUnutarStavka(t *testing.T) {
 		t.Errorf("natrag:\n%+v\nželjeno:\n%+v", natrag.Stavci, d.Stavci)
 	}
 }
+
+// Stavak koji ima i tekst i tablicu ostaje jedan stavak kad prođe kroz
+// uređivač, dok zasebna tablica i dalje ostaje zaseban stavak.
+func TestUredjivacStavakSTekstomITablicom(t *testing.T) {
+	tab1 := &models.TablicaPropisa{Retci: [][]models.CelijaTablice{{{Tekst: "Mjera"}, {Tekst: "Razina"}}, {{Tekst: "Pripremno"}, {Tekst: "300"}}}}
+	tab2 := &models.TablicaPropisa{Retci: [][]models.CelijaTablice{{{Tekst: "Oznaka"}}}}
+	d := models.DioPropisa{
+		Oznaka: "clanak-5", Vrsta: models.DioClanak, Broj: "5.", Naslov: "Pragovi",
+		Stavci: []models.StavakPropisa{
+			{
+				Oznaka: "(1)", Tekst: "Pragovi su:",
+				Tocke:    []models.TockaPropisa{{Vrsta: models.TockaBroj, Oznaka: "1.", Tekst: "redovna"}},
+				Nastavak: "Vrijede za cijelu dionicu.",
+				Tablica:  tab1,
+			},
+			{Oznaka: "(2)", Tekst: "Iza tablice dolazi drugi stavak."},
+			{Tablica: tab2},
+			{Tocke: []models.TockaPropisa{{Vrsta: models.TockaBroj, Oznaka: "1.", Tekst: "točka bez uvodnog teksta"}}, Tablica: tab2},
+			{Tekst: "Završna napomena bez oznake.", Tablica: tab1},
+			{Tekst: "Sljedeći stavak bez oznake."},
+		},
+	}
+
+	retci := RetciDijela(d)
+	natrag, err := DioIzRedaka(d, d.Naslov, retci)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(natrag, d) {
+		t.Fatalf("bez izmjena:\nretci:\n%s\nnatrag:\n%+v\nželjeno:\n%+v", retci, natrag.Stavci, d.Stavci)
+	}
+
+	// Izmjena teksta stavka ne odvaja njegovu tablicu.
+	izmijenjen := strings.Replace(retci, "Pragovi su:", "Vodostaji su:", 1)
+	natrag2, err := DioIzRedaka(d, d.Naslov, izmijenjen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(natrag2.Stavci) != len(d.Stavci) || natrag2.Stavci[0].Tekst != "Vodostaji su:" || natrag2.Stavci[0].Tablica == nil {
+		t.Fatalf("nakon izmjene teksta: %+v", natrag2.Stavci)
+	}
+
+	// Ako osoba obriše tekst iznad tablice koja je bila uz stavak, tablica
+	// na početku postaje zaseban stavak bez pada.
+	samoTab := models.DioPropisa{
+		Oznaka: "clanak-6", Vrsta: models.DioClanak, Broj: "6.",
+		Stavci: []models.StavakPropisa{{Oznaka: "(1)", Tekst: "Uvod:", Tablica: tab1}},
+	}
+	natrag3, err := DioIzRedaka(samoTab, "", RedakTablice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(natrag3.Stavci) != 1 || natrag3.Stavci[0].Tablica == nil || natrag3.Stavci[0].Tekst != "" {
+		t.Fatalf("obrisan tekst iznad tablice: %+v", natrag3.Stavci)
+	}
+}
