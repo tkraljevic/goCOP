@@ -1,14 +1,21 @@
 package odziv
 
+import (
+	"math"
+	"slices"
+)
+
 // uCentimetrima prevodi prognozu letve u vodostaj, svaki sat krivuljom koja u
-// njemu vrijedi. Protok izvan krivulje daje NaN.
+// njemu vrijedi. Protok kojeg nema ili je izvan krivulje daje NaN.
 func (r *racun) uCentimetrima(letva string, y []float64) []float64 {
 	if r.m.nizovi[letva].Mjera != MjeraProtok {
-		return y
+		return slices.Clone(y)
 	}
-	o := make([]float64, len(y))
+	o := praznine(len(y))
 	for h, q := range y {
-		o[h] = r.krivulje.Vodostaj(letva, r.sat+h, q)
+		if !math.IsNaN(q) {
+			o[h] = r.krivulje.Vodostaj(letva, r.sat+h, q)
+		}
 	}
 	return o
 }

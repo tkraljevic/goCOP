@@ -169,7 +169,7 @@ func (r *racun) najtocnija(p PopunaLetve, zadnje, t int) (vrijednost, pogreska f
 // uMjeru prevodi procijenjenu razinu u mjeru letve. Protok se dobiva kao
 // promjena od zadnjeg mjerenja, da u tom satu nema skoka.
 func (r *racun) uMjeru(p PopunaLetve, razina float64, zadnje, t int) float64 {
-	if r.m.nizovi[p.Letva].Mjera != MjeraProtok {
+	if r.m.nizovi[p.Letva].Mjera != MjeraProtok || math.IsNaN(razina) {
 		return razina
 	}
 	q := func(h float64) float64 { return r.krivulje.Protok(p.Letva, r.satNiza(t), h) }
