@@ -8,7 +8,7 @@
   <p class="akt-sredina">na branjenom području {{$a.AreaID}}{{with .Podrucje}}: {{.Name}}{{end}}</p>
   <p class="akt-sredina">{{if eq (len $a.Dionice) 1}}na dionici:{{else}}na dionicama:{{end}}</p>
   <dl class="akt-dionice">{{range $a.Dionice}}<dt class="mono">{{.Code}}</dt><dd>{{with .RetciSCrticom}}<ul class="akt-dijelovi-retci">{{range .}}<li>{{.}}</li>{{end}}</ul>{{else}}{{.Opis}}{{end}}</dd>{{end}}</dl>
-  <p class="akt-sredina">dana:<br><strong>{{datumSatHR $a.Vrijedi}}</strong></p>
+  <p class="akt-sredina">dana:<br><strong>{{(localTime $a.Vrijedi).Format "02.01.2006. u 15:04"}} sati</strong></p>
   {{if $a.IzvanSnage}}<p><strong>{{$a.IzvanSnage}}</strong>{{with $a.PrekidaAktID}} <a href="/akti/{{.}}" class="reg-card-sub">otvori akt</a>{{end}}</p>{{end}}
   <p>{{$a.TekstZavrsni}}</p>
   {{if $a.Napomena}}<p>{{$a.Napomena}}</p>{{end}}
@@ -18,5 +18,5 @@
     <tr><td class="rb">{{if not $p.Podstavka}}{{index $br $i}}.{{end}}</td><td{{if $p.Podstavka}} class="pod"{{end}}>{{if $p.Podstavka}}– {{$p.NazivBezCrtice}}{{else}}{{$p.Naziv}}{{end}}</td><td class="mail">{{$p.Email}}</td></tr>{{end}}
   </table>
   {{with $a.Retci}}<table class="akt-primatelji akt-poveznice">{{range .}}<tr><td>{{index . 0}}</td><td class="mail">{{index . 1}}</td></tr>{{end}}</table>{{end}}
-  <p class="form-help">{{if $a.Ovjeren}}Ovjereno u goCOP-u: {{$a.Ovjerio}}, {{datumSatHR (derefTime $a.OvjerenoAt)}} · akt {{$a.Oznaka}} · kod <span class="mono">{{$a.OvjeraKod}}</span>. Isti kod stoji na PDF-u, pa se ispis može provjeriti.{{else}}Nacrt sastavio {{$a.Izradio}}, {{datumSatHR $a.IzradenoAt}}. Vrijedi tek nakon ovjere: {{$a.Potpisnik | lower}} ili nadređena razina.{{end}}</p>
+  <p class="form-help">{{if $a.Ovjeren}}Ovjereno u goCOP-u: {{$a.Ovjerio}}, {{datumSatHR (derefTime $a.OvjerenoAt)}} · akt {{$a.Oznaka}} · kod <span class="mono">{{$a.OvjeraKod}}</span>. Isti kod stoji na PDF-u, pa se ispis može provjeriti.{{else}}Nacrt sastavio: {{$a.Izradio}}, {{datumSatHR $a.IzradenoAt}}. Vrijedi tek nakon ovjere: {{$a.Potpisnik | lower}} ili nadređena razina.{{end}}</p>
 </div>{{end}}

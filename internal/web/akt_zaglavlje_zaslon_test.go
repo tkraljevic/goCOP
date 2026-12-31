@@ -142,8 +142,8 @@ func TestAktDatumISatNaZaslonu(t *testing.T) {
 	})
 	for _, zeli := range []string{
 		"Nacrt: Ana Anić, 26. 12. 2026. u 12:44.",
-		"Nacrt sastavio Ana Anić, 26. 12. 2026. u 12:44.",
-		"<strong>5. 1. 2027. u 08:15</strong>",
+		"Nacrt sastavio: Ana Anić, 26. 12. 2026. u 12:44.",
+		"<strong>05.01.2027. u 08:15 sati</strong>",
 		"dana 26.12.2026. u 11:00",
 	} {
 		if !strings.Contains(htmlNacrt, zeli) {
