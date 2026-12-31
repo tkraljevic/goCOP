@@ -28,8 +28,9 @@ func praznePrognoze(t *testing.T) *sql.DB {
 var danUsporedbe = time.Date(2020, 3, 10, 0, 0, 0, 0, models.Zagreb)
 
 // prognozeZaUsporedbu: Donja je cijelo vrijeme na 200 cm. Nova prognoza uvijek
-// griješi 4 cm, a stara 12 cm, na satnoj i na dnevnoj. Izdanja su u 7 h na dan
-// usporedbe i dva dana prije. Elektrana ima samo protok.
+// griješi 4 cm, a stara 12 cm, na satnoj i na dnevnoj. Pojas stare ne doseže
+// izmjereno prvih 10 sati, a pojas nove prvih 48; 50. sat nove pojasa nema.
+// Izdanja su u 7 h na dan usporedbe i dva dana prije. Elektrana ima samo protok.
 func prognozeZaUsporedbu(t *testing.T) (proba, prognoze *sql.DB, citac *probnaOcitanja) {
 	t.Helper()
 	proba, prognoze = probnaBaza(t), praznePrognoze(t)
@@ -43,8 +44,18 @@ func prognozeZaUsporedbu(t *testing.T) (proba, prognoze *sql.DB, citac *probnaOc
 		izvrsi(t, proba, `INSERT INTO letve VALUES (?, 'donja', 0, '', NULL, 0, '', ''), (?, 'elektrana', 0, '', NULL, 0, 'nema mjerenja', '')`, izdano, izdano)
 		izvrsi(t, prognoze, `INSERT INTO izdanja (izdano, verzija, nastalo) VALUES (?, 1, 0), (?, 2, 0)`, izdano, izdano)
 		for d := range int64(145) {
-			izvrsi(t, proba, `INSERT INTO vrijednosti (izdano, letva, doseg, vodostaj_mm, protok, izvor) VALUES (?, 'donja', ?, 2040, NULL, ''), (?, 'elektrana', ?, NULL, 100, '')`, izdano, d, izdano, d)
-			izvrsi(t, prognoze, `INSERT INTO izdane (letva, velicina, izdano, ciljni, vrijednost, dolje, gore, model) VALUES ('donja', 'vodostaj', ?, ?, 188, 0, 0, ''), ('donja', 'protok', ?, ?, 1, 0, 0, '')`, izdano, izdano+d, izdano, izdano+d)
+			var dolje, gore any = 2000, 199.0
+			switch {
+			case d == 50:
+				dolje = nil
+			case d <= 48:
+				dolje = 2001
+			}
+			if d > 10 {
+				gore = 200.0
+			}
+			izvrsi(t, proba, `INSERT INTO vrijednosti (izdano, letva, doseg, vodostaj_mm, dolje_mm, gore_mm, protok, izvor) VALUES (?, 'donja', ?, 2040, ?, 2080, NULL, ''), (?, 'elektrana', ?, NULL, NULL, NULL, 100, '')`, izdano, d, dolje, izdano, d)
+			izvrsi(t, prognoze, `INSERT INTO izdane (letva, velicina, izdano, ciljni, vrijednost, dolje, gore, model) VALUES ('donja', 'vodostaj', ?, ?, 188, 176, ?, ''), ('donja', 'protok', ?, ?, 1, 0, 0, '')`, izdano, izdano+d, gore, izdano, izdano+d)
 		}
 		for d := range int64(7) {
 			izvrsi(t, prognoze, `INSERT INTO dnevne (letva, izdano, dan, ciljni, vrijednost, dolje, gore, model) VALUES ('donja', ?, ?, ?, 212, 0, 0, '')`, izdano, d, izdano+24*d)
@@ -68,18 +79,31 @@ func TestUsporedbaStareINovePrognoze(t *testing.T) {
 	// Izdanje od 7 h istog dana pokriva 16 sati, a ono od prije dva dana 41. do 64.
 	// sat, dakle 8 sati 2. dana i 16 sati 3. dana.
 	treba := []string{
-		"dana 1; izdanja nove prognoze 1, stare 1; nepotpunih prognoza letve 1",
-		"satna prognoza, 1. dan: promašaj stare 12,0 cm, nove 4,0 cm; do 10 cm stara 0 %, nova 100 % (usporedbi 15)",
-		"satna prognoza, 2. dan: promašaj stare 12,0 cm, nove 4,0 cm; do 10 cm stara 0 %, nova 100 % (usporedbi 8)",
-		"satna prognoza, 3. dan: promašaj stare 12,0 cm, nove 4,0 cm; do 20 cm stara 100 %, nova 100 % (usporedbi 15)",
+		"dana 1; izdanja nove prognoze 1, stare 1; nepotpunih prognoza letve 1; u pojas treba pasti oko 70 % izmjerenog",
+		"satna prognoza, 1. dan: promašaj stare 12,0 cm, nove 4,0 cm; do 10 cm stara 0 %, nova 100 %; u pojasu stara 33 %, nova 0 % (usporedbi 15)",
+		"satna prognoza, 2. dan: promašaj stare 12,0 cm, nove 4,0 cm; do 10 cm stara 0 %, nova 100 %; u pojasu stara 100 %, nova 0 % (usporedbi 8)",
+		"satna prognoza, 3. dan: promašaj stare 12,0 cm, nove 4,0 cm; do 20 cm stara 100 %, nova 100 %; u pojasu stara 100 %, nova 100 % (usporedbi 15, s pojasom 14)",
 		"dnevna prognoza, 2. dan: promašaj stare 12,0 cm, nove 4,0 cm; do 10 cm stara 0 %, nova 100 % (usporedbi 1)",
-		"donja, satna prognoza, 1. dan: promašaj stare 12,0 cm, nove 4,0 cm; do 10 cm stara 0 %, nova 100 % (usporedbi 15)",
+		"donja, satna prognoza, 1. dan: promašaj stare 12,0 cm, nove 4,0 cm; do 10 cm stara 0 %, nova 100 %; u pojasu stara 33 %, nova 0 % (usporedbi 15)",
 	}
 	if imam := p.Tekst(); len(imam) != 9 || !slices.Equal(imam[:6], treba) {
 		t.Errorf("pregled:\n%s", strings.Join(imam, "\n"))
 	}
 	if p, err := ProcitajPregled(context.Background(), proba, "2020-03-11", "2020-04-01", false); err != nil || !slices.Equal(p.Tekst(), []string{"nema usporedbe ni za jedan dan"}) {
 		t.Errorf("drugi dani: %v, %v", p, err)
+	}
+}
+
+func TestPrognozaIzvanIzracunatihSati(t *testing.T) {
+	nova := []prognozirano{{1, 0, 2}, {5, 3, 6}}
+	if p := uDosegu(nova, 1); p != nova[1] {
+		t.Errorf("sat 1: %v", p)
+	}
+	for _, doseg := range []int{-1, 2} {
+		var z Zbroj
+		if z.dodaj(nova[0], uDosegu(nova, doseg), 1, 10); z != (Zbroj{}) {
+			t.Errorf("sat %d nije izračunat, a uspoređen je: %+v", doseg, z)
+		}
 	}
 }
 

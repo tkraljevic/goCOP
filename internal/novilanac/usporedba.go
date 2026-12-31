@@ -33,6 +33,9 @@ CREATE TABLE IF NOT EXISTS usporedba (
 	nova          REAL NOT NULL,
 	stara_unutar  INTEGER NOT NULL, -- koliko ih je u granicama iz Dopusteno
 	nova_unutar   INTEGER NOT NULL,
+	pojasa        INTEGER NOT NULL, -- parova u kojima obje prognoze imaju pojas; dnevni ga nemaju
+	stara_pojas   INTEGER NOT NULL, -- u koliko je njih izmjereno palo u pojas
+	nova_pojas    INTEGER NOT NULL,
 	PRIMARY KEY (dan, vrsta, letva, unaprijed)
 ) WITHOUT ROWID;
 `
@@ -66,21 +69,39 @@ type Zbroj struct {
 	Parova                  int
 	Stara, Nova             float64 // zbroj promašaja bez predznaka, cm
 	StaraUnutar, NovaUnutar int
+	Pojasa                  int // parova u kojima obje imaju pojas
+	StaraPojas, NovaPojas   int // u koliko je njih izmjereno palo u pojas
 }
 
-func (z *Zbroj) dodaj(stara, nova, mjereno, dopusteno float64) {
-	if math.IsNaN(stara) || math.IsNaN(nova) || math.IsNaN(mjereno) {
+// prognozirano je jedna prognozirana vrijednost s pojasom, u centimetrima.
+type prognozirano struct{ vrijednost, dolje, gore float64 }
+
+func bezPojasa(v float64) prognozirano { return prognozirano{v, math.NaN(), math.NaN()} }
+
+func (p prognozirano) imaPojas() bool { return !math.IsNaN(p.dolje) && !math.IsNaN(p.gore) }
+
+func (z *Zbroj) dodaj(stara, nova prognozirano, mjereno, dopusteno float64) {
+	ds, dn := math.Abs(stara.vrijednost-mjereno), math.Abs(nova.vrijednost-mjereno)
+	if math.IsNaN(ds) || math.IsNaN(dn) {
 		return
 	}
 	z.Parova++
-	z.Stara += math.Abs(stara - mjereno)
-	z.Nova += math.Abs(nova - mjereno)
-	if math.Abs(stara-mjereno) <= dopusteno {
-		z.StaraUnutar++
+	z.Stara += ds
+	z.Nova += dn
+	z.StaraUnutar += jedan(ds <= dopusteno)
+	z.NovaUnutar += jedan(dn <= dopusteno)
+	if stara.imaPojas() && nova.imaPojas() {
+		z.Pojasa++
+		z.StaraPojas += jedan(stara.dolje <= mjereno && mjereno <= stara.gore)
+		z.NovaPojas += jedan(nova.dolje <= mjereno && mjereno <= nova.gore)
 	}
-	if math.Abs(nova-mjereno) <= dopusteno {
-		z.NovaUnutar++
+}
+
+func jedan(da bool) int {
+	if da {
+		return 1
 	}
+	return 0
 }
 
 type kljucUsporedbe struct {
@@ -178,20 +199,14 @@ func citaj(ctx context.Context, db *sql.DB, red func(*sql.Rows) error, upit stri
 
 // izdanje uspoređuje jedno izdanje na satima ovog dana.
 func (u *usporednik) izdanje(ctx context.Context, izdano int64) error {
-	nove := map[string][]float64{}
+	nove := map[string][]prognozirano{}
 	err := citaj(ctx, u.proba, func(r *sql.Rows) error {
 		var letva string
-		var mm sql.NullInt64
-		if err := r.Scan(&letva, &mm); err != nil {
-			return err
-		}
-		v := math.NaN()
-		if mm.Valid {
-			v = float64(mm.Int64) / 10
-		}
-		nove[letva] = append(nove[letva], v)
-		return nil
-	}, `SELECT letva, vodostaj_mm FROM vrijednosti WHERE izdano = ? ORDER BY letva, doseg`, izdano)
+		var v, dolje, gore sql.NullInt64
+		err := r.Scan(&letva, &v, &dolje, &gore)
+		nove[letva] = append(nove[letva], prognozirano{centimetri(v), centimetri(dolje), centimetri(gore)})
+		return err
+	}, `SELECT letva, vodostaj_mm, dolje_mm, gore_mm FROM vrijednosti WHERE izdano = ? ORDER BY letva, doseg`, izdano)
 	if err != nil {
 		return err
 	}
@@ -210,6 +225,21 @@ func (u *usporednik) izdanje(ctx context.Context, izdano int64) error {
 	return nil
 }
 
+func centimetri(mm sql.NullInt64) float64 {
+	if !mm.Valid {
+		return math.NaN()
+	}
+	return float64(mm.Int64) / 10
+}
+
+// uDosegu je prognoza za zadani sat od izdanja, a prazna izvan izračunatih sati.
+func uDosegu(nova []prognozirano, doseg int) prognozirano {
+	if doseg < 0 || doseg >= len(nova) {
+		return bezPojasa(math.NaN())
+	}
+	return nova[doseg]
+}
+
 // izmjereno je vodostaj letve po satima, od dana prije zbog dnevnih srednjaka.
 func (u *usporednik) izmjereno(ctx context.Context, letva string) (map[int64]float64, error) {
 	if m, ima := u.mjereno[letva]; ima {
@@ -220,7 +250,7 @@ func (u *usporednik) izmjereno(ctx context.Context, letva string) (map[int64]flo
 	return m, err
 }
 
-func (u *usporednik) dodaj(vrsta, letva string, unaprijed int, stara, nova, mjereno float64) {
+func (u *usporednik) dodaj(vrsta, letva string, unaprijed int, stara, nova prognozirano, mjereno float64) {
 	k := kljucUsporedbe{vrsta, letva, unaprijed}
 	if u.zbroj[k] == nil {
 		u.zbroj[k] = &Zbroj{}
@@ -228,24 +258,26 @@ func (u *usporednik) dodaj(vrsta, letva string, unaprijed int, stara, nova, mjer
 	u.zbroj[k].dodaj(stara, nova, mjereno, Dopusteno(unaprijed))
 }
 
-func (u *usporednik) satne(ctx context.Context, letva string, izdano int64, nova []float64, mjereno map[int64]float64) error {
+func (u *usporednik) satne(ctx context.Context, letva string, izdano int64, nova []prognozirano, mjereno map[int64]float64) error {
 	return citaj(ctx, u.prognoze, func(r *sql.Rows) error {
 		var ciljni int64
-		var stara float64
-		if err := r.Scan(&ciljni, &stara); err != nil {
+		var stara prognozirano
+		if err := r.Scan(&ciljni, &stara.vrijednost, &stara.dolje, &stara.gore); err != nil {
 			return err
 		}
 		m, ima := mjereno[ciljni]
 		if ima {
 			doseg := int(ciljni - izdano)
-			u.dodaj(satna, letva, (doseg+23)/24, stara, vrijednost(nova, doseg), m)
+			u.dodaj(satna, letva, (doseg+23)/24, stara, uDosegu(nova, doseg), m)
 		}
 		return nil
-	}, `SELECT ciljni, vrijednost FROM izdane WHERE letva = ? AND velicina = 'vodostaj' AND izdano = ? AND ciljni >= ? AND ciljni < ?`,
+	}, `SELECT ciljni, vrijednost, dolje, gore FROM izdane WHERE letva = ? AND velicina = 'vodostaj' AND izdano = ? AND ciljni >= ? AND ciljni < ?`,
 		letva, izdano, max(u.od, izdano+1), u.do)
 }
 
-func (u *usporednik) dnevne(ctx context.Context, letva string, izdano int64, nova []float64, mjereno map[int64]float64) error {
+// dnevne uspoređuje srednjake dana. Nova prognoza za njih nema pojas, pa se ni
+// stari ne broji.
+func (u *usporednik) dnevne(ctx context.Context, letva string, izdano int64, nova []prognozirano, mjereno map[int64]float64) error {
 	return citaj(ctx, u.prognoze, func(r *sql.Rows) error {
 		var unaprijed int
 		var ciljni int64
@@ -253,14 +285,14 @@ func (u *usporednik) dnevne(ctx context.Context, letva string, izdano int64, nov
 		if err := r.Scan(&unaprijed, &ciljni, &stara); err != nil {
 			return err
 		}
-		n := srednjakDana(ciljni, 24, func(sat int64) float64 { return vrijednost(nova, int(sat-izdano)) })
+		n := srednjakDana(ciljni, 24, func(sat int64) float64 { return uDosegu(nova, int(sat-izdano)).vrijednost })
 		m := srednjakDana(ciljni, najmanjeSatiDana, func(sat int64) float64 {
 			if v, ima := mjereno[sat]; ima {
 				return v
 			}
 			return math.NaN()
 		})
-		u.dodaj(dnevna, letva, unaprijed, stara, n, m)
+		u.dodaj(dnevna, letva, unaprijed, bezPojasa(stara), bezPojasa(n), m)
 		return nil
 	}, `SELECT dan, ciljni, vrijednost FROM dnevne WHERE letva = ? AND izdano = ? AND dan > 0 AND ciljni > ? AND ciljni <= ?`,
 		letva, izdano, u.od, u.do)
@@ -298,7 +330,7 @@ func (u *usporednik) spremi(ctx context.Context, dan string) error {
 		(SELECT count(*) FROM letve WHERE razlog <> '' AND izdano >= ? AND izdano < ?)`, dan, u.od, u.do, starih, u.od, u.do)
 	for k, v := range u.zbroj {
 		if v.Parova > 0 {
-			z.pisi(`INSERT INTO usporedba VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, dan, k.vrsta, k.letva, k.unaprijed, v.Parova, v.Stara, v.Nova, v.StaraUnutar, v.NovaUnutar)
+			z.pisi(`INSERT INTO usporedba VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, dan, k.vrsta, k.letva, k.unaprijed, v.Parova, v.Stara, v.Nova, v.StaraUnutar, v.NovaUnutar, v.Pojasa, v.StaraPojas, v.NovaPojas)
 		}
 	}
 	if z.err != nil {
@@ -337,10 +369,11 @@ func ProcitajPregled(ctx context.Context, proba *sql.DB, prvi, zadnji string, po
 	for _, letva := range stupci {
 		err := citaj(ctx, proba, func(r *sql.Rows) error {
 			var x RedPregleda
-			err := r.Scan(&x.Letva, &x.Vrsta, &x.Unaprijed, &x.Parova, &x.Stara, &x.Nova, &x.StaraUnutar, &x.NovaUnutar)
+			err := r.Scan(&x.Letva, &x.Vrsta, &x.Unaprijed, &x.Parova, &x.Stara, &x.Nova, &x.StaraUnutar, &x.NovaUnutar, &x.Pojasa, &x.StaraPojas, &x.NovaPojas)
 			p.Redci = append(p.Redci, x)
 			return err
-		}, `SELECT `+letva+` AS l, vrsta, unaprijed, sum(parova), sum(stara), sum(nova), sum(stara_unutar), sum(nova_unutar)
+		}, `SELECT `+letva+` AS l, vrsta, unaprijed, sum(parova), sum(stara), sum(nova), sum(stara_unutar), sum(nova_unutar),
+			sum(pojasa), sum(stara_pojas), sum(nova_pojas)
 			FROM usporedba WHERE dan BETWEEN ? AND ? GROUP BY l, vrsta, unaprijed ORDER BY l, vrsta DESC, unaprijed`, prvi, zadnji)
 		if err != nil {
 			return p, err
@@ -354,17 +387,33 @@ func (p Pregled) Tekst() []string {
 	if p.Dana == 0 {
 		return []string{"nema usporedbe ni za jedan dan"}
 	}
-	o := []string{fmt.Sprintf("dana %d; izdanja nove prognoze %d, stare %d; nepotpunih prognoza letve %d", p.Dana, p.Izdanja, p.Starih, p.Nepotpunih)}
+	o := []string{fmt.Sprintf("dana %d; izdanja nove prognoze %d, stare %d; nepotpunih prognoza letve %d; u pojas treba pasti oko 70 %% izmjerenog", p.Dana, p.Izdanja, p.Starih, p.Nepotpunih)}
 	for _, x := range p.Redci {
-		n := float64(x.Parova)
 		letva := ""
 		if x.Letva != "" {
 			letva = x.Letva + ", "
 		}
-		o = append(o, zarez(fmt.Sprintf("%s%s prognoza, %d. dan: promašaj stare %.1f cm, nove %.1f cm; do %.0f cm stara %.0f %%, nova %.0f %% (usporedbi %d)", letva, x.Vrsta, x.Unaprijed,
-			x.Stara/n, x.Nova/n, Dopusteno(x.Unaprijed), 100*float64(x.StaraUnutar)/n, 100*float64(x.NovaUnutar)/n, x.Parova)))
+		o = append(o, letva+x.tekst())
 	}
 	return o
+}
+
+func (x RedPregleda) tekst() string {
+	n := float64(x.Parova)
+	s := fmt.Sprintf("%s prognoza, %d. dan: promašaj stare %.1f cm, nove %.1f cm; do %.0f cm stara %s, nova %s", x.Vrsta, x.Unaprijed,
+		x.Stara/n, x.Nova/n, Dopusteno(x.Unaprijed), postotak(x.StaraUnutar, x.Parova), postotak(x.NovaUnutar, x.Parova))
+	if x.Pojasa > 0 {
+		s += fmt.Sprintf("; u pojasu stara %s, nova %s", postotak(x.StaraPojas, x.Pojasa), postotak(x.NovaPojas, x.Pojasa))
+	}
+	s += fmt.Sprintf(" (usporedbi %d", x.Parova)
+	if x.Pojasa > 0 && x.Pojasa < x.Parova {
+		s += fmt.Sprintf(", s pojasom %d", x.Pojasa)
+	}
+	return zarez(s + ")")
+}
+
+func postotak(dio, cijelo int) string {
+	return fmt.Sprintf("%.0f %%", 100*float64(dio)/float64(cijelo))
 }
 
 // zarez zamijeni decimalne točke zarezom; točke iza rednog broja ostaju.

@@ -18,8 +18,9 @@ import (
 	"gocop/internal/novilanac"
 )
 
-// usporedbaLanca je naredba -usporedba-lanca: ispiše promašaje stare prognoze i
-// novog lanca na probi u zadnjih toliko dana i završi. Radi i dok program radi.
+// usporedbaLanca je naredba -usporedba-lanca: ispiše promašaje i pojaseve stare
+// prognoze i novog lanca na probi u zadnjih toliko dana i završi. Radi i dok
+// program radi.
 func usporedbaLanca(z zastavice, sada time.Time, izlaz io.Writer) int {
 	redci, err := redciUsporedbe(z, sada)
 	if err == nil {
