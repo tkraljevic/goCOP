@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"gocop/internal/models"
 	webassets "gocop/web"
 )
 
@@ -154,6 +155,162 @@ func TestBiljeskaUzKnjiguVracaNaIstiIzbor(t *testing.T) {
 		_, obrazac, _ := strings.Cut(s, `action="/vodocuvar/upis"`)
 		if !strings.Contains(obrazac, `name="natrag" value="`+zeli+`"`) {
 			t.Errorf("%s: bilješka ne vraća na %s", izbor, zeli)
+		}
+	}
+}
+
+// citajVarijableTeme iz CSS datoteka vadi vrijednosti CSS varijabli za svijetlu
+// i tamnu temu, redom kojim ih preglednik učitava (tokens.css pa style.css).
+func citajVarijableTeme(t *testing.T, css ...string) (svijetla, tamna map[string]string) {
+	t.Helper()
+	svijetla, tamna = map[string]string{}, map[string]string{}
+	reBlok := regexp.MustCompile(`(?s)([^{}]+)\{([^{}]*)\}`)
+	reVar := regexp.MustCompile(`(--[a-zA-Z0-9_-]+)\s*:\s*([^;]+);`)
+	for _, s := range css {
+		s = cssKomentar.ReplaceAllString(s, "")
+		for _, m := range reBlok.FindAllStringSubmatch(s, -1) {
+			sel := strings.TrimSpace(m[1])
+			jeTamna := strings.Contains(sel, `data-theme="dark"`)
+			jeSvijetla := !jeTamna && strings.Contains(sel, ":root")
+			if !jeSvijetla && !jeTamna {
+				continue
+			}
+			for _, v := range reVar.FindAllStringSubmatch(m[2], -1) {
+				ime, vrij := strings.TrimSpace(v[1]), strings.TrimSpace(v[2])
+				if jeSvijetla {
+					svijetla[ime] = vrij
+				} else {
+					tamna[ime] = vrij
+				}
+			}
+		}
+	}
+	return svijetla, tamna
+}
+
+// razrijesiBoju prati var(--ime) dok ne dođe do heksadekadskog zapisa boje.
+func razrijesiBoju(t *testing.T, ime string, slojevi ...map[string]string) string {
+	t.Helper()
+	reRef := regexp.MustCompile(`^var\((--[a-zA-Z0-9_-]+)\)$`)
+	trazeno := ime
+	for range 10 {
+		vrij := ""
+		for _, m := range slojevi {
+			if v, ok := m[trazeno]; ok {
+				vrij = v
+				break
+			}
+		}
+		if vrij == "" {
+			t.Fatalf("nedostaje CSS varijabla %s", trazeno)
+		}
+		if m := reRef.FindStringSubmatch(vrij); m != nil {
+			trazeno = m[1]
+			continue
+		}
+		boja, err := models.NormalizirajBoju(vrij)
+		if err != nil {
+			t.Fatalf("varijabla %s = %q nije boja: %v", trazeno, vrij, err)
+		}
+		return boja
+	}
+	t.Fatalf("kružna referenca CSS varijable %s", ime)
+	return ""
+}
+
+// bojaGumbaOdbaci traži CSS varijablu boje teksta koju dobiva gumb s danim
+// razredima u style.css (najjače odgovarajuće pravilo bez :hover).
+func bojaGumbaOdbaci(css string, razredi []string) string {
+	skup := map[string]bool{}
+	for _, r := range razredi {
+		skup[r] = true
+	}
+	reBlok := regexp.MustCompile(`(?s)([^{}]+)\{([^{}]*)\}`)
+	reColor := regexp.MustCompile(`(?:^|[;\s])color\s*:\s*var\((--[a-zA-Z0-9_-]+)\)`)
+	s := cssKomentar.ReplaceAllString(css, "")
+	var najboljiVar string
+	najboljaSpec := -1
+	for _, m := range reBlok.FindAllStringSubmatch(s, -1) {
+		cm := reColor.FindStringSubmatch(m[2])
+		if cm == nil {
+			continue
+		}
+		for _, sel := range strings.Split(m[1], ",") {
+			sel = strings.TrimSpace(sel)
+			if sel == "" || strings.ContainsAny(sel, " :>+~[") || !strings.HasPrefix(sel, ".") {
+				continue
+			}
+			dijelovi := strings.Split(sel[1:], ".")
+			svi := true
+			for _, d := range dijelovi {
+				if !skup[d] {
+					svi = false
+					break
+				}
+			}
+			if svi && len(dijelovi) >= najboljaSpec {
+				najboljaSpec = len(dijelovi)
+				najboljiVar = cm[1]
+			}
+		}
+	}
+	return najboljiVar
+}
+
+// Gumb „Odbaci upisano” stoji u crvenoj i žutoj poruci na vrhu obrasca; u obje
+// teme tekst mora imati kontrast barem 4,5, a opći .btn-link ostaje netaknut.
+func TestGumbOdbaciUpisanoCitljivUObjeTeme(t *testing.T) {
+	jsB, err := webassets.Files.ReadFile("static/js/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokensB, err := webassets.Files.ReadFile("static/css/tokens.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	styleB, err := webassets.Files.ReadFile("static/css/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	style := string(styleB)
+	if !strings.Contains(style, ".btn-link { background: none; border-color: transparent; color: var(--primary);") {
+		t.Fatal("opći .btn-link ne smije promijeniti boju za druge gumbe")
+	}
+
+	reGumb := regexp.MustCompile(`(?s)function gumbOdbaci\([^)]*\)\s*\{[^}]*gumb\.className\s*=\s*"([^"]+)"`)
+	gm := reGumb.FindStringSubmatch(string(jsB))
+	if gm == nil {
+		t.Fatal("u app.js nije nađena funkcija gumbOdbaci s className")
+	}
+	razredi := strings.Fields(gm[1])
+	bojaVar := bojaGumbaOdbaci(style, razredi)
+	if bojaVar == "" {
+		t.Fatalf("nema CSS pravila za boju teksta razreda %v", razredi)
+	}
+
+	svijetla, tamna := citajVarijableTeme(t, string(tokensB), style)
+	teme := []struct {
+		naziv   string
+		slojevi []map[string]string
+	}{
+		{"svijetla", []map[string]string{svijetla}},
+		{"tamna", []map[string]string{tamna, svijetla}},
+	}
+	podloge := []struct {
+		okvir, varijabla string
+	}{
+		{".alert-danger", "--danger-bg"},
+		{".alert-warning", "--tint-yellow-bg"},
+	}
+	for _, tm := range teme {
+		tekst := razrijesiBoju(t, bojaVar, tm.slojevi...)
+		for _, p := range podloge {
+			pozadina := razrijesiBoju(t, p.varijabla, tm.slojevi...)
+			omjer := models.Kontrast(tekst, pozadina)
+			t.Logf("%s %s: %s (%s) na %s (%s) = %.2f", tm.naziv, p.okvir, bojaVar, tekst, p.varijabla, pozadina, omjer)
+			if omjer < 4.5 {
+				t.Errorf("%s %s: kontrast gumba „Odbaci upisano” je %.2f (%s na %s), a treba barem 4.5", tm.naziv, p.okvir, omjer, tekst, pozadina)
+			}
 		}
 	}
 }

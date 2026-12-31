@@ -558,7 +558,7 @@ function javiBezObrasca(upisano, uzPoruku, zaboravi) {
 function gumbOdbaci(radi) {
   const gumb = document.createElement("button");
   gumb.type = "button";
-  gumb.className = "btn btn-sm btn-link";
+  gumb.className = "btn btn-sm btn-link upisano-odbaci";
   gumb.textContent = "Odbaci upisano";
   gumb.addEventListener("click", radi);
   return gumb;
