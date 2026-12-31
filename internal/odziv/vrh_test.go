@@ -208,6 +208,11 @@ func TestTloOstajeUGranicama(t *testing.T) {
 	if err != nil || len(z.puno) != 4 || z.puno[3] != 1 {
 		t.Errorf("tlo je puno %v, greška %v", z.puno, err)
 	}
+	r.mjereno["k"][47] = nan // kiša je poznata tek od drugog sata dana
+	z, err = r.stanjeTla(tlo{Tlo: Tlo{Niz: "k", Kapacitet: 100, Zaliha: 10, Isparavanje: jednaka(1, 366, 1)[0]}, od: 999})
+	if err != nil || z.puno[1] != 1 {
+		t.Errorf("poslije dana s kišom tlo je puno %v, greška %v", z.puno, err)
+	}
 	r.mjereno["k"] = praznine(96) // bez podatka o kiši dan je suh
 	z, err = r.stanjeTla(tlo{Tlo: Tlo{Niz: "k", Kapacitet: 100, Zaliha: 10, Isparavanje: jednaka(1, 366, 700)[0]}, od: 999})
 	if err != nil || z.puno[1] != 0 {

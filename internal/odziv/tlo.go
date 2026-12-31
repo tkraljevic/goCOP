@@ -34,7 +34,8 @@ func (r *racun) punoTlo(niz string, dan int) float64 {
 }
 
 // stanjeTla vodi zalihu od zadanog dana do dana izdanja. Niz kiše u svakom satu
-// drži zbroj prethodnog dana; dan bez podatka računa se kao suh.
+// drži zbroj prethodnog dana, pa je dovoljan prvi poznati; dan bez ijednog
+// podatka računa se kao suh.
 func (r *racun) stanjeTla(t tlo) (zaliha, error) {
 	kisa, o := r.mjereno[t.Niz], zaliha{od: t.od}
 	if (t.od+1)*danSati < r.satNiza(0) || t.od > r.sat/danSati {
@@ -48,10 +49,20 @@ func (r *racun) stanjeTla(t tlo) (zaliha, error) {
 		if i >= r.n {
 			return o, nil
 		}
-		w += nulaAkoNema(kisa[i]) * (1 - puno)
+		w += prvaPoznata(kisa[i:min(i+danSati, r.n)]) * (1 - puno)
 		w -= t.Isparavanje[danUGodini(dan)] * min(1, w/(suhoIspod*t.Kapacitet))
 		w = min(max(w, 0), t.Kapacitet)
 	}
+}
+
+// prvaPoznata je prva vrijednost koja postoji, a nula kad nema nijedne.
+func prvaPoznata(y []float64) float64 {
+	for _, v := range y {
+		if !math.IsNaN(v) {
+			return v
+		}
+	}
+	return 0
 }
 
 // danUGodini je redni broj dana u njegovoj godini, od nule.
