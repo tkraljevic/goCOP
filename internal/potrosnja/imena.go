@@ -9,6 +9,7 @@ const (
 	SvjezaArhiva          = "svježa arhiva"
 	UlaganjeKisomjera     = "ulaganje kišomjera"
 	TjednaPriprema        = "tjedna priprema lanca"
+	NoviLanac             = "novi lanac (proba)"
 	SnijegNaTlu           = "snijeg na tlu"
 	ProrjedjivanjeIzdanja = "prorjeđivanje izdanja"
 	PrimanjeIzdanja       = "primanje izdanja"

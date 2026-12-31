@@ -23,6 +23,7 @@ import (
 	"gocop/internal/led"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/novilanac"
 	"gocop/internal/oborine"
 	"gocop/internal/peers"
 	"gocop/internal/plato"
@@ -360,7 +361,7 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 		uvoznik: javniUvoznik, mreza: peersService, baza: database, prognoze: pb,
 		osvjezivac: osvjezivac, oborine: oborineUvoznik, kisomjeri: kisUvoznik, led: ledUvoznik,
 		posluzitelj: arhivaURedu, razmjenaArh: razmjenaArh, podaci: o.podaci, objavi: objaviIzdanje,
-		svjeza: svjezaArh,
+		svjeza: svjezaArh, proba: probaNovogLanca(osvjezivac, arhivaRO, o.prognozePut),
 	}
 	server.SetSvjezaArhiva(stanjeSvjezeZa(database, o.arhivaPut, o.podaci, uloge))
 	javniUvoznik.NakonPreuzimanja = krug.vrti
@@ -370,6 +371,14 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 		&urednikModela{pb: pb, arhiva: arhivaRO, ocitanja: ocitanjaRO, mreza: peersService, krug: javniUvoznik,
 			izdaj: izdajPrimijenjenim(osvjezivac, objaviIzdanje)})
 	return pb
+}
+
+// probaNovogLanca računa novi lanac uz svako naše izdanje i sprema ga u zasebnu
+// bazu. Datoteke parametara traži u mapi uz bazu prognoza; dok ih nema, ne radi
+// ništa. Ni stranice ni razmjena tu bazu ne čitaju.
+func probaNovogLanca(osvjezivac *prognoza.Osvjezivac, arhivaRO *sql.DB, prognozePut string) *novilanac.Proba {
+	mapa := filepath.Dir(prognozePut)
+	return novilanac.NovaProba(novilanac.Novi(filepath.Join(mapa, novilanac.ImeMape), osvjezivac, arhivaRO), filepath.Join(mapa, novilanac.ImeBaze))
 }
 
 // objavljivacIzdanja vraća funkciju koja izdanje prognoze upisuje u knjigu za
