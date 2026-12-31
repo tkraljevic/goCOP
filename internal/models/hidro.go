@@ -134,6 +134,20 @@ var naziviIzvora = map[string]string{
 	"gkd-uzivo":          "gkd.bayern.de, uživo",
 	"shmu-uzivo":         "shmu.sk, uživo",
 	"noel-uzivo":         "noel.gv.at, uživo",
+	"arso":               "ARSO, slovenska služba, dnevne vrijednosti",
+	"arso-borl":          "ARSO, stari Borl do 1981.",
+	"arso-borl-i":        "ARSO, Borl I od 1989.",
+	"ehyd":               "eHYD, austrijska hidrološka služba",
+	"openmeteo-cerra":    "CERRA reanaliza (Copernicus), procjena",
+	"gkd":                "GKD, bavarska hidrološka služba",
+	"danubehis":          "DanubeHIS (ICPDR), podaci dunavskih država",
+	"rhmz":               "RHMZ Srbije, ovjereno",
+	"cop-rucno":          "očitanje s letve, upisano u programu",
+	"geolux":             "zapisivač, Geolux HydroView",
+	"geolux-radar":       "rezervni radarski zapisivač, Geolux HydroView",
+	"pegelonline":        "PEGELONLINE, javni vodostaji",
+	"viadonau":           "viadonau, austrijski Dunav",
+	"hep-he-dubrava":     "istjecanje HE Dubrave (HEP), mjereno na elektrani",
 }
 
 // NazivIzvora objašnjava odakle niz dolazi i koliko mu se vjeruje.
