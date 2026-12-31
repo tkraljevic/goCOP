@@ -251,3 +251,11 @@ func TestNepotpunUlaz(t *testing.T) {
 		}
 	}
 }
+
+func TestNizoviPrije1970(t *testing.T) {
+	u := ulaz()
+	u.Sat = povijest - 2 // prvi sat niza pada u 31. 12. 1969.
+	if _, err := model(t, nil).Racunaj(u); err == nil || !strings.Contains(err.Error(), "prije 1. 1. 1970.") {
+		t.Errorf("greška je %v", err)
+	}
+}

@@ -1,6 +1,7 @@
 package odziv
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -116,6 +117,9 @@ func (m *Model) noviRacun(u Ulaz) (*racun, error) {
 		if err := r.uzmiKisu(u, ime); err != nil {
 			return nil, err
 		}
+	}
+	if r.satNiza(0) < 0 {
+		return nil, errors.New("nizovi počinju prije 1. 1. 1970., a dani se broje odande")
 	}
 	for _, t := range m.tla {
 		z, err := r.stanjeTla(t)
