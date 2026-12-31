@@ -151,8 +151,38 @@ func TestZamjenaBezPogreskeSeNeKoristi(t *testing.T) {
 	zamijeni(&u, "srednja", 34, 0, visa(srednja, 10))
 	o := racunaj(t, model(t, nil), u)["srednja"]
 	prati(t, o, srednja)
-	if o.PolaznaPogreska != 1 {
-		t.Errorf("pogreška je %g, a čvor poslije 6 h griješi 1", o.PolaznaPogreska)
+	if o.PolaznaPogreska != 1 || o.Zamjena != "" {
+		t.Errorf("pogreška je %g, a čvor poslije 6 h griješi 1; zamjena %q", o.PolaznaPogreska, o.Zamjena)
+	}
+}
+
+// Srednja je u protoku, a krivulje nema: zamjenu u centimetrima nije moguće
+// upotrijebiti, pa se uz prognozu ne smije ni spomenuti.
+func TestZamjenaKojuNijeMogucePreracunati(t *testing.T) {
+	m := model(t, func(p *Parametri) {
+		p.Nizovi[1].Mjera = MjeraProtok
+		p.Nizovi = append(p.Nizovi, Niz{Ime: "srednja_cm", Mjera: MjeraVodostaj})
+		p.Popuna.Letve[0].Razina = "srednja_cm"
+	})
+	u := ulaz()
+	u.Nizovi["srednja_cm"] = jednaka(1, povijest, 50)[0]
+	zamijeni(&u, "srednja_cm", 34, 2, func(int) float64 { return 60 })
+	prazni(u.Nizovi["srednja"], 34, 40)
+	if o := racunaj(t, m, u)["srednja"]; o.Zamjena != "" || o.PolaznaPogreska != 1 {
+		t.Errorf("zamjena %q, pogreška %g", o.Zamjena, o.PolaznaPogreska)
+	}
+}
+
+// Srednja nikad nije mjerila. Zamjena je stala pet sati prije izdanja, pa se na
+// njezinu pogrešku dodaje ona čvora za pet sati.
+func TestLetvaKojaNikadNijeMjerila(t *testing.T) {
+	u := ulaz()
+	zamijeni(&u, "srednja", 0, 2, srednja)
+	z := u.Zamjene["srednja"]
+	prazni(z.Vrijednosti, 35, 40)
+	o := racunaj(t, model(t, nil), u)["srednja"]
+	if o.SutiSat != -1 || o.Zamjena != "" || koliko(o.Vrijednosti) != 49 || !isto(o.PolaznaPogreska, math.Hypot(2, 1)) {
+		t.Errorf("šuti %d h, zamjena %q, sati %d, pogreška %g", o.SutiSat, o.Zamjena, koliko(o.Vrijednosti), o.PolaznaPogreska)
 	}
 }
 
@@ -162,6 +192,43 @@ func TestProtokIzZamjeneNijeNegativan(t *testing.T) {
 		if q, _ := r.uMjeru(PopunaLetve{Letva: "pritok", Razina: razina}, -5, 1, -1, 0); q != 0 {
 			t.Errorf("razina %q: protok je %g", razina, q)
 		}
+	}
+}
+
+// Krivulja je kvadrat razine i poznata je samo između nule i sto. Pogreška u
+// protoku raste s pogreškom razine i kad ona prelazi rub krivulje.
+func TestPogreskaProtokaUzRubKrivulje(t *testing.T) {
+	r := &racun{m: model(t, nil), n: 1, krivulje: kvadrat{}}
+	for _, x := range [][3]float64{{90, 5, 900}, {90, 11, 1980}, {50, 60, 6000}, {100, 2, 2 * 195}, {0, 2, 2 * 5}} {
+		if q, e := r.uMjeru(PopunaLetve{Letva: "pritok", Razina: "pritok_cm"}, x[0], x[1], -1, 0); q != x[0]*x[0] || !isto(e, x[2]) {
+			t.Errorf("razina %g ± %g: protok %g ± %g, a treba ± %g", x[0], x[1], q, e, x[2])
+		}
+	}
+	if q, e := r.uMjeru(PopunaLetve{Letva: "pritok", Razina: "pritok_cm"}, 120, 5, -1, 0); !math.IsNaN(q) || !math.IsNaN(e) {
+		t.Errorf("izvan krivulje: protok %g ± %g", q, e)
+	}
+}
+
+type kvadrat struct{ putaTri }
+
+func (kvadrat) Protok(_ string, _ int, h float64) float64 {
+	if h < 0 || h > 100 {
+		return nan
+	}
+	return h * h
+}
+
+// Pritok u kratkoj rupi drži zadnju vrijednost. Tako ostaje i kad zamjena popuni
+// neki drugi sat.
+func TestVrhDrziZadnjuVrijednostIUzZamjenu(t *testing.T) {
+	m := model(t, func(p *Parametri) {
+		p.Nizovi[3].PremostiSat, p.Nizovi[3].DrziSat, p.Vrhovi[1].PremostiSat = 0, 2, 0
+	})
+	u := ulaz()
+	u.Nizovi["pritok"][36] = nan
+	zamijeni(&u, "pritok", 39, 1, pritok)
+	if o := racunaj(t, m, u)["pritok"]; o.Napomena != "" || koliko(o.Vrijednosti) != 49 {
+		t.Errorf("napomena %q, sati %d", o.Napomena, koliko(o.Vrijednosti))
 	}
 }
 

@@ -49,7 +49,7 @@ func (r *racun) popuniVrh(ime string) {
 	if e := z.pogreska[r.n-1]; !math.IsNaN(e) {
 		r.polazna[ime] = e
 	}
-	r.niz[ime] = premosti(y, r.m.nizovi[ime].PremostiSat)
+	r.niz[ime] = r.m.nizovi[ime].bezKratkihRupa(y)
 	r.zadnja[ime] = zadnjeMjerenje(y)
 }
 
@@ -66,7 +66,7 @@ func (r *racun) prati(k Karika) {
 		pogreska := poSatima(p.PogreskaCvora, y)
 		z := r.izZamjene(p)
 		if z != nil {
-			y, pogreska = z.uz(y, ploha, ostatak, pogreska)
+			y, pogreska = z.uz(y, ploha, ostatak, pogreska, p.PogreskaCvora)
 			stanje, ostatak = v.Filtar.prati(y, ploha, r.m.p.Popuna.RokSat)
 		}
 		r.stanja[k.Cvor] = stanje

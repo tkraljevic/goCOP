@@ -47,7 +47,7 @@ type Ishod struct {
 
 	// Raspon su granice uz Vrijednosti, a RasponRazina iste granice u
 	// centimetrima. RasponNeprovjeren kaže da letva šuti dulje nego što je raspon
-	// provjeren, pa ga uz prognozu treba tako i označiti.
+	// provjeren ili da nije mjerila nikad, pa ga uz prognozu treba tako i označiti.
 	Raspon            Pojas
 	RasponRazina      Pojas
 	RasponNeprovjeren bool
@@ -105,13 +105,14 @@ type racun struct {
 	slabo   map[string]string // letva → napomena koju nasljeđuju nizvodne
 	uzVrh   map[string]string // letva → napomena koja vrijedi samo za njezin vrh
 
-	krivulje Krivulje
-	zamjene  map[string]Zamjena
+	krivulje    Krivulje
+	zamjene     map[string]Zamjena
+	popunjenoIz map[string]string // letva → čime je popunjen sat izdanja
 }
 
 func (m *Model) noviRacun(u Ulaz) (*racun, error) {
 	r := &racun{m: m, n: -1, sat: u.Sat, mjereno: map[string][]float64{}, niz: map[string][]float64{}, zadnja: map[string]int{},
-		polazna: map[string]float64{}, stanja: map[string]pracenje{}, krivulje: u.Krivulje, kisa: map[string][]float64{}, putanje: map[string][]float64{}, tla: map[string]zaliha{}, slabo: map[string]string{}, uzVrh: map[string]string{}}
+		polazna: map[string]float64{}, stanja: map[string]pracenje{}, krivulje: u.Krivulje, kisa: map[string][]float64{}, putanje: map[string][]float64{}, tla: map[string]zaliha{}, slabo: map[string]string{}, uzVrh: map[string]string{}, popunjenoIz: map[string]string{}}
 	if r.krivulje == nil {
 		r.krivulje = bezKrivulja{}
 	}
@@ -160,11 +161,7 @@ func (r *racun) uzmiNiz(u Ulaz, ime string) error {
 	if n.NulaJeRupa {
 		y = bezNula(y)
 	}
-	if n.DrziSat > 0 {
-		r.niz[ime] = drziZadnju(y, n.DrziSat)
-	} else {
-		r.niz[ime] = premosti(y, n.PremostiSat)
-	}
+	r.niz[ime] = n.bezKratkihRupa(y)
 	r.mjereno[ime], r.zadnja[ime], r.polazna[ime] = y, zadnjeMjerenje(y), 0
 	if math.IsNaN(y[r.n-1]) {
 		r.polazna[ime] = math.NaN()
@@ -279,12 +276,10 @@ func (r *racun) ishod(letva string, putanja []float64, izvor []string, razlog st
 	if z := zadnjeMjerenje(r.mjereno[letva]); z >= 0 {
 		o.SutiSat = r.n - 1 - z
 	}
-	if z, ima := r.zamjenaLetve(r.m.popunaLetve(letva)); ima && o.PolaznaPogreska > 0 {
-		o.Zamjena = z.Izvor[r.n-1]
-	}
+	o.Zamjena = r.popunjenoIz[letva]
 	o.Raspon = r.pojas(letva, putanja, izvor)
 	o.RasponRazina = Pojas{Dolje: r.uCentimetrima(letva, o.Raspon.Dolje), Gore: r.uCentimetrima(letva, o.Raspon.Gore)}
-	o.RasponNeprovjeren = r.m.p.Raspon != nil && o.SutiSat > r.m.p.Raspon.ProvjerenDoSat
+	o.RasponNeprovjeren = r.m.p.Raspon != nil && (o.SutiSat < 0 || o.SutiSat > r.m.p.Raspon.ProvjerenDoSat)
 	for _, v := range o.Vrijednosti {
 		if math.IsNaN(v) {
 			o.Razlog = razlog

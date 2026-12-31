@@ -50,6 +50,21 @@ func TestRasponURazinama(t *testing.T) {
 	}
 }
 
+// Donja nikad nije mjerila, a prognoza joj ide od zamjene. Raspon se širi, ali
+// za takvu letvu nije provjeren.
+func TestRasponLetveKojaNikadNijeMjerila(t *testing.T) {
+	m := model(t, func(p *Parametri) {
+		sRasponom(p)
+		p.Popuna.Letve = append(p.Popuna.Letve, PopunaLetve{Letva: "donja", Razina: "donja", PogreskaCvora: []Pogreska{{6, 1}, {12, 2}}})
+	})
+	u := ulaz()
+	zamijeni(&u, "donja", 0, 2, donja)
+	x := racunaj(t, m, u)["donja"]
+	if d := x.Vrijednosti[1] - x.Raspon.Dolje[1]; x.SutiSat != -1 || !x.RasponNeprovjeren || !isto(d, math.Sqrt(1+4)) {
+		t.Errorf("šuti %d h, neprovjeren %v, sat poslije raspon je −%g", x.SutiSat, x.RasponNeprovjeren, d)
+	}
+}
+
 // Raspon se širi oko svoje sredine: poluširina se množi omjerom rezerve, a
 // pogreška polazne vrijednosti pribraja joj se jednako u svakom satu.
 func TestSirenjeRaspona(t *testing.T) {

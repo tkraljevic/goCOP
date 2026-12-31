@@ -48,6 +48,14 @@ func drziZadnju(y []float64, najvise int) []float64 {
 	return o
 }
 
+// bezKratkihRupa popunjava kratke rupe onako kako je za taj niz zadano.
+func (n Niz) bezKratkihRupa(y []float64) []float64 {
+	if n.DrziSat > 0 {
+		return drziZadnju(y, n.DrziSat)
+	}
+	return premosti(y, n.PremostiSat)
+}
+
 // bezNula vraća niz u kojem su točne nule rupe.
 func bezNula(y []float64) []float64 {
 	o := append([]float64(nil), y...)
