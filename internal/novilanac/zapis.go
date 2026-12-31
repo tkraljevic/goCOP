@@ -73,7 +73,7 @@ func OtvoriBazu(put string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := db.Exec(shemaProbe); err != nil {
+	if _, err := db.Exec(shemaProbe + shemaUsporedbe); err != nil {
 		return nil, errors.Join(fmt.Errorf("baza probnih izdanja: %w", err), db.Close())
 	}
 	return db, nil

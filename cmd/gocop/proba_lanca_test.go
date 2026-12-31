@@ -66,7 +66,7 @@ func TestProbaNovogLancaUzBazuPrognoza(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(parametri, "lanac-0123456789ab.json.gz"), []byte("prekinut prijenos"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	probaNovogLanca(&prognoza.Osvjezivac{}, nil, filepath.Join(mapa, "prognoze.db")).Pokreni(context.Background(), 1, nil)
+	probaNovogLanca(&prognoza.Osvjezivac{}, nil, nil, filepath.Join(mapa, "prognoze.db")).Pokreni(context.Background(), 1, nil)
 	for kraj := time.Now().Add(10 * time.Second); !strings.Contains(dnevnik.String(), "lanac-0123456789ab.json.gz"); time.Sleep(time.Millisecond) {
 		if time.Now().After(kraj) {
 			t.Fatalf("dnevnik: %s", dnevnik)

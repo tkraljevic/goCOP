@@ -2,6 +2,7 @@ package novilanac
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log"
@@ -26,17 +27,20 @@ type racunalo interface {
 // njoj dogodilo ostaje u dnevniku programa i u njezinoj bazi: pravo izdanje je
 // tada već zapisano i poslano.
 type Proba struct {
-	racun        racunalo
-	baza         string // staza baze probnih izdanja
-	rok          time.Duration
-	uRadu        atomic.Bool
-	prorijedjeno string // dan zadnjeg brisanja starih izdanja; čita ga samo račun u radu
+	racun     racunalo
+	baza      string // staza baze probnih izdanja
+	rok       time.Duration
+	prognoze  *sql.DB // baza pravih prognoza, za usporedbu
+	citac     Citac
+	uRadu     atomic.Bool
+	odradjeno string // dan zadnjih dnevnih poslova; čita ga samo račun u radu
 }
 
-// NovaProba je proba koja sprema u zadanu bazu. Baza nastane tek s prvim
+// NovaProba je proba koja sprema u zadanu bazu i jednom na dan uspoređuje svoja
+// izdanja s onima iz baze pravih prognoza. Baza probe nastane tek s prvim
 // izdanjem, pa je na računalu bez datoteka parametara nema.
-func NovaProba(r *Racun, baza string) *Proba {
-	return &Proba{racun: r, baza: baza, rok: rokRacuna}
+func NovaProba(r *Racun, baza string, prognoze *sql.DB) *Proba {
+	return &Proba{racun: r, baza: baza, rok: rokRacuna, prognoze: prognoze, citac: r.citac}
 }
 
 // Pokreni pokrene račun za zadani sat i ne čeka ga. Kad prošli još radi, ovaj sat
@@ -90,14 +94,27 @@ func (p *Proba) spremi(ctx context.Context, iz *Izdanje) (err error) {
 	if err := Spremi(ctx, db, iz, sada); err != nil {
 		return err
 	}
-	dan := sada.In(models.Zagreb).Format(time.DateOnly)
-	if dan == p.prorijedjeno {
+	if err := p.dnevniPoslovi(ctx, db, sada); err != nil {
+		return fmt.Errorf("izdanje je spremljeno, a dnevni poslovi nisu gotovi: %w", err)
+	}
+	return nil
+}
+
+// dnevniPoslovi jednom na dan obrišu stara izdanja i usporede protekle dane. Novi
+// dan im počinje u 8 h, kad su i ručna jutarnja očitanja većinom upisana.
+func (p *Proba) dnevniPoslovi(ctx context.Context, db *sql.DB, sada time.Time) error {
+	danas := sada.Add(-8 * time.Hour).In(models.Zagreb)
+	oznaka := danas.Format(time.DateOnly)
+	if oznaka == p.odradjeno {
 		return nil
 	}
 	if err := Prorijedi(ctx, db, sada); err != nil {
-		return fmt.Errorf("izdanje je spremljeno, a brisanje starih nije uspjelo: %w", err)
+		return fmt.Errorf("brisanje starih izdanja: %w", err)
 	}
-	p.prorijedjeno = dan
+	if err := usporediProtekle(ctx, db, p.prognoze, p.citac, danas); err != nil {
+		return fmt.Errorf("usporedba sa starom prognozom: %w", err)
+	}
+	p.odradjeno = oznaka
 	return nil
 }
 

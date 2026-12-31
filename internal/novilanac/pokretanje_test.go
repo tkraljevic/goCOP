@@ -60,7 +60,7 @@ func (f racunFn) Izracunaj(ctx context.Context, sada int64, _ *prognoza.Oborinsk
 func TestProbaSpremaIzdanje(t *testing.T) {
 	dnevnik := uhvatiDnevnik(t)
 	put := filepath.Join(t.TempDir(), ImeBaze)
-	p := NovaProba(Novi(mapaParametara(t), mirnaRijeka(), probnaArhiva(t)), put)
+	p := NovaProba(Novi(mapaParametara(t), mirnaRijeka(), probnaArhiva(t)), put, praznePrognoze(t))
 	ctx, otkazi := context.WithCancel(context.Background())
 	p.Pokreni(ctx, satProbe+6, probnaKisa()) // jutarnje, jer se ostala stara izdanja odmah brišu
 	otkazi()                                 // krug koji ga je pokrenuo je gotov, a račun ide dalje
@@ -79,7 +79,7 @@ func TestProbaSpremaIzdanje(t *testing.T) {
 func TestProbaBezParametaraNeOstavljaTrag(t *testing.T) {
 	dnevnik := uhvatiDnevnik(t)
 	put := filepath.Join(t.TempDir(), ImeBaze)
-	p := NovaProba(Novi(filepath.Join(t.TempDir(), "nema"), mirnaRijeka(), probnaArhiva(t)), put)
+	p := NovaProba(Novi(filepath.Join(t.TempDir(), "nema"), mirnaRijeka(), probnaArhiva(t)), put, praznePrognoze(t))
 	p.Pokreni(context.Background(), satProbe, probnaKisa())
 	docekaj(t, p)
 	(*Proba)(nil).Pokreni(context.Background(), satProbe, nil)
@@ -136,7 +136,7 @@ func TestIstodobnoRadiSamoJedanRacun(t *testing.T) {
 func TestProbaJavljaGreskuBaze(t *testing.T) {
 	iz, _ := izracunaj(t, Novi(mapaParametara(t), mirnaRijeka(), probnaArhiva(t)), satProbe)
 	mapa := t.TempDir()
-	p := &Proba{baza: mapa}
+	p := &Proba{baza: mapa, prognoze: praznePrognoze(t), citac: mirnaRijeka()}
 	if err := p.spremi(context.Background(), iz); err == nil {
 		t.Error("mapa umjesto baze nije javljena")
 	}
@@ -148,7 +148,7 @@ func TestProbaJavljaGreskuBaze(t *testing.T) {
 	defer db.Close()
 	izvrsi(t, db, `INSERT INTO izdanja VALUES (1, 0, '', '', '', '', 0, '');
 		CREATE TRIGGER t BEFORE DELETE ON izdanja WHEN old.izdano = 1 BEGIN SELECT RAISE(ABORT, 'zabranjeno'); END`)
-	if err := p.spremi(context.Background(), iz); err == nil || !strings.Contains(err.Error(), "izdanje je spremljeno, a brisanje starih nije uspjelo") {
+	if err := p.spremi(context.Background(), iz); err == nil || !strings.Contains(err.Error(), "izdanje je spremljeno, a dnevni poslovi nisu gotovi: brisanje starih izdanja") {
 		t.Errorf("greška brisanja: %v", err)
 	}
 	izvrsi(t, db, `DROP TRIGGER t`)
