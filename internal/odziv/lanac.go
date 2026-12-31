@@ -286,7 +286,7 @@ func (r *racun) cvor(v *cvor) ([]float64, string) {
 	if s.zadnji < 0 || izdanje-s.zadnji > r.m.p.RokOstatka {
 		return r.praznaPutanja(), fmt.Sprintf("ulaz čvora ima rupu, pa zadnjih %d h nema ostatka", r.m.p.RokOstatka)
 	}
-	ploha := v.zbroji(r.putanje, r.m.lag)
+	ploha := v.zbroji(r.putanje, r.m.lag, r.satNiza(izdanje-proslost))
 	putanja := r.praznaPutanja()
 	razlog := ""
 	for i := range putanja {
@@ -305,15 +305,21 @@ func (r *racun) cvor(v *cvor) ([]float64, string) {
 
 // plohaPovijesti je što ploha čvora kaže za svaki sat do izdanja.
 func (r *racun) plohaPovijesti(v *cvor) []float64 {
-	return append(praznine(r.m.lag), v.zbroji(r.niz, r.m.lag)...)
+	return append(praznine(r.m.lag), v.zbroji(r.niz, r.m.lag, r.satNiza(0))...)
 }
 
-// zbroji vraća zbroj ploha čvora od sata prvi nadalje.
-func (v *cvor) zbroji(nizovi map[string][]float64, prvi int) []float64 {
-	f := v.glavni.odziv(nizovi[v.Glavni.Niz], prvi)
-	if v.dodatni != nil {
-		for i, d := range v.dodatni.odziv(nizovi[v.Dodatni.Niz], prvi) {
-			f[i] += d
+// zbroji vraća zbroj ploha čvora od mjesta prvi u nizovima nadalje; sat je sat
+// njihove prve vrijednosti.
+func (v *cvor) zbroji(nizovi map[string][]float64, prvi, sat int) []float64 {
+	var f []float64
+	for _, u := range v.plohe {
+		d := u.ploha.odziv(u.vrijednosti(nizovi, sat), prvi)
+		if f == nil {
+			f = d
+			continue
+		}
+		for i := range d {
+			f[i] += d[i]
 		}
 	}
 	return f

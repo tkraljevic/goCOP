@@ -15,7 +15,7 @@ import (
 type provjera struct {
 	p     *Parametri
 	mjere map[string]string // niz → mjera
-	lag   int               // broj kašnjenja u osnovicama (0 = još nepoznat)
+	lag   int               // broj kašnjenja u najduljoj osnovici
 
 	davateljiOd int // sat od 1970.
 	tla         []tlo
@@ -70,10 +70,8 @@ func (c *provjera) osnovice() error {
 		if len(o) == 0 || len(o[0]) < 2 {
 			return fmt.Errorf("osnovica %s je prazna", ime)
 		}
-		if c.lag == 0 {
-			c.lag = len(o[0])
-		}
-		if err := matrica(o, len(o), c.lag); err != nil {
+		c.lag = max(c.lag, len(o[0]))
+		if err := matrica(o, len(o), len(o[0])); err != nil {
 			return fmt.Errorf("osnovica %s: %w", ime, err)
 		}
 	}
@@ -109,7 +107,33 @@ func (c *provjera) cvor(v Cvor) error {
 			return fmt.Errorf("dodatni ulaz: %w", err)
 		}
 	}
+	if v.Uvjetni != nil {
+		if err := c.uvjetni(v); err != nil {
+			return fmt.Errorf("uvjetni ulaz: %w", err)
+		}
+	}
 	return v.Filtar.provjeri()
+}
+
+func (c *provjera) uvjetni(v Cvor) error {
+	if err := c.ploha(v, v.Uvjetni.Ploha); err != nil {
+		return err
+	}
+	w := v.Uvjetni.Tezina
+	if (w.Niz == "") == (w.NajveciDan == nil) {
+		return errors.New("težina treba ili niz ili dan u godini")
+	}
+	brojevi := []float64{v.Uvjetni.Prag, w.Jedan, w.Nula}
+	if w.NajveciDan != nil {
+		brojevi = append(brojevi, *w.NajveciDan)
+	}
+	if !konacni(brojevi) {
+		return errors.New("prag ili težina imaju neispravan broj")
+	}
+	if w.Niz != "" && (!c.jeLetva(w.Niz) || w.Niz == v.Letva || w.Jedan == w.Nula) {
+		return fmt.Errorf("težina po nizu %q nema smisla", w.Niz)
+	}
+	return nil
 }
 
 func (c *provjera) ploha(v Cvor, u Ploha) error {

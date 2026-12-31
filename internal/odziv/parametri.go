@@ -63,13 +63,34 @@ type Niz struct {
 	NulaJeRupa  bool   `json:"nula_je_rupa,omitempty"`
 }
 
-// Cvor pretvara jednu ili dvije uzvodne vrijednosti u vrijednost svoje letve.
+// Cvor pretvara uzvodne vrijednosti u vrijednost svoje letve.
 type Cvor struct {
-	Ime     string `json:"ime"`
-	Letva   string `json:"letva"`
-	Glavni  Ploha  `json:"glavni"`
-	Dodatni *Ploha `json:"dodatni,omitempty"`
-	Filtar  Filtar `json:"filtar"`
+	Ime     string       `json:"ime"`
+	Letva   string       `json:"letva"`
+	Glavni  Ploha        `json:"glavni"`
+	Dodatni *Ploha       `json:"dodatni,omitempty"`
+	Uvjetni *UvjetniUlaz `json:"uvjetni,omitempty"`
+	Filtar  Filtar       `json:"filtar"`
+}
+
+// UvjetniUlaz je ulaz koji na letvu ne djeluje uvijek jednako: rijeka koju
+// uspori druga rijeka, ili inundacija koja je ljeti obrasla. Dio vrijednosti
+// iznad praga množi se težinom, pa prolazi kroz svoju plohu.
+type UvjetniUlaz struct {
+	Ploha
+	Prag   float64 `json:"prag,omitempty"`
+	Tezina Tezina  `json:"tezina"`
+}
+
+// Tezina ide od nule do jedan, na jedan od dva načina: po razini niza (na razini
+// Jedan i dalje od Nula je jedan, na razini Nula nula, a između pravac) ili po
+// danu u godini (NajveciDan je dan od 1. siječnja u kojem je jedan, a pola
+// godine od njega je nula).
+type Tezina struct {
+	Niz        string   `json:"niz,omitempty"`
+	Jedan      float64  `json:"jedan,omitempty"`
+	Nula       float64  `json:"nula,omitempty"`
+	NajveciDan *float64 `json:"najveci_dan,omitempty"`
 }
 
 // Ploha je doprinos jednog ulaza: po razini ulaza (između zadanih razina

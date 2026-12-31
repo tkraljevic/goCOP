@@ -114,7 +114,7 @@ func TestLetvaKojaKratkoSuti(t *testing.T) {
 }
 
 func TestKadPrognozeNema(t *testing.T) {
-	m := model(t, bezPopune)
+	m := model(t, func(p *Parametri) { bezPopune(p); p.Cvorovi[0].Uvjetni = nil })
 	for ime, x := range map[string]struct {
 		kvari          func(u Ulaz)
 		razlog         string

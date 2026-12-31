@@ -23,8 +23,12 @@ type Model struct {
 
 type cvor struct {
 	Cvor
-	glavni  *ploha
-	dodatni *ploha // nil kad čvor ima jedan ulaz
+	plohe []ulazCvora
+}
+
+type ulazCvora struct {
+	ploha *ploha
+	uvjet *UvjetniUlaz // nil kad se ulaz uzima kakav jest
 }
 
 func pripremi(p *Parametri) (*Model, error) {
@@ -37,17 +41,24 @@ func pripremi(p *Parametri) (*Model, error) {
 		m.nizovi[n.Ime] = n
 	}
 	for _, v := range p.Cvorovi {
-		x := &cvor{Cvor: v, glavni: novaPloha(v.Glavni, p.Osnovice)}
-		if v.Dodatni != nil {
-			x.dodatni = novaPloha(*v.Dodatni, p.Osnovice)
-		}
-		m.cvorovi[v.Ime] = x
+		m.cvorovi[v.Ime] = noviCvor(v, p.Osnovice)
 	}
 	if m.red, err = m.poredaj(); err != nil {
 		return nil, fmt.Errorf("parametri modela: %w", err)
 	}
 	m.treba = m.nizoviRacuna()
 	return m, nil
+}
+
+func noviCvor(v Cvor, osnovice map[string][][]float64) *cvor {
+	x := &cvor{Cvor: v, plohe: []ulazCvora{{ploha: novaPloha(v.Glavni, osnovice)}}}
+	if v.Dodatni != nil {
+		x.plohe = append(x.plohe, ulazCvora{ploha: novaPloha(*v.Dodatni, osnovice)})
+	}
+	if v.Uvjetni != nil {
+		x.plohe = append(x.plohe, ulazCvora{ploha: novaPloha(v.Uvjetni.Ploha, osnovice), uvjet: v.Uvjetni})
+	}
+	return x
 }
 
 // Inacica je ime inačice modela iz datoteke parametara.
@@ -215,8 +226,12 @@ func (m *Model) ulazi(letva, ime string) ([]string, error) {
 }
 
 func (v *cvor) ulazi() []string {
-	if v.Dodatni == nil {
-		return []string{v.Glavni.Niz}
+	var o []string
+	for _, u := range v.plohe {
+		o = append(o, u.ploha.niz)
+		if u.uvjet != nil && u.uvjet.Tezina.Niz != "" {
+			o = append(o, u.uvjet.Tezina.Niz)
+		}
 	}
-	return []string{v.Glavni.Niz, v.Dodatni.Niz}
+	return o
 }
