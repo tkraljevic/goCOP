@@ -256,7 +256,7 @@ func zamijeniUDijelu(d *radniDio, u models.UputaIzmjene, stari, novi string) (st
 	ukupno := 0
 	var bez []string
 	for _, x := range m {
-		n := zamijeniUSvima(tekstoviCvorova([]*cvor{x.c}, c.UvodnaRecenica), stari, novi)
+		n := zamijeniUSvima(tekstoviCvorova(x.sviCvorovi(), c.UvodnaRecenica), stari, novi)
 		if n == 0 {
 			bez = append(bez, x.c.staro)
 		}

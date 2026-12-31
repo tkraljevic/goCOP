@@ -288,3 +288,54 @@ func TestTablicaUzTockuIzaTablice(t *testing.T) {
 		}
 	}
 }
+
+// Točke iza tablice dio su stavka iznad, pa ih upute za stavak i točku
+// nalaze i mijenjaju (brisanje, novi tekst, zamjena riječi i dodavanje),
+// kako s jednom tako i s dvjema tablicama te kad je tablica ispred prve točke.
+func TestUputaZaTockuIzaTabliceUStavku(t *testing.T) {
+	osnove := []struct {
+		ime             string
+		ispred, tablica int
+	}{
+		{"tablica usred nabrajanja", 1, 1},
+		{"tablica ispred prve točke", 0, 1},
+		{"dvije tablice zaredom", 1, 2},
+	}
+	slucajevi := []struct {
+		ime   string
+		retci []string
+		zeli  string
+		nema  string
+	}{
+		{"brisanje točke",
+			[]string{"U članku 1. stavku 1. točka 2. briše se."},
+			"  3. kanal Probni", "potok Ogledni"},
+		{"novi tekst točke",
+			[]string{"U članku 1. stavku 1. točka 2. mijenja se i glasi:", "»2. potok Novi«."},
+			"  2. potok Novi", "potok Ogledni"},
+		{"zamjena riječi u točki",
+			[]string{"U članku 1. stavku 1. točki 2. riječ: »Ogledni« zamjenjuje se riječju: »Novi«."},
+			"  2. potok Novi", "potok Ogledni"},
+		{"dodavanje točke iza točke",
+			[]string{"U članku 1. stavku 1. iza točke 2. dodaje se točka 2.a koja glasi:", "»2.a potok Dodani«."},
+			"  2. potok Ogledni\n  2.a potok Dodani\n  3. kanal Probni", ""},
+		{"zamjena riječi u stavku pogađa i točku iza tablice",
+			[]string{"U članku 1. stavku 1. riječ: »Ogledni« zamjenjuje se riječju: »Novi«."},
+			"  2. potok Novi", "potok Ogledni"},
+	}
+	for _, o := range osnove {
+		for _, s := range slucajevi {
+			t.Run(o.ime+"/"+s.ime, func(t *testing.T) {
+				p := primijeniIzmjenu(t, osnovaSTablicom(t, o.ispred, o.tablica), s.retci)
+				sveUputePrimijenjene(t, p, 1)
+				got := ispisDijela(dioPoOznaci(t, p.Dijelovi, "clanak-1"))
+				if !strings.Contains(got, s.zeli) {
+					t.Errorf("članak 1.:\n%s\nželi %q", got, s.zeli)
+				}
+				if s.nema != "" && strings.Contains(got, s.nema) {
+					t.Errorf("članak 1. ne smije sadržavati %q:\n%s", s.nema, got)
+				}
+			})
+		}
+	}
+}

@@ -269,10 +269,14 @@ func djecaPopisa(popisi []*[]*cvor) []*[]*cvor {
 	return out
 }
 
+// djecaMjesta su popisi djece svih mjesta, uključujući točke u pomoćnim
+// stavcima iza tablice (prateci) koji pripadaju stavku iznad.
 func djecaMjesta(m []mjesto) []*[]*cvor {
 	out := make([]*[]*cvor, 0, len(m))
 	for _, x := range m {
-		out = append(out, &x.c.djeca)
+		for _, c := range x.sviCvorovi() {
+			out = append(out, &c.djeca)
+		}
 	}
 	return out
 }
@@ -314,6 +318,17 @@ func (m mjesto) prateci() int {
 		n++
 	}
 	return n
+}
+
+// sviCvorovi je čvor mjesta i svi prateći čvorovi iza njega koji su po
+// uzStavakIznad dio istog stavka.
+func (m mjesto) sviCvorovi() []*cvor {
+	n := m.prateci()
+	if n == 0 {
+		return []*cvor{m.c}
+	}
+	i := m.polozaj()
+	return (*m.popis)[i : i+1+n]
 }
 
 // uzTablicu javlja ima li stavak tablicu, svoju ili iza sebe.
