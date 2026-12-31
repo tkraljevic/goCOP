@@ -53,12 +53,13 @@ func razdvojiPonovljeniSat(redci []Redak, zona *time.Location) []Redak {
 // makniPonovljeniSat miče iz zatečenih redaka (po trenutku) onaj koji bi uz
 // novi redak r bio zapisan drugi put pod istim satom. Kad niz ima i sam sat
 // retka r, ima oba, pa drugi ostaje.
-func makniPonovljeniSat(zateceni map[int64]Redak, r Redak, zona *time.Location) {
+func makniPonovljeniSat(zateceni map[kljucRetka]Redak, r Redak, zona *time.Location) {
 	drugi, ponavljaSe := drugiPut(r.Vrijeme, zona)
-	if _, ima := zateceni[r.Vrijeme.Unix()]; ima || !ponavljaSe || r.PoDanu {
+	if _, ima := zateceni[kljucZaRedak(r)]; ima || !ponavljaSe || r.PoDanu {
 		return
 	}
-	if z, ima := zateceni[drugi.Unix()]; ima && !z.PoDanu {
-		delete(zateceni, drugi.Unix())
+	k := kljucRetka{kad: drugi.Unix(), poDanu: false}
+	if _, ima := zateceni[k]; ima {
+		delete(zateceni, k)
 	}
 }

@@ -93,3 +93,67 @@ func TestKanonskoImeURazdobljuIzvora(t *testing.T) {
 		}
 	}
 }
+
+// Dan bez sata (00:00 UTC) i satno očitanje istog dana u 1 h zimi ili 2 h
+// ljeti imaju isti Unix trenutak, ali pri dopuni i usporedbi ostaju oba.
+// Kad su obje strane iste vrste (dva dana ili dva ista sata), novi i dalje
+// zamijeni starog.
+func TestDanBezSataISatU1HOstajuOba(t *testing.T) {
+	koren := t.TempDir()
+	danZima := Redak{Vrijeme: time.Date(2025, 1, 15, 0, 0, 0, 0, time.UTC), PoDanu: true, Vrijednost: 140}
+	sat1Zima := Redak{Vrijeme: time.Date(2025, 1, 15, 1, 0, 0, 0, Zagreb).UTC(), Vrijednost: 155}
+	if _, err := Upisi(koren, "rijeka", "vodograd", "cop", "vodostaj", "dnevni", []Redak{danZima}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := UsporediUpis(koren, "rijeka", "vodograd", "cop", "vodostaj", "dnevni", []Redak{sat1Zima})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Zateceno != 1 || r.Novih != 1 || r.Promijenjenih != 0 || r.Nestaje != 1 {
+		t.Errorf("zima usporedba = %+v; želim Zateceno=1 Novih=1 Promijenjenih=0 Nestaje=1", r)
+	}
+	put, err := Dopuni(koren, "rijeka", "vodograd", "cop", "vodostaj", "dnevni", []Redak{sat1Zima})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := danUDatoteci(t, put, "2025-01-"); got != "15;140 15 01:00:00;155" {
+		t.Errorf("zima u datoteci %q, želim %q", got, "15;140 15 01:00:00;155")
+	}
+
+	// Ljeti (CEST, UTC+2): 02:00 lokalno dijeli Unix trenutak s danom bez sata.
+	sat2Ljeto := Redak{Vrijeme: time.Date(2025, 7, 15, 2, 0, 0, 0, Zagreb).UTC(), Vrijednost: 210}
+	danLjeto := Redak{Vrijeme: time.Date(2025, 7, 15, 0, 0, 0, 0, time.UTC), PoDanu: true, Vrijednost: 195}
+	if _, err := Upisi(koren, "rijeka", "vodograd", "cop", "vodostaj", "satni", []Redak{sat2Ljeto}); err != nil {
+		t.Fatal(err)
+	}
+	putL, err := Dopuni(koren, "rijeka", "vodograd", "cop", "vodostaj", "satni", []Redak{danLjeto})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := danUDatoteci(t, putL, "2025-07-"); got != "15;195 15 02:00:00;210" {
+		t.Errorf("ljeto u datoteci %q, želim %q", got, "15;195 15 02:00:00;210")
+	}
+	// Iduća dopuna mora sačuvati oba zapisa pri ponovnom čitanju datoteke.
+	jos := Redak{Vrijeme: time.Date(2025, 7, 16, 7, 0, 0, 0, Zagreb).UTC(), Vrijednost: 205}
+	putL, err = Dopuni(koren, "rijeka", "vodograd", "cop", "vodostaj", "satni", []Redak{jos})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := danUDatoteci(t, putL, "2025-07-"); got != "15;195 15 02:00:00;210 16 07:00:00;205" {
+		t.Errorf("ljeto nakon druge dopune %q", got)
+	}
+
+	// Letva bez miješanja: isti dan zamijeni isti dan, isti sat zamijeni isti sat.
+	if _, err := Upisi(koren, "rijeka", "mirnovod", "cop", "vodostaj", "satni", []Redak{sat1Zima}); err != nil {
+		t.Fatal(err)
+	}
+	sat1Novi := sat1Zima
+	sat1Novi.Vrijednost = 170
+	putM, err := Dopuni(koren, "rijeka", "mirnovod", "cop", "vodostaj", "satni", []Redak{sat1Novi})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := danUDatoteci(t, putM, "2025-01-"); got != "15 01:00:00;170" {
+		t.Errorf("mirnovod bez miješanja %q, želim %q", got, "15 01:00:00;170")
+	}
+}
