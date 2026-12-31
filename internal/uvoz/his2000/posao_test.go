@@ -272,13 +272,13 @@ func TestZatecenNiz(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got, err := zatecen(cilj, "uzorak", "his2000", v); err != nil || got != "uzorak_his2000_vodostaj_srednjak_1962-2001.csv" {
-		t.Errorf("zatečen %q, %v", got, err)
+	if got, err := zateceni(cilj, "uzorak", "his2000", v); err != nil || len(got) != 1 || got[0] != "uzorak_his2000_vodostaj_srednjak_1962-2001.csv" {
+		t.Errorf("zatečeni %v, %v", got, err)
 	}
-	if got, err := zatecen(cilj, "uzorak", "his2000", Vrsta{Velicina: "temperatura", Gustoca: "srednjak"}); err != nil || got != "" {
-		t.Errorf("nepostojeći niz: %q, %v", got, err)
+	if got, err := zateceni(cilj, "uzorak", "his2000", Vrsta{Velicina: "temperatura", Gustoca: "srednjak"}); err != nil || len(got) != 0 {
+		t.Errorf("nepostojeći niz: %v, %v", got, err)
 	}
-	if _, err := zatecen(filepath.Join(cilj, "nema"), "uzorak", "his2000", v); err == nil {
+	if _, err := zateceni(filepath.Join(cilj, "nema"), "uzorak", "his2000", v); err == nil {
 		t.Error("nepostojeća mapa mora javiti grešku")
 	}
 }
