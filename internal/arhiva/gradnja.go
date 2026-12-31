@@ -2190,14 +2190,20 @@ func citajIzvore(db Izvrsitelj) (red []string, tocnosti map[string]float64, err 
 			return nil, nil, err
 		}
 		tocnosti[n] = t
-		// ispravljeni izvor i niz kvarova nisu u redu spajanja ni kad ih
-		// netko uključi: ispravljeni vodostaj ide uz svoj izvor
-		// (ispraviSatne), a u nizu kvarova su vrijednosti uređaja u kvaru
-		if ukljucen && !JeIspravljeno(n) && !jeKvar(n) {
+		// ispravljeni izvor, niz kvarova i preračun nisu u redu spajanja ni
+		// kad ih netko uključi: ispravljeni ide uz svoj izvor, kvarovi ne
+		// ulaze u spoj, a preračun samo gdje mjerenja nema
+		if ulaziURedSpajanja(n, ukljucen) {
 			red = append(red, n)
 		}
 	}
 	return red, tocnosti, rows.Err()
+}
+
+// ulaziURedSpajanja javlja smije li izvor ući u red spajanja mjerenja:
+// ispravljeni izvor, niz kvarova i preračun ulaze na svojim mjestima.
+func ulaziURedSpajanja(izvor string, ukljucen bool) bool {
+	return ukljucen && !JeIspravljeno(izvor) && !jeKvar(izvor) && !JePreracun(izvor)
 }
 
 // spoji gradi dva niza po letvi i veličini — satni i dnevni — uzimajući svaku
@@ -2487,20 +2493,8 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 	}
 	// preračun ide na kraj, samo tamo gdje ničega drugoga nema; sati koje je
 	// popis kvarova iz njega izdvojio (-kvar) ne ulaze nikad
-	for _, n := range nizovi {
-		if JePreracun(n.izvor) {
-			cilj, vrsta := dnevni, n.vrsta
-			if n.vrsta == "satni" {
-				cilj, vrsta = satni, "trenutna"
-				if err := uzmi(cilj, n, vrsta, false); err != nil {
-					return 0, err
-				}
-				continue
-			}
-			if err := uzmi(cilj, n, vrsta, true); err != nil {
-				return 0, err
-			}
-		}
+	if err := dopuniPreracunom(nizovi, satni, dnevni, uzmi); err != nil {
+		return 0, err
 	}
 
 	n, err := upisiSpoj(db, letva, velicina, satni, dnevni)
@@ -2509,6 +2503,38 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 			"", letva, "→ spojeni niz", velicina, n, len(satni), len(dnevni))
 	}
 	return n, err
+}
+
+// dopuniPreracunom dodaje preračune s drugih letvi samo za sate i dane bez
+// mjerenja. Kad isti prazan trenutak pokrivaju dva preračuna, bolju točnost
+// dobiva onaj s manjim brojem.
+func dopuniPreracunom(nizovi []nizSpoja, satni, dnevni map[int64]spojena, uzmi func(map[int64]spojena, nizSpoja, string, bool) error) error {
+	prSatni, prDnevni := map[int64]spojena{}, map[int64]spojena{}
+	for _, n := range nizovi {
+		if !JePreracun(n.izvor) {
+			continue
+		}
+		cilj, vrsta, poDanu := prDnevni, n.vrsta, true
+		if n.vrsta == "satni" {
+			cilj, vrsta, poDanu = prSatni, "trenutna", false
+		}
+		if err := uzmi(cilj, n, vrsta, poDanu); err != nil {
+			return err
+		}
+	}
+	dopuniGdjeNema(satni, prSatni)
+	dopuniGdjeNema(dnevni, prDnevni)
+	return nil
+}
+
+// dopuniGdjeNema prepisuje u cilj samo trenutke kojih ondje još nema, pa
+// preračun nikad ne istiskuje mjerenje bez obzira na upisanu točnost.
+func dopuniGdjeNema(cilj, dopuna map[int64]spojena) {
+	for kad, r := range dopuna {
+		if _, ima := cilj[kad]; !ima {
+			cilj[kad] = r
+		}
+	}
 }
 
 // upisiSpoj obriše stari spoj letve i veličine i upiše novi. Upisuje se
