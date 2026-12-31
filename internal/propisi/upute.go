@@ -70,12 +70,24 @@ func (cl *clanakIzmjene) recenica(t string) {
 			radnja = mjestoUpute(radnja, &rc)
 		}
 		u := prepoznaj(radnja, rc)
-		if cijeli && u.Vrsta != models.UputaVlastita && u.Vrsta != models.UputaNeprepoznata {
+		if cijeli && cijeliTekstUputa(u) {
 			u.Vrsta, u.Cilj = models.UputaCijeliTekst, models.CiljUpute{}
 		}
 		u.IzClanka, u.Tekst = cl.oznaka, t
 		cl.dodaj(u)
 	}
+}
+
+// cijeliTekstUputa javlja je li radnja u rečenici „U cijelom tekstu …”
+// zamjena, brisanje ili dodavanje uz riječ koje vrijedi za cijeli tekst.
+func cijeliTekstUputa(u models.UputaIzmjene) bool {
+	switch u.Vrsta {
+	case models.UputaCijeliTekst, models.UputaZamjenaRijeci, models.UputaZamjenaBroja, models.UputaBrisanjeRijeci:
+		return true
+	case models.UputaDodavanjeRijeci:
+		return u.Iza == "iza riječi" || u.Iza == "ispred riječi"
+	}
+	return false
 }
 
 // dodaj dodaje uputu. Više rečenica odredbe same izmjene u istom članku

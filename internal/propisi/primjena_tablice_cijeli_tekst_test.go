@@ -369,3 +369,57 @@ func TestBrisanjeRijeciNaPocetkuReceniceDajeNapomenu(t *testing.T) {
 		t.Errorf("sva tri mjesta: %q", got)
 	}
 }
+
+// Dodavanje riječi iza ili ispred riječi u cijelom tekstu (i u već
+// učitanoj izmjeni) dodaje nove riječi umjesto da obriše postojeće.
+func TestDodavanjeRijeciUCijelomTekstu(t *testing.T) {
+	osnova := func() *models.Propis {
+		return &models.Propis{
+			ID: "p-dodaj", NN: models.IzdanjeNN{Godina: 2026, Broj: 12, Akt: 1},
+			Dijelovi: []models.DioPropisa{{
+				Oznaka: "clanak-1", Vrsta: models.DioClanak, Broj: "1.",
+				Stavci: []models.StavakPropisa{
+					{Oznaka: "(1)", Tekst: "Čuvar obilazi. Taj čuvar vodi dnevnik."},
+					{Tablica: &models.TablicaPropisa{Retci: [][]models.CelijaTablice{{{Tekst: "ČUVAR"}}}}},
+				},
+			}},
+		}
+	}
+	for _, c := range []struct {
+		ime, uputa, zeli string
+	}{
+		{"iza riječi",
+			"U cijelom tekstu Zakona o čuvanju nasipa (»Narodne novine«, br. 12/01.) iza riječi: »čuvar« dodaju se riječi: »nasipa«.",
+			"Čuvar nasipa obilazi. Taj čuvar nasipa vodi dnevnik."},
+		{"iza riječi sa zarezom",
+			"U cijelom tekstu Zakona o čuvanju nasipa (»Narodne novine«, br. 12/01.) iza riječi: »čuvar« stavlja se zarez i dodaju riječi: »ophodar«.",
+			"Čuvar, ophodar obilazi. Taj čuvar, ophodar vodi dnevnik."},
+		{"ispred riječi",
+			"U cijelom tekstu Zakona o čuvanju nasipa (»Narodne novine«, br. 12/01.) ispred riječi: »čuvar« dodaju se riječi: »glavni«.",
+			"Glavni čuvar obilazi. Taj glavni čuvar vodi dnevnik."},
+	} {
+		t.Run(c.ime, func(t *testing.T) {
+			pr := primijeniIzmjenu(t, osnova(), []string{c.uputa})
+			if got := pr.Dijelovi[0].Stavci[0].Tekst; got != c.zeli {
+				t.Errorf("tekst %q, želi %q", got, c.zeli)
+			}
+			if len(pr.Ishodi) != 1 || !strings.Contains(pr.Ishodi[0].Napomena, "nije dodao riječi") {
+				t.Errorf("ishodi %+v", pr.Ishodi)
+			}
+		})
+	}
+
+	// Radnja koja nije zamjena/brisanje/dodavanje uz riječ ne postaje cijeli tekst.
+	for _, s := range []string{
+		"U cijelom tekstu Zakona o čuvanju nasipa (»Narodne novine«, br. 12/01.) na kraju rečenice točka se zamjenjuje zarezom i dodaju se riječi: »i ophodar«.",
+		"U cijelom tekstu Zakona o čuvanju nasipa (»Narodne novine«, br. 12/01.) članak 5. briše se.",
+	} {
+		upute := PrepoznajUpute([]models.DioPropisa{{
+			Oznaka: "clanak-1", Vrsta: models.DioClanak, Broj: "1.",
+			Stavci: []models.StavakPropisa{{Tekst: s}},
+		}})
+		if len(upute) != 1 || upute[0].Vrsta == models.UputaCijeliTekst {
+			t.Errorf("%q ne smije biti cijeli tekst: %+v", s, upute)
+		}
+	}
+}

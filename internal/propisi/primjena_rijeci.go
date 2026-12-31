@@ -73,14 +73,15 @@ func dodajNaKraj(d *radniDio, u models.UputaIzmjene) string {
 	return ""
 }
 
-// cijeliTekst zamjenjuje riječi u cijelom tekstu propisa, i u naslovima
-// i u ćelijama tablica. Kad ih uputa mijenja i u drugim padežima, program
-// ih ne dira, jer drugi padež ne zna složiti.
+// cijeliTekst zamjenjuje, briše ili dodaje riječi u cijelom tekstu propisa,
+// i u naslovima i u ćelijama tablica. Kad ih uputa mijenja i u drugim
+// padežima, program ih ne dira, jer drugi padež ne zna složiti.
 func (t *tekstURadu) cijeliTekst(u models.UputaIzmjene) string {
 	if strings.Contains(u.Tekst, "padež") {
 		return napomenaPadezi
 	}
-	z := zamjenaRijeci{stari: u.Stari, novi: u.Novi, vrsta: u.Vrsta}
+	novi, vrsta := noviZaCijeliTekst(u)
+	z := zamjenaRijeci{stari: u.Stari, novi: novi, vrsta: vrsta}
 	for _, d := range t.dijelovi {
 		z.naslov(&d.dio.Naslov)
 		z.tekstovi(tekstoviCvorova(d.stavci, false))
@@ -88,6 +89,19 @@ func (t *tekstURadu) cijeliTekst(u models.UputaIzmjene) string {
 	}
 	t.promijenjeno = z.zamijenjeno > 0
 	return z.napomena()
+}
+
+// noviZaCijeliTekst vraća zamjenski tekst i vrstu radnje za uputu u cijelom
+// tekstu: dodavanje iza ili ispred riječi čuva postojeću riječ, a zamjena i
+// brisanje uzimaju u.Novi.
+func noviZaCijeliTekst(u models.UputaIzmjene) (novi, vrsta string) {
+	switch u.Iza {
+	case "ispred riječi":
+		return u.Novi + " " + u.Stari, models.UputaDodavanjeRijeci
+	case "iza riječi":
+		return u.Stari + razdjelnikIza(u) + u.Novi, models.UputaDodavanjeRijeci
+	}
+	return u.Novi, u.Vrsta
 }
 
 // zamjenaRijeci zamjenjuje riječi u tekstovima, naslovima i ćelijama i

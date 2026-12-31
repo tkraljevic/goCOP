@@ -54,6 +54,19 @@ func TestUputaKojaNeMijenjaPropis(t *testing.T) {
 			t.Errorf("%s (cilj %v): %v, želi %v", s.u.Vrsta, s.u.Cilj.Clanci, got, s.zeli)
 		}
 	}
+	for _, s := range []struct {
+		u    UputaIzmjene
+		zeli string
+	}{
+		{UputaIzmjene{Vrsta: UputaCijeliTekst, Stari: "a", Novi: "b"}, "Riječi se zamjenjuju u cijelom tekstu."},
+		{UputaIzmjene{Vrsta: UputaCijeliTekst, Iza: "iza riječi", Stari: "a", Novi: "b"}, "Dodaju se riječi u cijelom tekstu."},
+		{UputaIzmjene{Vrsta: UputaCijeliTekst, Iza: "ispred riječi", Stari: "a", Novi: "b"}, "Dodaju se riječi u cijelom tekstu."},
+		{UputaIzmjene{Vrsta: UputaCijeliTekst, Stari: "a"}, "Brišu se riječi u cijelom tekstu."},
+	} {
+		if got := s.u.OpisVrste(); got != s.zeli {
+			t.Errorf("OpisVrste(%+v) = %q, želi %q", s.u, got, s.zeli)
+		}
+	}
 }
 
 // Odluke (25. 11. 2026.): oblik zapisa u knjizi su imena polja u JSON-u.
