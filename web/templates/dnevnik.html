@@ -74,9 +74,9 @@
       <td class="un-broj"><span class="usluga-samo-usko">Br. </span>{{.Number}}</td>
       <td class="un-dan"><span class="usluga-samo-usko">· </span><a href="/dnevnici/{{$j.ID}}/listovi/{{.SheetID}}">{{.Date.Format "2. 1. 2006."}}</a></td>
       <td class="un-gdje{{if not .Where}} un-prazno{{end}}">{{if .Where}}{{.Where}}{{else}}—{{end}}</td>
-      <td class="un-nalog">{{.Text}}{{if .UserName}}<span class="usluga-tablet"> · zadao {{.UserName}}</span>{{end}}</td>
+      <td class="un-nalog">{{.Text}}{{if .UserName}}<span class="usluga-tablet"> · od: {{.UserName}}</span>{{end}}</td>
       <td class="un-rok{{if not .DueDate}} un-prazno{{end}}">{{if .DueDate}}<span class="un-rok-dan"><span class="usluga-samo-usko">rok </span>{{.DueDate.Format "2. 1. 2006."}}</span>{{if .IsOverdue now}} <span class="oznaka-stanja pozor">rok prošao</span>{{end}}{{else}}—{{end}}</td>
-      <td class="un-zadao usluga-ne-tablet{{if not .UserName}} un-prazno{{end}}"><span class="usluga-samo-usko">· zadao </span>{{.UserName}}</td>
+      <td class="un-zadao usluga-ne-tablet{{if not .UserName}} un-prazno{{end}}"><span class="usluga-samo-usko">· od: </span>{{.UserName}}</td>
     </tr>
     {{end}}
     </tbody>

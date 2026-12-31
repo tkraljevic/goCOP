@@ -114,7 +114,7 @@ func TestStranicaDnevnikaUslugePoCrtezu(t *testing.T) {
 		`data-naziv-stranice="Dnevnik"`, "BP 16: Mali sliv Baranja", `href="/dnevnici/j1/ispis"`, `href="/dnevnici/j1/edit"`,
 		"<dt>Ovlaštenik</dt><dd>Zoran Primjer</dd>", "<dt>Početak</dt><dd>15. 1. 2026.</dd>", `action="/dnevnici/j1/obrisi"`,
 		`action="/dnevnici/j1/listovi"`, `name="date"`, `value="2026-10-26"`, `name="label"`,
-		"Otvoreni nalozi (2)", "Ponoviti košnju pokosa", rok.Format("2. 1. 2006."), "22. 10. 2026.", "zadao Zoran Primjer", `<span class="oznaka-stanja pozor">rok prošao</span>`,
+		"Otvoreni nalozi (2)", "Ponoviti košnju pokosa", rok.Format("2. 1. 2006."), "22. 10. 2026.", "od: Zoran Primjer", `<span class="oznaka-stanja pozor">rok prošao</span>`,
 		"Listovi dnevnika (3)", `href="/dnevnici/j1/listovi/s1"`, "oblačno, 12 °C · 3. dobri", "4. vrlo dobri</td>", "—</td>",
 		`<span class="oznaka-stanja obrub" title="Pero Primjer">✓ izvođač</span>`, `<span class="oznaka-stanja">nadzor</span>`,
 		`alert alert-danger`, "nedostaju: 7",

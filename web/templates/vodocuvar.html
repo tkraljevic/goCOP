@@ -91,7 +91,7 @@
       <span class="knjiga-gumbi"><a href="/vodocuvar/kalendar?vodocuvar={{.UserID}}" class="btn btn-sm btn-secondary">Kalendar</a><a href="/vodocuvar/knjiga.pdf?vodocuvar={{.UserID}}&amp;godina={{$.Godina}}" target="_blank" class="btn btn-sm btn-secondary">Cijela knjiga{{if $.SveGodine}} {{$.Godina}}.{{end}} (PDF)</a></span>
       {{icon "chevron-right"}}
     </summary>
-    {{if .Zadaci}}<div class="knjiga-zadaci">Otvoreni zadaci, pojavit će se na sljedećem listu: <ol class="stavke">{{range .Zadaci}}<li>{{.Tekst}} (zadao {{.Zadao}}, {{(localTime .ZadanoAt).Format "2. 1. 2006."}})</li>{{end}}</ol></div>{{end}}
+    {{if .Zadaci}}<div class="knjiga-zadaci">Otvoreni zadaci, pojavit će se na sljedećem listu: <ol class="stavke">{{range .Zadaci}}<li>{{.Tekst}} (od: {{.Zadao}}, {{(localTime .ZadanoAt).Format "2. 1. 2006."}})</li>{{end}}</ol></div>{{end}}
     {{if not .Listovi}}<p class="form-help">{{if $.TudjiNisuProcitani}}Dnevni listovi vodočuvara nisu pročitani, pa se ne zna ima li ih.{{else}}Još nema listova: list nastaje kad vodočuvar na Terenu otvori „Današnji list”, ili kad ti upišeš bilješku.{{end}}</p>{{end}}
     {{if .SmijeUpisati}}
     <form method="POST" action="/vodocuvar/upis" class="knjiga-upis" data-zadrzi-upisano data-naziv="Upis u dnevnik: {{.Ime}}">

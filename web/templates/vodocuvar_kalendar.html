@@ -75,7 +75,7 @@
 </div>{{end}}
 
 {{define "kal-sadrzaj-dana"}}{{with .Zadaci}}<ul class="kal-zadaci">
-  {{range .}}<li class="kal-zadatak {{.Status}}" title="{{.StanjeRijecju}} · zadao {{.Zadao}}{{with .Odgovor}} · {{.}}{{end}}">{{if eq .Status "OBAVLJEN"}}{{icon "check"}}{{end}}<span class="sr-only">{{.StanjeRijecju}}: </span>{{.Tekst}}</li>{{end}}
+  {{range .}}<li class="kal-zadatak {{.Status}}" title="{{.StanjeRijecju}} · od: {{.Zadao}}{{with .Odgovor}} · {{.}}{{end}}">{{if eq .Status "OBAVLJEN"}}{{icon "check"}}{{end}}<span class="sr-only">{{.StanjeRijecju}}: </span>{{.Tekst}}</li>{{end}}
 </ul>{{end}}
 {{if .Zadaj}}<details class="kal-dodaj">
   <summary title="Zadaj zadatak za {{.DatumKratko}}" aria-label="Zadaj zadatak za {{.DatumKratko}}">{{icon "plus"}}</summary>

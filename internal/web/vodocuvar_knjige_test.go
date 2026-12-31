@@ -61,7 +61,7 @@ func TestKnjigeVodocuvaraPoCrtezu(t *testing.T) {
 		"BP 1 · 3 lista, od toga 1 prenesen",
 		`<span class="oznaka-stanja pozor">1 čeka ovjeru</span>`, `<span class="oznaka-stanja">1 otvoren zadatak</span>`,
 		"/vodocuvar/kalendar?vodocuvar=" + o.vodocuvar.ID.String(), "/vodocuvar/knjiga.pdf?vodocuvar=" + o.vodocuvar.ID.String(),
-		"Otvoreni zadaci, pojavit će se na sljedećem listu:", "obiđi nasip (zadao Ana Anić, " + danas.Format("2. 1. 2006.") + ")",
+		"Otvoreni zadaci, pojavit će se na sljedećem listu:", "obiđi nasip (od: Ana Anić, " + danas.Format("2. 1. 2006.") + ")",
 		`action="/vodocuvar/upis"`, "<span>Dan lista</span>", "<span>Upis u dnevnik</span>", `name="datum"`,
 		`<a class="moj-list ceka"`, `<a class="moj-list ovjeren"`, "List 41 · ", dan.AddDate(0, 0, -1).Format("2. 1.") + " · 8 h",
 		"ovjerio Ana Anić · paraf: Iva Ivić", "Preneseno · ", `<span class="oznaka-stanja pozor">ovjereno prijenosom</span>`,
