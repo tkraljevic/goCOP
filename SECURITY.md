@@ -21,7 +21,7 @@ Prijavu vide samo prijavitelj i održavatelji repozitorija, a za nju treba
 račun na GitHubu. Ne prijavljujte ranjivost javnim zahtjevom (issue),
 raspravom ni pull requestom, jer bi tako bila vidljiva svima prije ispravka.
 
-> **Rok potvrde primitka i objave:** `[UPIŠITE ROKOVE]`
+> Dok je program u alfi, čvrstog roka za odgovor i objavu ispravka nema.
 
 U prijavi navedite:
 
@@ -493,11 +493,8 @@ tailscale_lokalno` uključen.
 
 ## Što nije zaštićeno
 
-- **Primljeni član mreže može sve što se usklađuje.** Svaka promjena nosi
-  potpis ključa računala koje ju je upisalo, pa član ne može krivotvoriti
-  tuđi potpis, ali zapisi u povijesti izmjena nisu potpisani po korisniku i
-  čvor ne provjerava tko smije mijenjati koji zapis. Kompromitiran ili
-  zlonamjeran član može izmijeniti ili obrisati bilo koji usklađeni podatak
+- **Primljeni član mreže može sve što se usklađuje.** Čvor ne provjerava
+  tko smije mijenjati koji zapis. Kompromitiran ili zlonamjeran član može izmijeniti ili obrisati bilo koji usklađeni podatak
   na svim čvorovima, uključujući korisničke račune i ovlasti, zajedničke
   postavke (npr. PIN izvana), popis čvorova i izdavatelje potpisnih
   certifikata. Iznimka su promjene prava globalnog administratora i uprave

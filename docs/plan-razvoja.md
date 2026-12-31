@@ -95,17 +95,13 @@ Proširenja su:
   Još dolazi:
 
   - **Novi model prognoze, jedan umjesto dosadašnja dva.** Umjesto odvojenog
-    satnog lanca i dnevnog modela koji se danas miješaju, dolazi jedinstveni
-    model prognoze za sve korake unaprijed. Uz to dolazi ispravak prognoze
-    koji uči koliko model griješi pri kojem stanju vode (na niskoj vodi
-    drukčije nego na srednjoj), učen na jednim valovima, a ispitan na
-    drugima, koje nije vidio.
-  - **Stranica za provjeru točnosti prognoze.** Svatko u programu moći će na
-    jednoj stranici pogledati koliko je prognoza griješila na prošlim
-    valovima, bez preuzimanja datoteka i vanjskih alata.
-- Arhiva vodostaja. Još dolazi **stranica za ispravke arhive vodostaja**, na
-  kojoj se pogrešne vrijednosti u arhivi pregledavaju i ispravljaju izravno
-  u programu, bez izvoza i ponovnog uvoza datoteka.
+    satnog i dnevnog modela, koji se danas spajaju, jedan model računa cijelu
+    prognozu. Uči se na jednim valovima, a ispituje na drugima, koje nije
+    vidio.
+  - **Stranica o točnosti prognoze.** Svatko će moći pogledati koliko je
+    prognoza griješila na prošlim valovima.
+- Arhiva vodostaja. Dolazi stranica na kojoj se krive vrijednosti u arhivi
+  pregledaju i isprave u programu, bez izvoza i ponovnog uvoza datoteka.
 - Ustave i crpne stanice. Dio je gotov (0.0.48-alfa do 0.0.72-alfa):
   - zapornica se uz očitanje upisuje kao otvorena, zatvorena ili otvorena
     koliko posto;
@@ -299,12 +295,10 @@ Ovo je smjer, bez redoslijeda unutar popisa:
   kvaru, a ispravci koji se ne vide zbog razlike sata stoje u Održavanju baze
   (0.0.101-alfa). Još dolazi opće označavanje sukoba u svim usklađenim
   zapisima.
-- Poništavanje zapisa po računalu i vremenu. Potpis računala na svakoj
-  promjeni već radi (0.0.70-alfa, a u 0.0.71-alfa potpisani su i stari
-  zapisi prava): promjenu bez valjanog potpisa drugo računalo ne upisuje.
-  Još dolazi poništavanje po računalu i vremenu, da se pri kompromitaciji
-  jednog računala sve što je ono upisalo od tog trenutka može označiti i
-  ukloniti bez ručnog čišćenja svake baze.
+- Poništavanje zapisa po računalu i vremenu. Od 0.0.70-alfa računalo
+  potpisuje svaku svoju promjenu. Još dolazi da se, kad se otkrije da je
+  računalo bilo zaraženo ili preuzeto, sve što je ono upisalo od tog trenutka
+  može označiti i ukloniti bez ručnog čišćenja svake baze.
 - Ovlast za izdavanje prognoze i arhive, potpisana kao članstvo, da drugo
   računalo zna da izdanje dolazi od računala koje ga smije izdati.
 - Trenutačan opoziv. Danas opoziv vrijedi na drugom računalu tek kad mu
@@ -325,9 +319,9 @@ Ovo je smjer, bez redoslijeda unutar popisa:
   svoju arhivu.
 - Umirovljenje računala. Odluku donosi administrator, a ne istek vremena,
   jer bi automatsko izbacivanje nakon duge tišine izbacilo i računalo
-  djelatnika koji je bio na bolovanju. Prije umirovljenja program kaže što se gubi:
-  kad je računalo zadnji put razmijenilo, što drži i ima li zapisa koje
-  nitko drugi nema. Računalo koje se vrati prima se iznova, kao novo.
+  djelatnika koji je bio na bolovanju. Prije umirovljenja program kaže što
+  se gubi: kad je računalo zadnji put razmijenilo, što drži i ima li zapisa
+  koje nitko drugi nema. Računalo koje se vrati prima se iznova, kao novo.
   Program na vrijeme upozori na računalo koje dugo ne potvrđuje paket
   arhive, jer bi zbog njega brisanje stalo.
 

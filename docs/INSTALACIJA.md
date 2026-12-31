@@ -385,7 +385,8 @@ Portovi se mijenjaju u `gocop.toml`.
   pješčaniku; u pregledniku se otvaraju samo PNG, JPEG, GIF i WebP.
 - **Ograničenja.** Obična stranica ima minutu za zahtjev i pet minuta za
   odgovor, uvozi, izvozi te „Razmijeni” i „Dodaj i preuzmi” 30 minuta;
-  tijelo zahtjeva je zadano do 2 MB, a rute s datotekama imaju svoje granice. Poruka razmjene ima granicu po
+  tijelo zahtjeva je zadano do 2 MB, a rute s datotekama imaju svoje
+  granice. Poruka razmjene ima granicu po
   vrsti (sadržaj do 128 MiB, verzije do 64 MiB, ostale poruke manje).
   Dok se računalo ne predstavi ključem čvora, port razmjene i tunel broje
   veze po adresi s koje dolaze, a veza koja ne započne rukovanje u 2 s (kroz

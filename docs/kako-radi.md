@@ -217,8 +217,8 @@ kopija od prije napada. Kako se takva kopija radi, piše u
 [uputama administratoru](INSTALACIJA.md#kopija-u-koju-mreža-ne-piše).
 Promjene prava globalnog administratora i uprave organizacije s drugog
 računala ipak čekaju potvrdu ključem mreže (vidi [Tko smije u
-mrežu](#tko-smije-u-mrežu)). Svaka promjena nosi potpis računala koje ju je
-upisalo, a poništavanje svega što je jedno računalo upisalo od nekog
+mrežu](#tko-smije-u-mrežu)). Računalo potpisuje svaku svoju promjenu, a
+poništavanje svega što je jedno računalo upisalo od nekog
 trenutka u planu je razvoja.
 
 ## Uloga računala

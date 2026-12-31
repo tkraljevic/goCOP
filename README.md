@@ -10,33 +10,10 @@ računala iste mreže međusobno se usklađuju.
 > razvoj i testiranje, ne za operativni rad. Prognoza pomaže stručnoj
 > procjeni i ne zamjenjuje službene prognoze ni odluke odgovornih osoba.
 
-<p>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="web/static/img/pomoc/ocitanja-graf-tamna.webp">
-    <img src="web/static/img/pomoc/ocitanja-graf-svijetla.webp" width="800" alt="Graf vodostaja za 30 dana s prognozom, rasponom nesigurnosti i pragovima obrane">
-  </picture>
-</p>
-<p>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="web/static/img/pomoc/naslovna-bp-tamna.webp">
-    <img src="web/static/img/pomoc/naslovna-bp-svijetla.webp" width="260" alt="Naslovna stranica branjenog područja sa stanjem obrane, prijavama koje čekaju i zadacima vodočuvarima">
-  </picture>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="web/static/img/pomoc/vodocuvar-list-vrh-tamna.webp">
-    <img src="web/static/img/pomoc/vodocuvar-list-vrh-svijetla.webp" width="260" alt="Vodočuvarski dnevni list s radnim vremenom, vremenskim prilikama i naredbama rukovoditelja">
-  </picture>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="web/static/img/pomoc/prijave-fotografija-tamna.webp">
-    <img src="web/static/img/pomoc/prijave-fotografija-svijetla.webp" width="260" alt="Fotografija s terena uz prijavu, s vremenom snimanja, koordinatama i otiskom datoteke">
-  </picture>
-</p>
-
-*Prikazi iz programa snimljeni su s izmišljenim podacima.*
-
 ## Novo u 0.0.101-alfa
 
-- Prijava, prava i razmjena pouzdaniji su: isključen račun i nova lozinka
-  vrijede na svim računalima, a odluke o pravima jednake su posvuda.
+- Prijava, prava i razmjena rade pouzdanije: isključen račun i nova lozinka
+  vrijede na svim računalima, a odluke o pravima svugdje su jednake.
 - Zadnjem globalnom administratoru prava se ne mogu oduzeti dok ih ne dobije
   još netko.
 - Velika razmjena prolazi i sporom vezom, a jedno sporo računalo ne zadržava
@@ -48,6 +25,48 @@ računala iste mreže međusobno se usklađuju.
   Očitanjima.
 
 Sve izmjene i uputa za nadogradnju su u [popisu izmjena](CHANGELOG.md).
+
+## Kako izgleda
+
+Naslovna stranica slaže se prema dužnosti. Lijevo je vidi dežurni operater, a
+desno rukovoditelj branjenog područja:
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/static/img/pomoc/naslovna-uloga-dezurni-tamna.webp">
+    <img src="web/static/img/pomoc/naslovna-uloga-dezurni-svijetla.webp" width="400" align="top" alt="Naslovna dežurnog operatera: dežurstvo, što ga čeka, stanje obrane sektora, dnevnik COP-a, vodostaji, vrijeme i jača kiša">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/static/img/pomoc/naslovna-uloga-bp-tamna.webp">
+    <img src="web/static/img/pomoc/naslovna-uloga-bp-svijetla.webp" width="400" align="top" alt="Naslovna rukovoditelja branjenog područja: pripremno stanje, akti i prijave koje čekaju, zadaci vodočuvarima, crpne stanice, ustave, nalozi, vodostaji i jača kiša">
+  </picture>
+</p>
+
+Vodostaj s prognozom, a ispod na mobitelu naslovna, dnevni list vodočuvara i
+prijava s terena:
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/static/img/pomoc/ocitanja-graf-tamna.webp">
+    <img src="web/static/img/pomoc/ocitanja-graf-svijetla.webp" width="800" alt="Graf vodostaja za 30 dana s prognozom, rasponom nesigurnosti i pragovima obrane">
+  </picture>
+</p>
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/static/img/pomoc/naslovna-bp-tamna.webp">
+    <img src="web/static/img/pomoc/naslovna-bp-svijetla.webp" width="260" align="top" alt="Naslovna stranica branjenog područja sa stanjem obrane, prijavama koje čekaju i zadacima vodočuvarima">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/static/img/pomoc/vodocuvar-list-vrh-tamna.webp">
+    <img src="web/static/img/pomoc/vodocuvar-list-vrh-svijetla.webp" width="260" align="top" alt="Vodočuvarski dnevni list s radnim vremenom, vremenskim prilikama i naredbama rukovoditelja">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/static/img/pomoc/prijave-fotografija-tamna.webp">
+    <img src="web/static/img/pomoc/prijave-fotografija-svijetla.webp" width="260" align="top" alt="Fotografija s terena uz prijavu, s vremenom snimanja, koordinatama i otiskom datoteke">
+  </picture>
+</p>
+
+*Svi podaci na slikama su izmišljeni.*
 
 ## Što goCOP radi
 
