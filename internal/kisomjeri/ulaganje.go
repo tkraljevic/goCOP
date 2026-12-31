@@ -25,7 +25,7 @@ func Ulozi(koren string, s *Spremiste, postaje []Postaja, od, sada time.Time) ([
 	l := sada.In(Zagreb)
 	ponoc := time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, Zagreb)
 	for _, p := range postaje {
-		m, err := s.Od(p.Code, od)
+		m, err := s.zaUlaganje(p.Code, od)
 		if err != nil {
 			return promijenjene, errors.Join(ostaci, err)
 		}

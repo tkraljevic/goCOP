@@ -43,11 +43,12 @@ type Mjerenje struct {
 	Izvor    string // izvor u arhivi: kisomjer-dhmz, kisomjer-pljusak
 }
 
-// PostajeIzRegistra čita aktivne stvarne kišomjere iz registra (gocop.db).
+// PostajeIzRegistra čita sve aktivne stvarne kišomjere iz registra (gocop.db),
+// uključujući ručne kišomjere uz letvu koji nemaju šifru vanjskog izvora.
 func PostajeIzRegistra(registar *sql.DB) func() ([]Postaja, error) {
 	return func() ([]Postaja, error) {
 		r, err := registar.Query(`SELECT code, naziv, izvor, izvor_sifra, korak, latitude, longitude
-			FROM kisomjeri WHERE aktivan = 1 AND vrsta = 'stvarni' AND izvor_sifra <> '' ORDER BY code`)
+			FROM kisomjeri WHERE aktivan = 1 AND vrsta = 'stvarni' ORDER BY code`)
 		if err != nil {
 			return nil, err
 		}
@@ -119,8 +120,23 @@ func (s *Spremiste) Upisi(ctx context.Context, m []Mjerenje) (int, error) {
 
 // Od vraća mjerenja jednog kišomjera od zadanog trenutka, po vremenu.
 func (s *Spremiste) Od(kisomjer string, od time.Time) ([]Mjerenje, error) {
-	r, err := s.DB.Query(`SELECT kraj, sati, oborina, izvor FROM izmjerene
+	return s.citajMjerenja(kisomjer, `SELECT kraj, sati, oborina, izvor FROM izmjerene
 		WHERE kisomjer = ? AND kraj > ? ORDER BY kraj, sati`, kisomjer, od.Unix())
+}
+
+// zaUlaganje vraća mjerenja kišomjera za ulaganje u arhivu: novija od zadanog
+// trenutka te svu kišu upisanu uz očitanja letve (IzvorOcitanja), jer se ona
+// može upisati ili ispraviti i više dana unatrag.
+func (s *Spremiste) zaUlaganje(kisomjer string, od time.Time) ([]Mjerenje, error) {
+	return s.citajMjerenja(kisomjer, `SELECT kraj, sati, oborina, izvor FROM izmjerene
+		WHERE kisomjer = ? AND (kraj > ? OR izvor = ?) ORDER BY kraj, sati`,
+		kisomjer, od.Unix(), IzvorOcitanja)
+}
+
+// citajMjerenja izvršava upit nad tablicom izmjerene i slaže mjerenja jednog
+// kišomjera.
+func (s *Spremiste) citajMjerenja(kisomjer, upit string, args ...any) ([]Mjerenje, error) {
+	r, err := s.DB.Query(upit, args...)
 	if err != nil {
 		return nil, err
 	}
