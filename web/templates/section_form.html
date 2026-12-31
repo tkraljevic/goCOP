@@ -742,11 +742,15 @@ function fillEmbankmentChoices(row) {
     const o = document.createElement('option'); o.value = e.id; o.naziv = e.name; o.textContent = e.name + (e.kind ? ' · ' + e.kind : '') + (tudji(e) && AREAS[e.area] ? ' · ' + AREAS[e.area] : ''); sel.appendChild(o);
   }
   const novi = document.createElement('option'); novi.value = '__new__'; novi.textContent = '+ Novi nasip ili brana'; sel.appendChild(novi);
-  const known = choices.find(e => e.id === currentID) || (!currentID && choices.find(e => e.name.toLowerCase() === currentName.toLowerCase()));
+  // po nazivu samo kad šifre nema; dva istog naziva osoba bira sama, a naziv ostaje vidljiv
+  const istog = currentID ? [] : choices.filter(e => e.name.toLowerCase() === currentName.toLowerCase());
+  const known = choices.find(e => e.id === currentID) || (istog.length === 1 && istog[0]);
   if (known) {
     sel.value = known.id; hidden.value = known.id; input.hidden = true;
     // naziv na dionici spaja nasip s njegovim naseljima i objektima, pa ga tuđi nasip zadržava
     if (!tudji(known) || !currentName) input.value = known.name;
+  } else if (istog.length > 1) {
+    sel.value = ''; hidden.value = ''; input.hidden = false;
   } else if (currentName) {
     sel.value = '__new__'; hidden.value = ''; input.hidden = false;
   } else {
@@ -986,8 +990,9 @@ function collectParts() {
         else bezNaziva(el, i, upisanoUNasip(row), 'nije odabran nasip ili brana', 'Odaberi ga iz popisa', izbor);
         continue;
       }
-      const known = EMBANKMENTS.find(x => x.name === name);
-      const e = { name: name, structure_id: g('structure_id') || (known ? known.id : ''), water_kind: zatecenaVrsta(row, p), data: izTekstaPlana(row.querySelector('[data-plan=data]')), protected_text: izTekstaPlana(row.querySelector('[data-plan=protected_text]')) };
+      const istog = EMBANKMENTS.filter(x => x.name === name), id = g('structure_id');
+      if (!id && istog.length > 1) stani(el, 'Dionica nije spremljena: u poddionici ' + (i + 1) + ' više nasipa ili brana zove se „' + name + '”. Odaberi pravi s popisa.', row.querySelector('[data-field=embankment_choice]'));
+      const e = { name: name, structure_id: id || (istog.length ? istog[0].id : ''), water_kind: zatecenaVrsta(row, p), data: izTekstaPlana(row.querySelector('[data-plan=data]')), protected_text: izTekstaPlana(row.querySelector('[data-plan=protected_text]')) };
       const wf = kmOf(g('water_from')), wt = kmOf(g('water_to')), ef = kmOf(g('emb_from')), et = kmOf(g('emb_to')), lk = kmOf(g('length_km'));
       if (row.querySelector('[data-field=ugrozeno_poddionice]').checked) e.ugrozeno_poddionice = true;
       if (wf !== null) e.water_from = wf; if (wt !== null) e.water_to = wt; if (ef !== null) e.emb_from = ef; if (et !== null) e.emb_to = et; if (lk !== null) e.length_km = lk;
