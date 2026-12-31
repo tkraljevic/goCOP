@@ -144,6 +144,35 @@ func TestZamjenaKojaJeVecProtok(t *testing.T) {
 	usporedi(t, "protok i pogreška", []float64{a.Vrijednosti[0], a.PolaznaPogreska, b.Vrijednosti[0]}, []float64{80, 4, 0})
 }
 
+// Izvor nije letva lanca, nego postaja koju čita vrh pritoka. Kad šuti, pritok
+// računa iz njegove zamjene, a kad ni nje nema, drži zadnju vrijednost.
+func TestZamjenaUzvodnePostaje(t *testing.T) {
+	g := stalniPomak(0, 0)
+	g.Znacajke = []Znacajka{{Ime: "izvor", Skupina: "izvor", Mjerilo: 1, Clanovi: []Clan{{Niz: "izvor", PomakSat: 1, SrednjakSat: 4, Tezina: 1}}}}
+	g.PoSatu = []RegresijaSata{{Sredine: []float64{0}, Odstupanja: []float64{1}, Koeficijenti: jednaka(48, 2, 1)}}
+	v := Vrh{Letva: "srednja", Satni: g, Uzvodne: []Uzvodna{{Niz: "izvor"}}}
+	for ime, m := range map[string]*Model{
+		"pritok":  samoPritok(t, v),
+		"srednja": model(t, func(p *Parametri) { p.RezervniVrhovi = []Vrh{v} }),
+	} {
+		dalje := func(uz bool) float64 {
+			u := ulazSUzvodnima()
+			zamijeni(&u, "izvor", 30, 2, func(int) float64 { return 5 })
+			if !uz {
+				u.Zamjene = nil
+			}
+			if ime == "srednja" { // bez ulaza čvora srednju daje rezervni vrh
+				prazni(u.Nizovi["gornja"], 0, povijest)
+			}
+			o := racunaj(t, m, u)[ime]
+			return o.Vrijednosti[48] - o.Vrijednosti[0]
+		}
+		if a, b := dalje(true), dalje(false); !isto(a, 1+5) || b == a {
+			t.Errorf("%s: uz zamjenu izvora ide za %g gore, a treba 6; bez nje za %g", ime, a, b)
+		}
+	}
+}
+
 // Zamjena bez pogreške je sat koji je izmjeren u drugom nizu; modelu on ne
 // smije zamijeniti rupu.
 func TestZamjenaBezPogreskeSeNeKoristi(t *testing.T) {

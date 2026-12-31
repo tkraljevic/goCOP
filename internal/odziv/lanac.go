@@ -76,9 +76,7 @@ func (m *Model) Racunaj(u Ulaz) ([]Ishod, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, v := range m.p.Vrhovi {
-		r.popuniVrh(v.Letva)
-	}
+	r.popuniBezCvora()
 	for _, k := range m.red {
 		r.prati(k)
 	}

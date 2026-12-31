@@ -34,8 +34,21 @@ func (m *Model) popunaLetve(ime string) PopunaLetve {
 	return PopunaLetve{Letva: ime}
 }
 
-// popuniVrh upisuje zamjenu u niz vrha. Vrh nema čvor, pa mu je ona jedini izvor.
-func (r *racun) popuniVrh(ime string) {
+// popuniBezCvora popunjava vrhove i uzvodne postaje koje njihove značajke čitaju.
+// Čvor nemaju, pa im je zamjena jedini izvor.
+func (r *racun) popuniBezCvora() {
+	for _, v := range r.m.p.Vrhovi {
+		r.izravno(v.Letva)
+	}
+	for _, v := range slices.Concat(r.m.p.Vrhovi, r.m.p.RezervniVrhovi) {
+		for _, u := range v.Uzvodne {
+			r.izravno(u.Niz)
+		}
+	}
+}
+
+// izravno upisuje zamjenu u rupe niza.
+func (r *racun) izravno(ime string) {
 	z := r.izZamjene(r.m.popunaLetve(ime))
 	if z == nil {
 		return
