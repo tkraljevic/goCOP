@@ -55,8 +55,8 @@ func (a *Adapter) popisNizova() error {
 		if _, ima := a.nizovi[n.Ime]; ima || n.Ime == "" {
 			return fmt.Errorf("niz %q nema ime ili je naveden dvaput", n.Ime)
 		}
-		if n.KasniSat < 0 || n.NajnizaRazina != nil && !konacni(*n.NajnizaRazina) {
-			return fmt.Errorf("niz %s ima neispravno kašnjenje ili najnižu razinu", n.Ime)
+		if n.PomakSat < 0 || n.KasniSat < 0 || n.NajnizaRazina != nil && !konacni(*n.NajnizaRazina) {
+			return fmt.Errorf("niz %s ima neispravan pomak, kašnjenje ili najnižu razinu", n.Ime)
 		}
 		a.nizovi[n.Ime] = n
 	}
@@ -76,8 +76,12 @@ func (a *Adapter) letve() error {
 }
 
 func (a *Adapter) letva(l Letva) error {
-	if _, ima := a.nizovi[l.Letva]; !ima {
+	n, ima := a.nizovi[l.Letva]
+	if !ima {
 		return errors.New("nije među nizovima")
+	}
+	if n.PomakSat != 0 {
+		return errors.New("niz letve koja se zamjenjuje ne smije biti pomaknut")
 	}
 	if len(l.Zamjene) == 0 {
 		return errors.New("nema nijedne zamjene")

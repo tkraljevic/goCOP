@@ -40,13 +40,15 @@ type Parametri struct {
 	Letve  []Letva `json:"letve"`
 }
 
-// Niz je satni niz koji adapter čita. KasniSat kaže koliko zadnjih sati u satu
-// izdanja obično još nije stiglo iako letva mjeri. Uz NulaJeRupa točna nula nije
+// Niz je satni niz koji adapter čita. Uz svaki sat uzima ono što je izmjereno
+// PomakSat sati ranije, jer je tako niz bio složen u učenju. KasniSat kaže koliko
+// zadnjih sati u satu izdanja obično još nije stiglo iako letva mjeri. Uz NulaJeRupa točna nula nije
 // mjerenje, a uz NajnizaRazina nije ni ono ispod nje: letva u rukavcu pri niskoj
 // vodi ostane na suhom i više ne prati rijeku. Iz nje se opet zamjenjuje tek kad
 // je dan iznad te razine.
 type Niz struct {
 	Ime           string   `json:"ime"`
+	PomakSat      int      `json:"pomak_h,omitempty"`
 	KasniSat      int      `json:"kasni_h,omitempty"`
 	NulaJeRupa    bool     `json:"nula_je_rupa,omitempty"`
 	NajnizaRazina *float64 `json:"najniza_razina,omitempty"`

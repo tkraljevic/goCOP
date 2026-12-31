@@ -143,9 +143,11 @@ func (r *racun) popuni(l *Letva) Popunjeno {
 // isti niz kao izvor zamjene. Izvor se poslije niske vode vraća tek kad je razina
 // neko vrijeme iznad najniže, da se zamjena ne pali i gasi dok titra oko granice.
 func (n Niz) mjerenja(y []float64) (sva, izvor []float64) {
-	sva, izvor = slices.Clone(y), slices.Clone(y)
+	sva = praznine(len(y))
+	copy(sva[min(n.PomakSat, len(y)):], y)
+	izvor = slices.Clone(sva)
 	opet := 0
-	for t, v := range y {
+	for t, v := range sva {
 		nisko := n.NajnizaRazina != nil && v < *n.NajnizaRazina
 		if nisko {
 			opet = t + 1 + cekaSati

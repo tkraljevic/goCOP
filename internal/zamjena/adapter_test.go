@@ -2,6 +2,7 @@ package zamjena
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -357,6 +358,30 @@ func TestLetvaBezIjednogMjerenja(t *testing.T) {
 	brisi(u, "srednja", 0, 20)
 	if o := srednja(t, probni(), u); o.SutiSat != -1 || !math.IsNaN(o.Vrijednosti[19]) {
 		t.Errorf("šuti %d h, vrijednost %v", o.SutiSat, o.Vrijednosti[19])
+	}
+}
+
+func TestPomaknutNiz(t *testing.T) {
+	p := probni()
+	p.Nizovi[1].PomakSat = 2
+	u := mirna(40)
+	brisi(u, "srednja", 20, 40)
+	brisi(u, "nasuprotna", 38, 40) // zadnja dva sata nisu ni potrebna
+	o := srednja(t, p, u)
+	if o.Izvor[39] != "nasuprotna" {
+		t.Errorf("uzeta je %q", o.Izvor[39])
+	}
+	p.Nizovi[1].PomakSat = 0
+	u = mirna(40)
+	brisi(u, "srednja", 20, 40)
+	copy(u.Nizovi["nasuprotna"][2:], slices.Clone(u.Nizovi["nasuprotna"]))
+	brisi(u, "nasuprotna", 0, 2)
+	for sat, treba := range srednja(t, p, u).Vrijednosti[20:] {
+		blizu(t, "pomaknut niz", o.Vrijednosti[20+sat], treba)
+	}
+	p.Nizovi[1].PomakSat = 100 // dulje od cijelog niza: kao da letve nema
+	if o := srednja(t, p, u); o.Izvor[39] != "gornja i donja" {
+		t.Errorf("bez niza uzeta je %q", o.Izvor[39])
 	}
 }
 
