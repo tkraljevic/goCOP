@@ -315,7 +315,8 @@ func (h *ReadingsHandler) OznaciKvarUredjaja(w http.ResponseWriter, r *http.Requ
 const oblikSata = "2006-01-02T15:04"
 
 // oznakaIzObrasca slaže oznaku iz obrasca „Označi kvar uređaja”, na puni
-// sat (sat koji postoji dvaput: ranijiIKasniji); uz grešku vraća poruku što ne valja i što upisati.
+// sat (sat koji postoji dvaput: ranijiIKasniji); uz grešku vraća poruku što
+// ne valja i što upisati.
 func (h *ReadingsHandler) oznakaIzObrasca(r *http.Request, st *models.Station, sada time.Time) (models.KvarUredjaja, string) {
 	k := models.KvarUredjaja{Letva: st.Code, Razlog: r.PostFormValue("razlog")}
 	od, err := time.ParseInLocation(oblikSata, r.PostFormValue("od"), models.Zagreb)
@@ -338,16 +339,19 @@ func (h *ReadingsHandler) oznakaIzObrasca(r *http.Request, st *models.Station, s
 	return k, ""
 }
 
-// krajIzObrasca je kraj kvara iz polja „Do kada”, na puni sat (sat koji
-// postoji dvaput kasniji od dva, ranijiIKasniji): nil kad je
-// polje prazno (kvar još traje). Kraj ne smije biti u budućnosti ni prije
-// početka od; tada vraća poruku što ne valja i što upisati.
+// krajIzObrasca je kraj kvara iz polja „Do kada”, na puni sat: nil kad je
+// polje prazno (kvar još traje). Od sata koji postoji dvaput uzima kasniji
+// (ranijiIKasniji), osim dok on još nije počeo. Kraj ne smije biti u budućnosti
+// ni prije početka od; tada vraća poruku što ne valja i što upisati.
 func krajIzObrasca(polje string, od, sada time.Time) (*time.Time, string) {
 	if strings.TrimSpace(polje) == "" {
 		return nil, ""
 	}
 	do, err := time.ParseInLocation(oblikSata, polje, models.Zagreb)
-	do = ranijiIKasniji(do)[1].Truncate(time.Hour)
+	oba := ranijiIKasniji(do)
+	if do = oba[1].Truncate(time.Hour); do.After(sada) {
+		do = oba[0].Truncate(time.Hour)
+	}
 	switch {
 	case err != nil:
 		return nil, "Kvar nije označen: „Do kada” se ne da pročitati. Upiši datum i sat, ili ostavi polje prazno ako kvar još traje."

@@ -139,3 +139,21 @@ func TestOznakaKvaraNocPrijelazaNaZimsko(t *testing.T) {
 		t.Errorf("iza oznake do drugog 02:30: %q", poruka)
 	}
 }
+
+// Dok traje prvi od dva sata 02:00, drugi je još u budućnosti: kraj je tada
+// prvi, a ne poruka da je „Do kada” u budućnosti.
+func TestKrajKvaraUPrvomSatuPrijelaza(t *testing.T) {
+	for _, s := range []struct{ sada, zeli time.Time }{
+		{prviDva.Add(30 * time.Minute), prviDva},
+		{drugiDva.Add(-time.Second), prviDva},
+		{drugiDva, drugiDva},
+	} {
+		do, poruka := krajIzObrasca("2026-10-25T02:00", prviDva.Add(-time.Hour), s.sada)
+		if poruka != "" || do == nil || !do.Equal(s.zeli) {
+			t.Errorf("u %s: kraj %v, %q; želim %s", s.sada, do, poruka, s.zeli)
+		}
+	}
+	if do, poruka := krajIzObrasca("2026-10-25T02:00", prviDva.Add(-time.Hour), prviDva.Add(-time.Minute)); do != nil || !strings.Contains(poruka, "u budućnosti") {
+		t.Errorf("prije oba sata: %v, %q", do, poruka)
+	}
+}
