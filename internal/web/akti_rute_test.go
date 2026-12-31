@@ -221,6 +221,15 @@ func TestAktOdVodomjeraDoOvjereKrozRute(t *testing.T) {
 	if err := journalRepo.SaveJournal(ctx, a02); err != nil {
 		t.Fatal(err)
 	}
+	// poništenje se upisuje na današnji dan, a danas više nije 2026.
+	sadA02 := a02
+	if g := time.Now().In(models.Zagreb).Year(); g != a02.Year {
+		poc := time.Date(g, time.January, 1, 0, 0, 0, 0, models.Zagreb)
+		sadA02 = &models.Journal{Kind: a02.Kind, AreaID: a02.AreaID, Title: a02.Title, Year: g, Contractor: a02.Contractor, StartedAt: &poc}
+		if err := journalRepo.SaveJournal(ctx, sadA02); err != nil {
+			t.Fatal(err)
+		}
+	}
 	sekB, bp34 := "B", 34
 	vodocuvar := &models.User{ID: uuid.New(), Username: "mmarkic", FullName: "Marko Markić", IsActive: true}
 	if err := userRepo.CreateUser(vodocuvar, &models.Duty{Title: "Vodočuvar Batina", Role: models.RoleWaterGuard, ScopeType: models.ScopeSection, SectorID: &sekB, AreaID: &bp34, SectionCodes: "B.34.1", IsPrimary: true}); err != nil {
@@ -482,7 +491,7 @@ func TestAktOdVodomjeraDoOvjereKrozRute(t *testing.T) {
 		t.Errorf("poništenje nije na listu vodočuvara: %+v", listovi)
 	}
 	napomena := false
-	sh, err := js.ListSheets(ctx, a02.ID)
+	sh, err := js.ListSheets(ctx, sadA02.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
