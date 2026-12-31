@@ -84,7 +84,8 @@ func naslijedi(novi, stari *cvor) {
 }
 
 // noviUvod zamjenjuje uvodnu rečenicu nabrajanja: tekst stavka ili točke
-// ispred točaka. Cilj bez stavka je jedini stavak dijela s nabrajanjem.
+// ispred točaka. Cilj bez stavka je jedini stavak dijela s nabrajanjem,
+// uključujući nabrajanje čije su točke iza tablice tog stavka.
 func noviUvod(d *radniDio, c models.CiljUpute, retci []Odlomak) string {
 	cc, napomena := cvoroviCilja(d, c)
 	if napomena != "" {
@@ -92,7 +93,7 @@ func noviUvod(d *radniDio, c models.CiljUpute, retci []Odlomak) string {
 	}
 	var uvodi []*cvor
 	for _, x := range cc {
-		if len(x.djeca) > 0 {
+		if imaNabrajanje(d, x) {
 			uvodi = append(uvodi, x)
 		}
 	}
@@ -101,6 +102,21 @@ func noviUvod(d *radniDio, c models.CiljUpute, retci []Odlomak) string {
 	}
 	uvodi[0].tekst = spojiRetke(retci)
 	return ""
+}
+
+// imaNabrajanje javlja je li čvor x nositelj nabrajanja: točka s podtočkama,
+// ili stavak (koji nije tablica ni pomoćni stavak iza tablice) s točkama u
+// sebi ili iza svoje tablice.
+func imaNabrajanje(d *radniDio, x *cvor) bool {
+	if x.tocka {
+		return len(x.djeca) > 0
+	}
+	i := slices.Index(d.stavci, x)
+	if x.tablica != nil || (i > 0 && uzStavakIznad(x, d.stavci[i-1])) {
+		return false
+	}
+	_, do := cijeliStavak(d.stavci, i)
+	return slices.ContainsFunc(d.stavci[i:do], func(s *cvor) bool { return len(s.djeca) > 0 })
 }
 
 // noviStavci zamjenjuje sve stavke dijela. Redak „Članak 99.” na početku
