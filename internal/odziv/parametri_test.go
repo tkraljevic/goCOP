@@ -133,7 +133,7 @@ func TestUcitajOdbijaNeispravanZapis(t *testing.T) {
 		"prazna vrijednost": {strings.Replace(cijeli, `"sum_brzog":0.5`, "\n"+`"sum_brzog":null`, 1), "u 2. retku stoji prazna vrijednost"},
 		"prekinut zapis":    {cijeli[:len(cijeli)/2], "ispravan JSON"},
 		"zarez viška":       {strings.Replace(cijeli, ",", ",,", 1), "neispravan JSON"},
-		"kriva vrsta":       {strings.Replace(cijeli, `"doseg_h":48`, `"doseg_h":"dva dana"`, 1), "nisu ispravan JSON"},
+		"kriva vrsta":       {strings.Replace(cijeli, `"doseg_h":48`, `"doseg_h":"dva dana"`, 1), "neispravan JSON"},
 		"višak na kraju":    {cijeli + `{"oblik":1}`, "poslije kraja"},
 	} {
 		if _, err := Ucitaj(strings.NewReader(x.zapis)); err == nil || !strings.Contains(err.Error(), x.poruka) {

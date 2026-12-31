@@ -10,11 +10,10 @@
 package odziv
 
 import (
-	"bytes"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
+
+	"gocop/internal/strogijson"
 )
 
 // Oblik je broj oblika datoteke parametara koji ovaj program zna čitati.
@@ -163,43 +162,11 @@ type Pogreska struct {
 
 // Ucitaj čita i provjerava datoteku parametara i priprema model za račun.
 func Ucitaj(r io.Reader) (*Model, error) {
-	sadrzaj, err := io.ReadAll(r)
-	if err != nil {
-		return nil, fmt.Errorf("parametri modela se ne mogu pročitati: %w", err)
-	}
-	if err := bezPraznina(sadrzaj); err != nil {
+	var p Parametri
+	if err := strogijson.Procitaj(r, &p); err != nil {
 		return nil, fmt.Errorf("parametri modela: %w", err)
 	}
-	var p Parametri
-	d := json.NewDecoder(bytes.NewReader(sadrzaj))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&p); err != nil {
-		return nil, fmt.Errorf("parametri modela nisu ispravan JSON: %w", err)
-	}
-	if d.More() {
-		return nil, errors.New("parametri modela: poslije kraja zapisa stoji još nešto")
-	}
 	return pripremi(&p)
-}
-
-// bezPraznina javlja mjesto prve vrijednosti null. JSON bi je tiho pročitao
-// kao nulu, a u izvozu znači koeficijent koji nije izračunat.
-func bezPraznina(sadrzaj []byte) error {
-	d := json.NewDecoder(bytes.NewReader(sadrzaj))
-	d.UseNumber()
-	for {
-		t, err := d.Token()
-		if errors.Is(err, io.EOF) {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("neispravan JSON: %w", err)
-		}
-		if t == nil {
-			red := 1 + bytes.Count(sadrzaj[:d.InputOffset()], []byte("\n"))
-			return fmt.Errorf("u %d. retku stoji prazna vrijednost (null)", red)
-		}
-	}
 }
 
 // Raspon opisuje granice prognoze: za svaki naučeni doseg donji i gornji
