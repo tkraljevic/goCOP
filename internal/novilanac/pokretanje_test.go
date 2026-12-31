@@ -102,13 +102,13 @@ func TestGreskaRacunaOstajeUDnevniku(t *testing.T) {
 		"rok": {func(ctx context.Context, _ int64) (*Izdanje, error) {
 			<-ctx.Done()
 			return nil, ctx.Err()
-		}, "deadline exceeded"},
+		}, "context deadline exceeded"},
 	} {
 		dnevnik := uhvatiDnevnik(t)
 		p.racun = x.racun
 		p.Pokreni(context.Background(), satProbe, nil)
 		docekaj(t, p)
-		if z := dnevnik.String(); !strings.Contains(z, "nije uspjelo: ") || !strings.Contains(z, x.poruka) {
+		if z := dnevnik.String(); !strings.Contains(z, "izdanje za 9. 11. u 01:00: "+x.poruka) {
 			t.Errorf("%s: u dnevniku piše %q", ime, z)
 		}
 	}

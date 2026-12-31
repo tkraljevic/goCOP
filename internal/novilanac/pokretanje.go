@@ -60,7 +60,7 @@ func (p *Proba) Pokreni(ctx context.Context, sat int64, oborine *prognoza.Oborin
 		defer otkazi()
 		potrosnja.Radi(ctx, potrosnja.NoviLanac, func(ctx context.Context) {
 			if err := p.izdaj(ctx, sat, oborine); err != nil {
-				log.Printf("novi lanac (proba): izdanje za %s nije uspjelo: %v", naseVrijeme(sat), err)
+				log.Printf("novi lanac (proba), izdanje za %s: %v", naseVrijeme(sat), err)
 			}
 		})
 	}()
