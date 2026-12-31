@@ -190,7 +190,12 @@ func TestOdlukaOIzvoruPrezivljavaPonovnuGradnju(t *testing.T) {
 func TestNapomenaIzvoraDonjegMiholjca(t *testing.T) {
 	db := praznaArhiva(t)
 	stari := "Donji Miholjac — odlučuje se kad dođe Drava"
-	novi := "stariji niz Donjeg Miholjca, ne ulazi u spojeni niz"
+	novi := map[string]string{
+		"his2000-cs":           "Donji Miholjac, letva kod crpne stanice od 1993.",
+		"his2000-spojeno":      "Donji Miholjac, spojeni niz do 2016.",
+		"his2000-ukinuta-nizv": "Donji Miholjac, ukinuta letva nizvodno, 1970.–1992.",
+		"his2000-ukinuto":      "Donji Miholjac, ukinuta letva, do 1971.",
+	}
 	kodovi := []string{"his2000-cs", "his2000-spojeno", "his2000-ukinuta-nizv", "his2000-ukinuto"}
 	for _, kod := range kodovi {
 		var toc float64
@@ -201,7 +206,7 @@ func TestNapomenaIzvoraDonjegMiholjca(t *testing.T) {
 			Scan(&toc, &red, &uklj, &nap); err != nil {
 			t.Fatalf("%s: %v", kod, err)
 		}
-		if toc != 0 || red != 10 || uklj || nap != novi {
+		if toc != 0 || red != 10 || uklj || nap != novi[kod] {
 			t.Errorf("%s: tocnost=%v red=%d ukljucen=%v napomena=%q", kod, toc, red, uklj, nap)
 		}
 	}
@@ -222,8 +227,8 @@ func TestNapomenaIzvoraDonjegMiholjca(t *testing.T) {
 		if err := db.QueryRow(`SELECT napomena FROM izvori WHERE naziv=?`, kod).Scan(&nap); err != nil {
 			t.Fatal(err)
 		}
-		if nap != novi {
-			t.Errorf("postojeća arhiva %s: napomena=%q, želim %q", kod, nap, novi)
+		if nap != novi[kod] {
+			t.Errorf("postojeća arhiva %s: napomena=%q, želim %q", kod, nap, novi[kod])
 		}
 	}
 	var rucna string

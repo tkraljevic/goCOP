@@ -1932,10 +1932,10 @@ var zadaniIzvori = []Izvor{
 	// Kao svaki preračun ne ulazi u red spajanja nego na kraj, samo gdje
 	// mjerenja nema — zato isključen; točnost mu se ipak čita.
 	{"preracun-bezdan", 5, 30, false, "", "Batina 1960.–2001. preračunata iz Bezdana (RHMZ): Batina = Bezdan + 20,2 − 0,0099·Bezdan; protok isti kao Bezdanov"},
-	{"his2000-cs", 0, 10, false, "", napomenaMiholjac},
-	{"his2000-spojeno", 0, 10, false, "", napomenaMiholjac},
-	{"his2000-ukinuta-nizv", 0, 10, false, "", napomenaMiholjac},
-	{"his2000-ukinuto", 0, 10, false, "", napomenaMiholjac},
+	{"his2000-cs", 0, 10, false, "", "Donji Miholjac, letva kod crpne stanice od 1993."},
+	{"his2000-spojeno", 0, 10, false, "", "Donji Miholjac, spojeni niz do 2016."},
+	{"his2000-ukinuta-nizv", 0, 10, false, "", "Donji Miholjac, ukinuta letva nizvodno, 1970.–1992."},
+	{"his2000-ukinuto", 0, 10, false, "", "Donji Miholjac, ukinuta letva, do 1971."},
 	// s letve — ono što je čovjek očitao; ovjereni niz je zaglađen i takve
 	// trenutke zna izgubiti, pa stoji ispred dojava
 	{izvorRucnog, 1, 15, true, "", "očitanje s letve, upisano u programu"},
@@ -2007,21 +2007,23 @@ func ZadanaTocnost(izvor string) float64 { return zadanaTocnost(izvor) }
 func ZadaniIzvori() []Izvor { return slices.Clone(zadaniIzvori) }
 
 const (
-	napomenaNoviIzvor     = "novi izvor — uključiti ručno"
-	napomenaKvar          = "sati mjernog uređaja u kvaru; ne ulazi u račun"
+	napomenaNoviIzvor = "novi izvor — uključiti ručno"
+	napomenaKvar      = "sati mjernog uređaja u kvaru; ne ulazi u račun"
+	// napomenaStariMiholjac je radna napomena koju su četiri niza Donjeg
+	// Miholjca imala do 31. 12. 2026.
 	napomenaStariMiholjac = "Donji Miholjac — odlučuje se kad dođe Drava"
-	napomenaMiholjac      = "stariji niz Donjeg Miholjca, ne ulazi u spojeni niz"
 )
 
 // osvjeziStareNapomene zamjenjuje zastarjele zadane napomene izvora novima
 // na postojećoj arhivi; napomene koje je upisao operater ostaju kakve jesu.
 func osvjeziStareNapomene(db Izvrsitelj) error {
-	for _, z := range []struct{ staro, novo string }{
-		{napomenaPrijeSpoja, napomenaIspravljeno},
-		{napomenaStariMiholjac, napomenaMiholjac},
-	} {
-		if _, err := db.Exec(`UPDATE izvori SET napomena = ? WHERE napomena = ?`, z.novo, z.staro); err != nil {
-			return fmt.Errorf("osvježenje napomene izvora: %w", err)
+	if _, err := db.Exec(`UPDATE izvori SET napomena = ? WHERE napomena = ?`, napomenaIspravljeno, napomenaPrijeSpoja); err != nil {
+		return fmt.Errorf("napomena ispravljenih izvora: %w", err)
+	}
+	for _, i := range zadaniIzvori {
+		if _, err := db.Exec(`UPDATE izvori SET napomena = ? WHERE naziv = ? AND napomena = ?`,
+			i.Napomena, i.Naziv, napomenaStariMiholjac); err != nil {
+			return fmt.Errorf("napomena izvora %s: %w", i.Naziv, err)
 		}
 	}
 	return nil
