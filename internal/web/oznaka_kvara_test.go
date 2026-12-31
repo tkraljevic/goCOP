@@ -793,8 +793,8 @@ func TestRedakOznakeUJednomSatu(t *testing.T) {
 // bezPrijelaza je sat od kojeg testovi obrasca računaju prošla vremena:
 // sat, ili dva po dva dana ranije, tako da od 49 sati prije njega do sata
 // poslije nema prijelaza na ljetno ili zimsko vrijeme. Sat koji se na dan
-// prijelaza ponavlja obrazac čita kao drugi, pa bi test pao tri sata
-// godišnje.
+// prijelaza ponavlja obrazac za početak čita kao prvi, a za kraj kao drugi,
+// pa bi test pao tri sata godišnje.
 func bezPrijelaza(sat time.Time) time.Time {
 	for {
 		_, prije := sat.Add(-49 * time.Hour).In(models.Zagreb).Zone()

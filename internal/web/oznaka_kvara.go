@@ -315,20 +315,21 @@ func (h *ReadingsHandler) OznaciKvarUredjaja(w http.ResponseWriter, r *http.Requ
 const oblikSata = "2006-01-02T15:04"
 
 // oznakaIzObrasca slaže oznaku iz obrasca „Označi kvar uređaja”, na puni
-// sat; uz grešku vraća poruku što ne valja i što upisati.
+// sat (sat koji postoji dvaput: ranijiIKasniji); uz grešku vraća poruku što ne valja i što upisati.
 func (h *ReadingsHandler) oznakaIzObrasca(r *http.Request, st *models.Station, sada time.Time) (models.KvarUredjaja, string) {
 	k := models.KvarUredjaja{Letva: st.Code, Razlog: r.PostFormValue("razlog")}
 	od, err := time.ParseInLocation(oblikSata, r.PostFormValue("od"), models.Zagreb)
 	if err != nil {
 		return k, "Kvar nije označen: " + models.ErrPocetakKvara.Error() + "."
 	}
-	k.Od = od.Truncate(time.Hour)
+	oba := ranijiIKasniji(od)
+	k.Od = oba[0].Truncate(time.Hour)
 	do, poruka := krajIzObrasca(r.PostFormValue("do"), k.Od, sada)
 	if poruka != "" {
 		return k, poruka
 	}
 	k.Do = do
-	if poruka := preklapanjeNove(k, h.oznakeLetve(r.Context(), st), sada); poruka != "" {
+	if poruka := pocetakBezPreklapanja(&k, oba[1], h.oznakeLetve(r.Context(), st), sada); poruka != "" {
 		return k, poruka
 	}
 	if u, _ := h.base(r); u != nil {
@@ -337,7 +338,8 @@ func (h *ReadingsHandler) oznakaIzObrasca(r *http.Request, st *models.Station, s
 	return k, ""
 }
 
-// krajIzObrasca je kraj kvara iz polja „Do kada”, na puni sat: nil kad je
+// krajIzObrasca je kraj kvara iz polja „Do kada”, na puni sat (sat koji
+// postoji dvaput kasniji od dva, ranijiIKasniji): nil kad je
 // polje prazno (kvar još traje). Kraj ne smije biti u budućnosti ni prije
 // početka od; tada vraća poruku što ne valja i što upisati.
 func krajIzObrasca(polje string, od, sada time.Time) (*time.Time, string) {
@@ -345,7 +347,7 @@ func krajIzObrasca(polje string, od, sada time.Time) (*time.Time, string) {
 		return nil, ""
 	}
 	do, err := time.ParseInLocation(oblikSata, polje, models.Zagreb)
-	do = do.Truncate(time.Hour)
+	do = ranijiIKasniji(do)[1].Truncate(time.Hour)
 	switch {
 	case err != nil:
 		return nil, "Kvar nije označen: „Do kada” se ne da pročitati. Upiši datum i sat, ili ostavi polje prazno ako kvar još traje."
@@ -356,6 +358,36 @@ func krajIzObrasca(polje string, od, sada time.Time) (*time.Time, string) {
 			"). Upiši kraj koji nije prije početka."
 	}
 	return &do, ""
+}
+
+// ranijiIKasniji su raniji i kasniji trenutak s istim satom na zidu kao t:
+// u noći prijelaza na zimsko vrijeme sat između 2 i 3 postoji dvaput, pa
+// oznaka počinje u ranijem i završava u kasnijem, da pokrije cijelo
+// razdoblje na koje osoba misli. Za svako drugo vrijeme oba su t.
+func ranijiIKasniji(t time.Time) [2]time.Time {
+	zid, out := t.In(models.Zagreb).Format(oblikSata), [2]time.Time{t, t}
+	if p := t.Add(-time.Hour); p.In(models.Zagreb).Format(oblikSata) == zid {
+		out[0] = p
+	}
+	if n := t.Add(time.Hour); n.In(models.Zagreb).Format(oblikSata) == zid {
+		out[1] = n
+	}
+	return out
+}
+
+// pocetakBezPreklapanja je poruka kad se nova oznaka k preklapa s oznakama
+// letve (preklapanjeNove). Kad je upisani početak postojao dvaput, a raniji
+// od dva pada u postojeću oznaku, a kasniji ne, k počinje u kasnijem: tako
+// ni prijedlog početka iza zatvorene oznake ne bude odbijen.
+func pocetakBezPreklapanja(k *models.KvarUredjaja, kasniji time.Time, oznake []models.KvarUredjaja, sada time.Time) string {
+	poruka := preklapanjeNove(*k, oznake, sada)
+	drugi := *k
+	drugi.Od = kasniji.Truncate(time.Hour)
+	if poruka == "" || drugi.Od.Equal(k.Od) || preklapanjeNove(drugi, oznake, sada) != "" {
+		return poruka
+	}
+	k.Od = drugi.Od
+	return ""
 }
 
 // preklapanjeNove je poruka kad se nova oznaka preklapa s nekom od oznaka
