@@ -360,52 +360,38 @@ func Izvezi(db *sql.DB, letva string, izdanje int, izdao string, w io.Writer) (M
 	m := Manifest{Inacica: PaketInacica, Letva: letva, Izdanje: izdanje,
 		Nastalo: time.Now().UTC(), Izdao: izdao}
 
-	nizovi, vrijeme, vrijednosti, err := ucitajNizove(db, letva)
+	p, err := citajZaPaket(db, letva)
 	if err != nil {
 		return m, err
 	}
-	if len(nizovi) == 0 {
-		return m, fmt.Errorf("letva %q nema nizova u arhivi", letva)
-	}
-	d, err := ucitajDodatke(db, letva, nizovi)
-	if err != nil {
-		return m, err
-	}
-	m.Maknuto = d.maknuto
+	m.Maknuto = p.dodaci.maknuto
 
 	sadrzaj := map[string][]byte{}
-	if sadrzaj["nizovi.json"], err = json.Marshal(nizovi); err != nil {
-		return m, err
-	}
-	var vrijednostiBuf bajtovi
-	for i := range nizovi {
-		if err := zapisiNiz(&vrijednostiBuf, vrijeme[i], vrijednosti[i], nizovi[i].Mjerilo); err != nil {
+	for _, dio := range []struct {
+		ime string
+		v   any
+	}{
+		{"nizovi.json", p.nizovi},
+		{"krivulje.json", p.dodaci.krivulje},
+		{"profili.json", p.dodaci.profili},
+		{"promjene.json", p.dodaci.promjene},
+		{"izvori.json", p.izvori},
+	} {
+		if sadrzaj[dio.ime], err = json.Marshal(dio.v); err != nil {
 			return m, err
 		}
-		m.Zapisa += nizovi[i].Zapisa
+	}
+	var vrijednostiBuf bajtovi
+	for i := range p.nizovi {
+		if err := zapisiNiz(&vrijednostiBuf, p.vrijeme[i], p.vrijednosti[i], p.nizovi[i].Mjerilo); err != nil {
+			return m, err
+		}
+		m.Zapisa += p.nizovi[i].Zapisa
 	}
 	sadrzaj["ocitanja.bin"] = vrijednostiBuf
-	if sadrzaj["krivulje.json"], err = json.Marshal(d.krivulje); err != nil {
-		return m, err
-	}
-	if sadrzaj["profili.json"], err = json.Marshal(d.profili); err != nil {
-		return m, err
-	}
-	if sadrzaj["promjene.json"], err = json.Marshal(d.promjene); err != nil {
-		return m, err
-	}
-	// Samo izvori koje ova letva doista koristi — postavke tuđih izvora nisu
-	// izjava o njoj i ne bi imale što raditi u njezinu paketu.
-	izvori, err := izvoriZaNizove(db, nizovi)
-	if err != nil {
-		return m, err
-	}
-	if sadrzaj["izvori.json"], err = json.Marshal(izvori); err != nil {
-		return m, err
-	}
 
-	m.Nizova = len(nizovi)
-	m.Od, m.Do = razdoblje(nizovi)
+	m.Nizova = len(p.nizovi)
+	m.Od, m.Do = razdoblje(p.nizovi)
 	h := sha256.New()
 	for _, ime := range dijeloviZa(m.Inacica) {
 		h.Write(sadrzaj[ime])
@@ -434,6 +420,47 @@ func Izvezi(db *sql.DB, letva string, izdanje int, izdao string, w io.Writer) (M
 	return m, z.Close()
 }
 
+// podaciZaPaket su svi podaci jedne letve pročitani u jednoj transakciji.
+type podaciZaPaket struct {
+	nizovi      []nizUPaketu
+	vrijeme     [][]int64
+	vrijednosti [][]float64
+	dodaci      dodaciPaketa
+	izvori      []izvorUPaketu
+}
+
+// citajZaPaket čita sve nizove, dodatke i izvore letve u jednoj transakciji,
+// da istodobni upis u arhivu ne sastavi paket iz dva različita stanja baze.
+func citajZaPaket(db *sql.DB, letva string) (podaciZaPaket, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return podaciZaPaket{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	nizovi, vrijeme, vrijednosti, err := ucitajNizove(tx, letva)
+	if err != nil {
+		return podaciZaPaket{}, err
+	}
+	if len(nizovi) == 0 {
+		return podaciZaPaket{}, fmt.Errorf("letva %q nema nizova u arhivi", letva)
+	}
+	dodaci, err := ucitajDodatke(tx, letva, nizovi)
+	if err != nil {
+		return podaciZaPaket{}, err
+	}
+	// Samo izvori koje ova letva doista koristi — postavke tuđih izvora nisu
+	// izjava o njoj i ne bi imale što raditi u njezinu paketu.
+	izvori, err := izvoriZaNizove(tx, nizovi)
+	if err != nil {
+		return podaciZaPaket{}, err
+	}
+	return podaciZaPaket{
+		nizovi: nizovi, vrijeme: vrijeme, vrijednosti: vrijednosti,
+		dodaci: dodaci, izvori: izvori,
+	}, nil
+}
+
 // dodaciPaketa je ono što paket letve nosi uz nizove.
 type dodaciPaketa struct {
 	krivulje []krivuljaUPaketu
@@ -444,7 +471,7 @@ type dodaciPaketa struct {
 
 // ucitajDodatke čita krivulje, profile, promjene kote i popis maknutih
 // skupina letve za paket.
-func ucitajDodatke(db *sql.DB, letva string, nizovi []nizUPaketu) (d dodaciPaketa, err error) {
+func ucitajDodatke(db Izvrsitelj, letva string, nizovi []nizUPaketu) (d dodaciPaketa, err error) {
 	if d.krivulje, err = ucitajKrivulje(db, letva); err != nil {
 		return d, err
 	}
@@ -469,12 +496,12 @@ func (b *bajtovi) Write(p []byte) (int, error) {
 
 // izvoriZaNizove vadi postavke izvora koje ova letva koristi, poredane po
 // nazivu da isti sadržaj uvijek da isti otisak.
-func izvoriZaNizove(db *sql.DB, nizovi []nizUPaketu) ([]izvorUPaketu, error) {
+func izvoriZaNizove(db Izvrsitelj, nizovi []nizUPaketu) ([]izvorUPaketu, error) {
 	treba := map[string]bool{}
 	for _, n := range nizovi {
 		treba[n.Izvor] = true
 	}
-	svi, err := Izvori(db)
+	svi, err := izvoriIz(db)
 	if err != nil {
 		return nil, err
 	}
@@ -571,7 +598,7 @@ func razdoblje(n []nizUPaketu) (od, do string) {
 	return od, do
 }
 
-func ucitajNizove(db *sql.DB, letva string) ([]nizUPaketu, [][]int64, [][]float64, error) {
+func ucitajNizove(db Izvrsitelj, letva string) ([]nizUPaketu, [][]int64, [][]float64, error) {
 	rows, err := db.Query(`SELECT id, zona, sliv, izvor, velicina, vrsta, po_danu, od, do_,
 		zapisa, otisak, datoteke, osvjezeno, napomena FROM nizovi WHERE letva = ? ORDER BY id`, letva)
 	if err != nil {
@@ -618,7 +645,7 @@ func ucitajNizove(db *sql.DB, letva string) ([]nizUPaketu, [][]int64, [][]float6
 	return nizovi, vremena, vrijednosti, nil
 }
 
-func ucitajKrivulje(db *sql.DB, letva string) ([]krivuljaUPaketu, error) {
+func ucitajKrivulje(db Izvrsitelj, letva string) ([]krivuljaUPaketu, error) {
 	rows, err := db.Query(`SELECT id, vrijedi_od, vrijedi_do, izvor, napomena
 		FROM hq_krivulje WHERE letva = ? ORDER BY vrijedi_od`, letva)
 	if err != nil {
@@ -655,7 +682,7 @@ func ucitajKrivulje(db *sql.DB, letva string) ([]krivuljaUPaketu, error) {
 	return out, nil
 }
 
-func ucitajProfile(db *sql.DB, letva string) ([]profilUPaketu, error) {
+func ucitajProfile(db Izvrsitelj, letva string) ([]profilUPaketu, error) {
 	rows, err := db.Query(`SELECT id, datum, vodostaj, kota_nule, pomak_m, crtaj FROM profili
 		WHERE letva = ? ORDER BY datum`, letva)
 	if err != nil {
@@ -693,7 +720,7 @@ func ucitajProfile(db *sql.DB, letva string) ([]profilUPaketu, error) {
 	return out, nil
 }
 
-func ucitajPromjene(db *sql.DB, letva string) ([]promjenaUPaketu, error) {
+func ucitajPromjene(db Izvrsitelj, letva string) ([]promjenaUPaketu, error) {
 	rows, err := db.Query(`SELECT datum, pomak_cm, izvor, napomena FROM promjene_kote
 		WHERE letva = ? ORDER BY datum`, letva)
 	if err != nil {

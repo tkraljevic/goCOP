@@ -152,14 +152,11 @@ func Izdaj(db *sql.DB, uMapu, izdao, samo string, probno bool, uMrezi UMrezi, za
 	if err := pripremiMapuIzdanja(uMapu, probno); err != nil {
 		return iz, err
 	}
-	brava, err := Uzmi(uMapu, "izdavanje arhive", izdao)
+	pusti, err := uzmiBraveIzdanja(db, uMapu, izdao, zapisi)
 	if err != nil {
 		return iz, err
 	}
-	defer brava.Pusti()
-	if bila, opis := brava.Preuzeta(); bila {
-		fmt.Fprintf(zapisi, "preuzeta brava prekinutog posla: %s — provjeriti mapu izdanja\n", opis)
-	}
+	defer pusti()
 
 	letve, err := LetveUArhivi(db, samo)
 	if err != nil {
@@ -561,4 +558,52 @@ func katalogPoLetvi(mapa string) (map[string]UPaketu, error) {
 		return nil, err
 	}
 	return k.PoLetvi(), nil
+}
+
+// uzmiBraveIzdanja uzima bravu mape paketa i bravu arhive (kad je baza na
+// disku), da izdavanje ne čita arhivu dok je gradnja ili ugradnja mijenja.
+// Vraća funkciju koja otpušta obje brave obrnutim redom.
+func uzmiBraveIzdanja(db *sql.DB, uMapu, izdao string, zapisi io.Writer) (func(), error) {
+	bravaMape, err := Uzmi(uMapu, "izdavanje arhive", izdao)
+	if err != nil {
+		return nil, err
+	}
+	if bila, opis := bravaMape.Preuzeta(); bila {
+		_, _ = fmt.Fprintf(zapisi, "preuzeta brava prekinutog posla: %s — provjeriti mapu izdanja\n", opis) // dnevnik izdavanja
+	}
+	baza := putBaze(db)
+	if baza == "" {
+		return bravaMape.Pusti, nil
+	}
+	bravaBaze, err := Uzmi(baza, "izdavanje arhive", izdao)
+	if err != nil {
+		bravaMape.Pusti()
+		return nil, err
+	}
+	if bila, opis := bravaBaze.Preuzeta(); bila {
+		_, _ = fmt.Fprintf(zapisi, "preuzeta brava prekinutog posla: %s — provjeriti je li ostao nered\n", opis) // dnevnik izdavanja
+	}
+	return func() {
+		bravaBaze.Pusti()
+		bravaMape.Pusti()
+	}, nil
+}
+
+// putBaze vraća stazu glavne SQLite datoteke arhive iz otvorene veze;
+// prazno za bazu u memoriji ili kad se putanja ne da pročitati.
+func putBaze(db *sql.DB) string {
+	rows, err := db.Query(`PRAGMA database_list`)
+	if err != nil {
+		return ""
+	}
+	defer rows.Close()
+	var put string
+	for rows.Next() {
+		var seq int
+		var name, file string
+		if err := rows.Scan(&seq, &name, &file); err == nil && name == "main" {
+			put = file
+		}
+	}
+	return put
 }

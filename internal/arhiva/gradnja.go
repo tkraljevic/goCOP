@@ -2075,7 +2075,11 @@ func upisiKvarIzvore(db Izvrsitelj) error {
 
 // Izvori vraća sve izvore koje arhiva poznaje, po redu povjerenja. Služi
 // stranici na kojoj se uređuju; gradnja koristi citajIzvore.
-func Izvori(db *sql.DB) ([]Izvor, error) {
+func Izvori(db *sql.DB) ([]Izvor, error) { return izvoriIz(db) }
+
+// izvoriIz čita sve izvore koje arhiva poznaje kroz zadani izvršitelj (bazu
+// ili transakciju).
+func izvoriIz(db Izvrsitelj) ([]Izvor, error) {
 	rows, err := db.Query(`SELECT naziv, tocnost, red, ukljucen, ` + stupacMape(db) + `, napomena
 		FROM izvori ORDER BY red, tocnost, naziv`)
 	if err != nil {
@@ -2097,7 +2101,7 @@ func Izvori(db *sql.DB) ([]Izvor, error) {
 // pa se u njoj ne može ni dopuniti — a čvor koji je preuzeo starije izdanje
 // nema taj stupac. Čitanje mora raditi i ondje, inače bi mu popis izvora
 // nestao zbog stupca koji nema.
-func stupacMape(db *sql.DB) string {
+func stupacMape(db Izvrsitelj) string {
 	var ima int
 	if err := db.QueryRow(
 		`SELECT count(*) FROM pragma_table_info('izvori') WHERE name = 'mapa'`).Scan(&ima); err != nil || ima == 0 {
