@@ -78,6 +78,29 @@ func (m *Model) Letve() []string {
 	return o
 }
 
+// NizUlaza je ime niza i mjera u kojoj ga račun čita.
+type NizUlaza struct{ Ime, Mjera string }
+
+// Nizovi su svi nizovi iz datoteke parametara.
+func (m *Model) Nizovi() []NizUlaza {
+	o := make([]NizUlaza, len(m.p.Nizovi))
+	for i, n := range m.p.Nizovi {
+		o[i] = NizUlaza{Ime: n.Ime, Mjera: n.Mjera}
+	}
+	return o
+}
+
+// PovijestOd je sat od kojeg nizovi najkasnije moraju početi da se zna stanje
+// tla; netočno kad model tlo ne čita.
+func (m *Model) PovijestOd() (sat int, ima bool) {
+	for _, t := range m.tla {
+		if s := t.od * danSati; !ima || s < sat {
+			sat, ima = s, true
+		}
+	}
+	return sat, ima
+}
+
 // nizoviRacuna su svi nizovi koje čitaju čvorovi, regresije vrhova i popuna.
 func (m *Model) nizoviRacuna() []string {
 	treba := map[string]bool{}

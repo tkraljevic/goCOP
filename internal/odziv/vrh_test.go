@@ -190,6 +190,15 @@ func TestStanjeTla(t *testing.T) {
 	x, _ := q.znacajke(g.Znacajke, nil)
 	usporedi(t, "tlo", x, []float64{danas - 0.1, 0.25 - 0.1, (danas - 0.1) * 2 * 3})
 
+	u := ulaz()
+	u.ProsjecnoTlo = true
+	if q.r, err = m.noviRacun(u); err != nil {
+		t.Fatal(err)
+	}
+	x, _ = q.znacajke(g.Znacajke, nil)
+	usporedi(t, "prosječno tlo", x, []float64{0, 0, 0})
+	q.r = r
+
 	g.Znacajke = []Znacajka{z("prerano", 2)}
 	if _, razlog := q.znacajke(g.Znacajke, nil); razlog != "stanje tla (kisa_x) nije poznato" {
 		t.Errorf("razlog je %q", razlog)

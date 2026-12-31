@@ -73,7 +73,10 @@ func (q polaziste) znacajka(z Znacajka) float64 {
 		zbroj += c.Tezina * v
 	}
 	if z.Tlo != nil {
-		tlo := q.r.punoTlo(z.Tlo.Niz, q.r.satNiza(q.mjesto)/danSati-z.Tlo.PrijeDana) - z.Tlo.Sredina
+		tlo := 0.0
+		if !q.r.prosjecnoTlo {
+			tlo = q.r.punoTlo(z.Tlo.Niz, q.r.satNiza(q.mjesto)/danSati-z.Tlo.PrijeDana) - z.Tlo.Sredina
+		}
 		if len(z.Clanovi) == 0 {
 			zbroj = 1
 		}

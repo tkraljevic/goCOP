@@ -19,6 +19,10 @@ type Ulaz struct {
 	// prije umjeravanja. NaN znači da za taj dan prognoze nema.
 	Kisa map[string][]float64
 
+	// ProsjecnoTlo znači da stanje tla nije pouzdano, npr. jer se bez temperature
+	// ne zna što je pao snijeg. Tada se uzima prosjek iz učenja.
+	ProsjecnoTlo bool
+
 	// Zamjene su popunjeni nizovi letava koje šute, po imenu niza vodostaja letve.
 	// Bez njih rupe popunjava samo čvor.
 	Zamjene map[string]Zamjena
@@ -102,8 +106,10 @@ type racun struct {
 	kisa    map[string][]float64 // umjerena prognoza kiše po danima
 	putanje map[string][]float64
 	tla     map[string]zaliha // niz kiše → stanje tla
-	slabo   map[string]string // letva → napomena koju nasljeđuju nizvodne
-	uzVrh   map[string]string // letva → napomena koja vrijedi samo za njezin vrh
+
+	prosjecnoTlo bool              // stanje tla se ne koristi
+	slabo        map[string]string // letva → napomena koju nasljeđuju nizvodne
+	uzVrh        map[string]string // letva → napomena koja vrijedi samo za njezin vrh
 
 	krivulje    Krivulje
 	zamjene     map[string]Zamjena
@@ -112,7 +118,7 @@ type racun struct {
 
 func (m *Model) noviRacun(u Ulaz) (*racun, error) {
 	r := &racun{m: m, n: -1, sat: u.Sat, mjereno: map[string][]float64{}, niz: map[string][]float64{}, zadnja: map[string]int{},
-		polazna: map[string]float64{}, stanja: map[string]pracenje{}, krivulje: u.Krivulje, kisa: map[string][]float64{}, putanje: map[string][]float64{}, tla: map[string]zaliha{}, slabo: map[string]string{}, uzVrh: map[string]string{}, popunjenoIz: map[string]string{}}
+		polazna: map[string]float64{}, stanja: map[string]pracenje{}, krivulje: u.Krivulje, prosjecnoTlo: u.ProsjecnoTlo, kisa: map[string][]float64{}, putanje: map[string][]float64{}, tla: map[string]zaliha{}, slabo: map[string]string{}, uzVrh: map[string]string{}, popunjenoIz: map[string]string{}}
 	if r.krivulje == nil {
 		r.krivulje = bezKrivulja{}
 	}

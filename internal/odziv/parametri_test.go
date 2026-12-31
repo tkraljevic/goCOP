@@ -125,6 +125,23 @@ func TestUcitajCijeliOblik(t *testing.T) {
 	}
 }
 
+func TestStoUlazMoraImati(t *testing.T) {
+	m, err := pripremi(primjer())
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := m.Nizovi()
+	if len(n) != 7 || n[0] != (NizUlaza{"gornja", MjeraVodostaj}) || n[6] != (NizUlaza{"kisa_x", MjeraKisa}) {
+		t.Errorf("nizovi su %v", n)
+	}
+	if sat, ima := m.PovijestOd(); !ima || sat != danUTC(t, "1972-09-26")*danSati {
+		t.Errorf("povijest treba od sata %d (%v)", sat, ima)
+	}
+	if _, ima := model(t, nil).PovijestOd(); ima {
+		t.Error("model bez tla ne traži povijest")
+	}
+}
+
 func TestUcitajOdbijaNeispravanZapis(t *testing.T) {
 	cijeli := string(zapis(t, primjer()))
 	for ime, x := range map[string]struct{ zapis, poruka string }{
