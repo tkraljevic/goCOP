@@ -151,13 +151,14 @@ type Ishod struct {
 	// stablu, najviše NajviseNovihMapa; letve su prve, a točaka je na kraju
 	// NoveMapeTocaka. CekajuMapu su one koje mapu nemaju, a čekaju iduće
 	// ulaganje jer je novih mapa već dosta.
-	NoveMape       []string
-	NoveMapeTocaka int
-	CekajuMapu     []string
+	NoveMape           []string
+	NoveMapeTocaka     int
+	NoveMapeSPovijescu []string // nove mape otvorene uz postojeći lokalni niz u arhivi
+	CekajuMapu         []string
 	// BezMape su letve i točke bez mape u stablu kojima se mapa ne pravi,
-	// jer već imaju povijest u arhivi ovog računala ili paket u mreži:
-	// gradnja iz nove mape potisnula bi je. Ne ulažu se. Letve su prve, a
-	// točaka je na kraju BezMapeTocaka.
+	// jer već imaju primljen paket u arhivi ovog računala ili paket u mreži:
+	// gradnja iz nove mape potisnula bi tu povijest. Ne ulažu se. Letve su
+	// prve, a točaka je na kraju BezMapeTocaka.
 	BezMape       []string
 	BezMapeTocaka int
 	// Zateceni su nizovi („letva izvor/veličina”) koji nisu uloženi jer u
@@ -215,6 +216,9 @@ func (iz Ishod) NoveMapeUkratko() string {
 		len(iz.NoveMape)-iz.NoveMapeTocaka, iz.NoveMapeTocaka, ukratko(len(iz.NoveMape), func(i int) string { return iz.NoveMape[i] }))
 	if len(iz.CekajuMapu) > 0 {
 		s += fmt.Sprintf("; još %d čeka iduće ulaganje, jer jedno ulaganje pravi najviše %d novih mapa", len(iz.CekajuMapu), NajviseNovihMapa)
+	}
+	if len(iz.NoveMapeSPovijescu) > 0 {
+		s += fmt.Sprintf("; upozorenje: u arhivi već imaju lokalni niz: %s", ukratko(len(iz.NoveMapeSPovijescu), func(i int) string { return iz.NoveMapeSPovijescu[i] }))
 	}
 	return s
 }
