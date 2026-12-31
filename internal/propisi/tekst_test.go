@@ -172,3 +172,33 @@ func TestTekstPrilogUsredClankaUpozorenje(t *testing.T) {
 		}
 	}
 }
+
+// Naslov priloga u dva retka velikim slovima u zalijepljenom tekstu ostaje
+// cijeli u naslovu priloga, a ne gubi prvi redak kao naslov akta.
+func TestTekstNaslovPrilogaUDvaRetka(t *testing.T) {
+	for _, c := range []struct {
+		ime, tekst, zeli string
+	}{
+		{
+			"iza članka",
+			"PRAVILNIK\nO ČUVANJU NASIPA\nČlanak 1.\nTekst.\nPRILOG 1.\nPOPIS MJERNIH POSTAJA\nNA SLIVU PRIMJERA\nTekst priloga.",
+			"POPIS MJERNIH POSTAJA NA SLIVU PRIMJERA",
+		},
+		{
+			"drugi redak počinje s O",
+			"Članak 1.\nTekst.\nPRILOG 1.\nOBRAZAC IZVJEŠĆA\nO STANJU NASIPA\nTekst priloga.",
+			"OBRAZAC IZVJEŠĆA O STANJU NASIPA",
+		},
+		{
+			"samo prilog bez članaka ispred",
+			"PRILOG 1.\nPOPIS MJERNIH POSTAJA\nNA SLIVU PRIMJERA\nTekst priloga.",
+			"POPIS MJERNIH POSTAJA NA SLIVU PRIMJERA",
+		},
+	} {
+		p := podijeliTekst(c.tekst)
+		pr := dio(t, p, "prilog-1")
+		if pr.Naslov != c.zeli || len(p.Upozorenja) != 0 {
+			t.Errorf("%s: naslov %q (želi %q), upozorenja %+v", c.ime, pr.Naslov, c.zeli, p.Upozorenja)
+		}
+	}
+}
