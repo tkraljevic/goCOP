@@ -86,6 +86,46 @@ type SectionPageData struct {
 	ViewAsBanner
 }
 
+// OpisNasipa izvlači kratki prvi redak opisa nasipa ili brane, bez oznaka
+// oblikovanja, za razlikovanje istoimenih u izborniku obrasca dionice.
+func (d SectionPageData) OpisNasipa(notes string) string {
+	return kratkiOpisNasipa(notes)
+}
+
+// VodaNasipa vraća naziv vodotoka za šifru vode nasipa ili brane; ako voda
+// nije u popisu obrasca, vraća samu šifru.
+func (d SectionPageData) VodaNasipa(code string) string {
+	code = strings.TrimSpace(code)
+	if code == "" {
+		return ""
+	}
+	for _, w := range d.Watercourses {
+		if w.Code == code && strings.TrimSpace(w.OfficialName) != "" {
+			return strings.TrimSpace(w.OfficialName)
+		}
+	}
+	return code
+}
+
+// kratkiOpisNasipa vraća prvi neprazan redak opisa bez oznaka Markdowna,
+// skraćen na najviše 60 znakova.
+func kratkiOpisNasipa(notes string) string {
+	for _, red := range strings.Split(notes, "\n") {
+		s := strings.TrimLeft(strings.TrimSpace(red), "#-*+> ")
+		s = strings.NewReplacer("*", "", "_", "", "`", "").Replace(s)
+		s = strings.Join(strings.Fields(s), " ")
+		if s == "" {
+			continue
+		}
+		r := []rune(s)
+		if len(r) > 60 {
+			return strings.TrimSpace(string(r[:60])) + "…"
+		}
+		return s
+	}
+	return ""
+}
+
 // SetStructureService daje rukovatelju registar objekata
 func (h *SectionsHandler) SetStructureService(structures *service.StructureService) {
 	h.structureService = structures

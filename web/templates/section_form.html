@@ -290,7 +290,7 @@ const AREAS = {};{{range .Areas}} AREAS[{{.ID}}] = {{.Name}};{{end}}
 const OBJECT_KINDS = [{{range .ObjectKinds}}{code:{{.Code}}, label:{{.Label}}},{{end}}];
 const WATER_KINDS = [{{range .WaterKinds}}{{.}},{{end}}];
 const CAN_ADD_WATER = {{.CanAddWater}};
-const EMBANKMENTS = [{{range .Embankments}}{id:{{.ID.String}}, name:{{.Name}}, area:{{.AreaID}}, kind:{{.KindLabel}}, prate:[{{range $i, $a := .PratePodrucja}}{{if $i}},{{end}}{{$a}}{{end}}]},{{end}}];
+const EMBANKMENTS = [{{range .Embankments}}{id:{{.ID.String}}, code:{{.Code}}, name:{{.Name}}, area:{{.AreaID}}, kind:{{.KindLabel}}, notes:{{$.OpisNasipa .Notes}}, water:{{$.VodaNasipa .WatercourseCode}}, prate:[{{range $i, $a := .PratePodrucja}}{{if $i}},{{end}}{{$a}}{{end}}]},{{end}}];
 
 // kmOf čita kilometar istim pravilom kao program (hydro.ParseKm): 12+450,
 // 12,45, 1.424,85, 19.1; točka je oznaka tisućica samo ispred točno tri
@@ -728,6 +728,31 @@ function nasipiNaziva(naziv) {
   const area = selectedAreaID(), n = t => t.trim().toLowerCase().replace(/\s+/g, ' ');
   return EMBANKMENTS.filter(e => uPodrucju(e, area) && n(e.name) === n(naziv));
 }
+// razlikaNasipa vraća mapu id → kratki dodatak samo za nasipe ili brane
+// koji u istom izborniku imaju isti naziv i vrstu: prvo opis ako ga svi u
+// skupini imaju i različit je, inače vodu ako ih razlikuje, inače šifru.
+function razlikaNasipa(choices, tudji) {
+  const norm = t => (t || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const osnova = e => norm(e.name) + '|' + norm(e.kind) + '|' + (tudji(e) && AREAS[e.area] ? norm(AREAS[e.area]) : '');
+  const skupine = new Map();
+  for (const e of choices) {
+    const k = osnova(e);
+    if (!skupine.has(k)) skupine.set(k, []);
+    skupine.get(k).push(e);
+  }
+  const out = new Map();
+  for (const skup of skupine.values()) {
+    if (skup.length < 2) continue;
+    const polje = f => skup.map(e => (f(e) || '').trim());
+    const razlicito = (vals, sviPuni) => (!sviPuni || vals.every(Boolean)) && vals.some(Boolean) && new Set(vals.map(norm)).size === skup.length;
+    const opisi = polje(e => e.notes);
+    const vode = polje(e => e.water);
+    const sifre = polje(e => e.code);
+    const izabrano = razlicito(opisi, true) ? opisi : razlicito(vode, false) ? vode : sifre;
+    skup.forEach((e, i) => { if (izabrano[i]) out.set(e.id, izabrano[i]); });
+  }
+  return out;
+}
 // Nasip s kojim je redak vezan ostaje u izborniku i kad je iz drugog područja;
 // inače bi se veza izgubila, a spremanje upisalo nov nasip istog naziva.
 function fillEmbankmentChoices(row) {
@@ -742,10 +767,14 @@ function fillEmbankmentChoices(row) {
   if (currentID && !choices.some(e => e.id === currentID)) choices.push({id: currentID, name: currentName, kind: 'više nije među nasipima u registru', area: area, prate: []});
   // u izmjeni dionice područje je stalno i nema izbornika
   const tudji = e => { const nase = area || SECTION.area_id; return !!nase && !uPodrucju(e, nase); };
+  const razlike = razlikaNasipa(choices, tudji);
   sel.innerHTML = '';
   const first = document.createElement('option'); first.value = ''; first.textContent = choices.length ? '— odaberi postojeći —' : '— nema postojećih u ovom području —'; sel.appendChild(first);
   for (const e of choices) {
-    const o = document.createElement('option'); o.value = e.id; o.naziv = e.name; o.textContent = e.name + (e.kind ? ' · ' + e.kind : '') + (tudji(e) && AREAS[e.area] ? ' · ' + AREAS[e.area] : ''); sel.appendChild(o);
+    const o = document.createElement('option'); o.value = e.id; o.naziv = e.name;
+    const dod = razlike.get(e.id);
+    o.textContent = e.name + (dod ? ' · ' + dod : '') + (e.kind ? ' · ' + e.kind : '') + (tudji(e) && AREAS[e.area] ? ' · ' + AREAS[e.area] : '');
+    sel.appendChild(o);
   }
   const novi = document.createElement('option'); novi.value = '__new__'; novi.textContent = '+ Novi nasip ili brana'; sel.appendChild(novi);
   // po nazivu samo kad šifre nema; dva istog naziva osoba bira sama, a naziv ostaje vidljiv
