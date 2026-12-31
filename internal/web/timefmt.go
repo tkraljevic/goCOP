@@ -46,3 +46,12 @@ func humanAgo(t time.Time) string {
 	}
 	return lt.Format("02.01.2006.")
 }
+
+// datumSatHR piše datum i sat s točkom iza godine, razmacima i riječju „u”
+// („26. 12. 2026. u 12:44”), a za nulto vrijeme vraća crticu.
+func datumSatHR(t time.Time) string {
+	if t.IsZero() {
+		return "-"
+	}
+	return t.In(models.Zagreb).Format("2. 1. 2006. u 15:04")
+}

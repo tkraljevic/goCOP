@@ -518,6 +518,7 @@ func templateFuncs() template.FuncMap {
 		"strana":           models.StranaOznaka,
 		"grupa":            models.GrupaNaziv,
 		"vrijemeHR":        func(t time.Time) string { return t.In(models.Zagreb).Format("2.1.2006. 15:04") },
+		"datumSatHR":       datumSatHR,
 		"satHR":            func(t time.Time) string { return t.In(models.Zagreb).Format("15:04") },
 		"structureKind":    models.StructureKindLabel,
 		"registriObjekata": registriObjekataUIzborniku,

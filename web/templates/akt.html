@@ -27,7 +27,7 @@
 {{/* Trake: ono što treba vidjeti prije teksta i radnji. Tekstovi su isti kao prije. */}}
 {{with $a.Storno}}
 <div class="akt-traka">{{icon "triangle-alert"}}
-  <div><strong>Akt je poništen (storno):</strong> {{with .RazlogRecenica}}{{.}} {{end}}Poništenje upisano: {{.Ponistio}}, {{formatDate (localTime .PonistenoAt)}}. Poništen akt ne ulazi u stanje obrane; ako treba, ispravlja ga novi akt.</div>
+  <div><strong>Akt je poništen (storno):</strong> {{with .RazlogRecenica}}{{.}} {{end}}Poništenje upisano: {{.Ponistio}}, {{datumSatHR .PonistenoAt}}. Poništen akt ne ulazi u stanje obrane; ako treba, ispravlja ga novi akt.</div>
 </div>
 {{end}}
 {{with .NijeUzet}}
@@ -83,8 +83,8 @@
   <div>
   {{with .Sukob.Drugi}}<strong>Ista oznaka kao akt {{range $i, $d := .}}{{if $i}}; {{end}}<a href="/akti/{{$d.ID}}">{{$d.StationName}}, {{$d.Vrsta}} o {{$d.RadnjaLabel}} {{$d.Predmet}}</a>{{if $.Sukob.IzvanPopisa $d}} u drugoj ovjeri, koja u popisu ne stoji{{end}} (kod {{$d.OvjeraKod}}{{with $d.Cvor}}, računalo {{.}}{{end}}){{end}}.</strong>{{end}}
   {{with .Sukob.Ovjere}}<strong>Isti nacrt ovjeren je i na drugom računalu, dok računala nisu bila povezana.</strong> Ovdje stoji ovjera {{$a.Oznaka}} (kod {{$a.OvjeraKod}}{{with $a.Cvor}}, računalo {{.}}{{end}}). Druga ovjera ne stoji u popisu akata, ali i ona vrijedi i mogla je otići primateljima:
-  <ul class="mb-0">{{range .}}<li>{{.Oznaka}}, kod <span class="mono">{{.OvjeraKod}}</span>{{with .Cvor}}, računalo {{.}}{{end}}, ovjerio {{.Ovjerio}}{{with .OvjerenoAt}}, {{formatDate (localTime (derefTime .))}}{{end}}{{if .Storniran}}, poništen{{end}}; {{$p := index $.PotpisiOvjera .OvjeraKod}}{{if eq $p "VRIJEDI"}}elektronički potpis vrijedi{{else if eq $p "NE_VRIJEDI"}}elektronički potpis ne vrijedi{{else}}bez elektroničkog potpisa{{end}}</li>{{end}}</ul>{{end}}
-  {{if $.Sukob.Rijesen}}{{with $.Sukob.Rjesenje}}<p class="mb-0">Sukob je riješen: {{.Napomena}} ({{.Rijesio}}, {{formatDate (localTime .Kad)}}).</p>{{end}}
+  <ul class="mb-0">{{range .}}<li>{{.Oznaka}}, kod <span class="mono">{{.OvjeraKod}}</span>{{with .Cvor}}, računalo {{.}}{{end}}, ovjerio {{.Ovjerio}}{{with .OvjerenoAt}}, {{datumSatHR (derefTime .)}}{{end}}{{if .Storniran}}, poništen{{end}}; {{$p := index $.PotpisiOvjera .OvjeraKod}}{{if eq $p "VRIJEDI"}}elektronički potpis vrijedi{{else if eq $p "NE_VRIJEDI"}}elektronički potpis ne vrijedi{{else}}bez elektroničkog potpisa{{end}}</li>{{end}}</ul>{{end}}
+  {{if $.Sukob.Rijesen}}{{with $.Sukob.Rjesenje}}<p class="mb-0">Sukob je riješen: {{.Napomena}} ({{.Rijesio}}, {{datumSatHR .Kad}}).</p>{{end}}
   {{else}}<p class="mb-0">{{if .Sukob.Drugi}}{{$cv := $.Sukob.Cvorovi $a}}{{if eq $cv "RAZLICITI"}}Akti su ovjereni na različitim računalima, u pravilu dok nisu bila povezana. {{else if eq $cv "ISTI"}}Akti su ovjereni na istom računalu. {{end}}{{end}}Sve ovjere ostaju valjane i rješenje ih ne mijenja. Sukob rješava voditelj COP-a ili zamjenik, na primjer dopisom primateljima s ispravkom oznake, i označava ga riješenim.</p>{{end}}
   {{if and $.SmijeRijesitiOznaku (not $.Sukob.Rijesen)}}
   <form method="POST" action="/akti/{{$a.ID}}/oznaka" class="akt-traka-obrazac">
@@ -123,7 +123,7 @@
   {{/* Kartica Poništenje (crtež 4b): ispravak ide novim aktom, koji u napomeni kaže koji akt zamjenjuje (Odluke (9. 11. 2026.)). */}}
   <section class="list-kartica akt-ponistenje">
     <h2>Poništenje</h2>
-    <dl><dt>Razlog</dt><dd>{{.Razlog}}</dd><dt>Tko</dt><dd>{{.Ponistio}}</dd><dt>Kada</dt><dd>{{formatDate (localTime .PonistenoAt)}}</dd></dl>
+    <dl><dt>Razlog</dt><dd>{{.Razlog}}</dd><dt>Tko</dt><dd>{{.Ponistio}}</dd><dt>Kada</dt><dd>{{datumSatHR .PonistenoAt}}</dd></dl>
     {{if $.SmijeSastavljati}}<a class="btn btn-secondary" href="{{$.NoviUmjestoPonistenog}}">Novi akt</a>{{end}}
     <p class="form-help mb-0">Akt ostaje u popisu, označen kao poništen. Ispravak ide novim aktom, a u njegovoj napomeni piše da zamjenjuje ovaj.</p>
   </section>
@@ -160,7 +160,7 @@
        a ispis i sken, ispravak teksta i brisanje u „Još”, kao paneli koji se otvaraju sidrom (:target). */}}
   <section class="list-kartica akt-ovjera" id="ovjera">
     <h2>Ovjera</h2>
-    <p class="akt-ovjera-tko">Nacrt: {{$a.Izradio}}, {{formatDate (localTime $a.IzradenoAt)}}. Ovjerava: {{.OvjeravaAkt}}</p>
+    <p class="akt-ovjera-tko">Nacrt: {{$a.Izradio}}, {{datumSatHR $a.IzradenoAt}}. Ovjerava: {{.OvjeravaAkt}}</p>
     {{with .Pregled}}{{with .Upozorenja}}<div class="alert alert-warning">{{icon "triangle-alert"}} <div><strong>Upozorenje uz popis koji ulazi u ovjeru:</strong>
       <ul class="mb-0">{{range .}}<li>{{.}}</li>{{end}}</ul></div></div>
       {{if $.SmijeOvjeriti}}<label class="checkbox-label"><input type="checkbox" name="potvrda_primatelja" value="1" form="ovjera-obrazac" required> Ovjeravam u goCOP-u unatoč upozorenju o popisu primatelja</label>{{end}}{{end}}{{end}}
@@ -181,7 +181,7 @@
     <table class="table akt-slanje-tablica">
       <thead><tr><th>Primatelj</th><th>Adresa</th><th>Poslano</th></tr></thead>
       <tbody>
-      {{range .}}<tr><td>{{if .Naziv}}{{.Naziv}}{{with .Skupina}} <span class="form-help">· {{.}}</span>{{end}}{{else}}dodatno upisano{{end}}</td><td class="mono">{{.Adresa}}</td><td>{{if .BezPotvrde}}<span class="badge badge-warning">nije potvrđeno</span> {{end}}{{formatDate (localTime .Kad)}}, {{.Poslao}}</td></tr>{{end}}
+      {{range .}}<tr><td>{{if .Naziv}}{{.Naziv}}{{with .Skupina}} <span class="form-help">· {{.}}</span>{{end}}{{else}}dodatno upisano{{end}}</td><td class="mono">{{.Adresa}}</td><td>{{if .BezPotvrde}}<span class="badge badge-warning">nije potvrđeno</span> {{end}}{{datumSatHR .Kad}}, {{.Poslao}}</td></tr>{{end}}
       </tbody>
     </table>
     {{else}}<p class="form-help mt-0">Akt prije poništenja nije poslan nikome.</p>{{end}}{{end}}
@@ -217,7 +217,7 @@
             <td><input type="checkbox" name="adresa" value="{{.Adresa}}" data-poslano="{{if .Poslano}}1{{else if .BezPotvrde}}?{{else}}0{{end}}"{{if or .Poslano .BezPotvrde}} data-ne-vracaj{{end}} {{if or (not $.Slanje.SmijeSlati) $.Slanje.Zabrana}}disabled{{end}}></td>
             <td>{{.Naziv}}{{with .Skupina}} <span class="form-help">· {{.}}</span>{{end}}</td>
             <td class="mono">{{.Adresa}}</td>
-            <td>{{with .Zadnje}}{{if .Uspjelo}}<span class="badge badge-active">poslano</span> {{formatDate (localTime .Kad)}}, {{.Poslao}}{{else if .BezPotvrde}}<span class="badge badge-warning">nije potvrđeno</span> {{formatDate (localTime .Kad)}}, {{.Poslao}}. {{.Greska}}{{else}}<span class="badge badge-danger">nije prošlo</span> {{.Greska}}{{end}}{{else}}—{{end}}</td>
+            <td>{{with .Zadnje}}{{if .Uspjelo}}<span class="badge badge-active">poslano</span> {{datumSatHR .Kad}}, {{.Poslao}}{{else if .BezPotvrde}}<span class="badge badge-warning">nije potvrđeno</span> {{datumSatHR .Kad}}, {{.Poslao}}. {{.Greska}}{{else}}<span class="badge badge-danger">nije prošlo</span> {{.Greska}}{{end}}{{else}}—{{end}}</td>
           </tr>
         {{end}}
         </tbody>
@@ -233,7 +233,7 @@
             <td><input type="checkbox" name="adresa" value="{{.Adresa}}" data-poslano="{{if .Poslano}}1{{else if .BezPotvrde}}?{{else}}0{{end}}"{{if or .Poslano .BezPotvrde}} data-ne-vracaj{{end}} {{if or (not $.Slanje.SmijeSlati) $.Slanje.Zabrana}}disabled{{end}}></td>
             <td>{{.Naziv}}{{with .Skupina}} <span class="form-help">· {{.}}</span>{{end}}</td>
             <td class="mono">{{.Adresa}}</td>
-            <td>{{with .Zadnje}}{{if .Uspjelo}}<span class="badge badge-active">poslano</span> {{formatDate (localTime .Kad)}}, {{.Poslao}}{{else if .BezPotvrde}}<span class="badge badge-warning">nije potvrđeno</span> {{formatDate (localTime .Kad)}}, {{.Poslao}}. {{.Greska}}{{else}}<span class="badge badge-danger">nije prošlo</span> {{.Greska}}{{end}}{{else}}—{{end}}</td>
+            <td>{{with .Zadnje}}{{if .Uspjelo}}<span class="badge badge-active">poslano</span> {{datumSatHR .Kad}}, {{.Poslao}}{{else if .BezPotvrde}}<span class="badge badge-warning">nije potvrđeno</span> {{datumSatHR .Kad}}, {{.Poslao}}. {{.Greska}}{{else}}<span class="badge badge-danger">nije prošlo</span> {{.Greska}}{{end}}{{else}}—{{end}}</td>
           </tr>
           {{end}}
           </tbody>
@@ -459,10 +459,10 @@
 
   {{with $a.Rucno}}
   <section class="list-kartica akt-stanje-potpisa">
-    {{icon "check"}}<div><p class="mb-0"><strong>Potpisan vlastoručno i ovjeren žigom:</strong> {{.Potpisnik}}. Izvornik je sken ispisa; učitao ga je {{.Ucitao}}, {{formatDate (localTime .UcitanoAt)}}.
+    {{icon "check"}}<div><p class="mb-0"><strong>Potpisan vlastoručno i ovjeren žigom:</strong> {{.Potpisnik}}. Izvornik je sken ispisa; učitao ga je {{.Ucitao}}, {{datumSatHR .UcitanoAt}}.
     {{if not $.IzvornikNijeOvdje}}<a href="/akti/{{$a.ID}}/akt.pdf" target="_blank">Otvori izvornik</a>{{end}}</p>
     {{with $a.ZamjeneSkena}}<ul class="akt-zamjene-skena mb-0">{{range .}}
-      <li><s>Prethodni sken</s> zamijenio je {{.Zamijenio}}, {{formatDate (localTime .ZamijenjenoAt)}}. Razlog: {{.Razlog}}. <a href="/akti/{{$a.ID}}/sken/{{.StariSazetak}}" target="_blank">Otvori prethodni sken</a></li>{{end}}
+      <li><s>Prethodni sken</s> zamijenio je {{.Zamijenio}}, {{datumSatHR .ZamijenjenoAt}}. Razlog: {{.Razlog}}. <a href="/akti/{{$a.ID}}/sken/{{.StariSazetak}}" target="_blank">Otvori prethodni sken</a></li>{{end}}
     </ul>{{end}}</div>
   </section>
   {{end}}
@@ -470,13 +470,13 @@
   {{with $a.Potvrde}}
   <section class="list-kartica akt-stanje-potpisa" id="potvrde">
     {{icon "info"}}<div><strong>Potvrđeno uz akt:</strong>
-    <ul class="mb-0">{{range .}}<li>{{.Tekst}} ({{.Tko}}, {{formatDate (localTime .Kad)}})</li>{{end}}</ul></div>
+    <ul class="mb-0">{{range .}}<li>{{.Tekst}} ({{.Tko}}, {{datumSatHR .Kad}})</li>{{end}}</ul></div>
   </section>
   {{end}}
   {{if and $a.Ovjeren (ne .Potpis "NE_VRIJEDI")}}
   <section class="list-kartica akt-stanje-potpisa">
     {{if eq .Potpis "VRIJEDI"}}{{icon "check"}}<p><strong>Elektronički potpis vrijedi.</strong> Sadržaj akta nije mijenjan od ovjere:
-      potpisao {{$a.ImePotpisa}}, {{formatDate (localTime (derefTime $a.OvjerenoAt))}}, ključem računala <span class="mono">{{$a.Cvor}}</span> (otisak <span class="mono">{{$a.OtisakKljuca}}</span>).</p>
+      potpisao {{$a.ImePotpisa}}, {{datumSatHR (derefTime $a.OvjerenoAt)}}, ključem računala <span class="mono">{{$a.Cvor}}</span> (otisak <span class="mono">{{$a.OtisakKljuca}}</span>).</p>
     {{else}}{{icon "info"}}<p>Akt je ovjeren prije uvođenja elektroničkog potpisa; vrijedi kod ovjere <span class="mono">{{$a.OvjeraKod}}</span>.</p>{{end}}
   </section>
   {{end}}
@@ -514,7 +514,7 @@
     <dt>Dana</dt><dd>{{vrijemeLista $a.Vrijedi}}</dd>
     <dt>Potpisnik</dt><dd>{{$a.Potpisnik}}{{if $a.Ovjeren}}, {{$a.ImePotpisa}}{{end}}</dd>
   </dl>
-  {{if $a.Ovjeren}}<p class="form-help">Ovjereno u goCOP-u: {{$a.Ovjerio}}, {{formatDate (localTime (derefTime $a.OvjerenoAt))}} · akt {{$a.Oznaka}} · kod <span class="mono">{{$a.OvjeraKod}}</span>. Isti kod stoji na PDF-u.</p>{{end}}
+  {{if $a.Ovjeren}}<p class="form-help">Ovjereno u goCOP-u: {{$a.Ovjerio}}, {{datumSatHR (derefTime $a.OvjerenoAt)}} · akt {{$a.Oznaka}} · kod <span class="mono">{{$a.OvjeraKod}}</span>. Isti kod stoji na PDF-u.</p>{{end}}
   <p class="form-help mb-0">Ovo je sažetak. Puni tekst, na papiru, je u PDF-u.</p>
 </section>
 {{end}}
