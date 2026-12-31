@@ -554,11 +554,11 @@ func (p *PregledIzmjene) osvjezi() {
 	p.Prepoznato = p.Odredbi - p.Nepovezano
 }
 
-// izborClanaka su članci i točke propisa za ručno povezivanje
+// izborClanaka su članci, točke i prilozi propisa za ručno povezivanje
 func izborClanaka(p *models.Propis) []IzborClanka {
 	var out []IzborClanka
 	for _, d := range p.Dijelovi {
-		if d.Vrsta == models.DioClanak || d.Vrsta == models.DioTocka {
+		if d.Vrsta == models.DioClanak || d.Vrsta == models.DioTocka || d.Vrsta == models.DioPrilog {
 			out = append(out, IzborClanka{Oznaka: d.Oznaka, Naziv: d.Naziv()})
 		}
 	}

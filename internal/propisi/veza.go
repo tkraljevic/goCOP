@@ -13,8 +13,12 @@ import (
 // Uputu koju je povezao administrator ne dira. Ulazne upute ostaju iste.
 func PoveziSOsnovom(u []models.UputaIzmjene, osnova *models.Propis) ([]models.UputaIzmjene, []Upozorenje) {
 	postoji := map[string]bool{}
+	var prilozi []string
 	for _, d := range osnova.Dijelovi {
 		postoji[d.Oznaka] = true
+		if d.Vrsta == models.DioPrilog {
+			prilozi = append(prilozi, d.Oznaka)
+		}
 	}
 	out := make([]models.UputaIzmjene, len(u))
 	var upozorenja []Upozorenje
@@ -24,25 +28,34 @@ func PoveziSOsnovom(u []models.UputaIzmjene, osnova *models.Propis) ([]models.Up
 		if up.Rucno {
 			continue
 		}
-		nema := poveziClanke(&out[i], postoji)
+		nema := poveziClanke(&out[i], postoji, prilozi)
 		if nema == "" || up.Vrsta == models.UputaDodavanjeDijela {
 			continue
 		}
-		sto := nemaUPropisu(nema)
+		sto := nemaUPropisu(nema, prilozi)
 		out[i].Vrsta, out[i].Cilj.Clanci, out[i].Upozorenje = models.UputaNeprepoznata, nil, sto
 		upozorenja = append(upozorenja, Upozorenje{Vrsta: UpozorenjeNemaClanka, Dio: up.IzClanka, Sto: sto, Retci: []string{up.Tekst}})
 	}
 	return out, upozorenja
 }
 
+// jeOznakaPriloga javlja predstavlja li b oznaku priloga („prilog” ili „prilog-*”).
+func jeOznakaPriloga(b string) bool {
+	return b == models.DioPrilog || strings.HasPrefix(b, models.DioPrilog+"-")
+}
+
 // poveziClanke prevodi brojeve članaka upute u oznake i vraća prvi broj
-// kojeg u propisu nema. Taj broj dobiva oznaku kakvu bi članak imao.
-func poveziClanke(u *models.UputaIzmjene, postoji map[string]bool) string {
+// kojeg u propisu nema. Taj broj dobiva oznaku kakvu bi članak ili prilog imao.
+func poveziClanke(u *models.UputaIzmjene, postoji map[string]bool, prilozi []string) string {
 	nema := ""
 	for j, b := range u.Cilj.Clanci {
-		o := oznakaUOsnovi(b, postoji)
+		o := oznakaUOsnovi(b, postoji, prilozi)
 		if o == "" {
-			o = KljucDijela(models.DioClanak, b, "", 0)
+			if jeOznakaPriloga(b) {
+				o = b
+			} else {
+				o = KljucDijela(models.DioClanak, b, "", 0)
+			}
 			if nema == "" {
 				nema = b
 			}
@@ -53,8 +66,12 @@ func poveziClanke(u *models.UputaIzmjene, postoji map[string]bool) string {
 }
 
 // oznakaUOsnovi je oznaka dijela osnove za broj iz upute: oznaka sama
-// (već povezana uputa), članak ili točka Plana. Bez dijela vraća prazno.
-func oznakaUOsnovi(b string, postoji map[string]bool) string {
+// (već povezana uputa ili prilog), jedini prilog (za neoznačen „prilog”),
+// članak ili točka Plana. Bez dijela vraća prazno.
+func oznakaUOsnovi(b string, postoji map[string]bool, prilozi []string) string {
+	if b == models.DioPrilog && len(prilozi) == 1 {
+		return prilozi[0]
+	}
 	for _, o := range []string{b, KljucDijela(models.DioClanak, b, "", 0), KljucDijela(models.DioTocka, b, "", 0)} {
 		if postoji[o] {
 			return o
@@ -64,15 +81,39 @@ func oznakaUOsnovi(b string, postoji map[string]bool) string {
 }
 
 // nemaUPropisu je upozorenje za dio kojeg nema: „Članka 300. nema u
-// propisu.” ili „Točke XXIII. nema u propisu.”.
-func nemaUPropisu(b string) string {
+// propisu.”, „Točke XXIII. nema u propisu.” ili „Priloga 2. nema u propisu.”.
+func nemaUPropisu(b string, prilozi []string) string {
+	if jeOznakaPriloga(b) {
+		return nemaPriloga(b, prilozi)
+	}
 	if _, rimski := IzRimskog(b); rimski {
 		return "Točke " + b + ". nema u propisu."
 	}
-	if n := len(b); n > 0 && b[n-1] >= '0' && b[n-1] <= '9' {
-		b += "."
+	return "Članka " + sTockomIzaZnamenke(b) + " nema u propisu."
+}
+
+// nemaPriloga daje upozorenje za prilog kojeg nema u propisu ili kad propis
+// ima više priloga pa neoznačen „prilog” treba izabrati ručno.
+func nemaPriloga(b string, prilozi []string) string {
+	if b == models.DioPrilog {
+		if len(prilozi) > 1 {
+			return "Propis ima više priloga. Izaberi koji se mijenja."
+		}
+		return "Priloga nema u propisu."
 	}
-	return "Članka " + b + " nema u propisu."
+	oz := strings.TrimPrefix(b, models.DioPrilog+"-")
+	if _, rimski := IzRimskog(strings.ToUpper(oz)); rimski {
+		return "Priloga " + strings.ToUpper(oz) + ". nema u propisu."
+	}
+	return "Priloga " + sTockomIzaZnamenke(oz) + " nema u propisu."
+}
+
+// sTockomIzaZnamenke dodaje točku ako oznaka završava znamenkom („9” → „9.”).
+func sTockomIzaZnamenke(s string) string {
+	if n := len(s); n > 0 && s[n-1] >= '0' && s[n-1] <= '9' {
+		return s + "."
+	}
+	return s
 }
 
 // VezeSe javlja odnosi li se izmjena na osnovni propis: Narodne novine ih

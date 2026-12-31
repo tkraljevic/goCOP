@@ -857,3 +857,43 @@ func TestRucnoStupanjeNaSnagu(t *testing.T) {
 		t.Errorf("izmjena u bazi: %v %+v", err, got)
 	}
 }
+
+// Izbor dijelova pri ručnom povezivanju odredbe izmjene nudi i priloge
+// propisa, a administrator može odredbu povezati s prilogom.
+func TestIzborClanakaUkljucujePriloge(t *testing.T) {
+	svc, repo := servisSDohvatom(t, nil)
+	ctx := context.Background()
+	tekstPropisa := "PRAVILNIK O OPREMI\nČlanak 1.\nOprema je u prilozima.\nPRILOG 1.\nPOPIS\nOprema A.\nPRILOG II.\nOBRAZAC\nObrazac B."
+	pr := pregledTeksta(t, svc, "12/2026", "201", "Pravilnik o opremi", tekstPropisa)
+	p, err := svc.Spremi(ctx, adminPropisa, upisivac, pr, OdabirPropisa{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tekstIzmjene := "Članak 1.\nU Pravilniku o opremi u članku 1. riječi: »prilozima« zamjenjuju se riječima: »prilogu«.\n" +
+		"Prilog II. zamjenjuje se novim Prilogom II. koji je tiskan uz ovaj Pravilnik."
+	prIz, err := svc.ProcitajIzmjenu(ctx, adminPropisa, p.Adresa, UlazPropisa{
+		IzTeksta: true, BrojNN: "47/2026", BrojAkta: "808", Naziv: "Izmjena pravilnika o opremi", Tekst: tekstIzmjene,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var oznake []string
+	for _, c := range prIz.Clanci {
+		oznake = append(oznake, c.Oznaka)
+	}
+	zeli := []string{"clanak-1", "prilog-1", "prilog-ii"}
+	if !reflect.DeepEqual(oznake, zeli) {
+		t.Fatalf("izbor dijelova: %v, želi %v", oznake, zeli)
+	}
+	if len(prIz.Izmjena.Upute) != 2 || !reflect.DeepEqual(prIz.Izmjena.Upute[1].Cilj.Clanci, []string{"prilog-ii"}) {
+		t.Fatalf("prepoznate upute: %+v", prIz.Izmjena.Upute)
+	}
+	sp, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, prIz, map[int]string{2: "prilog-1"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.Izmjena(ctx, sp.ID)
+	if err != nil || got == nil || !reflect.DeepEqual(got.Upute[1].Cilj.Clanci, []string{"prilog-1"}) || !got.Upute[1].Rucno {
+		t.Errorf("ručno povezan prilog: %v %+v", err, got)
+	}
+}

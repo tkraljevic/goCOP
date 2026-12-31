@@ -220,3 +220,61 @@ func TestUvodSPopisomIzdanjaSeSkida(t *testing.T) {
 		t.Errorf("uputa %+v", u)
 	}
 }
+
+// Odredba koja mijenja prilog prepoznaje prilog kao cilj i ne nasljeđuje
+// članak iz prethodne rečenice, uključujući neprepoznate odredbe o zamjeni
+// priloga i neoznačen prilog.
+func TestPrilogKaoCiljUpute(t *testing.T) {
+	u := PrepoznajUpute([]models.DioPropisa{
+		clanakIzmjeneZa("clanak-1",
+			"U članku 5. stavku 1. riječi: »stari« zamjenjuju se riječima: »novi«.",
+			"U Prilogu 1. riječi: »staro« zamjenjuju se riječima: »novo«.",
+			"U stavku 2. riječi: »a« brišu se.",
+			"Prilog I. zamjenjuje se novim Prilogom I. koji je tiskan uz ovaj Pravilnik i njegov je sastavni dio.",
+			"U Prilogu III.a točki 2. broj: »4.« zamjenjuje se brojem: »5.«.",
+			"U Prilozima 1. i 2. riječi: »x« brišu se.",
+			"Prilog 2. mijenja se i glasi:",
+			"»Novi tekst priloga.«.",
+			"Prilog 3. briše se.",
+			"Iza Priloga 1. dodaje se novi Prilog 1.a koji glasi:",
+			"»Dodani prilog.«.",
+			"U Prilogu ovoga Pravilnika riječi: »k« zamjenjuju se riječima: »m«.",
+			"U Prilogu I riječi: »n« brišu se.",
+			"U članku 6. riječi: »Prilog 1.« zamjenjuju se riječima: »Prilog 2.«.",
+		),
+	})
+	zeli := []struct {
+		vrsta  string
+		clanci []string
+		stavci []string
+		tocka  string
+		nasl   bool
+	}{
+		{models.UputaZamjenaRijeci, []string{"5"}, []string{"1"}, "", false},
+		{models.UputaZamjenaRijeci, []string{"prilog-1"}, nil, "", false},
+		{models.UputaBrisanjeRijeci, []string{"prilog-1"}, []string{"2"}, "", true},
+		{models.UputaNeprepoznata, []string{"prilog-i"}, nil, "", false},
+		{models.UputaZamjenaBroja, []string{"prilog-iiia"}, nil, "2", false},
+		{models.UputaBrisanjeRijeci, []string{"prilog-1", "prilog-2"}, nil, "", false},
+		{models.UputaNoviTekst, []string{"prilog-2"}, nil, "", false},
+		{models.UputaBrisanjeDijela, []string{"prilog-3"}, nil, "", false},
+		{models.UputaDodavanjeDijela, []string{"prilog-1"}, nil, "", false},
+		{models.UputaZamjenaRijeci, []string{"prilog"}, nil, "", false},
+		{models.UputaBrisanjeRijeci, []string{"prilog-i"}, nil, "", false},
+		{models.UputaZamjenaRijeci, []string{"6"}, nil, "", false},
+	}
+	if len(u) != len(zeli) {
+		t.Fatalf("dobiveno %d uputa, želi %d: %+v", len(u), len(zeli), u)
+	}
+	for i, z := range zeli {
+		got := u[i]
+		if got.Vrsta != z.vrsta || !reflect.DeepEqual(got.Cilj.Clanci, z.clanci) ||
+			!reflect.DeepEqual(got.Cilj.Stavci, z.stavci) || got.Cilj.Tocka != z.tocka || got.Cilj.Naslijedeno != z.nasl {
+			t.Errorf("uputa %d (%q):\n dobio vrsta=%s cilj=%+v\n želi  vrsta=%s clanci=%v stavci=%v tocka=%q nasl=%v",
+				i+1, got.Tekst, got.Vrsta, got.Cilj, z.vrsta, z.clanci, z.stavci, z.tocka, z.nasl)
+		}
+	}
+	if !reflect.DeepEqual(u[8].NoveOznake, []string{"1.a"}) || u[8].Iza != "iza priloga 1." {
+		t.Errorf("dodavanje priloga: %+v", u[8])
+	}
+}

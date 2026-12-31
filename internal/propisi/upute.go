@@ -65,7 +65,7 @@ func (cl *clanakIzmjene) recenica(t string) {
 	ostatak = mjestoUpute(ostatak, &c)
 	for i, radnja := range podijeliRadnje(ostatak) {
 		rc := c
-		if i > 0 && uzorakMjestaUpute.MatchString(radnja) {
+		if i > 0 && imaMjesto(radnja) {
 			rc.UvodnaRecenica = false
 			radnja = mjestoUpute(radnja, &rc)
 		}
@@ -104,10 +104,19 @@ func (cl *clanakIzmjene) dodaj(u models.UputaIzmjene) {
 	cl.upute = append(cl.upute, u)
 }
 
+// imaMjesto javlja počinje li radnja oznakom mjesta (članak, stavak, točka ili prilog).
+func imaMjesto(s string) bool {
+	return uzorakMjestaUpute.MatchString(s) || uzorakMjestaPriloga.MatchString(s)
+}
+
 // mjestoUpute čita mjesto s početka rečenice („u članku 141. stavku 2.”,
-// „U dosadašnjem stavku 3., koji postaje stavak 4.,”, „u uvodnoj
-// rečenici”), upisuje ga u cilj i vraća ostatak rečenice.
+// „U Prilogu 1.”, „U dosadašnjem stavku 3., koji postaje stavak 4.,”,
+// „u uvodnoj rečenici”), upisuje ga u cilj i vraća ostatak rečenice.
 func mjestoUpute(s string, c *models.CiljUpute) string {
+	if g := uzorakMjestaPriloga.FindStringSubmatch(s); g != nil {
+		postaviRazinu(c, g[1], razvijPopisPriloga(g[2]))
+		s = s[len(g[0]):]
+	}
 	if g := uzorakDosadasnjeg.FindStringSubmatch(s); g != nil {
 		postaviRazinu(c, g[1], razvijPopis(g[2]))
 		s = s[len(g[0]):]
@@ -151,6 +160,9 @@ func prepoznaj(radnja string, c models.CiljUpute) models.UputaIzmjene {
 		return models.UputaIzmjene{Vrsta: models.UputaZamjenaRijeci, Cilj: c, Stari: m[1], Novi: m[2], Blago: true, Upozorenje: porukaBlago}
 	}
 	if glagolIzmjene.MatchString(radnja) {
+		if p, ok := ciljPrilogaIzRadnje(radnja); ok {
+			c = p
+		}
 		return models.UputaIzmjene{Vrsta: models.UputaNeprepoznata, Cilj: c}
 	}
 	return models.UputaIzmjene{Vrsta: models.UputaVlastita}

@@ -110,3 +110,58 @@ func TestVezeSePoELIIPoNazivu(t *testing.T) {
 		t.Error("veže se po nazivu bez riječi")
 	}
 }
+
+// Prilozi se vežu na svoje oznake u osnovi i ne miješaju se s člancima;
+// nepostojeći prilog daje jasnu poruku, a neoznačen prilog veže se samo kad
+// propis ima točno jedan prilog.
+func TestPovezivanjePrilogaSOsnovom(t *testing.T) {
+	osnova := osnovaZaVezu()
+	osnova.Dijelovi = append(osnova.Dijelovi,
+		models.DioPropisa{Oznaka: "prilog-1", Vrsta: models.DioPrilog, Broj: "1."},
+		models.DioPropisa{Oznaka: "prilog-i", Vrsta: models.DioPrilog, Broj: "I."},
+		models.DioPropisa{Oznaka: "prilog-iiia", Vrsta: models.DioPrilog, Broj: "III.a"},
+	)
+	out, up := PoveziSOsnovom([]models.UputaIzmjene{
+		uputaSCiljem(models.UputaZamjenaRijeci, "prilog-1", "prilog-i", "prilog-iiia"),
+		uputaSCiljem(models.UputaDodavanjeDijela, "prilog-2"),
+		uputaSCiljem(models.UputaBrisanjeDijela, "prilog-9"),
+		uputaSCiljem(models.UputaNoviTekst, "prilog-iv"),
+		uputaSCiljem(models.UputaNoviTekst, "prilog-2a"),
+		uputaSCiljem(models.UputaZamjenaRijeci, "prilog"),
+	}, osnova)
+	if !reflect.DeepEqual(out[0].Cilj.Clanci, []string{"prilog-1", "prilog-i", "prilog-iiia"}) {
+		t.Errorf("postojeći prilozi: %+v", out[0])
+	}
+	if out[1].Vrsta != models.UputaDodavanjeDijela || !reflect.DeepEqual(out[1].Cilj.Clanci, []string{"prilog-2"}) {
+		t.Errorf("dodavanje iza nepostojećeg priloga: %+v", out[1])
+	}
+	zeliUp := []string{
+		"Priloga 9. nema u propisu.",
+		"Priloga IV. nema u propisu.",
+		"Priloga 2a nema u propisu.",
+		"Propis ima više priloga. Izaberi koji se mijenja.",
+	}
+	var gotUp []string
+	for _, u := range up {
+		gotUp = append(gotUp, u.Sto)
+	}
+	if !reflect.DeepEqual(gotUp, zeliUp) {
+		t.Errorf("upozorenja: %v, želi %v", gotUp, zeliUp)
+	}
+
+	// Propis s točno jednim prilogom veže neoznačen „prilog” na taj prilog.
+	jedan := &models.Propis{Dijelovi: []models.DioPropisa{
+		{Oznaka: "clanak-1", Vrsta: models.DioClanak},
+		{Oznaka: "prilog-1", Vrsta: models.DioPrilog},
+	}}
+	outJedan, upJedan := PoveziSOsnovom([]models.UputaIzmjene{uputaSCiljem(models.UputaZamjenaRijeci, "prilog")}, jedan)
+	if len(upJedan) != 0 || !reflect.DeepEqual(outJedan[0].Cilj.Clanci, []string{"prilog-1"}) {
+		t.Errorf("jedan prilog: %+v, up=%+v", outJedan, upJedan)
+	}
+
+	// Propis bez priloga javlja da priloga nema.
+	outBez, upBez := PoveziSOsnovom([]models.UputaIzmjene{uputaSCiljem(models.UputaZamjenaRijeci, "prilog")}, osnovaZaVezu())
+	if len(upBez) != 1 || upBez[0].Sto != "Priloga nema u propisu." || outBez[0].Cilj.Clanci != nil {
+		t.Errorf("bez priloga: %+v, up=%+v", outBez, upBez)
+	}
+}
