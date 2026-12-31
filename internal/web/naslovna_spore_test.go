@@ -465,8 +465,24 @@ func TestKarticaKisaDolazi72(t *testing.T) {
 		t.Fatalf("međusliv bez boje: %+v", k)
 	}
 	if r := tijelo.Retci; len(r) != 1 || r[0].Dolazi != recenica || r[0].Klasa != "kisa-narancasto kisa-dolazi" ||
-		r[0].Palo != "" || r[0].Dijelovi != nil || r[0].Naziv != "Inn" {
+		r[0].Palo != "" || r[0].Naziv != "Inn" {
 		t.Errorf("redak bez boje: %+v", r)
+	}
+	// traka: 10, 12 i 45 mm jedan za drugim na mjerilu 100,8 mm (najviši prag
+	// 90 mm i 12 % zraka), sve očekivano, s tri praga
+	if d := tijelo.Retci[0].Dijelovi; len(d) != 3 || d[0].Lijevo != 0 || d[0].Sirina != 9.9 || d[1].Lijevo != 9.9 || d[2].Lijevo != 21.8 ||
+		d[2].Sirina != 44.6 || !d[0].Ocekivano || !strings.HasSuffix(d[2].Naslov, " 45 mm") {
+		t.Errorf("traka kiše koja dolazi: %+v", d)
+	}
+	if c := tijelo.Retci[0].Crtice; len(c) != 3 || c[0].Lijevo != 39.7 || c[0].Naslov != "prag za 72 h: tri puta godišnje, 40 mm" {
+		t.Errorf("pragovi na traci: %+v", c)
+	}
+	if o := tijelo.Retci[0].Ocekivano; !strings.HasPrefix(o, "očekivano: do ") || strings.Count(o, " · ") != 2 || !strings.HasSuffix(o, " 45\u00a0mm") ||
+		tijelo.Retci[0].Opis != o+"; prag za 72 h 40 mm" {
+		t.Errorf("dani uz traku: %q, opis %q", o, tijelo.Retci[0].Opis)
+	}
+	if tijelo.ImaPaloNaTraci() || tijelo.ImaPaloNaTraciMobitel() || !tijelo.ImaOcekivanoNaTraci() {
+		t.Error("ključ uz kišu koja tek dolazi objašnjava palu")
 	}
 	var html bytes.Buffer
 	if err := novaOkolinaNaslovne(t).h.tmpl.ExecuteTemplate(&html, "karticaNaslovne", k); err != nil {
@@ -474,14 +490,24 @@ func TestKarticaKisaDolazi72(t *testing.T) {
 	}
 	if !strings.Contains(html.String(), `<li class="kisa-redak kisa-narancasto kisa-dolazi">`) ||
 		!strings.Contains(html.String(), `<span class="kisa-redak-dolazi">`+recenica+`</span>`) ||
-		strings.Contains(html.String(), `<span class="kisa-redak-palo"></span>`) {
+		!strings.Contains(html.String(), "Palo u zadnja 72 h po međuslivovima") || strings.Contains(html.String(), "pala oborina") ||
+		!strings.Contains(html.String(), "očekivana oborina") || strings.Contains(html.String(), `<span class="kisa-redak-palo"></span>`) {
 		t.Errorf("kartica bez retka za 72 h: %s", html.String())
+	}
+	// prag 0 mm znači da praga nema, pa nema ni crtice na traci
+	bez := sliv(0, 45)
+	bez.Pragovi.Dan3[2] = 0
+	if c := redakDolazi(bez, sadNaslovne).Crtice; len(c) != 2 {
+		t.Errorf("crtice bez trećeg praga: %+v", c)
 	}
 	// žuti međusliv kojem 72 h daje narančasto: rečenica je u njegovom retku
 	zut := sliv(1, 45)
 	k = karticaJacihOborina(kisaSlivovaPodaci{Izdano: sadNaslovne, Slivovi: []SlivUKisi{zut}, Upozorenja: []SlivUKisi{zut}}, sadNaslovne)
 	if r := k.Podaci.(KisaNaslovne).Retci; len(r) != 1 || r[0].Dolazi != recenica || r[0].Klasa != "kisa-zuto" || len(k.Redovi) != 1 {
 		t.Errorf("žuti međusliv: %+v", r)
+	}
+	if z := k.Podaci.(KisaNaslovne); !z.ImaPaloNaTraci() || !z.ImaPaloNaTraciMobitel() {
+		t.Error("ključ uz palu kišu je ne objašnjava")
 	}
 	// narančasti ostaje bez rečenice, a kad ni 72 h ne prelaze prag, nema ni
 	// retka
