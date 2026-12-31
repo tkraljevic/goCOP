@@ -465,3 +465,50 @@ func TestJeProvjeraRazlikujePrimijenjenuOdNeprimijenjene(t *testing.T) {
 		t.Errorf("nepromijenjeni članak 2: napomene=%v provjere=%v", c2.Napomene, c2.Provjere)
 	}
 }
+
+// Kad se propis ponovno učita pa dio za koji je postojala potvrda više nema
+// istu oznaku (npr. prilog-1 postane prilog-i) ili nestane, a izmjena ga ne
+// dira, stara potvrda za nestali dio ne vraća stanje na čekanje i čitatelji
+// i dalje vide pročišćeni tekst.
+func TestZastarjelaPotvrdaNestalogDijelaNeBlokiraStanje(t *testing.T) {
+	p := propisZaStanje(t)
+	p.Dijelovi = append(p.Dijelovi, models.DioPropisa{
+		Oznaka: "prilog-1", Vrsta: models.DioPrilog, Broj: "1.", Naslov: "POPIS",
+		Stavci: []models.StavakPropisa{{Tekst: "Oprema bez traženih riječi."}},
+	})
+	a := izmjenaZaStanje(t, p, nnStanjaA, "2026-06-01", "2026-06-09",
+		[]string{"U članku 3. stavku 1. riječi: »i noću« brišu se."})
+	izmjene := []models.IzmjenaPropisa{a}
+
+	// Potvrđen je članak 3. i prilog-1 iz ranijeg učitavanja.
+	s0 := SloziStanje(p, izmjene, nil, 1)
+	potvrde := prihvati(s0.Cekaju, p.ID)
+	oi, op, ok := OtisciPotvrde(p, izmjene, nil, a.ID, "prilog-1")
+	if !ok {
+		t.Fatal("OtisciPotvrde nisu našli izmjenu")
+	}
+	potvrde = append(potvrde, models.PotvrdaClanka{
+		ID: models.IDPotvrde(a.ID, "prilog-1"), PropisID: p.ID, IzmjenaID: a.ID, Oznaka: "prilog-1",
+		Dio: p.Dijelovi[len(p.Dijelovi)-1], Potvrdio: "Pero Perić", PotvrdioID: "pperic",
+		OtisakIzmjene: oi, OtisakPrije: op,
+	})
+
+	// Ponovno učitani propis ima prilog s novom oznakom „prilog-i” umjesto „prilog-1”.
+	ponovno := p
+	ponovno.Dijelovi = append([]models.DioPropisa(nil), p.Dijelovi...)
+	ponovno.Dijelovi[len(ponovno.Dijelovi)-1] = models.DioPropisa{
+		Oznaka: "prilog-i", Vrsta: models.DioPrilog, Broj: "I.", Naslov: "POPIS",
+		Stavci: []models.StavakPropisa{{Tekst: "Oprema bez traženih riječi."}},
+	}
+
+	s := SloziStanje(ponovno, izmjene, potvrde, 1)
+	if !s.Potvrdeno || len(s.Cekaju) != 0 {
+		t.Fatalf("nestali dio blokira stanje: potvrđeno=%v, čekaju=%s", s.Potvrdeno, oznakeCekanja(s.Cekaju))
+	}
+	if got := ZadanoStanje(ponovno, izmjene, potvrde, "2026-12-04"); got != 1 {
+		t.Errorf("ZadanoStanje = %d, želi 1 (pročišćeni tekst)", got)
+	}
+	if d := dioStanja(t, s, "clanak-3"); strings.Contains(ispisDijela(d.Dio), "i noću") || d.Izmjena != nnStanjaA {
+		t.Errorf("članak 3. mora zadržati potvrđenu izmjenu:\n%s", ispisDijela(d.Dio))
+	}
+}

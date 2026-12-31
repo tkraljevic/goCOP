@@ -216,7 +216,7 @@ func (s *StanjePropisa) dodajIzmjenu(iz *models.IzmjenaPropisa, potvrde []models
 
 // primijeniIzmjenu stavlja na stanje potvrde jedne izmjene i vraća sve
 // dijelove koje izmjena dira, redom kao u tekstu: s važećom potvrdom, bez
-// nje i one čija je potvrda zastarjela, a izmjena ih ne dira.
+// nje i postojeće dijelove čija je potvrda zastarjela, a izmjena ih ne dira.
 func (s *StanjePropisa) primijeniIzmjenu(iz *models.IzmjenaPropisa, potvrde []models.PotvrdaClanka) StanjeIzmjene {
 	prije := s.zivi()
 	prijedlog := Primijeni(prije, iz.Upute)
@@ -226,11 +226,7 @@ func (s *StanjePropisa) primijeniIzmjenu(iz *models.IzmjenaPropisa, potvrde []mo
 		s.potvrdi(vazece[o], iz, prijedlog.Dijelovi)
 	}
 	diraju, napomene, provjere := dira(prije, prijedlog, iz.Upute)
-	for _, o := range redPotvrda(nil, zastarjele) {
-		if !slices.Contains(diraju, o) {
-			diraju = append(diraju, o)
-		}
-	}
+	diraju = dodajZastarjele(diraju, zastarjele, prije)
 	for o := range vazece {
 		if !slices.Contains(diraju, o) {
 			diraju = append(diraju, o)
@@ -248,6 +244,19 @@ func (s *StanjePropisa) primijeniIzmjenu(iz *models.IzmjenaPropisa, potvrde []mo
 		si.Clanci = append(si.Clanci, c)
 	}
 	return si
+}
+
+// dodajZastarjele dodaje oznake zastarjelih potvrda koje izmjena više ne
+// dira, ali samo ako dio još postoji u tekstu prije izmjene. Zastarjela
+// potvrda dijela kojeg više nema (npr. nakon ponovnog učitavanja propisa)
+// ne vraća stanje na čekanje.
+func dodajZastarjele(diraju []string, zastarjele map[string]models.PotvrdaClanka, prije []models.DioPropisa) []string {
+	for _, o := range redPotvrda(nil, zastarjele) {
+		if !slices.Contains(diraju, o) && indeksDijela(prije, o) >= 0 {
+			diraju = append(diraju, o)
+		}
+	}
+	return diraju
 }
 
 // redomTeksta slaže oznake redom kojim dijelovi stoje u tekstu: redom
