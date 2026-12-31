@@ -240,6 +240,9 @@ func TestNepotpunUlaz(t *testing.T) {
 			}
 		}},
 		{"prognoza kiše kisa_x ima 1 dana, a treba ih 2", func(u Ulaz) { u.Kisa["kisa_x"] = []float64{1} }},
+		{"niz gornja ima beskonačan broj", func(u Ulaz) { u.Nizovi["gornja"][12] = math.Inf(1) }},
+		{"niz kisa_x ima beskonačan broj", func(u Ulaz) { u.Nizovi["kisa_x"][39] = math.Inf(-1) }},
+		{"prognoza kiše kisa_x ima beskonačan broj", func(u Ulaz) { u.Kisa["kisa_x"][1] = math.Inf(1) }},
 	} {
 		u := ulaz()
 		x.kvari(u)

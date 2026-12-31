@@ -138,6 +138,9 @@ func (r *racun) uzmiNiz(ime string) error {
 	if len(y) != r.n || r.n <= r.m.Proslost() {
 		return fmt.Errorf("niz %s ima %d sati, a svi trebaju biti jednako dugi i dulji od %d sati", ime, len(y), r.m.Proslost())
 	}
+	if slices.ContainsFunc(y, beskonacan) {
+		return fmt.Errorf("niz %s ima beskonačan broj", ime)
+	}
 	n := r.m.nizovi[ime]
 	if n.NulaJeRupa {
 		y = bezNula(y)
@@ -160,10 +163,16 @@ func (r *racun) uzmiKisu(u Ulaz, ime string) error {
 	if len(p) != dana {
 		return fmt.Errorf("prognoza kiše %s ima %d dana, a treba ih %d", ime, len(p), dana)
 	}
+	if slices.ContainsFunc(p, beskonacan) {
+		return fmt.Errorf("prognoza kiše %s ima beskonačan broj", ime)
+	}
 	r.kisa[ime] = r.m.umjeri(ime, p)
 	r.putanje[ime] = r.putanjaKise(ime)
 	return nil
 }
+
+// beskonacan broj nije ni mjerenje ni rupa, a račun bi ga pronio kroz sve sate.
+func beskonacan(v float64) bool { return math.IsInf(v, 0) }
 
 func praznine(n int) []float64 {
 	o := make([]float64, n)
