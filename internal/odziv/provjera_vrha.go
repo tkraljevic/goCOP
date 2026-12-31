@@ -179,19 +179,24 @@ func (c *provjera) dnevni(d *Dnevni) error {
 		return fmt.Errorf("značajka razine %q ne postoji", d.Razina)
 	}
 	dana := c.p.DosegSat / danSati
-	if len(d.LomoviSat) != dana || d.LomoviSat[0] < 0 || d.LomoviSat[dana-1] > c.p.DosegSat || !rastu(d.LomoviSat) {
-		return fmt.Errorf("lomova popravka treba biti %d, po redu i unutar dosega", dana)
+	if err := d.pripremiHod(dana, c.p.DosegSat); err != nil {
+		return err
 	}
 	for _, s := range d.PoSatu {
 		if err := s.provjeri(dana, d.Znacajke); err != nil {
 			return fmt.Errorf("izdanje u %d h: %w", s.SatUTC, err)
 		}
 	}
-	var err error
-	if d.hod, err = hodPopravka(d.LomoviSat, c.p.DosegSat); err != nil {
-		return err
-	}
 	return satiIzdanja(satiDnevnog(*d))
+}
+
+// pripremiHod provjerava lomove i iz njih računa hod popravka po satima.
+func (d *Dnevni) pripremiHod(dana, doseg int) (err error) {
+	if len(d.LomoviSat) != dana || d.LomoviSat[0] < 0 || d.LomoviSat[dana-1] > doseg || !rastu(d.LomoviSat) {
+		return fmt.Errorf("lomova popravka treba biti %d, po redu i unutar dosega", dana)
+	}
+	d.hod, err = hodPopravka(d.LomoviSat, doseg)
+	return err
 }
 
 func rastu(x []int) bool {
@@ -222,19 +227,27 @@ func (c *provjera) tlo() error {
 		if c.mjere[t.Niz] != MjeraKisa || slices.ContainsFunc(c.tla, func(x tlo) bool { return x.Niz == t.Niz }) {
 			return fmt.Errorf("tlo: %q nije niz kiše ili je naveden dvaput", t.Niz)
 		}
-		od, err := time.Parse(time.DateOnly, t.Od)
+		od, err := t.provjeri()
 		if err != nil {
-			return fmt.Errorf("tlo %s: dan od kojeg se računa nije ispravan: %w", t.Niz, err)
+			return fmt.Errorf("tlo %s: %w", t.Niz, err)
 		}
-		if !konacni([]float64{t.Kapacitet, t.Zaliha}) || t.Zaliha < 0 || t.Kapacitet <= 0 || t.Zaliha > t.Kapacitet {
-			return fmt.Errorf("tlo %s: zaliha mora biti od nule do kapaciteta", t.Niz)
-		}
-		if !brojeva(t.Isparavanje, 366) {
-			return fmt.Errorf("tlo %s: isparavanje treba 366 brojeva", t.Niz)
-		}
-		c.tla = append(c.tla, tlo{Tlo: t, od: int(od.Unix() / 3600 / danSati)})
+		c.tla = append(c.tla, tlo{Tlo: t, od: od})
 	}
 	return nil
+}
+
+// provjeri vraća dan od kojeg se zaliha vodi, od 1. 1. 1970.
+func (t Tlo) provjeri() (int, error) {
+	od, err := time.Parse(time.DateOnly, t.Od)
+	switch {
+	case err != nil:
+		return 0, fmt.Errorf("dan od kojeg se računa nije ispravan: %w", err)
+	case !konacni([]float64{t.Kapacitet, t.Zaliha}) || t.Zaliha < 0 || t.Kapacitet <= 0 || t.Zaliha > t.Kapacitet:
+		return 0, errors.New("zaliha mora biti od nule do kapaciteta")
+	case !brojeva(t.Isparavanje, 366):
+		return 0, errors.New("isparavanje treba 366 brojeva")
+	}
+	return int(od.Unix() / 3600 / danSati), nil
 }
 
 func satiIzdanja(sati []int) error {

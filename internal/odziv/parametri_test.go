@@ -220,6 +220,7 @@ func TestProvjeraParametara(t *testing.T) {
 		{"tlo \"kisa_y\" nije opisano", func(p *Parametri) { vrh(p).Dnevni.Znacajke[3].Tlo.Niz = "kisa_y" }},
 		{"stanje tla ima neispravan", func(p *Parametri) { vrh(p).Dnevni.Znacajke[3].Tlo.PrijeDana = -1 }},
 		{"\"pritok\" nije niz kiše ili", func(p *Parametri) { p.Tlo[0].Niz = "pritok" }},
+		{"tlo: \"kisa_x\" nije niz kiše ili je naveden dvaput", func(p *Parametri) { p.Tlo = append(p.Tlo, p.Tlo[0]) }},
 		{"dan od kojeg se računa", func(p *Parametri) { p.Tlo[0].Od = "jučer" }},
 		{"od nule do kapaciteta", func(p *Parametri) { p.Tlo[0].Zaliha = 101 }},
 		{"isparavanje treba 366", func(p *Parametri) { p.Tlo[0].Isparavanje = nil }},
