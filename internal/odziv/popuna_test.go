@@ -183,3 +183,101 @@ func TestNulaKaoRupa(t *testing.T) {
 		}
 	}
 }
+
+// Bez gornje srednja nema plohu u satima 33–39, pa joj vrijednost u satu
+// izdanja (39) dolazi izravno od najtočnijeg davatelja. Zadnje mjerenje srednje
+// je u 32. satu (šuti 7 h, dulje od roka letve 5 h). Uz Spori=1, Brzi=1
+// doprinos je sama vrijednost davatelja: dav1 raste 1/h (+7), a dav2 3/h (+21).
+func TestZamjeneDavateljaUPopuni(t *testing.T) {
+	zadnje := srednja(32)
+	for _, sl := range []struct {
+		ime      string
+		e1, e2   float64
+		imaPlohu bool
+		kvari    func(u Ulaz)
+		vrijed   float64
+		pogreska float64
+	}{
+		{
+			ime: "prvi davatelj šuti pa ulazi drugi",
+			e1:  1, e2: 2,
+			kvari:  func(u Ulaz) { prazni(u.Nizovi["dav1"], 33, 40) },
+			vrijed: zadnje + 21, pogreska: 2,
+		},
+		{
+			ime: "svi davatelji šute bez plohe",
+			e1:  1, e2: 2,
+			kvari:  func(u Ulaz) { prazni(u.Nizovi["dav1"], 33, 40); prazni(u.Nizovi["dav2"], 33, 40) },
+			vrijed: nan, pogreska: nan,
+		},
+		{
+			ime: "svi davatelji šute pa čvor popunjava sam",
+			e1:  1, e2: 2, imaPlohu: true,
+			kvari:  func(u Ulaz) { prazni(u.Nizovi["dav1"], 33, 40); prazni(u.Nizovi["dav2"], 33, 40) },
+			vrijed: srednja(39), pogreska: 5,
+		},
+		{
+			ime: "prvi davatelj šuti baš u satu zadnjeg mjerenja",
+			e1:  1, e2: 2,
+			kvari:  func(u Ulaz) { u.Nizovi["dav1"][32] = nan },
+			vrijed: zadnje + 21, pogreska: 2,
+		},
+		{
+			ime: "jedini davatelj šuti u satu zadnjeg mjerenja",
+			e1:  1, e2: 2,
+			kvari:  func(u Ulaz) { u.Nizovi["dav1"][32] = nan; prazni(u.Nizovi["dav2"], 33, 40) },
+			vrijed: nan, pogreska: nan,
+		},
+		{
+			ime: "dva jednako točna davatelja: pobjeđuje prvi",
+			e1:  2, e2: 2,
+			kvari:  func(Ulaz) {},
+			vrijed: zadnje + 7, pogreska: 2,
+		},
+	} {
+		m := model(t, func(p *Parametri) {
+			p.RezervniVrhovi = nil
+			p.Nizovi = append(p.Nizovi, Niz{Ime: "dav1", Mjera: MjeraVodostaj}, Niz{Ime: "dav2", Mjera: MjeraVodostaj})
+			p.Popuna.Letve = []PopunaLetve{{
+				Letva: "srednja", Razina: "srednja",
+				PogreskaCvora: []Pogreska{{6, 5}, {12, 5}},
+				Davatelji: []Davatelj{
+					{Niz: "dav1", Spori: 1, Brzi: 1, Pogreska: []Pogreska{{6, sl.e1}, {12, sl.e1}}},
+					{Niz: "dav2", Spori: 1, Brzi: 1, Pogreska: []Pogreska{{6, sl.e2}, {12, sl.e2}}},
+				},
+			}}
+		})
+		u := ulaz()
+		u.Nizovi["dav1"], u.Nizovi["dav2"] = make([]float64, povijest), make([]float64, povijest)
+		for i := range povijest {
+			u.Nizovi["dav1"][i], u.Nizovi["dav2"][i] = 10+float64(i), 10+3*float64(i)
+		}
+		prazni(u.Nizovi["srednja"], 33, 40)
+		if !sl.imaPlohu {
+			prazni(u.Nizovi["gornja"], 31, 40)
+		}
+		sl.kvari(u)
+		x := racunaj(t, m, u)["srednja"]
+		usporedi(t, sl.ime, []float64{x.Vrijednosti[0], x.PolaznaPogreska}, []float64{sl.vrijed, sl.pogreska})
+	}
+}
+
+// U zajedničkom primjer() davatelj donja ima dva trajanja pogreške (6 h → 2,
+// 12 h → 3), pa radi kad srednja ostane bez plohe. Za donju koja raste 2/h
+// srednjak zadnja 24 h od 35. do 39. sata naraste za 8, a odstupanje od
+// srednjaka ostaje isto (23), pa je prenesena promjena točno +8.
+func TestDavateljUPrimjeru(t *testing.T) {
+	m, err := pripremi(primjer())
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := ulazSUzvodnima()
+	for i := range povijest {
+		u.Nizovi["srednja"][i] = 50
+		u.Nizovi["donja"][i] = 100 + 2*float64(i)
+	}
+	prazni(u.Nizovi["gornja"], 34, 40)
+	prazni(u.Nizovi["srednja"], 36, 40)
+	x := racunaj(t, m, u)["srednja"]
+	usporedi(t, "davatelj iz primjera", []float64{x.Vrijednosti[0], x.PolaznaPogreska}, []float64{58, 2})
+}

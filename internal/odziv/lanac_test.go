@@ -2,7 +2,9 @@ package odziv
 
 import (
 	"math"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -257,5 +259,90 @@ func TestNizoviPrije1970(t *testing.T) {
 	u.Sat = povijest - 2 // prvi sat niza pada u 31. 12. 1969.
 	if _, err := model(t, nil).Racunaj(u); err == nil || !strings.Contains(err.Error(), "prije 1. 1. 1970.") {
 		t.Errorf("greška je %v", err)
+	}
+}
+
+func kopijaMape(m map[string][]float64) map[string][]float64 {
+	o := make(map[string][]float64, len(m))
+	for k, v := range m {
+		o[k] = slices.Clone(v)
+	}
+	return o
+}
+
+func istiIshod(a, b Ishod) bool {
+	return a.Letva == b.Letva && a.Razlog == b.Razlog && a.Napomena == b.Napomena &&
+		slices.EqualFunc(a.Vrijednosti, b.Vrijednosti, isto) && slices.EqualFunc(a.Raspon.Gore, b.Raspon.Gore, isto)
+}
+
+func TestIstiModelIzViseGorutina(t *testing.T) {
+	p := primjer()
+	sRasponom(p)
+	m, err := pripremi(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u1 := ulazSUzvodnima()
+	u2 := ulazSUzvodnima()
+	prazni(u2.Nizovi["srednja"], 35, 40)
+	prazni(u2.Nizovi["izvor"], 30, 40)
+	u3 := ulazSUzvodnima()
+	u3.Nizovi["elektrana"][37] = 0
+	u3.Kisa["kisa_x"] = []float64{1, 5}
+	ulazi := []Ulaz{u1, u2, u3}
+	treba := make([][]Ishod, len(ulazi))
+	for i, u := range ulazi {
+		if treba[i], err = m.Racunaj(u); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var wg sync.WaitGroup
+	for g := range 8 {
+		wg.Add(1)
+		go func(g int) {
+			defer wg.Done()
+			for k := range 10 {
+				idx := (g + k) % len(ulazi)
+				imam, err := m.Racunaj(ulazi[idx])
+				if err != nil || !slices.EqualFunc(imam, treba[idx], istiIshod) {
+					t.Errorf("gorutina %d, korak %d: rezultat se razlikuje od slijednog (greška %v)", g, k, err)
+				}
+			}
+		}(g)
+	}
+	wg.Wait()
+}
+
+// Racunaj ne smije mijenjati ni Nizovi ni Kisa, ni kad premošćuje rupe, drži
+// zadnju vrijednost, pretvara nule u rupe, popunjava ili umjerava kišu.
+func TestRacunajNeMijenjaUlaz(t *testing.T) {
+	p := primjer()
+	sRasponom(p)
+	m, err := pripremi(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := ulazSUzvodnima()
+	u.Nizovi["gornja"][20] = nan
+	prazni(u.Nizovi["srednja"], 36, 40)
+	u.Nizovi["izvor"][38] = nan
+	u.Nizovi["elektrana"][38] = 0
+	u.Kisa["kisa_x"] = []float64{2, 5}
+
+	prijeNiz := kopijaMape(u.Nizovi)
+	prijeKisa := kopijaMape(u.Kisa)
+	ishodi := racunaj(t, m, u)
+	ishodi["gornja"].Vrijednosti[0] += 999
+	ishodi["donja"].Razine[0] += 999
+
+	if len(u.Nizovi) != len(prijeNiz) || len(u.Kisa) != len(prijeKisa) {
+		t.Fatalf("promijenjen broj ključeva u ulazu: nizovi %d/%d, kiša %d/%d", len(u.Nizovi), len(prijeNiz), len(u.Kisa), len(prijeKisa))
+	}
+	for k, v := range prijeNiz {
+		usporedi(t, "Nizovi["+k+"]", u.Nizovi[k], v)
+	}
+	for k, v := range prijeKisa {
+		usporedi(t, "Kisa["+k+"]", u.Kisa[k], v)
 	}
 }

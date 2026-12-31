@@ -58,17 +58,49 @@ func TestUvjetniUlazUCvoru(t *testing.T) {
 	}
 }
 
+// U povijesti su svi nizovi nula pa je ostatak čvora nula; u prognozi pritok
+// skoči na 100, pa je donja jednaka 100 × težina po danu u godini. Za
+// NajveciDan = 200 vrhunac je oko 20. 7. (težina ≈ 1), minimum pola godine
+// kasnije oko 18. 1. (≈ 0), a na prijelazu godine težina glatko pada prema nuli.
 func TestUvjetniUlazPoDanuUGodini(t *testing.T) {
-	d0 := float64(satIzdanja) / 24
-	val := func(i int) float64 {
-		return donja(i) + pritok(i)*(1+math.Cos(2*math.Pi*float64(i-39)/24/danaUGodini))/2
-	}
 	m := model(t, func(p *Parametri) {
-		p.Cvorovi[0].Uvjetni = &UvjetniUlaz{Ploha: pomakSati("pritok", 0, 1), Tezina: Tezina{NajveciDan: &d0}}
+		p.Umjeravanje = nil
+		p.Vrhovi[0].Satni = stalniPomak(0, 0)
+		p.Vrhovi[1].Satni = stalniPomak(100, 0)
+		p.Cvorovi[0].Dodatni = nil
+		p.Cvorovi[0].Uvjetni = &UvjetniUlaz{
+			Ploha:  pomakSati("pritok", 0, 1),
+			Tezina: Tezina{NajveciDan: ptr(200.0)},
+		}
 	})
-	u := ulaz()
-	for i := range povijest {
-		u.Nizovi["donja"][i] = val(i)
+	for _, sl := range []struct {
+		ime     string
+		izdanje string
+		sat     int
+		treba   float64
+	}{
+		// 2001-01-18 je 11340. dan od 1970.; od 200. dana to je 30 godina + 182,725 dana (pola godine → težina ≈ 0).
+		{"zima", "2001-01-17", 24, 0.0001},
+		// 2001-04-19 je 11431. dan; 91,5175 dana prije vrhunca (četvrt godine → težina ≈ 0,4982).
+		{"proljeće", "2001-04-18", 24, 49.8221},
+		// 2001-07-20 je 11523. dan; 31 godina + 0,4825 dana od 200. dana (vrhunac → težina ≈ 1).
+		{"ljeto", "2001-07-19", 24, 99.9983},
+		// Prijelaz 31. 12. 2001. → 1. 1. 2002. → 2. 1. 2002.: 18,10 / 17,14 / 16,14 dana do zimskog minimuma.
+		{"prijelaz godine, 31. 12. u 1 h", "2001-12-31", 1, 2.4035},
+		{"prijelaz godine, 1. 1. u 0 h", "2001-12-31", 24, 2.1575},
+		{"prijelaz godine, 2. 1. u 0 h", "2001-12-31", 48, 1.9146},
+	} {
+		u := Ulaz{
+			Sat:    danUTC(t, sl.izdanje) * danSati,
+			Nizovi: map[string][]float64{},
+			Kisa:   map[string][]float64{"kisa_x": {0, 0}},
+		}
+		for _, ime := range []string{"gornja", "srednja", "donja", "pritok", "kisa_x"} {
+			u.Nizovi[ime] = make([]float64, povijest)
+		}
+		imam := racunaj(t, m, u)["donja"].Vrijednosti[sl.sat]
+		if math.Abs(imam-sl.treba) > 1e-3 {
+			t.Errorf("%s: u %d. satu donja je %.6f, a treba %.4f", sl.ime, sl.sat, imam, sl.treba)
+		}
 	}
-	prati(t, racunaj(t, m, u)["donja"], val)
 }

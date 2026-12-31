@@ -220,7 +220,20 @@ func TestTloOstajeUGranicama(t *testing.T) {
 	}
 }
 
-// Cijeli primjer, sa svim dijelovima odjednom, mora dati potpunu prognozu.
+// Cijeli primjer, sa svim dijelovima odjednom, mora dati potpunu prognozu i
+// točne brojčane vrijednosti na stalnom ulazu.
+//
+// Za stalni ulaz (gornja=100, kisa_x=36, izvor=0, elektrana=1, Kisa={2,0}):
+//   - umjerena prognoza kiše je {2, 1}, a tlo 27. 9. ima zalihu 50+36×0,75−2=75
+//     pa je puno = 0,75² = 0,5625 (tlo − 0,2 = 0,3625)
+//   - gornja: (0−0)/5=0, (2−2)/3=0 → stalno 100 + 0,1 = 100,1 (h=1..48)
+//   - srednja (u povijesti 136): 136 (h=0..2), 136,1 (h=3..23), 102,1 (h=24..47), 101,1 (h=48)
+//   - obična voda (pritok=36, donja=154): satni pritok je 36+0,1×(1+2)=36,3 (h=1..24),
+//     dnevni dio (ispod granice 7) daje (6+0,02×(1+6+1+0,3625))² = 38,0349725625, pa je
+//     srednjak 2. dana uz težinu 0,5 jednak 37,16748628125; donja je 154,25 (h=4..24),
+//     a srednjak 2. dana donje je 102,1 + 0,5×37,16748628125 = 120,683743140625
+//   - velika voda (pritok=100): uključuje elektranu, pa je satni pritok 100+0,1×(1+2+1)=100,4,
+//     a dnevni dio (iznad 7) daje (10+0,03×(1+10+1+0,3625))² = 107,555048265625 → srednjak 103,9775241328125
 func TestCijeliPrimjer(t *testing.T) {
 	m, err := pripremi(primjer())
 	if err != nil {
@@ -231,6 +244,29 @@ func TestCijeliPrimjer(t *testing.T) {
 			t.Errorf("%s: %d sati, razlog %q, napomena %q", ime, koliko(x.Vrijednosti), x.Razlog, x.Napomena)
 		}
 	}
+
+	stalniUlaz := func(pritokV float64) Ulaz {
+		u := Ulaz{Sat: satIzdanja, Nizovi: map[string][]float64{}, Kisa: map[string][]float64{"kisa_x": {2, 0}}}
+		for ime, v := range map[string]float64{
+			"gornja": 100, "srednja": 136, "donja": 136 + 0.5*pritokV,
+			"pritok": pritokV, "izvor": 0, "elektrana": 1, "kisa_x": 36,
+		} {
+			u.Nizovi[ime] = jednaka(1, povijest, v)[0]
+		}
+		return u
+	}
+
+	o := racunaj(t, m, stalniUlaz(36))
+	usporedi(t, "gornja", []float64{o["gornja"].Vrijednosti[0], o["gornja"].Vrijednosti[1], o["gornja"].Vrijednosti[48]}, []float64{100, 100.1, 100.1})
+	usporedi(t, "srednja", []float64{o["srednja"].Vrijednosti[2], o["srednja"].Vrijednosti[3], o["srednja"].Vrijednosti[24], o["srednja"].Vrijednosti[47], o["srednja"].Vrijednosti[48]},
+		[]float64{136, 136.1, 102.1, 102.1, 101.1})
+	usporedi(t, "pritok (obična voda)", []float64{o["pritok"].Vrijednosti[1], o["pritok"].Vrijednosti[24], srednjakSati(o["pritok"].Vrijednosti, 25, 48)},
+		[]float64{36.3, 36.3, 37.16748628125})
+	usporedi(t, "donja", []float64{o["donja"].Vrijednosti[1], o["donja"].Vrijednosti[4], o["donja"].Vrijednosti[24], srednjakSati(o["donja"].Vrijednosti, 25, 48)},
+		[]float64{154.15, 154.25, 154.25, 120.683743140625})
+
+	vel := racunaj(t, m, stalniUlaz(100))["pritok"].Vrijednosti
+	usporedi(t, "pritok (velika voda)", []float64{vel[1], vel[24], srednjakSati(vel, 25, 48)}, []float64{100.4, 100.4, 103.9775241328125})
 }
 
 // Regresija pritoka u satu u kojem stane daje njegov pravi rast, pa i izdanje bez
