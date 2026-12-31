@@ -567,12 +567,22 @@ type Krajnost struct {
 	Prema        string // letva s koje je krajnost prenesena (izvorKrajnosti)
 }
 
-// Label je krajnost za pločicu s vremenom kada je izmjerena: „-211 cm ·
-// 21. 10. 2026.", „-160 cm · 2022.", „+862 cm · 1965. · s letve Ilok". Od
+// vodostajKrajnosti piše vodostaj za pločicu MIN i MAX s pravim znakom minus
+// (U+2212) za negativne vrijednosti, a s predznakom + za nenegativne.
+func vodostajKrajnosti(v float64) string {
+	s := cmS(v)
+	if !strings.HasPrefix(s, "−") {
+		s = "+" + s
+	}
+	return s + " cm"
+}
+
+// Label je krajnost za pločicu s vremenom kada je izmjerena: „−211 cm ·
+// 21. 10. 2026.", „−160 cm · 2022.", „+862 cm · 1965. · s letve Ilok". Od
 // kada ide kratka evidencija piše samo u opisu (Naslov): na pločici se čitao
 // kao datum krajnosti.
 func (k Krajnost) Label() string {
-	s := fmt.Sprintf("%+d cm", int(k.Cm))
+	s := vodostajKrajnosti(k.Cm)
 	switch {
 	case k.Datum != "":
 		s += " · " + k.Datum

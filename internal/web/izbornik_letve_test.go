@@ -299,7 +299,7 @@ func TestOcitanjaNoseMin(t *testing.T) {
 		Najniza: &Krajnost{Cm: -160, Godina: 2026},
 		Latest:  &models.Reading{StationID: st.ID.String(), MeasuredAt: time.Now()},
 	})
-	if !strings.Contains(html, `class="threshold-pill min" title="najniži izmjereni vodostaj (2026.), iz arhive">MIN -160 cm`) {
-		t.Error("stranica očitanja nema pločicu MIN")
+	if !strings.Contains(html, `class="threshold-pill min" title="najniži izmjereni vodostaj (2026.), iz arhive">MIN −160 cm`) {
+		t.Error("stranica očitanja nema pločicu MIN s pravim minusom")
 	}
 }

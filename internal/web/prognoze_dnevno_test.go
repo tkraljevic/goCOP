@@ -170,7 +170,7 @@ func TestPragoviKartice(t *testing.T) {
 	for _, p := range pragoviKartice(st, &Krajnost{Cm: -160, Godina: 2026}, &Krajnost{Cm: 797, Godina: 1956, Najvisi: true}) {
 		got = append(got, p.Oznaka+" "+p.Vrijednost+" "+p.Klasa)
 	}
-	want := "P +300 cm prep|R +500 cm regular|IS +800 cm crit|MAX +775 cm record|MIN -160 cm · 2026. min"
+	want := "P +300 cm prep|R +500 cm regular|IS +800 cm crit|MAX +775 cm record|MIN −160 cm · 2026. min"
 	if strings.Join(got, "|") != want {
 		t.Errorf("pločice %v, želim %s", got, want)
 	}
@@ -185,15 +185,23 @@ func TestMaxIzArhiveKadGaRegistarNema(t *testing.T) {
 	for _, p := range pragoviKartice(models.Station{Prep: models.Threshold{Cm: cm(300)}}, mn, mx) {
 		got = append(got, p.Oznaka+" "+p.Vrijednost+" · "+p.Naslov)
 	}
-	want := "P +300 cm · pripremno stanje|MAX +512 cm · 2014. · najviši izmjereni vodostaj (2014.), iz arhive|MIN -94 cm · 2022. · najniži izmjereni vodostaj (2022.), iz arhive"
+	want := "P +300 cm · pripremno stanje|MAX +512 cm · 2014. · najviši izmjereni vodostaj (2014.), iz arhive|MIN −94 cm · 2022. · najniži izmjereni vodostaj (2022.), iz arhive"
 	if strings.Join(got, "|") != want {
 		t.Errorf("pločice\n%v\nželim\n%s", strings.Join(got, "|"), want)
 	}
 	// od kada ide kratka evidencija piše samo u opisu: na pločici se čitao kao
 	// datum krajnosti (Osijek, 4. 11. 2026.)
 	k := Krajnost{Cm: -35, Godina: 2026, Datum: "3. 10. 2026.", IzEvidencije: true, Od: "12. 9. 2026."}
-	if k.Label() != "-35 cm · 3. 10. 2026." || !strings.Contains(k.Naslov(), "evidencija ide od 12. 9. 2026.") {
+	if k.Label() != "−35 cm · 3. 10. 2026." || !strings.Contains(k.Naslov(), "evidencija ide od 12. 9. 2026.") {
 		t.Errorf("krajnost iz kratke evidencije: %q · %q", k.Label(), k.Naslov())
+	}
+	// negativan MAX, nula i prenesena krajnost također koriste pravi minus (U+2212)
+	negMax := Krajnost{Cm: -170, Godina: 2025, Najvisi: true, Prema: "Primjerovo"}
+	if negMax.Label() != "−170 cm · 2025. · s letve Primjerovo" {
+		t.Errorf("negativan MAX: %q", negMax.Label())
+	}
+	if nula := (Krajnost{Cm: -0.4, Godina: 2025}).Label(); nula != "+0 cm · 2025." {
+		t.Errorf("nula: %q", nula)
 	}
 }
 
