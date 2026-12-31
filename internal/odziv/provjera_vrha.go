@@ -179,6 +179,9 @@ func (c *provjera) dnevni(d *Dnevni) error {
 		return fmt.Errorf("značajka razine %q ne postoji", d.Razina)
 	}
 	dana := c.p.DosegSat / danSati
+	if dana < 2 {
+		return errors.New("dnevni dio privlači dane od drugoga nadalje, a doseg je samo jedan dan")
+	}
 	if err := d.pripremiHod(dana, c.p.DosegSat); err != nil {
 		return err
 	}

@@ -228,6 +228,9 @@ func TestProvjeraParametara(t *testing.T) {
 		{"značajka razine \"nema\"", func(p *Parametri) { vrh(p).Dnevni.Razina = "nema" }},
 		{"lomova popravka treba biti 2", func(p *Parametri) { vrh(p).Dnevni.LomoviSat = []int{24, 60} }},
 		{"lomova popravka treba biti 2, po redu", func(p *Parametri) { vrh(p).Dnevni.LomoviSat = []int{36, 24} }},
+		{"dnevni dio privlači dane od drugoga", func(p *Parametri) {
+			p.DosegSat, vrh(p).Dnevni.LomoviSat, p.Vrhovi = 24, []int{12}, p.Vrhovi[1:]
+		}},
 		{"granica je neispravan", func(p *Parametri) { vrh(p).Dnevni.PoSatu[0].Granica = nan }},
 		{"ispod granice", func(p *Parametri) { vrh(p).Dnevni.PoSatu[0].Ispod = nil }},
 		{"iznad granice", func(p *Parametri) { vrh(p).Dnevni.PoSatu[0].Iznad = nil }},
