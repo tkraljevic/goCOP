@@ -128,8 +128,8 @@ func TestCijeliNizUKvaru(t *testing.T) {
 	if n, k := zapisaUNizu(t, arh, IzvorDojave), zapisaUNizu(t, arh, arhiva.Kvarni(IzvorDojave)); n != 0 || k != 3 {
 		t.Fatalf("u nizu dojava %d, u nizu kvara %d zapisa; želim 0 i 3", n, k)
 	}
-	if v := zatecenaVrsta(arh, "batina", IzvorDojave); v != "satni" {
-		t.Errorf("zatečena vrsta uz cijeli niz u kvaru: %q", v)
+	if v, err := zatecenaVrsta(arh, "batina", IzvorDojave); err != nil || v != "satni" {
+		t.Errorf("zatečena vrsta uz cijeli niz u kvaru: %q %v", v, err)
 	}
 
 	upisiOcitanja(t, baza, idBatine, probno{id: "m5", sat: 5, cm: cm(-110)})
@@ -160,8 +160,8 @@ func TestZatecenaVrstaRedom(t *testing.T) {
 		t.Fatal(err)
 	}
 	for letva, zelim := range map[string]string{"a": "satni", "b": "srednjak", "c": ""} {
-		if v := zatecenaVrsta(put, letva, "cop"); v != zelim {
-			t.Errorf("letva %s: %q, želim %q", letva, v, zelim)
+		if v, err := zatecenaVrsta(put, letva, "cop"); err != nil || v != zelim {
+			t.Errorf("letva %s: %q (%v), želim %q", letva, v, err, zelim)
 		}
 	}
 }

@@ -196,20 +196,8 @@ func Pripremi(ctx context.Context, z Zahtjev) (*Pregled, error) {
 	p.Temperatura, p.Protok = p.broj("temperatura"), p.broj("protok")
 	p.SBiljeskom = len(p.biljeske)
 
-	p.Vrsta = z.Vrsta
-	if p.Vrsta == "" {
-		p.Vrsta = pogodiVrstu(p.mjereno)
-	}
-	// Gdje niz već postoji, ulaže se u njega. Pogađanje iz gustoće vrijedi samo
-	// kad se ulaže na prazno: jedno jedino očitanje izgleda kao jutarnje, pa bi
-	// razdvojilo izvor na dva niza i vrijednost bi pala u dnevni umjesto u
-	// satni — što je provjera i uhvatila.
-	if v := zatecenaVrsta(z.ArhivaPut, postaja.Code, p.Izvor); v != "" {
-		p.Vrsta = v
-	}
-	p.VrstaRucnog = p.Vrsta
-	if v := zatecenaVrsta(z.ArhivaPut, postaja.Code, p.IzvorRucnog); v != "" {
-		p.VrstaRucnog = v
+	if err := odrediVrste(z, postaja.Code, p); err != nil {
+		return nil, err
 	}
 
 	svi := append(append(append([]arhiva.Redak{}, p.mjereno...), p.rucno...), p.preracunato...)
@@ -221,6 +209,32 @@ func Pripremi(ctx context.Context, z Zahtjev) (*Pregled, error) {
 		p.Od, p.Do = svi[0].Vrijeme, svi[len(svi)-1].Vrijeme
 	}
 	return p, nil
+}
+
+// odrediVrste bira vrstu niza za dojave i ručna očitanja: gdje niz već stoji
+// u arhivi, ulaže se u njega, a kad se arhiva ne da pročitati vraća grešku
+// umjesto da pogađanjem otvori drugi niz istog izvora.
+func odrediVrste(z Zahtjev, letva string, p *Pregled) error {
+	p.Vrsta = z.Vrsta
+	if p.Vrsta == "" {
+		p.Vrsta = pogodiVrstu(p.mjereno)
+	}
+	for _, cilj := range []struct {
+		izvor string
+		vrsta *string
+	}{{p.Izvor, &p.Vrsta}, {p.IzvorRucnog, &p.VrstaRucnog}} {
+		if cilj.vrsta == &p.VrstaRucnog {
+			p.VrstaRucnog = p.Vrsta
+		}
+		v, err := zatecenaVrsta(z.ArhivaPut, letva, cilj.izvor)
+		if err != nil {
+			return err
+		}
+		if v != "" {
+			*cilj.vrsta = v
+		}
+	}
+	return nil
 }
 
 // Ishod je što je ulaganje napravilo.

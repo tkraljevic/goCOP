@@ -3,7 +3,10 @@ package ulaganje
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"log"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -160,26 +163,32 @@ func izvanArhive(r models.Reading) bool {
 }
 
 // zatecenaVrsta javlja pod kojom vrstom taj izvor već stoji u arhivi. Prazno
-// znači da ga ondje nema, pa se vrsta tek bira. Kad je popis kvarova cijeli
-// niz izvora odvojio u niz kvara, gradnja niz izvora makne, pa vrstu daje niz
-// kvara (nalaz pregleda #1117). Vodostaj ima prednost, a bez njega vrijedi
-// druga veličina istog izvora, jer sve stoje pod istom vrstom.
-func zatecenaVrsta(arhivaPut, letva, izvor string) string {
+// bez greške znači da ga ondje nema (ili da datoteka arhive još ne postoji),
+// pa se vrsta tek bira. Svaka druga greška čitanja vraća se da ulaganje stane
+// umjesto da pogađanjem otvori drugi niz istog izvora. Kad je popis kvarova
+// cijeli niz izvora odvojio u niz kvara, gradnja niz izvora makne, pa vrstu
+// daje niz kvara. Vodostaj ima prednost, a bez njega vrijedi druga veličina
+// istog izvora, jer sve stoje pod istom vrstom.
+func zatecenaVrsta(arhivaPut, letva, izvor string) (string, error) {
 	if arhivaPut == "" {
-		return ""
+		return "", nil
 	}
-	db, err := sql.Open("sqlite", gocopdb.SamoZaCitanje(arhivaPut))
-	if err != nil {
-		return ""
+	if _, err := os.Stat(arhivaPut); errors.Is(err, os.ErrNotExist) {
+		return "", nil
 	}
+	db, _ := sql.Open("sqlite", gocopdb.SamoZaCitanje(arhivaPut)) // upravljač je upisan, a datoteku otvara tek upit
 	defer db.Close()
 	var v string
-	err = db.QueryRow(`SELECT vrsta FROM nizovi WHERE letva=? AND izvor IN (?, ?)
+	err := db.QueryRow(`SELECT vrsta FROM nizovi WHERE letva=? AND izvor IN (?, ?)
 		ORDER BY izvor = ? DESC, velicina = 'vodostaj' DESC, zapisa DESC LIMIT 1`, letva, izvor, arhiva.Kvarni(izvor), izvor).Scan(&v)
-	if err != nil {
-		return ""
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
 	}
-	return v
+	if err != nil {
+		log.Printf("ulaganje: čitanje vrste niza %s/%s iz arhive: %v", letva, izvor, err)
+		return "", fmt.Errorf("arhiva se trenutačno ne da pročitati — pokušaj ponovno kad završi drugi posao")
+	}
+	return v, nil
 }
 
 // pogodiVrstu bira vrstu niza po gustoći očitanja. Jedno dnevno je jutarnje

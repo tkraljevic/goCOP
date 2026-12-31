@@ -220,23 +220,9 @@ func Zaboravi(ctx context.Context, baza *sql.DB, arhivaPut, stationID string,
 	}
 
 	razvrstano, _ := razvrstaj(ocitanja)
-	nizovi := []UNizu{
-		{Izvor: IzvorDojave, Velicina: "vodostaj",
-			Vrsta: zatecenaVrsta(arhivaPut, letva, IzvorDojave), Redci: razvrstano.mjereno},
-		{Izvor: IzvorRucnog, Velicina: "vodostaj",
-			Vrsta: zatecenaVrsta(arhivaPut, letva, IzvorRucnog), Redci: razvrstano.rucno},
-		{Izvor: "preracun-" + IzvorDojave, Velicina: "vodostaj",
-			Vrsta: zatecenaVrsta(arhivaPut, letva, "preracun-"+IzvorDojave), Redci: razvrstano.preracunato},
-	}
-	// temperatura i protok stoje pod istim izvorom i vrstom kao vodostaj
-	// tog očitanja
-	for _, d := range razvrstano.dodatne {
-		izvor := IzvorDojave
-		if d.Rucno {
-			izvor = IzvorRucnog
-		}
-		nizovi = append(nizovi, UNizu{Izvor: izvor, Velicina: d.Velicina,
-			Vrsta: zatecenaVrsta(arhivaPut, letva, izvor), Redci: d.Redci})
+	nizovi, err := nizoviZaPospremanje(arhivaPut, letva, razvrstano)
+	if err != nil {
+		return nil, err
 	}
 	ukupno := 0
 	for _, n := range nizovi {
@@ -263,6 +249,33 @@ func Zaboravi(ctx context.Context, baza *sql.DB, arhivaPut, stationID string,
 	fmt.Fprintln(zapisi, "prostor se vraća tek nakon VACUUM (Administracija → Održavanje baze)")
 	return &IshodPospremanja{Letva: letva, Provjereno: ukupno,
 		Obrisano: obrisano, Verzija: verzija}, nil
+}
+
+// nizoviZaPospremanje slaže popis nizova koje Zaboravi provjerava u arhivi, sa
+// zatečenom vrstom svakog izvora. Greška čitanja arhive zaustavlja pospremanje.
+func nizoviZaPospremanje(arhivaPut, letva string, r razvrstano) ([]UNizu, error) {
+	nizovi := []UNizu{
+		{Izvor: IzvorDojave, Velicina: "vodostaj", Redci: r.mjereno},
+		{Izvor: IzvorRucnog, Velicina: "vodostaj", Redci: r.rucno},
+		{Izvor: "preracun-" + IzvorDojave, Velicina: "vodostaj", Redci: r.preracunato},
+	}
+	// temperatura i protok stoje pod istim izvorom i vrstom kao vodostaj
+	// tog očitanja
+	for _, d := range r.dodatne {
+		izvor := IzvorDojave
+		if d.Rucno {
+			izvor = IzvorRucnog
+		}
+		nizovi = append(nizovi, UNizu{Izvor: izvor, Velicina: d.Velicina, Redci: d.Redci})
+	}
+	for i := range nizovi {
+		v, err := zatecenaVrsta(arhivaPut, letva, nizovi[i].Izvor)
+		if err != nil {
+			return nil, err
+		}
+		nizovi[i].Vrsta = v
+	}
+	return nizovi, nil
 }
 
 // zaboraviUlozena briše očitanja i njihove verzije. Radi se tek nakon što je

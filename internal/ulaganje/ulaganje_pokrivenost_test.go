@@ -302,18 +302,18 @@ func TestPripremiUlazeUZatecenuVrstu(t *testing.T) {
 }
 
 func TestZatecenaVrstaBezArhive(t *testing.T) {
-	if v := zatecenaVrsta("", "batina", IzvorDojave); v != "" {
-		t.Errorf("bez arhive: %q", v)
+	if v, err := zatecenaVrsta("", "batina", IzvorDojave); err != nil || v != "" {
+		t.Errorf("bez arhive: %q %v", v, err)
 	}
-	if v := zatecenaVrsta(filepath.Join(t.TempDir(), "nema.db"), "batina", IzvorDojave); v != "" {
-		t.Errorf("arhiva kojoj nema datoteke: %q", v)
+	if v, err := zatecenaVrsta(filepath.Join(t.TempDir(), "nema.db"), "batina", IzvorDojave); err != nil || v != "" {
+		t.Errorf("arhiva kojoj nema datoteke: %q %v", v, err)
 	}
 	arh := arhivaSNizom(t, "batina", IzvorDojave, "satni", nil, nil)
-	if v := zatecenaVrsta(arh, "batina", "drugi"); v != "" {
-		t.Errorf("izvor kojeg nema: %q", v)
+	if v, err := zatecenaVrsta(arh, "batina", "drugi"); err != nil || v != "" {
+		t.Errorf("izvor kojeg nema: %q %v", v, err)
 	}
-	if v := zatecenaVrsta(arh, "batina", IzvorDojave); v != "satni" {
-		t.Errorf("zatečena vrsta %q", v)
+	if v, err := zatecenaVrsta(arh, "batina", IzvorDojave); err != nil || v != "satni" {
+		t.Errorf("zatečena vrsta %q %v", v, err)
 	}
 }
 
