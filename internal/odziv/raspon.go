@@ -5,8 +5,10 @@ import "math"
 // Raspon prognoze: granice ispod i iznad kojih se u prošlosti našao zadani udio
 // mjerenja. Pogreška ovisi o onome što se u satu izdanja već zna: koliko je
 // porasta ili pada najavljeno, koliko se voda promijenila u zadnja 24 sata i
-// koliko je iznad granice visoke vode. Kad izdanje ne kreće od mjerenja ili ga
-// daje rezervni čvor, raspon se širi oko svoje sredine.
+// koliko je iznad granice visoke vode. Kad prognozu daje rezervni čvor, raspon se
+// širi onoliko puta koliko on više griješi. Kad letva u satu izdanja ne mjeri,
+// polazna vrijednost je procjena, pa se njezina pogreška dodaje poluširini kao
+// neovisna: √(poluširina² + pogreška²), jednako za sve sate. Oboje oko sredine.
 
 const pokazatelja = 5 // stalni član, najavljeni rast, najavljeni pad, promjena, visina
 
@@ -66,7 +68,7 @@ func (r *racun) pojas(letva string, putanja []float64, izvor []string) Pojas {
 		x := [pokazatelja]float64{1, max(z-sada, 0), max(sada-z, 0), promjena, max(sada-l.Granica, 0)}
 		i, udio := r.m.p.Raspon.mjesto(h)
 		sredina, pola := l.osnovni(x, i, udio)
-		pola *= math.Hypot(l.omjer(izvor[od+h], i, udio), nulaAkoNema(polazna)/izmedu(l.Pogreska, i, udio))
+		pola = math.Hypot(pola*l.omjer(izvor[od+h], i, udio), nulaAkoNema(polazna))
 		o.Dolje[h], o.Gore[h] = z+sredina-pola, z+sredina+pola
 	}
 	return o

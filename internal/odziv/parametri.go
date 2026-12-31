@@ -172,14 +172,13 @@ type Raspon struct {
 
 // RasponLetve ima po jedan red koeficijenata za svaki doseg: stalni član,
 // najavljeni rast, najavljeni pad, promjena u zadnja 24 h i visina iznad
-// Granice. Pogreska je prosječna pogreška izdanja koja kreću od mjerenja.
+// Granice.
 type RasponLetve struct {
-	Letva    string         `json:"letva"`
-	Granica  float64        `json:"granica"`
-	Dolje    [][]float64    `json:"dolje"`
-	Gore     [][]float64    `json:"gore"`
-	Pogreska []float64      `json:"pogreska"`
-	Rezerve  []OmjerRezerve `json:"rezerve,omitempty"`
+	Letva   string         `json:"letva"`
+	Granica float64        `json:"granica"`
+	Dolje   [][]float64    `json:"dolje"`
+	Gore    [][]float64    `json:"gore"`
+	Rezerve []OmjerRezerve `json:"rezerve,omitempty"`
 }
 
 // OmjerRezerve kaže koliko puta više od glavnog čvora griješi rezervni, po

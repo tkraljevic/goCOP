@@ -68,9 +68,6 @@ func (c *provjera) rasponLetve(l RasponLetve, doseza int) error {
 			return fmt.Errorf("koeficijenti: %w", err)
 		}
 	}
-	if !brojeva(l.Pogreska, doseza) || slices.Min(l.Pogreska) <= 0 {
-		return fmt.Errorf("pogreška za svaki od %d dosega treba biti veća od nule", doseza)
-	}
 	return c.omjeriRezervi(c.p.Lanac[i], l.Rezerve, doseza)
 }
 

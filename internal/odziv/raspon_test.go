@@ -12,10 +12,9 @@ func sRasponom(p *Parametri) {
 	p.RokLetve = 30
 	p.Raspon = &Raspon{Percentili: []float64{0.15, 0.85}, DoseziSat: []int{1, 25, 48}, ProvjerenDoSat: 5, Letve: []RasponLetve{{
 		Letva: "donja", Granica: donja(39) - 10,
-		Dolje:    [][]float64{{-1, 0, 0, 0, 0}, {-3, -0.1, 0, -0.05, 0}, {-5, -0.2, 7, 0, -0.1}},
-		Gore:     [][]float64{{1, 0, 0, 0, 0}, {5, 0.1, 0, 0.05, 0.2}, {9, 0.2, 7, 0, 0.1}},
-		Pogreska: []float64{1, 4, 8},
-		Rezerve:  []OmjerRezerve{{Cvor: "donja_rezerva", Omjer: []float64{1, 2, 3}}},
+		Dolje:   [][]float64{{-1, 0, 0, 0, 0}, {-3, -0.1, 0, -0.05, 0}, {-5, -0.2, 7, 0, -0.1}},
+		Gore:    [][]float64{{1, 0, 0, 0, 0}, {5, 0.1, 0, 0.05, 0.2}, {9, 0.2, 7, 0, 0.1}},
+		Rezerve: []OmjerRezerve{{Cvor: "donja_rezerva", Omjer: []float64{1, 2, 3}}},
 	}}}
 }
 
@@ -51,8 +50,8 @@ func TestRasponURazinama(t *testing.T) {
 	}
 }
 
-// Raspon se širi oko svoje sredine: množi se omjerom rezerve i pogreškom od
-// koje izdanje kreće.
+// Raspon se širi oko svoje sredine: poluširina se množi omjerom rezerve, a
+// pogreška polazne vrijednosti pribraja joj se jednako u svakom satu.
 func TestSirenjeRaspona(t *testing.T) {
 	m := model(t, func(p *Parametri) {
 		sRasponom(p)
@@ -68,6 +67,9 @@ func TestSirenjeRaspona(t *testing.T) {
 	if d, g := x.Vrijednosti[1]-x.Raspon.Dolje[1], x.Raspon.Gore[1]-x.Vrijednosti[1]; !isto(d, math.Sqrt(37)) || !isto(g, d) {
 		t.Errorf("sat poslije raspon je −%g i +%g, a treba %g", d, g, math.Sqrt(37))
 	}
+	z := x.Vrijednosti
+	pola := 4 + 0.1*(z[25]-z[0]) + 0.05*(z[0]-donja(15)) + 0.1*(z[0]-donja(39)+10)
+	usporedi(t, "poluširina poslije 25 sati", []float64{(x.Raspon.Gore[25] - x.Raspon.Dolje[25]) / 2}, []float64{math.Hypot(pola, 6)})
 
 	u = ulaz()
 	prazni(u.Nizovi["pritok"], 0, 40)
@@ -110,7 +112,6 @@ func TestNeispravanRaspon(t *testing.T) {
 		"letva nije u lancu":                                           func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Letva = "gornja" },
 		"granica visoke vode nije broj":                                func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Granica = nan },
 		"koeficijenti: redaka je 2":                                    func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Gore = l.Gore[:2] },
-		"pogreška za svaki od 3 dosega treba biti veća od nule":        func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Pogreska[0] = 0 },
 		`"srednja" nije rezerva te letve`:                              func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Rezerve[0].Cvor = "srednja" },
 		`"donja_rezerva" nije rezerva te letve ili je navedena dvaput`: func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Rezerve = append(l.Rezerve, l.Rezerve[0]) },
 		`"vrh" nije rezerva te letve`:                                  func(_ *Parametri, _ *Raspon, l *RasponLetve) { l.Rezerve[0].Cvor = IzvorVrh },
