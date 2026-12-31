@@ -140,7 +140,7 @@ func (u *Uvoznik) ispraviPoRucnom(ctx context.Context, st *models.Station, podri
 	for i := range redci {
 		ispraviRedak(&redci[i], plan.pomakU(redci[i].Kad))
 	}
-	promjene := plan.zaUpisana(upisana, podrijetlo, st.Umjeri)
+	promjene := plan.zaUpisana(upisana, podrijetlo, st.Umjerenje())
 	if len(promjene) == 0 {
 		return nil
 	}
@@ -536,14 +536,14 @@ func (p planIspravka) istoKao(drugi planIspravka, upisana []models.UpisanoOcitan
 // je ručno koje im ga je dalo obrisano ili više ne vrijedi. Starija ostaju
 // kakva jesu, jer se po njima zna koji je ispravak vrijedio, a ostaju i ona
 // iz kvara, jer se ionako ne uzimaju.
-func (p planIspravka) zaUpisana(upisana []models.UpisanoOcitanje, podrijetlo string, umjeri func(int) int) []models.IspravljenoOcitanje {
+func (p planIspravka) zaUpisana(upisana []models.UpisanoOcitanje, podrijetlo string, u models.Umjerenje) []models.IspravljenoOcitanje {
 	_, preuzeta := razvrstajUpisana(upisana, podrijetlo)
 	var out []models.IspravljenoOcitanje
 	for _, o := range preuzeta {
 		if o.UKvaru || !p.uskladjuje(o.Kad) {
 			continue
 		}
-		if i, promijenjeno := uskladjeno(o, p.pomakU(o.Kad), umjeri); promijenjeno {
+		if i, promijenjeno := uskladjeno(o, p.pomakU(o.Kad), u); promijenjeno {
 			out = append(out, i)
 		}
 	}
@@ -552,15 +552,17 @@ func (p planIspravka) zaUpisana(upisana []models.UpisanoOcitanje, podrijetlo str
 
 // uskladjeno je upisano očitanje s ispravkom pomak i razlikuje li se od
 // upisanog. Očitanje bez vrijednosti uređaja nema ispravka, pa ga bez
-// novog ne dira ni kasnije upisano umjerenje.
-func uskladjeno(o models.UpisanoOcitanje, pomak int, umjeri func(int) int) (models.IspravljenoOcitanje, bool) {
+// novog ne dira ni kasnije upisano umjerenje. Kad letva ima umjerenje ili
+// ispravak po ručnom, vrijednost uređaja ostaje u SirovoCm i kad se umjerenje
+// i ispravak točno ponište.
+func uskladjeno(o models.UpisanoOcitanje, pomak int, u models.Umjerenje) (models.IspravljenoOcitanje, bool) {
 	sirovo := o.Sirovo()
-	novo := umjeri(sirovo) + pomak
+	novo := u.Umjeri(sirovo) + pomak
 	if novo == o.Cm || o.SirovoCm == nil && pomak == 0 {
 		return models.IspravljenoOcitanje{}, false
 	}
 	i := models.IspravljenoOcitanje{ID: o.ID, LevelCm: novo, PomakCm: pomak}
-	if novo != sirovo {
+	if u.Ima() || pomak != 0 {
 		i.SirovoCm = &sirovo
 	}
 	return i, true

@@ -212,11 +212,48 @@ func TestUskladjivanjeNeDiraIspravljenoRukom(t *testing.T) {
 // Umjerenje upisano poslije očitanja ne mijenja ona koja su upisana bez
 // vrijednosti uređaja, dok im ručno očitanje ne da ispravak.
 func TestUskladjenoBezVrijednostiUredjaja(t *testing.T) {
-	umjeri := func(cm int) int { return cm - 100 }
-	if i, ima := uskladjeno(preuzeto(0, 1, 600, 600), 0, umjeri); ima {
+	u := models.Station{UmjerenjeOdsjecak: floatPtr(100), UmjerenjeNagib: floatPtr(1)}.Umjerenje()
+	if i, ima := uskladjeno(preuzeto(0, 1, 600, 600), 0, u); ima {
 		t.Errorf("bez ispravka: %+v", i)
 	}
-	if i, ima := uskladjeno(preuzeto(0, 1, 600, 600), -20, umjeri); !ima || i.LevelCm != 480 || i.SirovoCm == nil || *i.SirovoCm != 600 {
+	if i, ima := uskladjeno(preuzeto(0, 1, 600, 600), -20, u); !ima || i.LevelCm != 480 || i.SirovoCm == nil || *i.SirovoCm != 600 {
 		t.Errorf("s ispravkom: %+v %v", i, ima)
+	}
+}
+
+// Kad ispravak po ručnom točno poništi umjerenje letve (pa je novi vodostaj
+// brojčano jednak vrijednosti uređaja), SirovoCm mora ostati sačuvano da se
+// sat poslije može vratiti na umjerenu vrijednost. Isto vrijedi u fiksnoj
+// točki umjerenja, dok na letvi bez umjerenja povratak na pomak 0 i dalje
+// briše SirovoCm.
+func TestSirovoOstajeKadIspravakPonistiUmjerenje(t *testing.T) {
+	u := models.Station{UmjerenjeOdsjecak: floatPtr(25), UmjerenjeNagib: floatPtr(1)}.Umjerenje()
+	sat := preuzeto(0, 1, 575, 600)
+	// Pomak +25 točno poništava umjerenje -25: novo je 600 == sirovo.
+	i, ima := uskladjeno(sat, 25, u)
+	if !ima || i.LevelCm != 600 || i.PomakCm != 25 {
+		t.Fatalf("usklađeno: %+v %v", i, ima)
+	}
+	if i.SirovoCm == nil || *i.SirovoCm != 600 {
+		t.Fatalf("izgubljena vrijednost uređaja kad je ispravak poništio umjerenje: SirovoCm=%v", i.SirovoCm)
+	}
+	// Poslije, kad pomak padne na 0, sat se mora vratiti na umjerenih 575.
+	sat.Cm, sat.SirovoCm = i.LevelCm, i.SirovoCm
+	natrag, ima := uskladjeno(sat, 0, u)
+	if !ima || natrag.LevelCm != 575 || natrag.SirovoCm == nil || *natrag.SirovoCm != 600 {
+		t.Fatalf("povratak na umjerenu vrijednost: %+v %v", natrag, ima)
+	}
+
+	// U fiksnoj točki umjerenja (umjeri(500) == 500) SirovoCm također ostaje.
+	uFiks := models.Station{UmjerenjeOdsjecak: floatPtr(10), UmjerenjeNagib: floatPtr(0.98)}.Umjerenje()
+	satFiks := preuzeto(0, 1, 510, 500)
+	if f, ima := uskladjeno(satFiks, 0, uFiks); !ima || f.LevelCm != 500 || f.SirovoCm == nil || *f.SirovoCm != 500 {
+		t.Errorf("fiksna točka umjerenja: %+v %v", f, ima)
+	}
+
+	// Letva bez umjerenja: povratak na pomak 0 briše SirovoCm kao i prije.
+	bez := preuzeto(0, 1, 313, 355)
+	if b, ima := uskladjeno(bez, 0, models.Umjerenje{}); !ima || b.LevelCm != 355 || b.SirovoCm != nil {
+		t.Errorf("letva bez umjerenja, pomak 0: %+v %v", b, ima)
 	}
 }

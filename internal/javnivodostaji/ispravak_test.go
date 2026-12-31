@@ -395,7 +395,7 @@ func TestRucnoNakonIspadaOdmahPostavljaIspravak(t *testing.T) {
 	if got := plan.pomakU(uSat(1, 1)); got != -19 {
 		t.Errorf("ručno poslije ispada: ispravak u 8 h %d, želim −19 odmah (plan %+v)", got, plan)
 	}
-	p := plan.zaUpisana(u740, probnoPodrijetlo, bezUmjerenja)
+	p := plan.zaUpisana(u740, probnoPodrijetlo, models.Umjerenje{})
 	if len(p) != 2 || p[0].LevelCm != 320 || p[1].LevelCm != 318 || p[1].PomakCm != -19 {
 		t.Errorf("usklađeno %+v, želim 7 h na 320 i 8 h na 318 (−19)", p)
 	}
@@ -487,7 +487,7 @@ func TestRazlicitoSaznanjeNePrepisujeTudje(t *testing.T) {
 	laptop := []models.Preuzimanje{{Kad: uSat(1, 1).Add(10 * time.Minute), Zadnje: uSat(1, 1)}}
 	uskladi := func(upisana []models.UpisanoOcitanje, preuzimanja []models.Preuzimanje) []models.IspravljenoOcitanje {
 		return sloziPlanIspravka(upisana, nil, probnoPodrijetlo, time.Time{}, bezUmjerenja, preuzimanja).
-			zaUpisana(upisana, probnoPodrijetlo, bezUmjerenja)
+			zaUpisana(upisana, probnoPodrijetlo, models.Umjerenje{})
 	}
 	if p := uskladi(upisana, laptop); len(p) != 0 {
 		t.Errorf("laptop prepravlja svoja očitanja: %+v", p)
@@ -678,7 +678,7 @@ func TestIspravakOdKrajaIspada(t *testing.T) {
 	laptop := []models.Preuzimanje{{Kad: uSat(1, 0).Add(10 * time.Minute), Zadnje: uSat(1, 0)}}
 	uskladi := func(upisana []models.UpisanoOcitanje, preuzimanja []models.Preuzimanje) []models.IspravljenoOcitanje {
 		return sloziPlanIspravka(upisana, nil, probnoPodrijetlo, time.Time{}, bezUmjerenja, preuzimanja).
-			zaUpisana(upisana, probnoPodrijetlo, bezUmjerenja)
+			zaUpisana(upisana, probnoPodrijetlo, models.Umjerenje{})
 	}
 	p := uskladi(upisana, server)
 	if len(p) != 15 {
@@ -718,7 +718,7 @@ func TestIspravakOdKrajaIspadaNajviseDesetDana(t *testing.T) {
 	if len(plan) != 2 || !plan[1].od.Equal(uSat(2, 0)) || plan[1].pomak != 0 {
 		t.Fatalf("plan %+v, želim 0 od desetog dana prije ručnog", plan)
 	}
-	p := plan.zaUpisana(upisana, probnoPodrijetlo, bezUmjerenja)
+	p := plan.zaUpisana(upisana, probnoPodrijetlo, models.Umjerenje{})
 	if len(p) != 10*24 {
 		t.Errorf("usklađeno %d očitanja, želim %d", len(p), 10*24)
 	}
@@ -778,7 +778,7 @@ func TestDvijeRupeRazlicitDokaz(t *testing.T) {
 	radila := models.Preuzimanje{Kad: uSat(0, 5), Zadnje: uSat(0, 3)}
 	uskladi := func(upisana []models.UpisanoOcitanje, preuzimanja []models.Preuzimanje) []models.IspravljenoOcitanje {
 		return sloziPlanIspravka(upisana, nil, probnoPodrijetlo, time.Time{}, bezUmjerenja, preuzimanja).
-			zaUpisana(upisana, probnoPodrijetlo, bezUmjerenja)
+			zaUpisana(upisana, probnoPodrijetlo, models.Umjerenje{})
 	}
 	for _, s := range []struct {
 		ime  string
