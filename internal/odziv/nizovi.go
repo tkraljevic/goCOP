@@ -2,6 +2,8 @@ package odziv
 
 import "math"
 
+const danSati = 24
+
 // zadnjeMjerenje je mjesto zadnje vrijednosti koja nije NaN; −1 kad je nema.
 func zadnjeMjerenje(y []float64) int {
 	for t := len(y) - 1; t >= 0; t-- {

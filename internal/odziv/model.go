@@ -16,9 +16,7 @@ type Model struct {
 	treba   []string // nizovi koje račun čita
 
 	tla []tlo
-
-	davateljiOd int // sat od 1970. od kojeg popuna čita druge letve
-	lag         int // koliko sati unatrag ploha čita ulaz
+	lag int // koliko sati unatrag ploha čita ulaz
 }
 
 type cvor struct {
@@ -36,7 +34,7 @@ func pripremi(p *Parametri) (*Model, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parametri modela: %w", err)
 	}
-	m := &Model{p: p, nizovi: map[string]Niz{}, cvorovi: map[string]*cvor{}, tla: c.tla, lag: c.lag - 1, davateljiOd: c.davateljiOd}
+	m := &Model{p: p, nizovi: map[string]Niz{}, cvorovi: map[string]*cvor{}, tla: c.tla, lag: c.lag - 1}
 	for _, n := range p.Nizovi {
 		m.nizovi[n.Ime] = n
 	}
@@ -101,9 +99,8 @@ func (m *Model) nizoviRacuna() []string {
 		treba[t.Niz] = true
 	}
 	for ime := range maps.Clone(treba) {
-		p := m.popunaLetve(ime)
-		for _, d := range p.Davatelji {
-			treba[p.Razina], treba[d.Niz] = true, true
+		if razina := m.popunaLetve(ime).Razina; razina != "" {
+			treba[razina] = true
 		}
 	}
 	return imena(treba)

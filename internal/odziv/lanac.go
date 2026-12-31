@@ -19,8 +19,8 @@ type Ulaz struct {
 	// prije umjeravanja. NaN znači da za taj dan prognoze nema.
 	Kisa map[string][]float64
 
-	// Krivulje protoka traže letve koje model vodi u protoku. Bez njih se
-	// njihove rupe ne mogu popuniti iz druge letve, a prognoza nema vodostaj.
+	// Krivulje protoka traže letve koje model vodi u protoku. Bez njih
+	// njihova prognoza nema vodostaj.
 	Krivulje Krivulje
 }
 
@@ -64,9 +64,6 @@ func (m *Model) Racunaj(u Ulaz) ([]Ishod, error) {
 	r, err := m.noviRacun(u)
 	if err != nil {
 		return nil, err
-	}
-	for _, v := range m.p.Vrhovi {
-		r.popuniVrh(v.Letva)
 	}
 	for _, k := range m.red {
 		r.prati(k)

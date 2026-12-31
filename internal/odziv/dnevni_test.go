@@ -38,10 +38,6 @@ func (rubna) Vodostaj(string, int, float64) float64 { return 1000 }
 func TestKrivuljaSeNePitaZaRupu(t *testing.T) {
 	r := &racun{m: model(t, nil), krivulje: rubna{}}
 	usporedi(t, "protok s rupom u centimetrima", r.uCentimetrima("pritok", []float64{5, nan}), []float64{1000, nan})
-	r = &racun{m: model(t, drugaObala), n: 2, krivulje: rubna{}, mjereno: map[string][]float64{"pritok": {5, nan}, "pritok_cm": {2, nan}}}
-	if q := r.uMjeru(r.m.popunaLetve("pritok"), nan, 0, 1); !math.IsNaN(q) {
-		t.Errorf("iz razine koje nema protok je %g", q)
-	}
 }
 
 func TestRazineNisuIstiNiz(t *testing.T) {

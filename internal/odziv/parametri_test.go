@@ -99,8 +99,7 @@ func primjer() *Parametri {
 		RezervniVrhovi: []Vrh{{Letva: "srednja", Satni: primjerRegresije("srednja")}},
 		Tlo:            []Tlo{{Niz: "kisa_x", Kapacitet: 100, Od: "1972-09-26", Zaliha: 50, Isparavanje: jednaka(1, 366, 2)[0]}},
 		Umjeravanje:    []Umjeravanje{{Niz: "kisa_x", Stalno: []float64{0, 1}, Nagib: []float64{1, 0.8}}},
-		Popuna: &Popuna{RokSat: 20, DavateljiOd: "1970-01-01", Letve: []PopunaLetve{{Letva: "srednja", Razina: "srednja", PogreskaCvora: []Pogreska{{6, 1}, {12, 2}},
-			Davatelji: []Davatelj{{Niz: "donja", KasnjenjeSat: 0, Spori: 1, Brzi: 0.7, Pogreska: []Pogreska{{6, 2}, {12, 3}}}}}}},
+		Popuna:         &Popuna{RokSat: 20, Letve: []PopunaLetve{{Letva: "srednja", Razina: "srednja", PogreskaCvora: []Pogreska{{6, 1}, {12, 2}}}}},
 	}
 }
 
@@ -250,19 +249,14 @@ func TestProvjeraParametara(t *testing.T) {
 		{"\"gornja\" nije niz kiše", func(p *Parametri) { p.Umjeravanje[0].Niz = "gornja" }},
 		{"treba po 2 brojeva", func(p *Parametri) { p.Umjeravanje[0].Nagib = []float64{1} }},
 		{"popuna: rok", func(p *Parametri) { p.Popuna.RokSat = 0 }},
-		{"nije ispravan", func(p *Parametri) { p.Popuna.DavateljiOd = "jučer" }},
 		{"popuna letve nema", func(p *Parametri) { p.Popuna.Letve[0].Letva = "nema" }},
 		{"popuna letve kisa_x", func(p *Parametri) { p.Popuna.Letve[0].Letva = "kisa_x" }},
 		{"popuna letve srednja: navedena je dvaput", func(p *Parametri) { p.Popuna.Letve = append(p.Popuna.Letve, p.Popuna.Letve[0]) }},
 		{"popuna letve srednja: pogreška treba barem dva", func(p *Parametri) { p.Popuna.Letve[0].PogreskaCvora = []Pogreska{{6, 1}} }},
-		{"davatelj donja: pogreška treba barem dva", func(p *Parametri) { p.Popuna.Letve[0].Davatelji[0].Pogreska = nil }},
-		{"davatelj donja: 1. pogreška", func(p *Parametri) { p.Popuna.Letve[0].Davatelji[0].Pogreska[0].Iznos = 0 }},
-		{"davatelj donja: 1. pogreška", func(p *Parametri) { p.Popuna.Letve[0].Davatelji[0].Pogreska[0].Sati = 0 }},
 		{"razina \"pritok\" nije niz vodostaja", func(p *Parametri) { p.Popuna.Letve[0].Razina = "pritok" }},
+		{"1. pogreška po trajanju", func(p *Parametri) { p.Popuna.Letve[0].PogreskaCvora[0].Iznos = 0 }},
+		{"1. pogreška po trajanju", func(p *Parametri) { p.Popuna.Letve[0].PogreskaCvora[0].Sati = 0 }},
 		{"2. pogreška po trajanju", func(p *Parametri) { p.Popuna.Letve[0].PogreskaCvora[1].Sati = 6 }},
-		{"davatelj \"pritok\" nije", func(p *Parametri) { p.Popuna.Letve[0].Davatelji[0].Niz = "pritok" }},
-		{"neispravno kašnjenje ili omjer", func(p *Parametri) { p.Popuna.Letve[0].Davatelji[0].KasnjenjeSat = -1 }},
-		{"davatelj donja: 1. pogreška", func(p *Parametri) { p.Popuna.Letve[0].Davatelji[0].Pogreska[0].Iznos = -1 }},
 	} {
 		p := primjer()
 		x.kvari(p)
@@ -275,7 +269,7 @@ func TestProvjeraParametara(t *testing.T) {
 func TestStoNijeObavezno(t *testing.T) {
 	for ime, mijenja := range map[string]func(p *Parametri){
 		"popuna": func(p *Parametri) { p.Popuna = nil },
-		"razina letve koju ne popunjava druga letva": func(p *Parametri) {
+		"razina uz pogrešku čvora": func(p *Parametri) {
 			p.Popuna.Letve = []PopunaLetve{{Letva: "pritok", PogreskaCvora: []Pogreska{{6, 1}, {12, 2}}}}
 		},
 	} {

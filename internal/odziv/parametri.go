@@ -127,31 +127,20 @@ type Umjeravanje struct {
 	Nagib  []float64 `json:"nagib"`
 }
 
-// Popuna opisuje kako se rupa u nizu letve premošćuje dok letva šuti. Druge
-// letve čitaju se od dana DavateljiOd (UTC); starije rupe popunjava samo čvor.
+// Popuna opisuje kako se rupa u nizu letve premošćuje dok letva šuti: njezin
+// čvor je smije procjenjivati najviše RokSat sati.
 type Popuna struct {
-	RokSat      int           `json:"rok_h"`
-	DavateljiOd string        `json:"davatelji_od"`
-	Letve       []PopunaLetve `json:"letve"`
+	RokSat int           `json:"rok_h"`
+	Letve  []PopunaLetve `json:"letve"`
 }
 
-// PopunaLetve su davatelji jedne letve i pogreška kojom čvor sam procjenjuje
-// svoju letvu, po trajanju šutnje. Razina je niz vodostaja letve.
+// PopunaLetve kaže koliko čvor griješi dok sam procjenjuje svoju letvu, po
+// trajanju šutnje. Razina je niz vodostaja letve; prazna je kad letva nije u
+// protoku.
 type PopunaLetve struct {
 	Letva         string     `json:"letva"`
-	Razina        string     `json:"razina"`
-	Davatelji     []Davatelj `json:"davatelji,omitempty"`
+	Razina        string     `json:"razina,omitempty"`
 	PogreskaCvora []Pogreska `json:"pogreska_cvora,omitempty"`
-}
-
-// Davatelj prenosi promjenu svojeg vodostaja s kašnjenjem: spori dio je
-// srednjak zadnja 24 sata, brzi je ostatak, svaki sa svojim omjerom.
-type Davatelj struct {
-	Niz          string     `json:"niz"`
-	KasnjenjeSat int        `json:"kasnjenje_h"`
-	Spori        float64    `json:"spori"`
-	Brzi         float64    `json:"brzi"`
-	Pogreska     []Pogreska `json:"pogreska"`
 }
 
 // Pogreska je srednja pogreška popune poslije toliko sati šutnje.

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"time"
 )
 
 type provjera struct {
@@ -17,8 +16,7 @@ type provjera struct {
 	mjere map[string]string // niz → mjera
 	lag   int               // broj kašnjenja u najduljoj osnovici
 
-	davateljiOd int // sat od 1970.
-	tla         []tlo
+	tla []tlo
 }
 
 func (p *Parametri) provjeri() (*provjera, error) {
@@ -199,11 +197,6 @@ func (c *provjera) popuna() error {
 	if c.p.Popuna.RokSat < 1 {
 		return errors.New("popuna: rok mora biti barem 1 h")
 	}
-	od, err := time.Parse(time.DateOnly, c.p.Popuna.DavateljiOd)
-	if err != nil {
-		return fmt.Errorf("popuna: dan od kojeg se čitaju druge letve nije ispravan: %w", err)
-	}
-	c.davateljiOd = int(od.Unix() / 3600)
 	for i, l := range c.p.Popuna.Letve {
 		if slices.ContainsFunc(c.p.Popuna.Letve[:i], func(x PopunaLetve) bool { return x.Letva == l.Letva }) {
 			return fmt.Errorf("popuna letve %s: navedena je dvaput", l.Letva)
@@ -219,31 +212,11 @@ func (c *provjera) popunaLetve(l PopunaLetve) error {
 	if !c.jeLetva(l.Letva) {
 		return errors.New("letva nije među nizovima")
 	}
-	if len(l.Davatelji) > 0 && c.mjere[l.Razina] != MjeraVodostaj {
+	if l.Razina != "" && c.mjere[l.Razina] != MjeraVodostaj {
 		return fmt.Errorf("razina %q nije niz vodostaja", l.Razina)
 	}
 	if len(l.PogreskaCvora) > 0 {
-		if err := pogreske(l.PogreskaCvora); err != nil {
-			return err
-		}
-	}
-	for _, d := range l.Davatelji {
-		if err := c.davatelj(d); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (c *provjera) davatelj(d Davatelj) error {
-	if c.mjere[d.Niz] != MjeraVodostaj {
-		return fmt.Errorf("davatelj %q nije niz vodostaja", d.Niz)
-	}
-	if d.KasnjenjeSat < 0 || !konacni([]float64{d.Spori, d.Brzi}) {
-		return fmt.Errorf("davatelj %s ima neispravno kašnjenje ili omjer", d.Niz)
-	}
-	if err := pogreske(d.Pogreska); err != nil {
-		return fmt.Errorf("davatelj %s: %w", d.Niz, err)
+		return pogreske(l.PogreskaCvora)
 	}
 	return nil
 }

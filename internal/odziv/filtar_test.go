@@ -59,7 +59,7 @@ func kroz(f Filtar, ostatak ...float64) (pracenje, []float64) {
 		ploha[i] = 100
 		y[i] += 100
 	}
-	return f.prati(opazanja{vrijednost: y, pogreska: make([]float64, len(y))}, ploha, 1)
+	return f.prati(y, ploha, 1)
 }
 
 func TestFiltar(t *testing.T) {
@@ -88,17 +88,5 @@ func TestFiltarNaPocetku(t *testing.T) {
 	}
 	if s, _ := kroz(f, nan, nan); s.zadnji != -1 {
 		t.Errorf("bez ostatka nema zadnjeg sata, a javlja %d", s.zadnji)
-	}
-}
-
-// Procjena s većom pogreškom manje pomiče praćeni ostatak od mjerenja.
-func TestFiltarVagaPogresku(t *testing.T) {
-	f := Filtar{SumPomaka: 0.02, Prigusenje: 0.8, SumBrzog: 1.5, SumMjerenja: 0.1}
-	zadnja := func(pogreska float64) float64 {
-		_, x := f.prati(opazanja{vrijednost: []float64{0, 0, 10}, pogreska: []float64{0, 0, pogreska}}, make([]float64, 3), 0)
-		return x[2]
-	}
-	if a, b, c := zadnja(0), zadnja(2), zadnja(20); !(a > 9 && a > b && b > c && c > 0 && c < 0.2) {
-		t.Errorf("mjerenje %g, procjena s pogreškom 2 %g, s pogreškom 20 %g", a, b, c)
 	}
 }

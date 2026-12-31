@@ -14,9 +14,8 @@ type stanje struct {
 	poznato       bool
 }
 
-// korak pomiče stanje za sat. Ostatak NaN znači da u tom satu mjerenja nema;
-// sum je varijanca njegove pogreške.
-func (s *stanje) korak(f Filtar, ostatak, sum float64) {
+// korak pomiče stanje za sat. Ostatak NaN znači da u tom satu mjerenja nema.
+func (s *stanje) korak(f Filtar, ostatak float64) {
 	ima := !math.IsNaN(ostatak)
 	if !s.poznato {
 		if ima {
@@ -33,7 +32,7 @@ func (s *stanje) korak(f Filtar, ostatak, sum float64) {
 	}
 	a, b := s.p11+s.p12, s.p12+s.p22
 	odmak := ostatak - s.pomak - s.brzi
-	ukupno := s.p11 + 2*s.p12 + s.p22 + sum
+	ukupno := s.p11 + 2*s.p12 + s.p22 + f.SumMjerenja
 	k1, k2 := a/ukupno, b/ukupno
 	s.pomak += k1 * odmak
 	s.brzi += k2 * odmak
@@ -48,19 +47,15 @@ type pracenje struct {
 	zadnji int
 }
 
-// prati provodi filtar kroz razliku opažanja i plohe. Uz stanje vraća i procjenu
-// ostatka u svakom satu, najviše rok sati poslije zadnjeg opažanja.
-func (f Filtar) prati(o opazanja, ploha []float64, rok int) (pracenje, []float64) {
+// prati provodi filtar kroz razliku niza letve i plohe. Uz stanje vraća i
+// procjenu ostatka u svakom satu, najviše rok sati poslije zadnjeg poznatog.
+func (f Filtar) prati(y, ploha []float64, rok int) (pracenje, []float64) {
 	p := pracenje{zadnji: -1}
 	procjena := praznine(len(ploha))
 	var s stanje
 	for t := range ploha {
-		sum := f.SumMjerenja
-		if e := o.pogreska[t]; e > 0 {
-			sum = e * e
-		}
-		r := o.vrijednost[t] - ploha[t]
-		s.korak(f, r, sum)
+		r := y[t] - ploha[t]
+		s.korak(f, r)
 		if !math.IsNaN(r) {
 			p = pracenje{s, t}
 		}
