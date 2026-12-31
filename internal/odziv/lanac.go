@@ -19,8 +19,12 @@ type Ulaz struct {
 	// prije umjeravanja. NaN znači da za taj dan prognoze nema.
 	Kisa map[string][]float64
 
-	// Krivulje protoka traže letve koje model vodi u protoku. Bez njih
-	// njihova prognoza nema vodostaj.
+	// Zamjene su popunjeni nizovi letava koje šute, po imenu niza vodostaja letve.
+	// Bez njih rupe popunjava samo čvor.
+	Zamjene map[string]Zamjena
+
+	// Krivulje protoka traže letve koje model vodi u protoku. Bez njih se
+	// zamjena ne može prevesti u protok, a prognoza nema vodostaj.
 	Krivulje Krivulje
 }
 
@@ -51,8 +55,11 @@ type Ishod struct {
 	// SutiSat kaže koliko je sati prije izdanja letva zadnji put mjerila (−1 kad
 	// nije nikad), a PolaznaPogreska koliko u prosjeku griješi procjena kojom je
 	// vrijednost u satu izdanja popunjena: nula kad je izmjerena, NaN kad je nema.
+	// Zamjena piše čime je tada popunjena; prazno znači da nije ili da je popunjava
+	// samo čvor.
 	SutiSat         int
 	PolaznaPogreska float64
+	Zamjena         string
 
 	Razlog   string // zašto prognoze nema ili je nepotpuna; prazno kad je cijela
 	Napomena string // što prognozu slabi iako postoji, npr. vrh koji drži zadnju vrijednost
@@ -64,6 +71,9 @@ func (m *Model) Racunaj(u Ulaz) ([]Ishod, error) {
 	r, err := m.noviRacun(u)
 	if err != nil {
 		return nil, err
+	}
+	for _, v := range m.p.Vrhovi {
+		r.popuniVrh(v.Letva)
 	}
 	for _, k := range m.red {
 		r.prati(k)
@@ -96,6 +106,7 @@ type racun struct {
 	uzVrh   map[string]string // letva → napomena koja vrijedi samo za njezin vrh
 
 	krivulje Krivulje
+	zamjene  map[string]Zamjena
 }
 
 func (m *Model) noviRacun(u Ulaz) (*racun, error) {
@@ -117,6 +128,9 @@ func (m *Model) noviRacun(u Ulaz) (*racun, error) {
 	}
 	if r.satNiza(0) < 0 {
 		return nil, errors.New("nizovi počinju prije 1. 1. 1970., a dani se broje odande")
+	}
+	if err := r.uzmiZamjene(u); err != nil {
+		return nil, err
 	}
 	for _, t := range m.tla {
 		z, err := r.stanjeTla(t)
@@ -264,6 +278,9 @@ func (r *racun) ishod(letva string, putanja []float64, izvor []string, razlog st
 	o.Dnevni = poDanima(o.Razine)
 	if z := zadnjeMjerenje(r.mjereno[letva]); z >= 0 {
 		o.SutiSat = r.n - 1 - z
+	}
+	if z, ima := r.zamjenaLetve(r.m.popunaLetve(letva)); ima && o.PolaznaPogreska > 0 {
+		o.Zamjena = z.Izvor[r.n-1]
 	}
 	o.Raspon = r.pojas(letva, putanja, izvor)
 	o.RasponRazina = Pojas{Dolje: r.uCentimetrima(letva, o.Raspon.Dolje), Gore: r.uCentimetrima(letva, o.Raspon.Gore)}

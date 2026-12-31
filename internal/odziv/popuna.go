@@ -7,8 +7,9 @@ import (
 )
 
 // Popuna rupa. Dok letva šuti, svaki se sat procjenjuje iz njezina čvora
-// (ploha i praćeni ostatak). Popunjeni niz čitaju nizvodne letve, a svaki sat
-// koristi samo ono što se tada znalo.
+// (ploha i praćeni ostatak). Ako je za taj sat stigla i zamjena, obje se
+// vrijednosti uzimaju zajedno, točnija s većom težinom. Popunjeni niz čitaju
+// nizvodne letve, a svaki sat koristi samo ono što se tada znalo.
 
 // Krivulje prevode vodostaj u protok i natrag krivuljom koja za letvu vrijedi u
 // satu sat (od 1970., UTC). Izvan krivulje vraćaju NaN.
@@ -33,6 +34,25 @@ func (m *Model) popunaLetve(ime string) PopunaLetve {
 	return PopunaLetve{Letva: ime}
 }
 
+// popuniVrh upisuje zamjenu u niz vrha. Vrh nema čvor, pa mu je ona jedini izvor.
+func (r *racun) popuniVrh(ime string) {
+	z := r.izZamjene(r.m.popunaLetve(ime))
+	if z == nil {
+		return
+	}
+	y := slices.Clone(r.mjereno[ime])
+	for t, v := range z.vrijednost {
+		if !math.IsNaN(v) {
+			y[t] = v
+		}
+	}
+	if e := z.pogreska[r.n-1]; !math.IsNaN(e) {
+		r.polazna[ime] = e
+	}
+	r.niz[ime] = premosti(y, r.m.nizovi[ime].PremostiSat)
+	r.zadnja[ime] = zadnjeMjerenje(y)
+}
+
 // prati provodi ostatke glavnog i rezervnih čvorova letve kroz filtar. Kad
 // model ima popunu, glavni čvor usput popunjava niz letve.
 func (r *racun) prati(k Karika) {
@@ -44,8 +64,13 @@ func (r *racun) prati(k Karika) {
 		p := r.m.popunaLetve(k.Letva)
 		stanje, ostatak := v.Filtar.prati(y, ploha, r.m.p.Popuna.RokSat)
 		pogreska := poSatima(p.PogreskaCvora, y)
+		z := r.izZamjene(p)
+		if z != nil {
+			y, pogreska = z.uz(y, ploha, ostatak, pogreska)
+			stanje, ostatak = v.Filtar.prati(y, ploha, r.m.p.Popuna.RokSat)
+		}
 		r.stanja[k.Cvor] = stanje
-		r.popuni(k.Letva, ploha, ostatak, pogreska)
+		r.popuni(k.Letva, ploha, ostatak, z, pogreska)
 	}
 	for _, ime := range k.Rezerve {
 		rez := r.m.cvorovi[ime]
@@ -53,9 +78,9 @@ func (r *racun) prati(k Karika) {
 	}
 }
 
-// popuni upisuje u niz letve procjenu čvora, gdje je poznat njegov ulaz.
-// Pogreska je očekivana pogreška procjene po satima.
-func (r *racun) popuni(letva string, ploha, ostatak, pogreska []float64) {
+// popuni upisuje u niz letve procjenu čvora, a gdje je nema jer ni ulaz čvora
+// nije poznat, samu zamjenu. Pogreska je očekivana pogreška procjene po satima.
+func (r *racun) popuni(letva string, ploha, ostatak []float64, z *popunjeno, pogreska []float64) {
 	x := slices.Clone(r.mjereno[letva])
 	t := r.n - 1
 	r.polazna[letva] = pogreska[t]
@@ -65,6 +90,8 @@ func (r *racun) popuni(letva string, ploha, ostatak, pogreska []float64) {
 	for t := range x {
 		if math.IsNaN(x[t]) && !math.IsNaN(ploha[t]) {
 			x[t] = ploha[t] + ostatak[t]
+		} else if math.IsNaN(x[t]) && z != nil {
+			x[t] = z.vrijednost[t]
 		}
 	}
 	if math.IsNaN(x[t]) {
