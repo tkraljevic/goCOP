@@ -73,7 +73,12 @@ func TestNacrtSDrugogCvoraNeVracaOvjerenAktUNacrt(t *testing.T) {
 			if _, _, err := laptop.akti.Ovjeri(ctx, laptop.ovlasti, laptop.rukovod, a.ID, potvrdaPrimatelja); err == nil {
 				t.Error("ovjeren akt ovjeren je ponovno")
 			}
-			if sljedeci, _ := laptop.ovjeri(t, models.AktPrekid, models.PhasePrep, time.Now().Add(-30*time.Minute)); sljedeci.Broj != 2 {
+			sljedeci, _ := laptop.ovjeri(t, models.AktPrekid, models.PhasePrep, time.Now().Add(-30*time.Minute))
+			ocekivan := 2
+			if sljedeci.Godina != ovjeren.Godina {
+				ocekivan = 1 // prvi sat nove godine: brojevi kreću iznova
+			}
+			if sljedeci.Broj != ocekivan {
 				t.Errorf("sljedeći broj na laptopu: %s", sljedeci.Oznaka())
 			}
 		})
