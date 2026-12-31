@@ -9,9 +9,13 @@
 <div class="prog-str-glava">
   <div>
     <h1>Model · {{.Vodotok.Ime}}</h1>
-    <p class="prog-str-podnaslov">Dok se model ne primijeni, prognoza se ne mijenja.{{if not .SmijeUrediti}} {{.ZastoNe}}{{end}}</p>
+    <p class="prog-str-podnaslov">Dok se model ne primijeni, prognoza se ne mijenja.{{if and (not .SmijeUrediti) (not .RacuniNeprocitani)}} {{.ZastoNe}}{{end}}</p>
   </div>
 </div>
+
+{{if .RacuniNeprocitani}}
+<div class="alert alert-error" role="alert">Računi prognoze trenutačno se ne daju pročitati. Spremanje je isključeno da se postojeći račun ne prepiše. Pokušaj ponovno.</div>
+{{end}}
 
 <div class="mod-mreza ima-odabran">
 <section class="letva-ploca prog-ploca" aria-labelledby="rac-letve-naslov">
@@ -20,7 +24,7 @@
   <ul class="mod-popis">
     {{range .Letve}}<li><a href="{{.URL}}" class="mod-vodotok rac-letva"{{if .Odabrana}} aria-current="true"{{end}}>
       <span class="rac-letva-tekst"><span>{{.Ime}}</span>{{if .Opis}}<span class="reg-card-sub">{{.Opis}}</span>{{end}}</span>
-      <span class="rac-cip{{with .Stanje.Klasa}} {{.}}{{end}}">{{.Stanje.Natpis}}</span></a></li>
+      {{if .Stanje.Natpis}}<span class="rac-cip{{with .Stanje.Klasa}} {{.}}{{end}}">{{.Stanje.Natpis}}</span>{{end}}</a></li>
     {{end}}
   </ul>
   <p class="mod-podnozje">Letva glavnog lanca smije biti ulaz, ali se ne računa ovdje.</p>
@@ -33,7 +37,7 @@
       <h2 id="rac-obrazac-naslov">{{.Ime}}</h2>
       <p class="reg-card-sub">{{$.Vodotok.Ime}}{{if .Kad}} · nacrt spremljen {{.Kad}}{{if .Tko}}, {{.Tko}}{{end}}{{end}}</p>
     </div>
-    <span class="rac-cip{{with .Stanje.Klasa}} {{.}}{{end}}">{{.Stanje.Natpis}}</span>
+    {{if .Stanje.Natpis}}<span class="rac-cip{{with .Stanje.Klasa}} {{.}}{{end}}">{{.Stanje.Natpis}}</span>{{end}}
   </div>
   {{if .Zakljucano}}
   <p>{{.Zakljucano}}</p>

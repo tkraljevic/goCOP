@@ -313,30 +313,30 @@ func (c *CitacPrognoza) Namjesteno() (map[string][]prognoza.Pojas, map[prognoza.
 	return pojasi, promasaji, err
 }
 
-// ZapisiModela su zapisi modela po letvi (model_letve); nil kad baze nema ili
-// se ne čita. Pokvaren redak se izostavlja.
-func (c *CitacPrognoza) ZapisiModela() map[string]prognoza.ZapisLetve {
+// ZapisiModela su zapisi modela po letvi (model_letve); nil, nil kad baze
+// nema, a greška kad se baza ne da pročitati. Pokvaren redak se izostavlja.
+func (c *CitacPrognoza) ZapisiModela() (map[string]prognoza.ZapisLetve, error) {
 	if c == nil || c.db == nil {
-		return nil
+		return nil, nil
 	}
 	z, _, err := prognoza.ZapisiLetvi(c.db)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	return z
+	return z, nil
 }
 
-// DnevniNacrti su nacrti dnevnih blokova po letvi; nil kad baze nema ili se ne
-// čita.
-func (c *CitacPrognoza) DnevniNacrti() map[string]prognoza.NacrtDnevnog {
+// DnevniNacrti su nacrti dnevnih blokova po letvi; nil, nil kad baze nema, a
+// greška kad se baza ne da pročitati.
+func (c *CitacPrognoza) DnevniNacrti() (map[string]prognoza.NacrtDnevnog, error) {
 	if c == nil || c.db == nil {
-		return nil
+		return nil, nil
 	}
 	n, err := prognoza.DnevniNacrti(c.db)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	return n
+	return n, nil
 }
 
 // PrethodniGlavni je račun koji je letva glavnog lanca imala prije sadašnjeg
@@ -348,17 +348,17 @@ func (c *CitacPrognoza) PrethodniGlavni(letva string) (prognoza.ZapisLetve, erro
 	return prognoza.PrethodniGlavni(c.db, letva)
 }
 
-// NacrtiModela su nacrti računa po letvi (model_nacrt); nil kad baze nema ili
-// se ne čita.
-func (c *CitacPrognoza) NacrtiModela() map[string]prognoza.NacrtLetve {
+// NacrtiModela su nacrti računa po letvi (model_nacrt); nil, nil kad baze
+// nema, a greška kad se baza ne da pročitati.
+func (c *CitacPrognoza) NacrtiModela() (map[string]prognoza.NacrtLetve, error) {
 	if c == nil || c.db == nil {
-		return nil
+		return nil, nil
 	}
 	n, err := prognoza.Nacrti(c.db)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	return n
+	return n, nil
 }
 
 // Izbor vraća letve koje su u zadanom izdanju računate iz rezerve.

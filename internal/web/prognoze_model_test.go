@@ -211,7 +211,7 @@ func TestDugiPopisVodotoka(t *testing.T) {
 // Stanje modela iz baze prognoza: zapis koji proba još nije mjerila je
 // neprovjeren, a bez baze ili sa zatvorenom bazom zapisa nema.
 func TestStanjaModelaIzBaze(t *testing.T) {
-	if (*CitacPrognoza)(nil).ZapisiModela() != nil {
+	if z, err := (*CitacPrognoza)(nil).ZapisiModela(); z != nil || err != nil {
 		t.Error("bez čitača")
 	}
 	if s := (&PrognozeHandler{}).stanjaModela(); len(s.izdane)+len(s.racun)+len(s.neprovjerene) != 0 {
@@ -244,8 +244,8 @@ func TestStanjaModelaIzBaze(t *testing.T) {
 	if err := c.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if c.ZapisiModela() != nil {
-		t.Error("zatvorena baza prognoza")
+	if z, err := c.ZapisiModela(); z != nil || err == nil {
+		t.Error("zatvorena baza prognoza mora vratiti grešku")
 	}
 }
 

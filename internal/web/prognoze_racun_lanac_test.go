@@ -393,10 +393,10 @@ func TestNacrtDnevnogBlokaNaStranici(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = kc.Close() })
-	if kc.DnevniNacrti() != nil {
-		t.Error("nečitljiva tablica nacrta ne daje nacrte")
+	if n, err := kc.DnevniNacrti(); n != nil || err == nil {
+		t.Errorf("nečitljiva tablica nacrta mora vratiti grešku: %v, %v", n, err)
 	}
-	if (*CitacPrognoza)(nil).DnevniNacrti() != nil || probaBloka(nil) != nil {
+	if n, err := (*CitacPrognoza)(nil).DnevniNacrti(); n != nil || err != nil || probaBloka(nil) != nil {
 		t.Error("bez baze i bez probe nema ni nacrta ni tablice")
 	}
 	if n, ima := (&PrognozeHandler{}).dnevniNacrt("donji-miholjac"); ima || n.Letva != "" || (&PrognozeHandler{}).imaDnevniBlok("donji-miholjac") {

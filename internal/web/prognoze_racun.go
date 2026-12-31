@@ -68,14 +68,15 @@ const (
 )
 
 var (
-	oznakaNacrt     = StanjeModela{"Nacrt", "pozor"}
-	oznakaModel     = StanjeModela{"Model", "dobro"}
-	oznakaULancu    = StanjeModela{"Glavni lanac", ""}
-	oznakaBezRac    = StanjeModela{"Još nema račun", ""}
-	porukaULancu    = "Račun ove letve ugrađen je u program i ovdje se ne mijenja. Druge letve smiju se računati iz nje."
-	porukaNeIzdaje  = "Model se slaže na računalu koje izdaje prognozu. Ovdje se vidi što je složeno."
-	porukaNijeAdmin = "Model mijenja globalni administrator."
-	porukaTudjeOci  = "Model se ne mijenja tuđim očima. Vrati se sebi pa pokušaj ponovno."
+	oznakaNacrt             = StanjeModela{"Nacrt", "pozor"}
+	oznakaModel             = StanjeModela{"Model", "dobro"}
+	oznakaULancu            = StanjeModela{"Glavni lanac", ""}
+	oznakaBezRac            = StanjeModela{"Još nema račun", ""}
+	porukaULancu            = "Račun ove letve ugrađen je u program i ovdje se ne mijenja. Druge letve smiju se računati iz nje."
+	porukaNeIzdaje          = "Model se slaže na računalu koje izdaje prognozu. Ovdje se vidi što je složeno."
+	porukaNijeAdmin         = "Model mijenja globalni administrator."
+	porukaTudjeOci          = "Model se ne mijenja tuđim očima. Vrati se sebi pa pokušaj ponovno."
+	porukaRacuniNeprocitani = "Računi prognoze trenutačno se ne daju pročitati. Pokušaj ponovno."
 )
 
 // LetvaRacuna je redak popisa „Letve redom”.
@@ -219,9 +220,10 @@ type RacunPrognozePageData struct {
 	KisomjeriIzbora []IzborLetve
 	// Dnevni je obrazac dnevnog modela odabrane letve; nil kad letva nije cilj
 	// dnevnog modela Drave i Dunava.
-	Dnevni       *ObrazacDnevnog
-	SmijeUrediti bool
-	ZastoNe      string
+	Dnevni            *ObrazacDnevnog
+	RacuniNeprocitani bool
+	SmijeUrediti      bool
+	ZastoNe           string
 }
 
 // IzborSOdabranim je izbor letvi s onom koja je u polju već odabrana.
@@ -237,9 +239,10 @@ func (d RacunPrognozePageData) IzborZa(odabran string) IzborSOdabranim {
 
 // racuniModela je ono što stranica zna o računima letvi.
 type racuniModela struct {
-	nacrti map[string]prognoza.NacrtLetve
-	zapisi map[string]prognoza.ZapisLetve
-	glavni map[string]bool
+	nacrti      map[string]prognoza.NacrtLetve
+	zapisi      map[string]prognoza.ZapisLetve
+	glavni      map[string]bool
+	neprocitano bool
 }
 
 // SetUrednikModela daje stranici spremanje nacrta i njezin predložak.
@@ -272,24 +275,39 @@ func (h *PrognozeHandler) ShowRacun(w http.ResponseWriter, r *http.Request) {
 	data := RacunPrognozePageData{PrognozePageData: h.zaglavlje(r), Sektor: sektor, Vodotok: vodotok,
 		Natrag: adresaModela(sektor.ID, vodotok.Oznaka)}
 	racuni := h.racuniModela()
+	data.RacuniNeprocitani = racuni.neprocitano
 	odabrana := odabranaLetva(vodotok.Letve, q.Get("letva"))
 	for _, kod := range vodotok.Letve {
 		data.Letve = append(data.Letve, LetvaRacuna{Kod: kod, Ime: imeLetve(postaje, kod), Odabrana: kod == odabrana,
 			URL: adresaRacuna(sektor.ID, vodotok.Oznaka, kod), Stanje: racuni.stanje(kod), Opis: racuni.opis(kod, postaje)})
 	}
 	if odabrana != "" {
-		o := racuni.obrazac(odabrana, imeLetve(postaje, odabrana))
-		o.Proba.imenuj(postaje)
-		data.Obrazac = &o
-		data.Ulazi = izborUlaza(postaje, odabrana, vodotok.Ime)
-		data.SliviIzbora = h.sliviIzbora(r.Context())
-		data.KisomjeriIzbora = h.kisomjeriIzbora(r.Context())
-		data.Dnevni = h.obrazacDnevnog(odabrana, postaje, h.sliviIzbora(r.Context()))
+		h.popuniObrazacRacuna(r, &data, racuni, postaje, odabrana, vodotok.Ime)
 	}
 	data.SmijeUrediti, data.ZastoNe = h.smijeUreditiModel(r)
+	if racuni.neprocitano {
+		data.SmijeUrediti, data.ZastoNe = false, porukaRacuniNeprocitani
+	}
 	if err := h.racunTmpl.ExecuteTemplate(w, "prognoze_racun.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// popuniObrazacRacuna puni odabranu letvu za stranicu „Slaganje računa”; kad se
+// računi ne daju pročitati, zaključava obrazac i ne nudi dnevni model.
+func (h *PrognozeHandler) popuniObrazacRacuna(r *http.Request, data *RacunPrognozePageData, racuni racuniModela,
+	postaje map[string]models.Station, odabrana, vodotok string) {
+	if racuni.neprocitano {
+		data.Obrazac = &ObrazacRacuna{Kod: odabrana, Ime: imeLetve(postaje, odabrana), Zakljucano: porukaRacuniNeprocitani}
+		return
+	}
+	o := racuni.obrazac(odabrana, imeLetve(postaje, odabrana))
+	o.Proba.imenuj(postaje)
+	data.Obrazac = &o
+	data.Ulazi = izborUlaza(postaje, odabrana, vodotok)
+	data.SliviIzbora = h.sliviIzbora(r.Context())
+	data.KisomjeriIzbora = h.kisomjeriIzbora(r.Context())
+	data.Dnevni = h.obrazacDnevnog(odabrana, postaje, data.SliviIzbora)
 }
 
 // SetSlivovi daje stranici popis međuslivova registra, za izbor kiše.
@@ -363,15 +381,39 @@ func imeLetve(postaje map[string]models.Station, kod string) string {
 	return kod
 }
 
+// ucitajNacrtIZapis čita nacrte i zapise modela te greške bilježi u dnevnik.
+func (h *PrognozeHandler) ucitajNacrtIZapis(c *CitacPrognoza, rm *racuniModela) {
+	var err error
+	if rm.nacrti, err = c.NacrtiModela(); err != nil {
+		h.greske.zapisi(time.Now(), "nacrti modela", "prognoze, račun: čitanje nacrta modela: %v", err)
+		rm.neprocitano = true
+	}
+	if rm.zapisi, err = c.ZapisiModela(); err != nil {
+		h.greske.zapisi(time.Now(), "zapisi modela", "prognoze, račun: čitanje zapisa modela: %v", err)
+		rm.neprocitano = true
+	}
+	if _, err = c.DnevniNacrti(); err != nil {
+		h.greske.zapisi(time.Now(), "dnevni nacrti", "prognoze, račun: čitanje dnevnih nacrta: %v", err)
+		rm.neprocitano = true
+	}
+}
+
 // racuniModela čita nacrte, zapise i letve glavnog lanca iz baze prognoza.
+// Kad se baza ne da pročitati, označava neprocitano i bilježi grešku u dnevnik.
 func (h *PrognozeHandler) racuniModela() racuniModela {
 	rm := racuniModela{glavni: map[string]bool{}}
 	if h.citac == nil {
 		return rm
 	}
 	c := h.citac()
-	rm.nacrti, rm.zapisi = c.NacrtiModela(), c.ZapisiModela()
-	pojasi, _, _ := h.ucitajNamjesteno(c)
+	if c == nil {
+		return rm
+	}
+	h.ucitajNacrtIZapis(c, &rm)
+	pojasi, _, neprocitano := h.ucitajNamjesteno(c)
+	if neprocitano {
+		rm.neprocitano = true
+	}
 	for letva := range pojasi {
 		rm.glavni[letva] = true
 	}
@@ -379,7 +421,11 @@ func (h *PrognozeHandler) racuniModela() racuniModela {
 }
 
 // definicija je račun letve koji stranica pokazuje: nacrt, pa primijenjeni model.
+// Kad se baza nije dala pročitati, vraća prazno stanje bez oznake „nema račun”.
 func (rm racuniModela) definicija(kod string) (prognoza.ZapisLetve, StanjeModela) {
+	if rm.neprocitano {
+		return prognoza.ZapisLetve{}, StanjeModela{}
+	}
 	if n, ima := rm.nacrti[kod]; ima {
 		return n.Zapis, oznakaNacrt
 	}
@@ -759,6 +805,19 @@ func (h *PrognozeHandler) smijeUreditiModel(r *http.Request) (bool, string) {
 	return true, ""
 }
 
+// provjeriUredjivanjeRacuna provjerava ovlasti i da se računi modela daju
+// pročitati prije nego što se dopusti spremanje obrasca.
+func (h *PrognozeHandler) provjeriUredjivanjeRacuna(r *http.Request) (racuniModela, string) {
+	if smije, zasto := h.smijeUreditiModel(r); !smije {
+		return racuniModela{}, zasto
+	}
+	rm := h.racuniModela()
+	if rm.neprocitano {
+		return rm, porukaRacuniNeprocitani
+	}
+	return rm, ""
+}
+
 // SpremiRacun sprema ili odbacuje nacrt računa letve (POST /prognoze/model/racun).
 func (h *PrognozeHandler) SpremiRacun(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
@@ -767,11 +826,12 @@ func (h *PrognozeHandler) SpremiRacun(w http.ResponseWriter, r *http.Request) {
 	}
 	letva := strings.TrimSpace(r.PostForm.Get("letva"))
 	natrag := adresaRacuna(r.PostForm.Get("sektor"), r.PostForm.Get("vodotok"), letva)
-	if smije, zasto := h.smijeUreditiModel(r); !smije {
+	rm, zasto := h.provjeriUredjivanjeRacuna(r)
+	if zasto != "" {
 		redirectWith(w, r, natrag, "error", zasto)
 		return
 	}
-	poruka, err := h.izvrsiRadnjuRacuna(r, letva)
+	poruka, err := h.izvrsiRadnjuRacuna(r, letva, rm)
 	if err != nil {
 		redirectWith(w, r, natrag, "error", velikoPrvo(err.Error())+".")
 		return
@@ -820,7 +880,7 @@ func (h *PrognozeHandler) pokreniPosaoNacrta(w http.ResponseWriter, r *http.Requ
 
 // izvrsiRadnjuRacuna odbaci nacrt ili ga složi iz obrasca i spremi; vraća poruku
 // o uspjehu.
-func (h *PrognozeHandler) izvrsiRadnjuRacuna(r *http.Request, letva string) (string, error) {
+func (h *PrognozeHandler) izvrsiRadnjuRacuna(r *http.Request, letva string, rm racuniModela) (string, error) {
 	ime := imeLetve(h.postaje(r.Context()), letva)
 	u, _ := r.Context().Value(contextKeyUser).(*models.User)
 	tko := ""
@@ -843,7 +903,7 @@ func (h *PrognozeHandler) izvrsiRadnjuRacuna(r *http.Request, letva string) (str
 	case "ukloni":
 		return "Model letve " + ime + " je uklonjen. Od sljedećeg računa prognoze letva radi kao prije njega.", h.urednik.UkloniModel(letva)
 	}
-	return h.spremiNacrtIzObrasca(r, letva, ime, tko)
+	return h.spremiNacrtIzObrasca(r, letva, ime, tko, rm)
 }
 
 // ErrIzdanjeNijeZaRazmjenu javlja da je model primijenjen i prognoza
@@ -881,8 +941,8 @@ func (h *PrognozeHandler) prethodniUNacrt(letva, tko string) error {
 }
 
 // spremiNacrtIzObrasca složi nacrt iz polja obrasca i spremi ga.
-func (h *PrognozeHandler) spremiNacrtIzObrasca(r *http.Request, letva, ime, tko string) (string, error) {
-	stari, _ := h.racuniModela().definicija(letva)
+func (h *PrognozeHandler) spremiNacrtIzObrasca(r *http.Request, letva, ime, tko string, rm racuniModela) (string, error) {
+	stari, _ := rm.definicija(letva)
 	z, err := zapisIzObrasca(r.PostForm, letva, stari)
 	if err != nil {
 		return "", err

@@ -95,13 +95,15 @@ type ModelPrognozePageData struct {
 	Odabran   *VodotokModela
 	Letve     []LetvaModela
 	// Racuni je adresa stranice na kojoj se letvama odabranog vodotoka slaže račun
-	Racuni string
+	Racuni            string
+	RacuniNeprocitani bool
 }
 
 // stanjaModela je ono što stranica zna o računima: letve iz zadnjeg izdanja,
 // letve s računom (glavni lanac i zapisi) i zapisi koje proba još nije mjerila.
 type stanjaModela struct {
 	izdane, racun, neprovjerene map[string]bool
+	neprocitano                 bool
 }
 
 // ShowModel je stranica „Model prognoze” (/prognoze/model?sektor=&vodotok=).
@@ -113,7 +115,9 @@ func (h *PrognozeHandler) ShowModel(w http.ResponseWriter, r *http.Request) {
 	data := ModelPrognozePageData{PrognozePageData: h.zaglavlje(r)}
 	postaje := h.postaje(r.Context())
 	skupine := h.skupineModela(r, postaje)
-	h.odaberiModel(r, &data, skupine, h.stanjaModela())
+	st := h.stanjaModela()
+	data.RacuniNeprocitani = st.neprocitano
+	h.odaberiModel(r, &data, skupine, st)
 	if data.Odabran != nil {
 		data.Letve = h.letveModela(r.Context(), data.Odabran.Letve, postaje, time.Now())
 		data.Racuni = adresaRacuna(data.Sektor.ID, data.Odabran.Oznaka, "")
@@ -179,37 +183,78 @@ func usporediNaVodi(a, b models.Station) int {
 	return strings.Compare(a.Name, b.Name)
 }
 
+// ucitajStanjaIzdanja čita letve zadnjeg izdanja; pri grešci čitanja bilježi
+// uzrok u dnevnik programa i označava neprocitano.
+func (h *PrognozeHandler) ucitajStanjaIzdanja(c *CitacPrognoza, s *stanjaModela) {
+	izdano, letve, err := c.Pregled()
+	if err != nil {
+		h.greske.zapisi(time.Now(), "model izdanje", "prognoze, model: čitanje izdanja: %v", err)
+		s.neprocitano = true
+		return
+	}
+	if izdano.IsZero() {
+		return
+	}
+	for _, l := range letve {
+		s.izdane[l.Letva] = true
+	}
+}
+
+// zapisNeprovjeren javlja da zapis modela nema izmjerene promašaje probe;
+// dnevni model i letva glavnog lanca nemaju brojeve u zapisu, a bez probe se
+// ne daju primijeniti.
+func zapisNeprovjeren(letva string, z prognoza.ZapisLetve) bool {
+	return len(z.Brojevi.Promasaji) == 0 && z.Metoda != prognoza.MetodaDnevni && !prognoza.GlavnaLetva(letva)
+}
+
+// ucitajStanjaRacuna čita namješteni lanac i zapise modela; pri grešci čitanja
+// bilježi uzrok u dnevnik programa i označava neprocitano.
+func (h *PrognozeHandler) ucitajStanjaRacuna(c *CitacPrognoza, s *stanjaModela) {
+	pojasi, _, neprocitano := h.ucitajNamjesteno(c)
+	if neprocitano {
+		s.neprocitano = true
+	}
+	for letva := range pojasi {
+		s.racun[letva] = true
+	}
+	zapisi, err := c.ZapisiModela()
+	if err != nil {
+		h.greske.zapisi(time.Now(), "model zapisi", "prognoze, model: čitanje zapisa modela: %v", err)
+		s.neprocitano = true
+		return
+	}
+	for letva, z := range zapisi {
+		s.racun[letva] = true
+		if zapisNeprovjeren(letva, z) {
+			s.neprovjerene[letva] = true
+		}
+	}
+}
+
 // stanjaModela čita bazu prognoza: što je u zadnjem izdanju, što ima račun i
-// koji zapis proba još nije mjerila.
+// koji zapis proba još nije mjerila. Kad se baza ne da pročitati, označava
+// neprocitano i bilježi grešku u dnevnik programa.
 func (h *PrognozeHandler) stanjaModela() stanjaModela {
 	s := stanjaModela{izdane: map[string]bool{}, racun: map[string]bool{}, neprovjerene: map[string]bool{}}
 	if h.citac == nil {
 		return s
 	}
 	c := h.citac()
-	_, letve := h.zadnjeIzdanje()
-	for _, l := range letve {
-		s.izdane[l.Letva] = true
+	if c == nil {
+		return s
 	}
-	pojasi, _, _ := h.ucitajNamjesteno(c)
-	for letva := range pojasi {
-		s.racun[letva] = true
-	}
-	for letva, z := range c.ZapisiModela() {
-		s.racun[letva] = true
-		// dnevni model i letva glavnog lanca nemaju brojeve u zapisu, a bez
-		// probe se ne daju primijeniti
-		if len(z.Brojevi.Promasaji) == 0 && z.Metoda != prognoza.MetodaDnevni && !prognoza.GlavnaLetva(letva) {
-			s.neprovjerene[letva] = true
-		}
-	}
+	h.ucitajStanjaIzdanja(c, &s)
+	h.ucitajStanjaRacuna(c, &s)
 	return s
 }
 
 // stanje vodotoka po njegovim letvama: radi ako je ijedna u izdanju, stoji ako
 // ima račun a nije u izdanju, a račun nije provjeren dok proba nije mjerila
-// zapis ijedne letve u izdanju.
+// zapis ijedne letve u izdanju. Kad se baza ne da pročitati, nema oznake.
 func (s stanjaModela) stanje(letve []string) StanjeModela {
+	if s.neprocitano {
+		return StanjeModela{}
+	}
 	ima := func(m map[string]bool) bool { return slices.ContainsFunc(letve, func(l string) bool { return m[l] }) }
 	switch {
 	case slices.ContainsFunc(letve, func(l string) bool { return s.izdane[l] && s.neprovjerene[l] }):

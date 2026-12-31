@@ -13,6 +13,10 @@
   </div>
 </div>
 
+{{if .RacuniNeprocitani}}
+<div class="alert alert-error" role="alert">Računi prognoze trenutačno se ne daju pročitati. Pokušaj ponovno.</div>
+{{end}}
+
 {{if .Sektori}}
 <div class="prog-cipovi prog-sektori">
   {{range .Sektori}}<a href="{{.URL}}" class="uzd-cip prog-cip"{{if .Odabran}} aria-current="true"{{end}}>{{.Naziv}}</a>
@@ -52,7 +56,7 @@
       <h2 id="mod-odabran-naslov">{{.Ime}}</h2>
       <p class="reg-card-sub">{{if $.Sektor.Ostale}}{{$.Sektor.Ime}}{{else}}Sektor {{$.Sektor.ID}}{{end}} · {{len .Letve}} {{uzBroj (len .Letve) "letva" "letve" "letvi"}}</p>
     </div>
-    <span class="rac-cip{{with .Stanje.Klasa}} {{.}}{{end}}">{{.Stanje.Natpis}}</span>
+    {{if .Stanje.Natpis}}<span class="rac-cip{{with .Stanje.Klasa}} {{.}}{{end}}">{{.Stanje.Natpis}}</span>{{end}}
   </div>
   <h3 class="mod-podnaslov">Što letvama fali</h3>
   <p>Model uči iz satnih vodostaja u arhivi. Letva treba barem 1.000 sati, a svaka razina vode 500. Što fali, dopuni
@@ -85,5 +89,5 @@
 {{end}}
 
 {{define "mod-vodotok"}}<li><a href="{{.URL}}" class="mod-vodotok"{{if .Odabran}} aria-current="true"{{end}}>
-  <span>{{.Ime}}</span><span class="rac-cip{{with .Stanje.Klasa}} {{.}}{{end}}">{{.Stanje.Natpis}}</span></a></li>
+  <span>{{.Ime}}</span>{{if .Stanje.Natpis}}<span class="rac-cip{{with .Stanje.Klasa}} {{.}}{{end}}">{{.Stanje.Natpis}}</span>{{end}}</a></li>
 {{end}}
