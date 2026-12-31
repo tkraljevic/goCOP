@@ -603,6 +603,59 @@ function pratiProgramskiDatum(f) {
   });
 }
 
+// Obrazac s data-zadrzi-upisano u kojem je osoba nešto promijenila, a poslan
+// je drugi obrazac iste stranice, pamti se zasebno (NEPOSLANO), da tekst ne
+// nestane kad se stranica ponovno otvori. On nije poslan: uz njega ne piše
+// ništa o slanju i ne šalje se sam.
+const NEPOSLANO = "neposlano:";
+
+// kljuceviNeposlanih su obrasci stranice uz ključ pod kojim se pamte kad nisu
+// poslani: ključ upisanog i redni broj među obrascima istog ključa, jer isti
+// ključ imaju i dva obrasca iste adrese
+function kljuceviNeposlanih() {
+  const koliko = {};
+  return Array.from(document.querySelectorAll("form[data-zadrzi-upisano]")).map((g) => {
+    const k = kljucUpisanog(g);
+    koliko[k] = (koliko[k] || 0) + 1;
+    return [g, NEPOSLANO + k + "#" + koliko[k]];
+  });
+}
+
+// zapamtiNeposlano pri slanju obrasca f zapamti vidljiva polja ostalih obrazaca
+// stranice u kojima je nešto promijenjeno, a netaknute i sam f zaboravi. Obrazac
+// u koji je vratiPoslano vratio već poslano, a osoba ga nije mijenjala, nije
+// neposlan. Lozinka i datoteka se ne pamte (poljaZaPamcenje).
+function zapamtiNeposlano(f, osoba) {
+  const poslano = (window.history.state || {}).poslano;
+  const vecPoslan = (k) => Boolean(poslano && !poslano.mijenjano && k.startsWith(NEPOSLANO + poslano.kljuc + "#"));
+  kljuceviNeposlanih().forEach(([g, k]) => {
+    const vidljiva = poljaZaPamcenje(g).filter((x) => x.p.type !== "hidden");
+    if (g === f || vecPoslan(k) || vidljiva.every((x) => istaVrijednost(x.p[x.vrijednost], saStranice(x)))) {
+      spremisteUpisanog((s) => s.removeItem(k));
+      return;
+    }
+    const polja = {};
+    vidljiva.forEach((x) => { polja[x.ime] = x.p[x.vrijednost]; });
+    spremisteUpisanog((s) => s.setItem(k, JSON.stringify({ osoba, polja })));
+  });
+}
+
+// vratiNeposlano vrati u obrasce stranice ono što je u njima upisano, a nije
+// poslano. Ostaje dok se obrazac ne pošalje ili osoba ne otvori stranicu s
+// drugim obrascima; tuđe se briše, a stranica bez obrazaca (npr. prijava) ga ne dira.
+function vratiNeposlano(osoba) {
+  const parovi = kljuceviNeposlanih(), naStranici = new Set(parovi.map(([, k]) => k));
+  const procitaj = (k) => spremisteUpisanog((s) => JSON.parse(s.getItem(k)));
+  parovi.forEach(([g, k]) => {
+    const neposlano = procitaj(k);
+    if (neposlano && neposlano.osoba === osoba) vratiUpisano(g, neposlano);
+  });
+  (spremisteUpisanog((s) => Object.keys(s).filter((k) => k.startsWith(NEPOSLANO))) || []).forEach((k) => {
+    const neposlano = procitaj(k);
+    if (!neposlano || osoba && neposlano.osoba !== osoba || parovi.length && !naStranici.has(k)) spremisteUpisanog((s) => s.removeItem(k));
+  });
+}
+
 function initZadrziUpisano() {
   const upit = new URLSearchParams(window.location.search);
   // djelomicno: akt je dijelu primatelja već poslan, pa se isti izbor ne nudi ponovno
@@ -632,6 +685,7 @@ function initZadrziUpisano() {
       const slanje = novaOznakaSlanja();
       zapamtiPoslano(f, kljuc, osoba, slanje);
       if (zapamtiUpisano(f, kljuc, osoba, Boolean(e.submitter && e.submitter.name === "proba"), slanje)) oznaciSlanje(f, e.submitter, slanje);
+      zapamtiNeposlano(f, osoba);
     });
     // Natrag zna vratiti stranicu iz predmemorije, s tekstom, ali bez ovih provjera
     window.addEventListener("pageshow", (e) => {
@@ -641,6 +695,7 @@ function initZadrziUpisano() {
       else if (e.persisted) vratiPoslano(f, kljuc, osoba, poslano);
     });
   });
+  vratiNeposlano(osoba);
   // što je ostalo pripada drugom obrascu: spremljen je, pa se zaboravlja, osim
   // onoga kojem je prijava istekla prije spremanja (prijava.js) i onoga na čije
   // slanje program nije odgovorio

@@ -651,6 +651,85 @@ function pokreni() {
     jednako("druga osoba ne vidi ništa", otvori("/", "ana", []).length, 0);
     jednako("i upisano je obrisano", spremljeno.size, 0);
   });
+  proba("drugi obrazac na stranici", "", () => {
+    const zadatak = () => {
+      const p = { tekst: polje("tekst", ""), lozinka: polje("lozinka", "", { type: "password" }), slika: polje("slika", "", { type: "file", parentElement: { before() {} } }) };
+      return { p, f: obrazac("/vodocuvar/zadatak", Object.values(p)) };
+    };
+    const stranica = "/prijave/a/uredi";
+    const posalji = (odgovara, uredi) => {
+      spremljeno.clear();
+      kolacici.clear();
+      program = odgovara;
+      const n = nacrt("a"), z = zadatak(), z2 = zadatak();
+      otvori(stranica, "pero", [n.f, z.f, z2.f]);
+      // upis tipkovnicom bez izlaska iz polja, pa odmah slanje prvoga
+      z.p.tekst.value = "obiđi nasip";
+      z.p.lozinka.value = "tajna2";
+      z.p.slika.files = [1];
+      if (uredi) uredi(z, z2);
+      upisi(n);
+    };
+    const ponovno = (put, osoba, natrag) => {
+      const n = nacrt("a"), z = zadatak(), z2 = zadatak();
+      return { n, z, z2, vrh: otvori(put || stranica, osoba || "pero", [n.f, z.f, z2.f], natrag) };
+    };
+    const kljucevi = (pocetak) => [...spremljeno.keys()].filter((k) => k.startsWith(pocetak)).length;
+    posalji("0");
+    jednako("lozinka drugog obrasca se ne pamti", /tajna2/.test([...spremljeno.values()].join()), false);
+    let s = ponovno(stranica + "?error=x");
+    jednako("uz grešku vrati se i drugi obrazac", [stanje(s.n), s.z.p.tekst.value, s.z.p.lozinka.value, s.z2.p.tekst.value], [PUNO, "obiđi nasip", "", ""]);
+    jednako("za drugi ne piše ništa o slanju", [s.vrh.length, s.vrh.some((e) => /potvrdio|odjavio/.test(typeof e === "string" ? e : (e.dijelovi || []).join(" ")))], [2, false]);
+    jednako("drugi nije poslan", kljucevi("upisano:/vodocuvar/zadatak"), 0);
+    posalji("1");
+    s = ponovno();
+    jednako("uz uspjelo slanje drugi ostaje, bez poruke", [stanje(s.n), s.z.p.tekst.value, s.vrh.length], [PRAZNO, "obiđi nasip", 0]);
+    jednako("ostaje i kad se stranica učita ponovno", ponovno().z.p.tekst.value, "obiđi nasip");
+    jednako("i na Natrag", ponovno(stranica, "pero", window.history.state).z.p.tekst.value, "obiđi nasip");
+    s = ponovno();
+    program = "1";
+    s.z.f.posalji();
+    jednako("kad se pošalje i drugi, više se ne vraća kao neposlan", [ponovno().z.p.tekst.value, kljucevi("neposlano:")], ["", 0]);
+    posalji("1");
+    otvori("/", "pero", []);
+    jednako("stranica bez obrazaca ga ne dira", ponovno().z.p.tekst.value, "obiđi nasip");
+    otvori("/prijave/b/uredi", "pero", [nacrt("b").f]);
+    jednako("odlazak na drugi obrazac ga zaboravi", [ponovno().z.p.tekst.value, kljucevi("neposlano:")], ["", 0]);
+    posalji("1");
+    jednako("druga osoba ga ne vidi, a brisan je", [ponovno(stranica, "ana").z.p.tekst.value, kljucevi("neposlano:")], ["", 0]);
+    posalji("2");
+    PRIJAVA();
+    s = ponovno();
+    jednako("poslije isteka prijave vrate se oba, a poruka je samo za poslani", [stanje(s.n), s.z.p.tekst.value, s.vrh.length, /odjavio/.test(s.vrh[0].dijelovi[0])], [PUNO, "obiđi nasip", 1, true]);
+    posalji("0", (z, z2) => { z.p.tekst.value = ""; z2.p.tekst.value = "drugi zadatak"; });
+    s = ponovno(stranica + "?error=x");
+    jednako("dva obrasca iste adrese imaju svaki svoje", [s.z.p.tekst.value, s.z2.p.tekst.value], ["", "drugi zadatak"]);
+    posalji("1", (z) => { z.p.tekst.value = ""; });
+    jednako("netaknut obrazac se ne pamti", kljucevi("neposlano:"), 0);
+    spremljeno.clear();
+    program = "0";
+    const uzak = nacrt("a"), sirok = nacrt("a"), z = zadatak();
+    otvori(stranica, "pero", [uzak.f, sirok.f, z.f]);
+    z.p.tekst.value = "obiđi nasip";
+    upisi(uzak);
+    const uzak2 = nacrt("a"), sirok2 = nacrt("a"), z3 = zadatak();
+    otvori(stranica + "?error=x", "pero", [uzak2.f, sirok2.f, z3.f]);
+    jednako("isti obrazac dvaput: poslani se vrati u oba, a drugi obrazac u sebe", [stanje(uzak2), stanje(sirok2), z3.p.tekst.value], [PUNO, PUNO, "obiđi nasip"]);
+    spremljeno.clear();
+    program = "1";
+    const ocitanje = () => {
+      const p = { oznaka: polje("oznaka_obrasca", "x", { type: "hidden", atributi: { "data-zadrzi": "" } }), razina: polje("level_cm", "", { defaultValue: "" }) };
+      return { p, f: obrazac("/readings/create", Object.values(p)) };
+    };
+    const o = ocitanje();
+    otvori("/readings/new", "pero", [o.f]);
+    o.p.razina.value = "120";
+    o.f.posalji();
+    const o2 = ocitanje(), n2 = nacrt("a");
+    otvori("/readings/new", "pero", [o2.f, n2.f], window.history.state);
+    upisi(n2);
+    jednako("već poslano što je vraćeno na Natrag nije neposlano", [o2.p.razina.value, kljucevi("neposlano:")], ["120", 0]);
+  });
   console.log(greske.length ? greske.join("\n") : "sve u redu");
 }
 setTimeout(pokreni);
