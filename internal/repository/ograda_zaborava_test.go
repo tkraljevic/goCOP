@@ -289,3 +289,111 @@ func TestPresijeciZaboravGreske(t *testing.T) {
 		}
 	}
 }
+
+// Kad na drugom računalu osoba bez bilješke promijeni vodostaj preuzetog
+// očitanja koje je ovo računalo već zaboravilo u arhivu, razmjenom stigne
+// trag u odbacena_ocitanja s upisanim brojem; pri čitanju iz arhive vidi se
+// taj upisani vodostaj, sat bez izmjene ostaje iz arhive, a nakon vraćanja
+// traga (vraceno = 1) ponovno se vidi broj iz arhive.
+func TestRukomIspravljenStariVodostajVidiSeIzTraga(t *testing.T) {
+	ctx := context.Background()
+	repo, _ := bazaSJavnim(t)
+	if err := repo.ZapamtiZaboravljeno(ctx, ZaboravljenoRazdoblje{StationID: letvaJavna, Origin: podrijetloJ,
+		Od: satJavni(1, 0), Do: satJavni(3, 0)}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulacija izmjene bez bilješke stigle razmjenom s drugog računala:
+	// verzija očitanja bez traga čovjeka ograda odbija, a trag u odbacena_ocitanja prima.
+	idOc := db.StableID("reading", letvaJavna+"|"+podrijetloJ+":"+satJavni(2, 6).Format(time.RFC3339))
+	noviCm := 165
+	rdV := verzijaOcitanja(t, models.ReadingSourceImport, podrijetloJ, satJavni(2, 6))
+	if KeepVersion(rdV) {
+		t.Fatal("očitanje bez bilješke u zaboravljenom razdoblju ograda mora odbiti")
+	}
+
+	stari := 130.0
+	sirovo := 130
+	trag := models.OdbacenaVrijednost{
+		Letva:      models.Reading{StationID: letvaJavna}.GaugeKey(),
+		Kad:        satJavni(2, 6),
+		Polje:      models.PoljeIspravakVodostaja,
+		Opis:       "130 cm → 165 cm",
+		Izvor:      podrijetloJ,
+		Vrijednost: &stari,
+		Ocitanje:   idOc.String(),
+		SirovoCm:   &sirovo,
+		Upisano:    &models.UpisaniVodostaj{Cm: &noviCm},
+	}
+	trag.ID = idOdbacene(trag)
+	trag.Zabiljezeno = satJavni(4, 0)
+	payload, err := json.Marshal(trag)
+	if err != nil {
+		t.Fatal(err)
+	}
+	primljeni := []ledger.Version{{
+		VersionID: uuid.Must(uuid.NewV7()).String(),
+		NodeID:    "drugo",
+		Channel:   "station:" + letvaJavna + ":2026-03",
+		Entity:    EntityOdbacena,
+		EntityID:  trag.ID,
+		Payload:   payload,
+		CreatedAt: satJavni(4, 0),
+	}}
+	if !KeepVersion(primljeni[0]) {
+		t.Fatal("trag u odbacena_ocitanja mora proći ogradu")
+	}
+	if _, err := repo.rec.Apply(ctx, primljeni); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyVersions(ctx, repo.db, repo.rec, primljeni); err != nil {
+		t.Fatal(err)
+	}
+
+	sva, err := repo.JavnaIzArhive(ctx, letvaJavna, satJavni(1, 0), satJavni(3, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	poSatu := map[int64]models.Reading{}
+	for _, rd := range sva {
+		poSatu[rd.MeasuredAt.Unix()] = rd
+	}
+	// Sat 2. 3. u 6 h mora nositi ručno upisani broj 165 bez sirove vrijednosti uređaja.
+	izm := poSatu[satJavni(2, 6).Unix()]
+	if izm.LevelCm == nil || *izm.LevelCm != 165 || izm.SirovoCm != nil {
+		t.Errorf("ispravljeni sat: level=%v sirovo=%v; želim 165 i nil", izm.LevelCm, izm.SirovoCm)
+	}
+	// Sat 1. 3. u 6 h (bez traga izmjene) ostaje nepromijenjen iz arhive (120).
+	neizm := poSatu[satJavni(1, 6).Unix()]
+	if neizm.LevelCm == nil || *neizm.LevelCm != 120 {
+		t.Errorf("neizmijenjeni sat: level=%v; želim 120", neizm.LevelCm)
+	}
+
+	// Kad se trag označi vraćenim (vraceno = 1), ponovno vrijedi vrijednost iz arhive (130).
+	if _, err := repo.db.Exec(`UPDATE odbacena_ocitanja SET vraceno = 1 WHERE id = ?`, trag.ID); err != nil {
+		t.Fatal(err)
+	}
+	sva, err = repo.JavnaIzArhive(ctx, letvaJavna, satJavni(1, 0), satJavni(3, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rd := range sva {
+		if rd.MeasuredAt.Equal(satJavni(2, 6)) && (rd.LevelCm == nil || *rd.LevelCm != 130) {
+			t.Errorf("nakon vraćanja traga: level=%v; želim 130", rd.LevelCm)
+		}
+	}
+
+	// Greška čitanja (nečitljiv redak i nestala tablica) ne smije se prešutjeti.
+	if _, err := repo.db.Exec(`UPDATE odbacena_ocitanja SET vraceno = 0, kad = '2026-03-02 nije vrijeme' WHERE id = ?`, trag.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.upisaniVodostaji(ctx, letvaJavna, podrijetloJ, satJavni(1, 0), satJavni(3, 0)); err == nil {
+		t.Error("očekivana greška za nečitljiv datum u odbacena_ocitanja")
+	}
+	if _, err := repo.db.Exec(`DROP TABLE odbacena_ocitanja`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.JavnaIzArhive(ctx, letvaJavna, satJavni(1, 0), satJavni(3, 0)); err == nil {
+		t.Error("očekivana greška kad se odbacena_ocitanja ne da pročitati")
+	}
+}

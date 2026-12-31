@@ -217,11 +217,53 @@ func (r *ReadingRepository) javnaRazdoblja(ctx context.Context, arh *ArhivaRepos
 	if err != nil {
 		return nil, err
 	}
+	upisani, err := r.upisaniVodostaji(ctx, z.StationID, z.Origin, pocetak, kraj)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]models.Reading, 0, len(vrijednosti))
 	for _, v := range vrijednosti {
-		out = append(out, javnoIzArhive(z.StationID, z.Origin, v))
+		out = append(out, primijeniUpisano(javnoIzArhive(z.StationID, z.Origin, v), upisani))
 	}
 	return out, nil
+}
+
+// upisaniVodostaji čita iz traga u odbacena_ocitanja ručno upisane vodostaje
+// letve i podrijetla u [od, do), po trenutku (UTC, unix). Trag koji je vraćen
+// (vraceno = 1) ili ne nosi upisani broj ne mijenja vrijednost iz arhive.
+func (r *ReadingRepository) upisaniVodostaji(ctx context.Context, stationID, origin string, od, do time.Time) (map[int64]*models.UpisaniVodostaj, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT t.kad, `+upisanoUTragu+`
+		FROM odbacena_ocitanja t
+		WHERE t.letva = ? AND t.polje = ? AND t.izvor = ? AND t.vraceno = 0
+			AND t.kad >= ? AND t.kad < ?`,
+		EntityOdbacena, models.Reading{StationID: stationID}.GaugeKey(),
+		models.PoljeIspravakVodostaja, origin, od.UTC(), do.UTC())
+	out := map[int64]*models.UpisaniVodostaj{}
+	err = zaRedove(rows, err, func() error {
+		var kad time.Time
+		var sadrzaj []byte
+		if err := rows.Scan(&kad, &sadrzaj); err != nil {
+			return err
+		}
+		upis, err := procitajUpisano(sadrzaj)
+		if upis != nil {
+			out[kad.UTC().Unix()] = upis
+		}
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("upisani vodostaji iz traga: %w", err)
+	}
+	return out, nil
+}
+
+// primijeniUpisano zamjenjuje arhivski vodostaj brojem koji je osoba upisala
+// preko preuzetog očitanja kad za taj sat postoji nevraćen trag izmjene.
+func primijeniUpisano(rd models.Reading, upisani map[int64]*models.UpisaniVodostaj) models.Reading {
+	if upis, ima := upisani[rd.MeasuredAt.Unix()]; ima {
+		rd.LevelCm, rd.SirovoCm = upis.Cm, nil
+	}
+	return rd
 }
 
 // odrezi vraća dio razdoblja [Od, Do) unutar popisa [od, do]; prazno vrijeme
