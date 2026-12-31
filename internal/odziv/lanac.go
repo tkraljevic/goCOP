@@ -86,7 +86,7 @@ type racun struct {
 	m       *Model
 	n       int                  // sati u nizovima; izdanje je zadnji
 	sat     int                  // sat izdanja od 1970.
-	mjereno map[string][]float64 // kako je izmjereno
+	mjereno map[string][]float64 // kako je izmjereno; nula koja znači rupu je NaN
 	niz     map[string][]float64 // s popunjenim rupama
 	zadnja  map[string]int       // mjesto zadnje vrijednosti u nizu, −1 kad je nema
 	polazna map[string]float64   // očekivana pogreška vrijednosti u satu izdanja
@@ -101,13 +101,13 @@ type racun struct {
 }
 
 func (m *Model) noviRacun(u Ulaz) (*racun, error) {
-	r := &racun{m: m, n: -1, sat: u.Sat, mjereno: u.Nizovi, niz: map[string][]float64{}, zadnja: map[string]int{},
+	r := &racun{m: m, n: -1, sat: u.Sat, mjereno: map[string][]float64{}, niz: map[string][]float64{}, zadnja: map[string]int{},
 		polazna: map[string]float64{}, stanja: map[string]pracenje{}, krivulje: u.Krivulje, kisa: map[string][]float64{}, putanje: map[string][]float64{}, tla: map[string]zaliha{}, slabo: map[string]string{}, uzVrh: map[string]string{}}
 	if r.krivulje == nil {
 		r.krivulje = bezKrivulja{}
 	}
 	for _, ime := range m.treba {
-		if err := r.uzmiNiz(ime); err != nil {
+		if err := r.uzmiNiz(u, ime); err != nil {
 			return nil, err
 		}
 		if m.nizovi[ime].Mjera != MjeraKisa {
@@ -127,8 +127,8 @@ func (m *Model) noviRacun(u Ulaz) (*racun, error) {
 	return r, nil
 }
 
-func (r *racun) uzmiNiz(ime string) error {
-	y, ima := r.mjereno[ime]
+func (r *racun) uzmiNiz(u Ulaz, ime string) error {
+	y, ima := u.Nizovi[ime]
 	if !ima {
 		return fmt.Errorf("u ulazu nema niza %s", ime)
 	}
@@ -150,7 +150,7 @@ func (r *racun) uzmiNiz(ime string) error {
 	} else {
 		r.niz[ime] = premosti(y, n.PremostiSat)
 	}
-	r.zadnja[ime] = zadnjeMjerenje(y)
+	r.mjereno[ime], r.zadnja[ime] = y, zadnjeMjerenje(y)
 	return nil
 }
 

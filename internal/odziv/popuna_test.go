@@ -161,3 +161,25 @@ func TestRezervniVrh(t *testing.T) {
 		t.Errorf("bez kiše srednja ima %d sati, razlog %q, napomena %q", koliko(x.Vrijednosti), x.Razlog, x.Napomena)
 	}
 }
+
+// Nula koja znači rupu mora svugdje vrijediti isto kao da vrijednosti nema: na
+// vrhu, na letvi s čvorom i u drugoj letvi iz koje se popunjava.
+func TestNulaKaoRupa(t *testing.T) {
+	m := model(t, func(p *Parametri) {
+		drugaObala(p)
+		for i := range p.Nizovi {
+			p.Nizovi[i].NulaJeRupa = p.Nizovi[i].Mjera != MjeraKisa
+		}
+	})
+	for _, niz := range []string{"pritok", "gornja", "srednja", "donja", "druga_obala"} {
+		rupa, nula := ulazDrugeObale(), ulazDrugeObale()
+		prazni(rupa.Nizovi[niz], 33, 40)
+		for i := 33; i < 40; i++ {
+			nula.Nizovi[niz][i] = 0
+		}
+		treba, ima := racunaj(t, m, rupa), racunaj(t, m, nula)
+		for letva, x := range ima {
+			usporedi(t, niz+" šuti, "+letva, append(x.Vrijednosti, x.PolaznaPogreska, float64(x.SutiSat)), append(treba[letva].Vrijednosti, treba[letva].PolaznaPogreska, float64(treba[letva].SutiSat)))
+		}
+	}
+}
