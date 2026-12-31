@@ -2503,7 +2503,7 @@ func (s *Server) PostaviIzvor(i arhiva.Izvor) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer db.Close()
+	defer db.Close() //nolint:errcheck // izmjena je već potvrđena u transakciji
 	letve, err := arhiva.PostaviIzvor(db, i)
 	if err != nil || len(letve) == 0 {
 		return nil, err

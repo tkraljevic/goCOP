@@ -205,7 +205,7 @@ func (iz Ishod) PreskoceneUkratko() string {
 // BezMapeUkratko su letve i točke bez mape u stablu u jednom retku: koliko
 // je kojih, prve tri šifre, pa koliko ih je još.
 func (iz Ishod) BezMapeUkratko() string {
-	return fmt.Sprintf("%d letvi i %d točaka nema mapu u stablu, a nova se ne pravi jer već imaju podatke u arhivi ili paket s drugog računala, pa se ne ulažu: %s",
+	return fmt.Sprintf("%d letvi i %d točaka nema mapu u stablu, a nova se ne pravi jer su im podaci stigli s drugog računala, pa se ne ulažu: %s",
 		len(iz.BezMape)-iz.BezMapeTocaka, iz.BezMapeTocaka, ukratko(len(iz.BezMape), func(i int) string { return iz.BezMape[i] }))
 }
 

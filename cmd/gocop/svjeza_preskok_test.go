@@ -35,7 +35,7 @@ func TestSvjezaArhivaJaviPreskoceneLetve(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// arhiva ovog računala već drži niz letve „bez-mape” i niz radara letve
+	// letvi „bez-mape” niz je stigao s drugog računala, a arhiva drži i niz radara letve
 	// „druga”, koji u stablu nema datoteku
 	if _, err := baza.Exec(`INSERT INTO readings (id, station_id, measured_at, level_cm, source, origin, created_at, updated_at)
 		VALUES ('r-druga-radar', 'st-druga', ?, 91, ?, ?, datetime('now'), datetime('now'))`,
@@ -47,9 +47,10 @@ func TestSvjezaArhivaJaviPreskoceneLetve(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { arh.Close() })
-	if _, err := arh.Exec(`CREATE TABLE nizovi (sliv TEXT, letva TEXT, izvor TEXT, velicina TEXT, vrsta TEXT);
-		INSERT INTO nizovi VALUES ('dunav', 'bez-mape', 'his2000', 'vodostaj', 'satni');
-		INSERT INTO nizovi VALUES ('dunav', 'druga', 'geolux-uzivo', 'vodostaj', 'satni')`); err != nil {
+	if _, err := arh.Exec(`CREATE TABLE nizovi (sliv TEXT, letva TEXT, izvor TEXT, velicina TEXT, vrsta TEXT, primljen TEXT NOT NULL DEFAULT '');
+		CREATE TABLE primljena_izdanja (letva TEXT PRIMARY KEY);
+		INSERT INTO nizovi VALUES ('dunav', 'bez-mape', 'his2000', 'vodostaj', 'satni', '2026-11-20T00:00:00Z');
+		INSERT INTO nizovi VALUES ('dunav', 'druga', 'geolux-uzivo', 'vodostaj', 'satni', '')`); err != nil {
 		t.Fatal(err)
 	}
 	pokvaren := filepath.Join(podaci, "dunav", "proba", "proba_hv-uzivo_vodostaj_satni_2026.csv")
@@ -69,7 +70,7 @@ func TestSvjezaArhivaJaviPreskoceneLetve(t *testing.T) {
 	zapis := dnevnik.String()
 	for _, zeli := range []string{"1 letvi i točaka nije uloženo zbog greške, pokušat će se sutra: proba (",
 		"napravljena je mapa u stablu za 1 letvi i 0 točaka: nova",
-		"1 letvi i 0 točaka nema mapu u stablu, a nova se ne pravi jer već imaju podatke u arhivi ili paket s drugog računala, pa se ne ulažu: bez-mape",
+		"1 letvi i 0 točaka nema mapu u stablu, a nova se ne pravi jer su im podaci stigli s drugog računala, pa se ne ulažu: bez-mape",
 		"1 nizova nije uloženo, jer u stablu nemaju datoteku, a arhiva ih već drži, pa bi ih gradnja svela na nove dane: druga geolux-uzivo/vodostaj"} {
 		if !strings.Contains(zapis, zeli) {
 			t.Errorf("dnevnik nema %q:\n%s", zeli, zapis)
