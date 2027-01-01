@@ -139,9 +139,13 @@ func (s stanjePrava) uzOduzimanja(versionID string, vlastite map[string]bool, pr
 	return prava
 }
 
-// vlastitaZaPotpis je zadnja vlastita verzija poslije zadnje točke, kad bi
-// bez potpisa čekala ili bila odbijena; nil kad je nema ili ne treba potpis
+// vlastitaZaPotpis je opoziv dužnosti koji drugdje čeka, a inače zadnja vlastita
+// verzija poslije zadnje točke, kad bi bez potpisa čekala ili bila odbijena; nil
+// kad je nema ili ne treba potpis
 func (s stanjePrava) vlastitaZaPotpis(vlastite map[string]bool) *ledger.Version {
+	if v := s.opozivCekaPotpis(vlastite); v != nil {
+		return v
+	}
 	if i := s.zadnjaVlastita(vlastite); i != nil {
 		return i.bezOdluke()
 	}

@@ -165,6 +165,9 @@ func primijeniDuznost(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 		return err
 	}
 	dodijelio, err := dodjelitelj(ctx, tx, d)
+	if err == nil {
+		d.ExpiresAt, err = istekPrimljene(ctx, tx, d)
+	}
 	if err != nil {
 		return err
 	}

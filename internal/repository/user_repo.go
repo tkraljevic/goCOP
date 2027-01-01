@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"sort"
 	"strings"
 	"time"
@@ -36,6 +37,9 @@ type UserRepository struct {
 	// potvrdio je osoba koja provodi zakašnjelo oduzimanje prava s popisa
 	// promjena; ide u potpisanu potvrdu (apply_potvrda_kasne.go)
 	potvrdio string
+	// cekaDuznost javlja grešku kad dužnost čeka potvrdu, pa se ne smije mijenjati;
+	// nil znači cekaPotvrdu
+	cekaDuznost func(ctx context.Context, tx *sql.Tx, entitet, id string) error
 }
 
 // Kao vraća repozitorij čije verzije računa i zaduženja nose da ih je
@@ -266,8 +270,12 @@ func (r *UserRepository) zapisiDuznost(ctx context.Context, tx *sql.Tx, id strin
 // recordDuties ostavlja verziju za svako navedeno zaduženje, kakvo je na
 // površini. Zaduženje za koje čeka potvrda promjene prava ne mijenja se.
 func (r *UserRepository) recordDuties(ctx context.Context, tx *sql.Tx, ids []string) error {
+	ceka := r.cekaDuznost
+	if ceka == nil {
+		ceka = cekaPotvrdu
+	}
 	for _, id := range ids {
-		if err := cekaPotvrdu(ctx, tx, EntityDuties, id); err != nil {
+		if err := ceka(ctx, tx, EntityDuties, id); err != nil {
 			return err
 		}
 		d, err := getDutyTx(ctx, tx, id)
@@ -918,6 +926,18 @@ func (r *UserRepository) GetDutiesForUser(userID uuid.UUID) ([]models.Duty, erro
 	return r.dutiesForUser(userID, `is_active = 1 AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)`, `is_primary DESC, created_at ASC`)
 }
 
+// danOpoziva je VrijemeOpoziva za prikaz: bez njega (nil) zaduženje se i dalje prikaže
+func (r *UserRepository) danOpoziva(id uuid.UUID) *time.Time {
+	t, zna, err := r.VrijemeOpoziva(id)
+	if err != nil {
+		log.Printf("dužnosti: vrijeme opoziva dužnosti %s: %v", id, err)
+	}
+	if !zna {
+		return nil
+	}
+	return &t
+}
+
 // GetPastDutiesForUser dohvaća opozvana i istekla zaduženja, najnovije prvo:
 // povijest koja ostaje kad se zaduženje makne s profila
 func (r *UserRepository) GetPastDutiesForUser(userID uuid.UUID) ([]models.PrijasnjeZaduzenje, error) {
@@ -929,15 +949,7 @@ func (r *UserRepository) GetPastDutiesForUser(userID uuid.UUID) ([]models.Prijas
 	for _, d := range duties {
 		pz := models.PrijasnjeZaduzenje{Duty: d}
 		if !d.IsActive {
-			// vrijeme opoziva je vrijeme zadnje verzije zaduženja u knjizi
-			// verzija; MAX() vraća tekst, ne DATETIME, pa se tumači ovdje
-			var kad sql.NullString
-			_ = r.db.QueryRow(`SELECT MAX(created_at) FROM record_versions WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at"), EntityDuties, d.ID.String()).Scan(&kad) // bez vremena opoziva zaduženje se i dalje prikaže
-			if kad.Valid {
-				if t, ok := parseDBTime(kad.String); ok {
-					pz.OpozvanoAt = &t
-				}
-			}
+			pz.OpozvanoAt = r.danOpoziva(d.ID)
 		}
 		out = append(out, pz)
 	}

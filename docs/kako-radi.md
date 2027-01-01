@@ -315,6 +315,11 @@ rokom ne broji se). Izmjena prava napravljena na računalu s
 ključem mreže ne čeka potvrdu ni na jednom računalu. Računalo koje još
 nije u mreži odlučuje samo za sebe (Odluke (30. 10. 2026.)).
 
+Opoziv dužnosti je konačan (Odluke (1. 1. 2027.)): izmjena iste dužnosti s
+računala koje za opoziv nije znalo ne vraća je, a tko je treba ponovno,
+dobije novu. Opoziv dužnosti uprave s drugog računala vrijedi svugdje kad se
+potvrdi.
+
 Računalo s ključem mreže treba nadograditi prvo: dok ono radi starijim
 programom, promjene prava s drugih računala čekaju i nitko ih ne može
 potvrditi. Računala sa starijim programom potvrde čuvaju i šalju dalje, a

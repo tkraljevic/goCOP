@@ -193,6 +193,7 @@ func TestPopravakVremenaIzIspravneVerzije(t *testing.T) {
 					delete(prije, "last_login_at")
 					delete(poslije, "last_login_at")
 				}
+				bezIzracunatogIsteka(t, prije, poslije)
 				if !maps.Equal(prije, poslije) {
 					t.Errorf("prije kvara:\n%v\nnakon popravka:\n%v", prije, poslije)
 				}
@@ -238,6 +239,7 @@ func TestPopravakVremenaBezIspravneVerzije(t *testing.T) {
 				}
 				delete(prije, "last_login_at")
 				delete(poslije, "last_login_at")
+				bezIzracunatogIsteka(t, prije, poslije)
 				if !maps.Equal(prije, poslije) {
 					t.Errorf("prije kvara:\n%v\nnakon popravka:\n%v", prije, poslije)
 				}

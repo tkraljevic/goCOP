@@ -155,7 +155,7 @@ func TestNovaUpravaNeVracaStaroNaRacunu(t *testing.T) {
 				d.IsTemporary, d.ExpiresAt = true, &istek
 				nuzno(t, m.racuni(k).AddDuty(&d))
 				novaMilisekunda()
-				nuzno(t, m.racuni(k).PostaviIstek(d.ID, &sutra))
+				postaviKraj(t, m.racuni(k), d.ID, &sutra)
 			},
 			"potvrda": func(t *testing.T, m mrezaRacunala, k, ured *cvor, d models.Duty) {
 				nuzno(t, m.racuni(ured).AddDuty(&d))

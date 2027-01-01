@@ -135,6 +135,7 @@ func TestNecitljivoVrijemePrava(t *testing.T) {
 				if ima := redak(t, b, s, id); ima == nil || !reflect.DeepEqual(ima, primljeno) {
 					t.Errorf("%s: nakon obnove %v\nprije %v", ime, ima, primljeno)
 				}
+				bezIzracunatogIsteka(t, primljeno)
 				// created_at ostaje onaj s kojim je zapis nastao
 				delete(primljeno, "created_at")
 				if prvi == nil {
@@ -153,6 +154,7 @@ func TestNecitljivoVrijemePrava(t *testing.T) {
 				obnovi(t, b)
 				ima := redak(t, b, s, id)
 				delete(ima, "created_at")
+				bezIzracunatogIsteka(t, ima)
 				if !reflect.DeepEqual(ima, prvi) {
 					t.Errorf("%s: brisanje je vrijedilo i prije popravka: %v", ime, ima)
 				}

@@ -79,6 +79,13 @@ func (m mrezaRacunala) jednaKasna(t *testing.T, opis string, provediva bool) Pro
 			t.Errorf("na računalu %s bez ključa mreže stoji %d promjena", c.ime, n)
 		}
 	}
+	return m.jednaKasnaUzKljuc(t, opis, provediva)
+}
+
+// jednaKasnaUzKljuc je jednaKasna kad se gleda samo računalo s ključem: opoziv
+// dužnosti do odluke čeka na svima
+func (m mrezaRacunala) jednaKasnaUzKljuc(t *testing.T, opis string, provediva bool) PromjenaPrava {
+	t.Helper()
 	cc := cekaju(t, m.kljucem)
 	if len(cc) != 1 || !cc[0].Kasna || cc[0].Promjene != opis || cc[0].Potvrdiva != provediva {
 		t.Fatalf("na popisu %+v, a treba jedna zakašnjela promjena „%s” (provediva %v)", cc, opis, provediva)
@@ -276,7 +283,7 @@ func TestKasnoBrisanjeIOpoziv(t *testing.T) {
 // toj dužnosti promijenilo ulogu unutar uprave organizacije. Na popisu piše
 // uloga koja se sad oduzima.
 func TestKasniOpozivUzPromjenuUloge(t *testing.T) {
-	m, k, laptop, _ := mrezaSUpravom(t)
+	m, k, laptop, ured := mrezaSUpravom(t)
 	u := noviRacun("ana.anic")
 	nuzno(t, m.racuni(k).CreateUser(&u, nil))
 	d := upravaZa(u.ID)
@@ -293,7 +300,10 @@ func TestKasniOpozivUzPromjenuUloge(t *testing.T) {
 	nuzno(t, m.racuni(k).UpdateDuty(&d))
 	razmijeniKanalom(t, m.sva())
 	m.pokreni(t)
-	p := m.jednaKasna(t, opisOduzetaDuznost+models.RoleGlobalAdmin.Label(), true)
+	if cc := cekaju(t, ured); len(cc) != 1 || cc[0].Kasna || cc[0].Promjene != opisOduzetaDuznost+models.RoleGlobalAdmin.Label() {
+		t.Errorf("na računalu %s na popisu %+v, a treba opoziv koji čeka", ured.ime, cc)
+	}
+	p := m.jednaKasnaUzKljuc(t, opisOduzetaDuznost+models.RoleGlobalAdmin.Label(), true)
 	nuzno(t, PotvrdiPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, p.VersionID, tkoOdlucuje))
 	razmijeniKanalom(t, m.sva())
 	for _, c := range m.sva() {

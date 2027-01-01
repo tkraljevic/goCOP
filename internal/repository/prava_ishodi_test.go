@@ -344,7 +344,7 @@ func TestNovaPrimarnaDuznost(t *testing.T) {
 			t.Errorf("primarna %d, verzija %d, a treba %+v", primarna, verzija, treba)
 		}
 	}
-	if v, err := r.verzijeZaduzenja(iva.ID); err != nil || len(v) != 1 {
+	if v, err := r.verzijeZaduzenja(iva.ID, nil); err != nil || len(v) != 1 {
 		t.Errorf("povijest dužnosti drugog računa: %d verzija (%v)", len(v), err)
 	}
 }

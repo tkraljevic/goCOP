@@ -751,7 +751,7 @@ func pravaZaPolaziste(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, i
 	if err == nil && ima {
 		drugdje, err = izracunajStanje(ctx, tx, o, entitet, id, odlukeZapisa{}, nil, nil)
 	}
-	if !ima || drugdje.prava == povrsina {
+	if !ima || istaPrava(entitet, drugdje.prava, povrsina) {
 		povrsina = ""
 	}
 	return povrsina, drugdje, err

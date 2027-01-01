@@ -147,7 +147,7 @@ func propustiPrava(ctx context.Context, tx *sql.Tx, v ledger.Version) (ledger.Ve
 	if err != nil || mjerodavno {
 		return naPovrsinu, ide, err
 	}
-	naPovrsinu, ima, err := zadnjaPrava(ctx, tx, v.Entity, v.EntityID)
+	naPovrsinu, ima, err := zadnjaUzOpoziv(ctx, tx, v.Entity, v.EntityID)
 	if err != nil || !ima {
 		return v, false, err
 	}
@@ -297,9 +297,18 @@ var greskaCekanja = map[string]error{EntityUsers: ErrRacunCekaPotvrdu, EntityDut
 // cekaPotvrdu javlja grešku kad za zapis na ovom računalu čeka potvrda
 // promjene prava; lokalna izmjena tada ne smije nastati
 func cekaPotvrdu(ctx context.Context, tx *sql.Tx, entitet, id string) error {
+	return cekaUzUvjet(ctx, tx, entitet, id, ``)
+}
+
+// cekaOsimOpoziva je cekaPotvrdu kad se provodi opoziv dužnosti: taj na listi čeka sam
+func cekaOsimOpoziva(ctx context.Context, tx *sql.Tx, entitet, id string) error {
+	return cekaUzUvjet(ctx, tx, entitet, id, ` AND version_id NOT IN (`+verzijeOpoziva+`)`)
+}
+
+func cekaUzUvjet(ctx context.Context, tx *sql.Tx, entitet, id, uvjet string) error {
 	var ceka bool
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM prava_na_potvrdi
-		WHERE entity = ? AND entity_id = ? AND stanje = ?)`, entitet, id, PravaCeka).Scan(&ceka)
+		WHERE entity = ? AND entity_id = ? AND stanje = ?`+uvjet+`)`, entitet, id, PravaCeka).Scan(&ceka)
 	if err == nil && ceka {
 		return greskaCekanja[entitet]
 	}
@@ -570,7 +579,8 @@ type PromjenaPrava struct {
 	// potvrđuje samo zadnju verziju zapisa. Od zakašnjelih samo oduzimanje.
 	Potvrdiva bool
 	// Kasna: stigla je nakon odluke ovog računala koja ju je zamijenila, pa
-	// nije provedena (apply_potvrda_kasne.go); Promjene su ono što još ne vrijedi
+	// nije provedena (apply_potvrda_kasne.go); Promjene su ono što još ne vrijedi.
+	// Opoziv uprave je takav čim je poslije njega odlučeno nešto drugo.
 	Kasna bool
 	// Provodi je uz zakašnjelo oduzimanje sve što se s njim provodi: i ostala
 	// zakašnjela oduzimanja istog računa
@@ -581,6 +591,11 @@ type PromjenaPrava struct {
 // MijenjaLozinku: s potvrdom promjene vrijedi i lozinka koju ona nosi
 func (p PromjenaPrava) MijenjaLozinku() bool {
 	return slices.Contains(promjeneIz(p.Promjene), opisLozinke)
+}
+
+// medju: promjena je među promjenama popis
+func (p PromjenaPrava) medju(popis []PromjenaPrava) bool {
+	return slices.ContainsFunc(popis, func(q PromjenaPrava) bool { return q.VersionID == p.VersionID })
 }
 
 // PromjenePrava su primljene promjene prava: one koje čekaju i zadnje
@@ -603,7 +618,7 @@ func PromjenePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potp
 		}
 	}
 	kasne, errKasne := kasnePromjeneBaze(ctx, baza, rec, potpis, kljuc)
-	ceka = append(ceka, kasne...)
+	ceka = append(slices.DeleteFunc(ceka, func(p PromjenaPrava) bool { return p.medju(kasne) }), kasne...)
 	odluke, e := citajPromjenePrava(ctx, baza, `p.stanje IN (?, ?) AND p.odluceno IS NOT NULL AND p.preneseno = 0
 		ORDER BY p.odluceno DESC LIMIT ?`, PravaPotvrdeno, PravaOdbijeno, odluka)
 	return ceka, odluke, errors.Join(err, errKasne, e)
