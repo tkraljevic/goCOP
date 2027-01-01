@@ -311,7 +311,9 @@ stranici Stanje razmjene. Odluka se potpiše ključem mreže i vrijedi na
 svakom računalu čim do njega stigne razmjenom; ondje se o njoj više ne
 odlučuje, a popis se samo vidi. Promjena nakon koje mreža ne bi imala
 nijednog trajnog globalnog administratora ne može se potvrditi (dužnost s
-rokom ne broji se). Izmjena prava napravljena na računalu s
+rokom ne broji se), a program je ne da ni napraviti. Ako takav opoziv ipak
+stigne već potpisan, vrijedi, a pločica razmjene to javi na svakom računalu.
+Izmjena prava napravljena na računalu s
 ključem mreže ne čeka potvrdu ni na jednom računalu. Računalo koje još
 nije u mreži odlučuje samo za sebe (Odluke (30. 10. 2026.)).
 

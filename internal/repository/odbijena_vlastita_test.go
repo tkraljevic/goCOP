@@ -23,6 +23,9 @@ type zapisPrava struct {
 
 func zapisiPravaZaTest(t *testing.T, m mrezaRacunala) map[string]zapisPrava {
 	t.Helper()
+	for _, c := range append([]*cvor{m.kljucem}, m.ostala...) {
+		uzDrugogAdministratora(t, c)
+	}
 	u := noviRacun("aanic")
 	nuzno(t, m.racuni(m.kljucem).CreateUser(&u, nil))
 	d := upravaZa(u.ID)

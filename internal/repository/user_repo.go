@@ -643,19 +643,30 @@ func (r *UserRepository) CreateUser(u *models.User, initialDuty *models.Duty) er
 	return tx.Commit()
 }
 
-// UpdateUser ažurira profil korisnika
+// UpdateUser ažurira profil korisnika. Zadnja stalna uprava ne može se ni skinuti ni
+// isključiti (ErrZadnjiAdministrator).
 func (r *UserRepository) UpdateUser(u *models.User) error {
-	isActiveInt, isAdminInt := boolToInt(u.IsActive), boolToInt(u.IsGlobalAdmin)
-	// Oznaka obavezne promjene ide sa zapisom: lozinku tuđeg računa
-	// postavljenu u obrascu osoba mora zamijeniti, kao i poništenu
-	mustChangeInt := boolToInt(u.MustChangePassword)
-
-	tx, err := r.pocniIzmjenu(context.Background(), EntityUsers, u.ID.String())
+	ctx := context.Background()
+	tx, err := r.pocniIzmjenu(ctx, EntityUsers, u.ID.String())
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if u.UpdatedAt, err = vrijemeNoveIzmjene(context.Background(), tx, u.ID.String()); err != nil {
+	nije := oznakaNijeSkinuta
+	if !u.IsActive {
+		nije = racunNijeIskljucen
+	}
+	return uzUpravu(ctx, tx, nije, func() error { return r.izmijeniRacun(ctx, tx, u) })
+}
+
+// izmijeniRacun je UpdateUser u transakciji pozivatelja
+func (r *UserRepository) izmijeniRacun(ctx context.Context, tx *sql.Tx, u *models.User) error {
+	isActiveInt, isAdminInt := boolToInt(u.IsActive), boolToInt(u.IsGlobalAdmin)
+	// Oznaka obavezne promjene ide sa zapisom: lozinku tuđeg računa
+	// postavljenu u obrascu osoba mora zamijeniti, kao i poništenu
+	mustChangeInt := boolToInt(u.MustChangePassword)
+	var err error
+	if u.UpdatedAt, err = vrijemeNoveIzmjene(ctx, tx, u.ID.String()); err != nil {
 		return err
 	}
 
@@ -704,16 +715,7 @@ func (r *UserRepository) UpdateUser(u *models.User) error {
 	}
 
 	// Verzija nosi stanje s površine (uključivo lozinku koja se nije mijenjala)
-	ctx := context.Background()
-	saved, err := getUserTx(ctx, tx, u.ID.String())
-	if err != nil {
-		return err
-	}
-	if _, err := r.zapisi(ctx, tx, EntityUsers, u.ID.String(), versionOfUser(saved)); err != nil {
-		return err
-	}
-
-	return tx.Commit()
+	return r.zapisiRacun(ctx, tx, u.ID.String())
 }
 
 // RacunObrisan javlja je li račun obrisan: nema ga među računima, a zadnja
@@ -742,10 +744,7 @@ func (r *UserRepository) DeleteUser(id uuid.UUID) error {
 		return err
 	}
 	defer tx.Rollback()
-	if err := r.obrisiKorisnika(ctx, tx, id); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return uzUpravu(ctx, tx, racunNijeObrisan, func() error { return r.obrisiKorisnika(ctx, tx, id) })
 }
 
 // obrisiKorisnika je DeleteUser u transakciji pozivatelja
@@ -877,6 +876,11 @@ func (r *UserRepository) UpdateDuty(d *models.Duty) error {
 	}
 	defer tx.Rollback()
 	ctx := context.Background()
+	return uzUpravu(ctx, tx, duznostNijeIzmijenjena, func() error { return r.izmijeniDuznost(ctx, tx, d) })
+}
+
+// izmijeniDuznost je UpdateDuty u transakciji pozivatelja
+func (r *UserRepository) izmijeniDuznost(ctx context.Context, tx *sql.Tx, d *models.Duty) error {
 	prije := procitajPrijeDuznosti(ctx, tx, r.potpis, d.ID.String())
 	demoted, err := skiniPrimarne(ctx, tx, d)
 	if err != nil {
@@ -893,10 +897,7 @@ func (r *UserRepository) UpdateDuty(d *models.Duty) error {
 	if err != nil {
 		return fmt.Errorf("greška pri spremanju dužnosti: %w", err)
 	}
-	if err := r.zapisiDuznost(ctx, tx, d.ID.String(), demoted, prije); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return r.zapisiDuznost(ctx, tx, d.ID.String(), demoted, prije)
 }
 
 // RevokeDuty opoziva funkciju ili privremenu ispomoć
@@ -907,10 +908,8 @@ func (r *UserRepository) RevokeDuty(id uuid.UUID) error {
 	}
 	defer tx.Rollback()
 
-	if err := r.opozoviDuznost(context.Background(), tx, id); err != nil {
-		return err
-	}
-	return tx.Commit()
+	ctx := context.Background()
+	return uzUpravu(ctx, tx, duznostNijeOpozvana, func() error { return r.opozoviDuznost(ctx, tx, id) })
 }
 
 // opozoviDuznost je RevokeDuty u transakciji pozivatelja

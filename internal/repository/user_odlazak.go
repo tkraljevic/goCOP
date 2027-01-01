@@ -40,20 +40,30 @@ func (r *UserRepository) OdlazakIzSluzbe(userID uuid.UUID, razlog models.RazlogO
 		return nil, err
 	}
 	defer tx.Rollback()
-	if err := iskljuciZbogOdlaska(ctx, tx, userID.String(), razlog, dan); err != nil {
+	var ids []string
+	err = uzUpravu(ctx, tx, odlazakNijeUpisan, func() (err error) {
+		ids, err = r.odlazak(ctx, tx, userID.String(), razlog, dan)
+		return err
+	})
+	if err != nil {
 		return nil, err
 	}
-	ids, err := opozoviVazeca(ctx, tx, userID.String())
+	return ids, nil
+}
+
+// odlazak je OdlazakIzSluzbe u transakciji pozivatelja
+func (r *UserRepository) odlazak(ctx context.Context, tx *sql.Tx, id string, razlog models.RazlogOdlaska, dan time.Time) ([]string, error) {
+	if err := iskljuciZbogOdlaska(ctx, tx, id, razlog, dan); err != nil {
+		return nil, err
+	}
+	ids, err := opozoviVazeca(ctx, tx, id)
 	if err == nil {
 		err = r.recordDuties(ctx, tx, ids)
 	}
 	if err == nil {
-		err = r.zapisiRacun(ctx, tx, userID.String())
+		err = r.zapisiRacun(ctx, tx, id)
 	}
-	if err != nil {
-		return nil, err
-	}
-	return ids, tx.Commit()
+	return ids, err
 }
 
 // iskljuciZbogOdlaska isključuje prijavu i upisuje razlog i dan odlaska

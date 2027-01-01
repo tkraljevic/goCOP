@@ -1,0 +1,54 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"log"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"gocop/internal/db"
+	"gocop/internal/ledger"
+	"gocop/internal/models"
+	"gocop/internal/repository"
+)
+
+// Upozorenje stoji samo kad uključenih računa ima, a stalna prava globalnog
+// administratora nema nijedan. Osoba je izmišljena.
+func TestUpozorenjeUprave(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "uprava.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = baza.Close() }) // samo testna baza
+	ctx := context.Background()
+	if _, err := baza.Exec(`UPDATE users SET is_active = 0`); err != nil {
+		t.Fatal(err)
+	}
+	if u := upozorenjeUprave(ctx, baza); u != nil {
+		t.Errorf("računalo bez računa: %q", u)
+	}
+	u := models.User{Username: "aanic", FullName: "Ana Anić", PasswordHash: "x", IsActive: true, OrgType: models.OrgHrvatskeVode}
+	if err := repository.NewUserRepository(baza, ledger.New(baza, "cop-proba")).CreateUser(&u, nil); err != nil {
+		t.Fatal(err)
+	}
+	if u := upozorenjeUprave(ctx, baza); !slices.Equal(u, []string{porukaBezUprave}) {
+		t.Errorf("bez stalne uprave: %q", u)
+	}
+	if _, err := baza.Exec(`UPDATE users SET is_global_admin = 1 WHERE username = 'aanic'`); err != nil {
+		t.Fatal(err)
+	}
+	if u := upozorenjeUprave(ctx, baza); u != nil {
+		t.Errorf("uz stalnog administratora: %q", u)
+	}
+	var zapis bytes.Buffer
+	stari := log.Writer()
+	log.SetOutput(&zapis)
+	t.Cleanup(func() { log.SetOutput(stari) })
+	_ = baza.Close() // greška čitanja ide u dnevnik
+	if u := upozorenjeUprave(ctx, baza); u != nil || !strings.Contains(zapis.String(), "stalna prava globalnog administratora") {
+		t.Errorf("zatvorena baza: %q, dnevnik %q", u, zapis.String())
+	}
+}

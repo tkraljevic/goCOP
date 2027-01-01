@@ -234,6 +234,7 @@ func TestPravaRacunaOstajuNakonPopravka(t *testing.T) {
 						c = noviCvor(t, "ured")
 						r = NewUserRepository(c.db, c.rec)
 					}
+					uzDrugogAdministratora(t, c)
 					u := noviRacun("iva")
 					u.IsGlobalAdmin = strings.Contains(sto, "zastavica") || strings.Contains(sto, "administrator")
 					nuzno(t, r.CreateUser(&u, nil))
@@ -619,6 +620,7 @@ func TestPotpisanoOduzimanjeUzNecitljivoVrijeme(t *testing.T) {
 		popravi(t, c)
 		obnovi(t, c)
 	}
+	uzDrugogAdministratora(t, k)
 	u.IsGlobalAdmin, u.IsActive = false, false
 	nuzno(t, m.racuni(k).UpdateUser(&u))
 	kvariKnjigu(t, k, true, "") // i nova verzija nosi isto vrijeme

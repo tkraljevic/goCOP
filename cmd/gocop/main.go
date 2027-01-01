@@ -1033,7 +1033,9 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	nadzorDiska := pokreniNadzorDiska(syncCtx, *dbPath, arhivaPut, z.podaci, z.paketi,
 		func() string { return imeCvora(peersService.Node()) }, aktService.ObavijestiSanducima)
 	server.SetRazmjena(func(ctx context.Context) web.RazmjenaStanje {
-		return stanjeRazmjene(ctx, peersService, recorder, spremiste, razmjenaArh, pbRazmjena, nadzorDiska)
+		st := stanjeRazmjene(ctx, peersService, recorder, spremiste, razmjenaArh, pbRazmjena, nadzorDiska)
+		st.Upozorenja = append(st.Upozorenja, upozorenjeUprave(ctx, database)...)
+		return st
 	})
 	if *syncPort > 0 {
 		go func() {

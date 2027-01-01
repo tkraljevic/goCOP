@@ -135,6 +135,7 @@ func TestPotvrdaKljucemOduzimanjeNePonistavaStaraPrava(t *testing.T) {
 			m := novaMreza(t, laptopMreze, treceRacunalo)
 			k, n, c := m.kljucem, m.ostala[0], m.ostala[1]
 			uzDrugogAdministratora(t, k)
+			uzDrugogAdministratora(t, n)
 			u := noviRacun("mmarkic")
 			u.IsGlobalAdmin = s.admin
 			nuzno(t, m.racuni(k).CreateUser(&u, nil))
@@ -297,6 +298,7 @@ func TestPotvrdaKljucemVlastitaIzmjenaIOdbijanje(t *testing.T) {
 	u := noviAdmin("mmarkic")
 	nuzno(t, m.racuni(k).CreateUser(&u, nil))
 	posalji(t, k, b)
+	uzDrugogAdministratora(t, b)
 	naB, err := m.racuni(b).GetUserByID(u.ID)
 	nuzno(t, err)
 	naB.IsActive = false

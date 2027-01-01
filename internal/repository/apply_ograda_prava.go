@@ -681,13 +681,7 @@ func odluciOPravima(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, pot
 		return err
 	}
 	defer tx.Rollback()
-	prije, err := imaAdministratora(ctx, tx)
-	if err == nil {
-		err = provediOdluku(ctx, tx, rec, potpis, versionID, tko, stanje)
-	}
-	if err == nil && prije {
-		err = ostajeAdministrator(ctx, tx)
-	}
+	err = ostajeUprava(ctx, tx, func() error { return provediOdluku(ctx, tx, rec, potpis, versionID, tko, stanje) })
 	if err != nil {
 		return err
 	}

@@ -360,7 +360,7 @@ func TestSvakaIzmjenaRacunaMijenjaVrijeme(t *testing.T) {
 // Popis metoda koje pišu račun: nova mora doći ovamo i u izmjeneRacuna
 func TestPopisMetodaKojePisuRacun(t *testing.T) {
 	poznate := map[string]string{
-		"CreateUser": "vrijeme je vrijeme otvaranja", "UpdateUser": "izmjeneRacuna", "upisiLozinku": "izmjeneRacuna",
+		"CreateUser": "vrijeme je vrijeme otvaranja", "izmijeniRacun": "izmjeneRacuna", "upisiLozinku": "izmjeneRacuna",
 		"iskljuciZbogOdlaska": "izmjeneRacuna", "MarkLogin": "prijava ga ne mijenja",
 		"odvojiDodjele": "samo površina, bez verzije", "oduzmiRacunu": "TestOduzimanjeIzaIzmjeneIspredSata", "primijeniKorisnika": "vrijeme je iz verzije", "upisiNajkasnijuPrijavu": "prijava ga ne mijenja",
 	}
