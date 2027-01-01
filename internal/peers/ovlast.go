@@ -153,14 +153,15 @@ func (s *Service) opozivUKnjizi(ctx context.Context, id, uvjet string) (bool, er
 	return slices.ContainsFunc(verzije, func(op Opoziv) bool { return op.ID == id && op.Ispravan() }), err
 }
 
-// zapisiOpoziv potpiše opoziv zadanim ključem, upiše ga i ostavi verziju.
+// zapisiOpoziv potpiše opoziv zadanim ključem, upiše ga i ostavi verziju:
+// vrijedi za sve izdano do trenutka izdano, a potpisan je u trenutku kad.
 // Oznaka uključuje sažetak potpisa (razmjena.Opoziv.Oznaka). Redak iste
 // oznake se zamijeni, pa je opoziv u tablici točno onaj koji je upravo
 // potpisan.
-func (s *Service) zapisiOpoziv(ctx context.Context, tx *sql.Tx, priv ed25519.PrivateKey, vrsta, nodeID, kljuc string, izdano time.Time) error {
+func (s *Service) zapisiOpoziv(ctx context.Context, tx *sql.Tx, priv ed25519.PrivateKey, vrsta, nodeID, kljuc string, izdano, kad time.Time) error {
 	op := Opoziv{
 		Vrsta: vrsta, NodeID: nodeID, PublicKey: kljuc, IssuedAt: izdano.UTC().Truncate(time.Second),
-		OpozvanoAt: s.sadOpoziva().UTC().Truncate(time.Second), Opozvao: s.node.ID,
+		OpozvanoAt: kad.UTC().Truncate(time.Second), Opozvao: s.node.ID,
 	}.Potpisi(priv)
 	return s.upisiOpoziv(ctx, tx, op)
 }
@@ -215,7 +216,12 @@ func pokrivaju(opozivi []Opoziv, izdano time.Time, ovlasteni ...ed25519.PublicKe
 func (s *Service) opoziviKljuca(ctx context.Context, vrsta, kljuc string) ([]Opoziv, error) {
 	od, do := rasponOznaka(vrsta, kljuc)
 	opozivi, err := s.opoziviURasponu(ctx, od, do)
-	return slices.DeleteFunc(opozivi, func(op Opoziv) bool { return op.Vrsta != vrsta || op.PublicKey != kljuc }), err
+	return samoKljuca(opozivi, vrsta, kljuc), err
+}
+
+// samoKljuca su od zadanih opozivi te vrste i ključa
+func samoKljuca(opozivi []Opoziv, vrsta, kljuc string) []Opoziv {
+	return slices.DeleteFunc(opozivi, func(op Opoziv) bool { return op.Vrsta != vrsta || op.PublicKey != kljuc })
 }
 
 // opoziviURasponu su redovi tablice i opozivi iz svih verzija u knjizi s
@@ -225,9 +231,15 @@ func (s *Service) opoziviURasponu(ctx context.Context, od, do string) ([]Opoziv,
 	if err != nil {
 		return nil, err
 	}
-	uKnjizi, err := sadrzajiVerzija[Opoziv](ctx, s.db, `SELECT payload FROM record_versions WHERE entity = ? AND entity_id >= ? AND entity_id < ?`,
-		EntityOpozivi, od, do)
+	uKnjizi, err := s.opoziviUKnjizi(ctx, od, do)
 	return append(uTablici, uKnjizi...), err
+}
+
+// opoziviUKnjizi su opozivi iz svih verzija u knjizi s oznakom u rasponu
+// [od, do)
+func (s *Service) opoziviUKnjizi(ctx context.Context, od, do string) ([]Opoziv, error) {
+	return sadrzajiVerzija[Opoziv](ctx, s.db, `SELECT payload FROM record_versions WHERE entity = ? AND entity_id >= ? AND entity_id < ?`,
+		EntityOpozivi, od, do)
 }
 
 // rasponOznaka su granice oznaka opoziva te vrste i ključa: od
@@ -445,8 +457,8 @@ func (s *Service) ovlastZaPrijem(ctx context.Context, sada time.Time) (*razmjena
 
 // IzdajOvlast daje članu ovlast da prima druge, za ključ iz članstva koje
 // za njega vrijedi (izabranoClanstvo), ne iz reda tablice. Samo nositelj
-// ključa mreže. Ovo je gumb administratora, pa se ovlast dana nakon opoziva
-// pamti kao svjesna (zapamtiPrimanje).
+// ključa mreže. Ovo je gumb administratora, pa se pamti da je ovlast dana
+// svjesno (zapamtiPotvrdu).
 func (s *Service) IzdajOvlast(ctx context.Context, nodeID string) (razmjena.Ovlast, error) {
 	o, err := s.ovlastZaClana(ctx, nodeID)
 	if err != nil {
@@ -455,7 +467,7 @@ func (s *Service) IzdajOvlast(ctx context.Context, nodeID string) (razmjena.Ovla
 	if err := s.saveOvlast(ctx, o); err != nil {
 		return o, err
 	}
-	s.zapamtiPrimanje(ctx, o.DeviceKey, o.IssuedAt, OpozivOvlasti)
+	s.zapamtiPotvrdu(ctx, o.Signature)
 	return o, nil
 }
 
@@ -499,13 +511,13 @@ func (s *Service) OpozoviOvlast(ctx context.Context, nodeID string) ([]string, e
 	if len(ovlasti) == 0 {
 		return nil, fmt.Errorf("čvor %s nema ovlast za primanje", nodeID)
 	}
-	kljucevi := kljuceviZaOpoziv(nil, ovlasti)
+	kljucevi, sada := kljuceviZaOpoziv(nil, ovlasti), s.sadOpoziva()
 	pogodjeni, err := s.primljeniKljucevima(ctx, kljucevi)
 	if err != nil {
 		return nil, err
 	}
 	if err := s.uTransakciji(ctx, func(tx *sql.Tx) error {
-		return s.opozoviOvlastiTx(ctx, tx, nodeID, kljucevi, ovlasti, network.Private())
+		return s.opozoviOvlastiTx(ctx, tx, nodeID, kljucevi, ovlasti, network.Private(), sada)
 	}); err != nil {
 		return nil, err
 	}
@@ -584,26 +596,27 @@ func kljuceviZaOpoziv(clanstva []razmjena.Membership, ovlasti []razmjena.Ovlast)
 }
 
 // opozoviOvlastiTx ključem mreže (mrezni) opoziva ovlasti za primanje
-// zadanih ključeva. Opoziv nosi trenutak „sada”, a kad je neka poznata
+// zadanih ključeva. Opoziv nosi trenutak sada, a kad je neka poznata
 // ovlast izdana kasnije (sat računala koje ju je izdalo ide naprijed),
 // trenutak te ovlasti (trenutakOpoziva). Tako vrijedi za svaku ovlast tih
 // ključeva izdanu do sada, i za onu koju ovaj čvor ne zna. Ovlast računala
 // nodeID miče s površine i arhivira.
-func (s *Service) opozoviOvlastiTx(ctx context.Context, tx *sql.Tx, nodeID string, kljucevi []string, ovlasti []razmjena.Ovlast, mrezni ed25519.PrivateKey) error {
+func (s *Service) opozoviOvlastiTx(ctx context.Context, tx *sql.Tx, nodeID string, kljucevi []string, ovlasti []razmjena.Ovlast, mrezni ed25519.PrivateKey, sada time.Time) error {
 	if err := s.makniOvlast(ctx, tx, nodeID, ovlasti); err != nil {
 		return err
 	}
-	izdano := trenutakOpoziva(s.sadOpoziva(), ovlasti)
+	izdano := trenutakOpoziva(sada, ovlasti)
 	for _, k := range kljucevi {
-		if err := s.zapisiOpoziv(ctx, tx, mrezni, OpozivOvlasti, nodeID, k, izdano); err != nil {
+		if err := s.zapisiOpoziv(ctx, tx, mrezni, OpozivOvlasti, nodeID, k, izdano, sada); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// sadOpoziva je „sada” koje nosi opoziv: trenutak opoziva članstva i ovlasti
-// (zaOpozivClana, opozoviOvlastiTx) i trenutak potpisa (zapisiOpoziv)
+// sadOpoziva je „sada” koje nosi opoziv. Opoziv koji zada administrator čita
+// ga jednom, pa su trenutak do kojeg vrijedi i trenutak potpisa isti i kad
+// upis čeka bazu.
 func (s *Service) sadOpoziva() time.Time {
 	if s.satOpoziva != nil {
 		return s.satOpoziva()

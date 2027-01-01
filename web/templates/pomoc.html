@@ -5646,11 +5646,18 @@
       za članstva koja je sam izdao. Opoziv se ne poništava. Računalo s ključem mreže može
       opozvati i članstvo koje je ovdje isteklo, jer ga je drugo računalo možda obnovilo.</p>
     <p>Opozvano računalo može se odmah ponovno primiti, ali samo na računalu s ključem mreže.
-      Članstvo koje mu izda računalo s ovlašću za primanje ne vrijedi.</p>
+      Članstvo koje mu izda računalo s ovlašću za primanje ne vrijedi. Stanje razmjene poslije toga
+      upozorava da je bilo opozvano, dok ne klikneš <em>Obnovi</em> uz njega. Kad i gdje je opozvano,
+      piše u popisu članova.</p>
     <p>Računalo s ključem mreže možda je članstvo obnovilo prije nego što je do njega stigao opoziv.
       Kad opoziv stigne, samo opozove i tu obnovu. Ako ne zna je li računalo ponovno primljeno,
       Stanje razmjene na to upozori: opozovi ga, ili klikni <em>Obnovi</em> uz njega ako ostaje u
       mreži.</p>
+    <p>Rijetko takav opoziv pokrije i ponovno primanje za koje to računalo nije znalo. Računalo na
+      kojem je primljeno tada upozori da ga treba primiti još jednom.</p>
+    <p>Kad primatelj opozove računalo kojem je članstvo već obnovljeno ključem mreže, ono može
+      ostati u mreži. Stanje razmjene tada i kod primatelja kaže da ga treba opozvati na računalu s
+      ključem mreže.</p>
     <p><strong>Primatelj s opozvanim članstvom.</strong> Kad primatelj opozove članstvo računala
       koje ima ovlast za primanje, ovlast mu i dalje oduzima samo računalo s ključem mreže. Ono na
       to upozorava dok se ovlast ne oduzme.</p>
@@ -5658,7 +5665,8 @@
       njegovog valjanog članstva. Zato mu se ovlast može oduzeti.</p>
     <p><strong>Članstvo koje se ne da pročitati.</strong> Računalo čiji je zapis članstva pokvaren
       ostaje na popisu članova, ali zapis mu ne daje pristup. Ostala računala rade kao i prije.
-      Ako se to računalo ne može spojiti, ponovno ga primi u mrežu.</p>
+      Ako se to računalo ne može spojiti, ponovno ga primi u mrežu. Kad je takav zapis stigao s
+      drugog računala, upozorenje nestane samo za najviše 30 dana.</p>
 
     <h4 id="admin-clanstvo">Članstvo i kopija ključa mreže</h4>
     <p>Uz članstvo računala u mreži, na stranici Ovo računalo i mreža, piše do kad vrijedi.

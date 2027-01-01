@@ -339,7 +339,7 @@ func (s *Service) RevokeMembership(ctx context.Context, nodeID string) ([]string
 			if err := s.opozoviClanstvaTx(ctx, tx, nodeID, o); err != nil || !o.mrezni {
 				return err
 			}
-			return s.opozoviOvlastiTx(ctx, tx, nodeID, o.kljucevi, o.ovlasti, o.priv)
+			return s.opozoviOvlastiTx(ctx, tx, nodeID, o.kljucevi, o.ovlasti, o.priv, o.sada)
 		})
 	}
 	if err != nil {
@@ -360,14 +360,15 @@ func (s *Service) pogodjeniOpozivom(ctx context.Context, nodeID string, o opoziv
 
 // opozivClana je ono što opoziv člana zapisuje: valjana članstva tog imena,
 // njegove ovlasti za primanje, ključeve čije se ovlasti opozivaju, ključ
-// kojim se potpisuje (mrezni kad je to ključ mreže) i po ključu trenutak
-// opoziva članstva (trenuciOpozivaClanstva)
+// kojim se potpisuje (mrezni kad je to ključ mreže), trenutak potpisa i po
+// ključu trenutak opoziva članstva (trenuciOpozivaClanstva)
 type opozivClana struct {
 	clanstva []razmjena.Membership
 	ovlasti  []razmjena.Ovlast
 	kljucevi []string
 	priv     ed25519.PrivateKey
 	mrezni   bool
+	sada     time.Time
 	izdano   map[string]time.Time
 }
 
@@ -417,11 +418,12 @@ func (s *Service) zaOpozivClana(ctx context.Context, nodeID string) (opozivClana
 		return o, fmt.Errorf("čvor %s nije član", nodeID)
 	}
 	o.kljucevi = kljuceviZaOpoziv(append(slices.Clone(o.clanstva), potpisana...), o.ovlasti)
-	sada, kljucevi := time.Time{}, []string(nil)
+	o.sada = s.sadOpoziva()
+	var kljucevi []string
 	if o.mrezni {
-		sada, kljucevi = s.sadOpoziva(), o.kljucevi
+		kljucevi = o.kljucevi
 	}
-	o.izdano = trenuciOpozivaClanstva(sada, kljucevi, o.clanstva)
+	o.izdano = trenuciOpozivaClanstva(o.sada, kljucevi, o.clanstva)
 	return o, nil
 }
 
@@ -475,7 +477,7 @@ func (s *Service) opozoviClanstvaTx(ctx context.Context, tx *sql.Tx, nodeID stri
 		return err
 	}
 	for _, k := range slices.Sorted(maps.Keys(o.izdano)) {
-		if err := s.zapisiOpoziv(ctx, tx, o.priv, OpozivClanstva, nodeID, k, o.izdano[k]); err != nil {
+		if err := s.zapisiOpoziv(ctx, tx, o.priv, OpozivClanstva, nodeID, k, o.izdano[k], o.sada); err != nil {
 			return err
 		}
 	}

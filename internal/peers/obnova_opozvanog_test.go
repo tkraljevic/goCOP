@@ -5,11 +5,15 @@ package peers
 // a obnova za koju ne zna da je njegova samo se javlja.
 
 import (
+	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"testing"
 	"time"
+
+	"gocop/internal/razmjena"
 )
 
 // sKljucem je scenaOpoziva u kojoj i p ima kopiju ključa mreže
@@ -48,6 +52,20 @@ func brojOpoziva(t *testing.T, s, c *Service) int {
 	return n
 }
 
+// gumbObnovi: administrator na s otvori stranicu i uz računalo klikne Obnovi
+func gumbObnovi(t *testing.T, s *Service, nodeID string) (razmjena.Membership, error) {
+	t.Helper()
+	opozivi, err := s.NepotvrdjeniOpozivi(ctxRub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kljuc := ""
+	if c := clanS(t, s, nodeID); c != nil {
+		kljuc = c.DeviceKey
+	}
+	return s.ObnoviClana(ctxRub, nodeID, OznakeOpoziva(opozivi[kljuc])...)
+}
+
 // primiPonovno: a nakon opoziva svjesno primi c-a, nekoliko sekundi poslije
 // obnove na p
 func primiPonovno(t *testing.T, a, c *Service) {
@@ -57,7 +75,7 @@ func primiPonovno(t *testing.T, a, c *Service) {
 	if err := a.saveMembership(ctxRub, m); err != nil {
 		t.Fatal(err)
 	}
-	a.zapamtiPrimanje(ctxRub, m.DeviceKey, m.IssuedAt, OpozivClanstva)
+	a.zapamtiPotvrdu(ctxRub, m.Signature)
 }
 
 // Obnova gumbom i na zahtjev: kad opoziv stigne, opozvani član ne prolazi
@@ -205,8 +223,13 @@ func TestSvjesnoPrimanjeNakonOpozivaOstaje(t *testing.T) {
 			if n := brojOpoziva(t, sc.p, sc.c); redom && (n != 4 || prije != 4) || !redom && n != 2 {
 				t.Errorf("opoziva je %d, prije primanja %d", n, prije)
 			}
-			saljeUpozorenje(t, sc.a, UpozorenjeClanNakonOpoziva) // ovdje je primljen
-			saljeUpozorenje(t, sc.p, UpozorenjeClanNakonOpoziva, sc.c.node.ID)
+			for _, s := range []*Service{sc.a, sc.p} { // i ondje gdje je primljen, dok se ne potvrdi
+				saljeUpozorenje(t, s, UpozorenjeClanNakonOpoziva, sc.c.node.ID)
+				if _, err := gumbObnovi(t, s, sc.c.node.ID); neuspjelaObnova(err) {
+					t.Fatal(err)
+				}
+				saljeUpozorenje(t, s, UpozorenjeClanNakonOpoziva)
+			}
 		})
 	}
 }
@@ -230,7 +253,10 @@ func TestObnovaOdPrijeNadogradnjeSeJavlja(t *testing.T) {
 	saljeUpozorenje(t, sc.a, UpozorenjeClanNakonOpoziva, sc.c.node.ID)
 	saljeUpozorenje(t, ponovnoPokrenut(t, sc.p), UpozorenjeClanNakonOpoziva, sc.c.node.ID)
 	saljeUpozorenje(t, sc.d, UpozorenjeClanNakonOpoziva) // bez ključa mreže
-	// potvrda gumbom, i kad obnova ne bi produljila rok
+	// potvrda gumbom, i kad je članstvo izdano isti dan; dalje vrijedi kao i inače
+	if _, err := gumbObnovi(t, sc.p, sc.c.node.ID); neuspjelaObnova(err) {
+		t.Fatal(err)
+	}
 	if _, err := sc.p.ObnoviClana(ctxRub, sc.c.node.ID); !errors.Is(err, errNeProduzuje) {
 		t.Fatalf("očekivana je obnova koja ne produljuje rok: %v", err)
 	}
@@ -241,8 +267,8 @@ func TestObnovaOdPrijeNadogradnjeSeJavlja(t *testing.T) {
 	saljeUpozorenje(t, sc.a, UpozorenjeClanNakonOpoziva)
 }
 
-// Ovlast dana nakon oduzimanja se ne javlja ondje gdje je dana, a na drugom
-// računalu s ključem mreže da, dok se ne potvrdi
+// Ovlast dana nakon oduzimanja javlja se na računalima s ključem mreže, i ondje
+// gdje je dana, dok se ne potvrdi
 func TestOvlastNakonOduzimanjaSeJavlja(t *testing.T) {
 	sc := sKljucem(t)
 	for range 2 {
@@ -256,12 +282,13 @@ func TestOvlastNakonOduzimanjaSeJavlja(t *testing.T) {
 		}
 	}
 	moraRazmijeniti(t, sc.a, sc.p)
-	saljeUpozorenje(t, sc.a, UpozorenjeOvlastNakonOpoziva)
-	saljeUpozorenje(t, sc.p, UpozorenjeOvlastNakonOpoziva, sc.c.node.ID)
-	if _, err := sc.p.ObnoviClana(ctxRub, sc.c.node.ID); err != nil {
-		t.Fatal(err)
+	for _, s := range []*Service{sc.a, sc.p} {
+		saljeUpozorenje(t, s, UpozorenjeOvlastNakonOpoziva, sc.c.node.ID)
+		if _, err := gumbObnovi(t, s, sc.c.node.ID); err != nil {
+			t.Fatal(err)
+		}
+		saljeUpozorenje(t, s, UpozorenjeOvlastNakonOpoziva)
 	}
-	saljeUpozorenje(t, sc.p, UpozorenjeOvlastNakonOpoziva)
 }
 
 // Računalo s ključem mreže koje je opozvano, a samo sebe je obnovilo prije
@@ -350,7 +377,7 @@ func TestOpozivObnovePokusavaSeOpet(t *testing.T) {
 
 // Kad se nešto ne da pročitati, ništa se ne opoziva: nepoznato nije opozvano
 func TestOpozivObnoveBezCitanja(t *testing.T) {
-	for _, tablica := range []string{"obnove_kljucem", "memberships", "ovlasti", "opozivi", "svjesna_primanja"} {
+	for _, tablica := range []string{"obnove_kljucem", "memberships", "ovlasti", "opozivi", "svjesne_potvrde"} {
 		sc := sKljucem(t)
 		sc.opozovi(t, sc.a)
 		if _, err := sc.p.ObnoviClana(ctxRub, sc.c.node.ID); err != nil {
@@ -359,10 +386,10 @@ func TestOpozivObnoveBezCitanja(t *testing.T) {
 		razmijeniOpozive(t, sc.a, sc.p)
 		pokvariTablicu(t, sc.p, tablica)
 		sc.p.opozoviSvojeObnove(ctxRub)
-		if n, want := brojOpoziva(t, sc.p, sc.c), map[bool]int{true: 4, false: 2}[tablica == "svjesna_primanja"]; n != want {
+		if n, want := brojOpoziva(t, sc.p, sc.c), map[bool]int{true: 4, false: 2}[tablica == "svjesne_potvrde"]; n != want {
 			t.Errorf("bez tablice %s opoziva je %d, a treba %d", tablica, n, want)
 		}
-		sc.p.zapamtiPrimanje(ctxRub, sc.c.node.PublicKey(), time.Now(), OpozivClanstva) // samo dnevnik
+		sc.p.zapamtiPotvrdu(ctxRub, "potpis") // samo dnevnik
 		if u := sc.p.upozorenjaNakonOpoziva(ctxRub); len(u) > 1 {
 			t.Errorf("bez tablice %s: %+v", tablica, u)
 		}
@@ -375,11 +402,11 @@ func TestOpozivObnoveBezCitanja(t *testing.T) {
 	if o, err := a.obnoveKljucem(ctxRub, a.network.Public); len(o) != 0 || err != nil {
 		t.Errorf("obnove: %+v, %v", o, err)
 	}
-	if _, err := a.db.Exec(`INSERT INTO svjesna_primanja VALUES ('clanstvo', 'k', 'jučer')`); err != nil {
+	if _, err := a.db.Exec(`INSERT INTO svjesne_potvrde VALUES (NULL)`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.svjesnaPrimanja(ctxRub); err == nil {
-		t.Error("nečitljiv trenutak primanja nije greška")
+	if _, err := a.svjesnePotvrde(ctxRub); err == nil {
+		t.Error("nečitljiva potvrda administratora nije greška")
 	}
 	samotnjak := rubniCvor(t, "samotnjak")
 	samotnjak.opozoviSvojeObnove(ctxRub)
@@ -424,5 +451,116 @@ func TestOpozivObnovePokrivaKasnijuOvlast(t *testing.T) {
 		OpozvanoAt: sada, Opozvao: a.node.ID}.Potpisi(a.network.Private())}
 	if got := st.zadnjaNeopozvana(sada); !got.Equal(sada) {
 		t.Errorf("trenutak %v, a treba %v", got, sada)
+	}
+}
+
+// Nečitljiv redak opoziva jednog računala ne zaustavlja opoziv obnove drugih.
+// I njegova se obnova opozove kad opoziv stoji u knjizi; kad ga ni ondje nema,
+// ostaje mu zatvoren pristup.
+func TestNecitljivOpozivNeZaustavljaOstale(t *testing.T) {
+	for ime, sl := range map[string]struct {
+		brisi string
+		treba int
+	}{
+		"u knjizi":       {"", 4},
+		"samo u tablici": {`DELETE FROM record_versions WHERE entity = 'opozivi' AND instr(entity_id, ?) > 0`, 0},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			sc := sKljucem(t)
+			e := rubniCvor(t, "laptop-ilok")
+			me := potpisanoClanstvo(t, sc.a.network.Private(), e.node.ID, e.javni(), odDanas(-200), odDanas(165))
+			for _, s := range []*Service{sc.a, sc.p} {
+				if err := s.saveMembership(ctxRub, me); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sc.a.satOpoziva = func() time.Time { return time.Now().Add(-10 * time.Second) }
+			for _, s := range []*Service{sc.c, e} {
+				if _, err := sc.p.ObnoviClana(ctxRub, s.node.ID); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := sc.a.RevokeMembership(ctxRub, s.node.ID); err != nil {
+					t.Fatal(err)
+				}
+				for _, v := range verzijeEntiteta(t, sc.a, EntityOpozivi) {
+					var op Opoziv
+					if err := json.Unmarshal(v.Payload, &op); err != nil {
+						t.Fatal(err)
+					}
+					primiOpoziv(t, sc.p, op)
+				}
+			}
+			if _, err := sc.p.db.Exec(`UPDATE opozivi SET opozvano_at = 'jučer' WHERE public_key = ?`, e.node.PublicKey()); err != nil {
+				t.Fatal(err)
+			}
+			if sl.brisi != "" {
+				if _, err := sc.p.db.Exec(sl.brisi, e.node.PublicKey()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sc.p.opozoviSvojeObnove(ctxRub)
+			if n := brojOpoziva(t, sc.p, sc.c); n != 4 {
+				t.Errorf("opoziva računala s čitljivim opozivom je %d, a treba 4", n)
+			}
+			if n := brojOpoziva(t, sc.p, e); n != sl.treba {
+				t.Errorf("opoziva računala s nečitljivim opozivom je %d, a treba %d", n, sl.treba)
+			}
+			if pusta(t, sc.p, sc.c) || pusta(t, sc.p, e) {
+				t.Error("opozvano računalo ulazi")
+			}
+		})
+	}
+}
+
+// Obnova koja se ne da zapamtiti nije ni izdana: inače je opoziv ne bi povukao
+func TestObnovaKojaSeNeZapamtiNijeIzdana(t *testing.T) {
+	pc := bezPovijesti(t)
+	m0 := pc.clanstvo(-200)
+	pc.stigne(m0)
+	for _, tablica := range []string{"obnove_kljucem", "memberships"} {
+		kvarUpisa(t, pc.p, "INSERT", tablica, "")
+		if err := pc.p.upisiObnovljeno(ctxRub, pc.clanstvo(-1), m0); err == nil {
+			t.Errorf("kvar tablice %s nije greška", tablica)
+		}
+		if n := verzijaZapisa(t, pc.p, EntityMemberships, pc.c.node.ID); n != 1 {
+			t.Errorf("uz kvar tablice %s upisano je članstava %d", tablica, n)
+		}
+	}
+}
+
+// Ovlast se ne obnavlja računalu koje više nije član
+func TestOvlastBezClanstvaSeNeObnavlja(t *testing.T) {
+	pc := bezPovijesti(t)
+	o := potpisanaOvlast(t, pc.a.network.Private(), pc.c.node.ID, pc.c.javni(), odDanas(-700), odDanas(30))
+	if err := pc.p.obnoviOvlast(ctxRub, o); !neuspjelaObnova(err) {
+		t.Errorf("obnova ovlasti računala koje nije član: %v", err)
+	}
+	if got, err := pc.p.getOvlast(ctxRub, pc.c.node.ID); got != nil || err != nil {
+		t.Errorf("ovlast: %+v, %v", got, err)
+	}
+}
+
+// Redak tablice obnova koji nije tekst je greška, pa se ništa ne opoziva
+func TestObnoveKljucemNecitljivRedak(t *testing.T) {
+	a := rubnaMreza(t, "cop-osijek")
+	if _, err := a.db.Exec(`DROP TABLE obnove_kljucem; CREATE TABLE obnove_kljucem (potpis TEXT, vrsta TEXT, obnova TEXT, osnova TEXT);
+		INSERT INTO obnove_kljucem VALUES ('1', 'clanstvo', NULL, '{}')`); err != nil {
+		t.Fatal(err)
+	}
+	if o, err := a.obnoveKljucem(ctxRub, a.network.Public); o != nil || err == nil {
+		t.Errorf("obnove: %+v, %v", o, err)
+	}
+}
+
+// Kad se opozivi ne daju pročitati ni iz tablice ni iz knjige, to je greška, a
+// ne računalo bez opoziva
+func TestStanjaBezIjednogOpozivaJeGreska(t *testing.T) {
+	sc := sKljucem(t)
+	stanja := stanjaPotvrda{}
+	stanja.za(OpozivClanstva, sc.c.node.PublicKey())
+	ctx, otkazi := context.WithCancel(ctxRub)
+	otkazi()
+	if err := sc.a.dodajOpozive(ctx, stanja); err == nil {
+		t.Error("greška baze je prešućena")
 	}
 }

@@ -431,7 +431,7 @@ func TestPopisOvlastiOcjenjuje(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := a.uTransakciji(ctxRub, func(tx *sql.Tx) error {
-		return a.zapisiOpoziv(ctxRub, tx, b.node.key, OpozivOvlasti, o.DeviceID, o.DeviceKey, o.IssuedAt)
+		return a.zapisiOpoziv(ctxRub, tx, b.node.key, OpozivOvlasti, o.DeviceID, o.DeviceKey, o.IssuedAt, time.Now())
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -440,7 +440,7 @@ func TestPopisOvlastiOcjenjuje(t *testing.T) {
 	}
 	// opoziv ključem mreže (zapis opoziva stigao, ovlast još nije arhivirana)
 	if err := a.uTransakciji(ctxRub, func(tx *sql.Tx) error {
-		return a.zapisiOpoziv(ctxRub, tx, a.network.Private(), OpozivOvlasti, o.DeviceID, o.DeviceKey, o.IssuedAt)
+		return a.zapisiOpoziv(ctxRub, tx, a.network.Private(), OpozivOvlasti, o.DeviceID, o.DeviceKey, o.IssuedAt, time.Now())
 	}); err != nil {
 		t.Fatal(err)
 	}

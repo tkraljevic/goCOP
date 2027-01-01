@@ -547,6 +547,7 @@ func (s *Service) Status(ctx context.Context, lan bool) (*Status, error) {
 	st.Upozorenja = append(st.Upozorenja, s.upozorenjaKljucaMreze(ctx)...)
 	st.Upozorenja = append(st.Upozorenja, s.upozorenjaOpozivaPrimatelja(ctx)...)
 	st.Upozorenja = append(st.Upozorenja, s.upozorenjaNakonOpoziva(ctx)...)
+	st.Upozorenja = append(st.Upozorenja, s.upozorenjaOpozvanihOvdje(ctx)...)
 	return st, nil
 }
 

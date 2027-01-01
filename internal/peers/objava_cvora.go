@@ -6,9 +6,12 @@ package peers
 // Zapis upisan odmah bio bi najnoviji i svima bi vratio stare adrese. Zato
 // ostane samo ovdje, za prvo spajanje. Kad razmjena s tim računalom prenese
 // sve što ono ima, vrijedi zapis iz razmjene, a adresa i naziv iz uparivanja
-// dopune njega. Iz potvrde se zapis objavi samo ako ga nitko nema.
+// dopune njega. Zapis promijenjen nakon uparivanja ostaje kakav jest, a iz
+// uparivanja dobije samo ono čega nema. Iz potvrde se zapis objavi samo ako ga
+// nitko nema.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log"
@@ -56,23 +59,34 @@ func (o *objaveNaCekanju) zaboravi(nodeID string) {
 }
 
 // objaviNakonRazmjene upiše u knjigu ono što o drugom računalu zna samo ovo,
-// kad je razmjena s njim uspjela i donijela sve zajedničke zapise. Zove se
+// kad je razmjena s njim uspjela i donijela sve zajedničke zapise. Kad upis ne
+// uspije, uparivanje se pamti i pokušava se opet uz sljedeću razmjenu. Zove se
 // pod bravom upisa (noteSync).
 func (s *Service) objaviNakonRazmjene(ctx context.Context, peer *Peer, o syncOutcome) {
 	if o.err != nil {
 		return
 	}
 	p, err := s.zaObjavu(ctx, peer.NodeID)
-	if p != nil {
+	if err == nil && p != nil {
 		if !s.primljenoZajednicko(ctx, peer, o) {
 			return // ostatak donosi sljedeća razmjena
 		}
 		err = s.SavePeer(ctx, *p)
 	}
-	if err != nil && !errors.Is(err, ledger.ErrNovijaShema) {
-		log.Printf("razmjena: podaci o računalu %s ostali su samo na ovom računalu: %v", peer.NodeID, err)
+	if !objavaSePonavlja(peer.NodeID, err) {
+		s.objave.zaboravi(peer.NodeID)
 	}
-	s.objave.zaboravi(peer.NodeID)
+}
+
+// objavaSePonavlja: objava nije uspjela, a može uspjeti uz sljedeću razmjenu.
+// Zapis novijeg programa i ime koje je dobilo drugi ključ ovaj program ni tada
+// ne smije prepisati. Grešku, osim prve od tih dviju, zapiše u dnevnik.
+func objavaSePonavlja(nodeID string, err error) bool {
+	if err == nil || errors.Is(err, ledger.ErrNovijaShema) {
+		return false
+	}
+	log.Printf("razmjena: podaci o računalu %s ostali su samo na ovom računalu: %v", nodeID, err)
+	return !errors.Is(err, ErrIstoImeDrugiKljuc)
 }
 
 // zaObjavu je zapis o računalu koji treba u knjigu: dopunjen iz uparivanja,
@@ -101,15 +115,49 @@ func (s *Service) dopunjen(ctx context.Context, nodeID string, zatecen *Peer, c 
 		return nil, nil
 	}
 	p, err := c.izmjena(zatecen)
-	if err == nil && zatecen != nil {
-		p.LastSeen, p.LastSync, p.LastSyncNote = zatecen.LastSeen, zatecen.LastSync, zatecen.LastSyncNote
+	if err != nil || zatecen == nil {
+		return p, err
 	}
-	return p, err
+	p.LastSeen, p.LastSync, p.LastSyncNote = zatecen.LastSeen, zatecen.LastSync, zatecen.LastSyncNote
+	if noviji, err := s.promijenjenOd(ctx, nodeID, c.upareno); err != nil || !noviji {
+		return p, err
+	}
+	return samoPraznine(*p, *zatecen), nil
+}
+
+// promijenjenOd: zadnja verzija zapisa o računalu u knjizi nastala je u
+// trenutku od ili poslije
+func (s *Service) promijenjenOd(ctx context.Context, nodeID string, od time.Time) (bool, error) {
+	zadnja, err := s.rec.Latest(ctx, EntityPeers, nodeID)
+	if errors.Is(err, ledger.ErrNoVersion) {
+		return false, nil
+	}
+	return err == nil && !zadnja.CreatedAt.Before(od), err
+}
+
+// samoPraznine je zapis p iz uparivanja uz zapis noviji od njega: naziv i
+// adrese su iz novijeg, a iz p samo ono čega u njemu nema. nil kad novijem ne
+// nedostaje ništa.
+func samoPraznine(p, noviji Peer) *Peer {
+	imao := len(noviji.Addresses) > 0
+	if imao {
+		p.Addresses = noviji.Addresses
+	}
+	p.Name = cmp.Or(noviji.Name, p.Name)
+	if p.Name == noviji.Name && (imao || len(p.Addresses) == 0) {
+		return nil
+	}
+	return &p
 }
 
 // primljenoZajednicko: nakon razmjene o u knjizi je sve iz zajedničkog kanala
-// što je drugo računalo javilo da ima, osim onoga što ovo ne prima
+// što je drugo računalo javilo da ima, osim onoga što ovo ne prima. Ono što se
+// ovdje ne može upisati dok ne stigne nešto drugo (npr. članstvo autora) ne
+// čeka se: kad razmjena više ne donosi ništa novo, prenijela je sve što može.
 func (s *Service) primljenoZajednicko(ctx context.Context, peer *Peer, o syncOutcome) bool {
+	if o.applied == 0 {
+		return true
+	}
 	moja, err := s.rec.Frontier(ctx)
 	_, odbijene := s.odbijeneOd(peer.PublicKey, s.ogradaSada(), s.sadOdbijenih())
 	return err == nil && !josPrima(o.frontier, moja, odbijene.granica, func(kanal string) bool { return kanal == "" })
