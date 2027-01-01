@@ -94,7 +94,10 @@ func TestDvostrukiBrojeviDnevnikaPrikaz(t *testing.T) {
 		}
 	}
 	otvorenCOP := dohvati("/dnevnici/" + cop.ID)
-	for _, mora := range []string{"U nizu rednih brojeva zapisa nedostaju: 3.", "Isti redni broj ima više zapisa: 2."} {
+	for _, mora := range []string{
+		"U nizu rednih brojeva zapisa nedostaju: 3.",
+		"Isti redni broj ima više zapisa: 2. Vjerojatno su upisani na dva računala prije razmjene. Brojevi se ne mijenjaju.",
+	} {
 		if !strings.Contains(otvorenCOP, mora) {
 			t.Errorf("otvoren dnevnik COP-a bez %q", mora)
 		}
@@ -132,7 +135,11 @@ func TestDvostrukiBrojeviDnevnikaPrikaz(t *testing.T) {
 		}
 	}
 	strUsluge := dohvati("/dnevnici/" + usluga.ID)
-	for _, mora := range []string{"U nizu rednih brojeva upisa nedostaju: 3.", "Isti redni broj ima više upisa: 2.", "Isti redni broj ima više listova: 1."} {
+	for _, mora := range []string{
+		"U nizu rednih brojeva upisa nedostaju: 3.",
+		"Isti redni broj ima više upisa: 2. Vjerojatno su upisani na dva računala prije razmjene. Brojevi se ne mijenjaju.",
+		"Isti redni broj ima više listova: 1. Vjerojatno su upisani na dva računala prije razmjene. Brojevi se ne mijenjaju.",
+	} {
 		if !strings.Contains(strUsluge, mora) {
 			t.Errorf("dnevnik usluge bez %q", mora)
 		}

@@ -232,7 +232,7 @@
 {{end}}
 {{if .DuplicateNumbers}}
 <div class="alert alert-warning" role="alert">
-  {{icon "triangle-alert"}} Isti redni broj ima više zapisa: {{range $i, $n := .DuplicateNumbers}}{{if $i}}, {{end}}{{$n}}{{end}}. Nastali su na dva nepovezana računala; brojevi se ne mijenjaju automatski.
+  {{icon "triangle-alert"}} Isti redni broj ima više zapisa: {{range $i, $n := .DuplicateNumbers}}{{if $i}}, {{end}}{{$n}}{{end}}. Vjerojatno su upisani na dva računala prije razmjene. Brojevi se ne mijenjaju.
 </div>
 {{end}}
 {{end}}
