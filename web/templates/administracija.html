@@ -19,6 +19,12 @@
     </div>
   </div>
 
+  {{with .MrezaNijeOsnovana}}
+  <div class="dash-traka" id="mreza-nije-osnovana" role="alert">
+    {{icon "triangle-alert"}}<span><strong>Mreža nije osnovana pri prvom postavljanju.</strong> {{.}} Račun administratora je spremljen, a mrežu možeš osnovati na stranici Ovo računalo i mreža.</span>
+    <a href="/settings#mreza" class="btn btn-link">Osnuj mrežu</a>
+  </div>
+  {{end}}
   {{with .TestneUkljucene}}
   <div class="dash-traka" id="traka-testnih" role="status">
     {{icon "triangle-alert"}}{{template "tekstTestnih" .}}

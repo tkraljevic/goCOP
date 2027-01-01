@@ -219,12 +219,7 @@ func (h *PostavljanjeHandler) Osnuj(w http.ResponseWriter, r *http.Request) {
 	if h.nijeVise != nil {
 		h.nijeVise()
 	}
-	if h.peers != nil {
-		if err := h.peers.CreateNetwork(r.Context(), d.Mreza); err != nil {
-			log.Printf("Postavljanje: administrator %s napravljen, ali mreža nije osnovana: %v", u.Username, err)
-		}
-	}
-	log.Printf("Postavljanje: prvi administrator %s, mreža %q", u.Username, d.Mreza)
+	odrediste := h.osnujMrezuPostavljanja(r.Context(), u.Username, d.Mreza)
 	sesija, err := h.auth.OtvoriSesiju(u, klijentIz(r).String(), r.UserAgent())
 	if err != nil {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
@@ -233,7 +228,50 @@ func (h *PostavljanjeHandler) Osnuj(w http.ResponseWriter, r *http.Request) {
 	postaviSesiju(w, r, sesija.ID.String(), sesija.ExpiresAt)
 	// Nova mreža je prazna: administrator nastavlja Prvim koracima
 	// (Odluke (18. 11. 2026.), Administracija, novo ponašanje 6)
-	http.Redirect(w, r, adresaPrvihKoraka, http.StatusSeeOther)
+	http.Redirect(w, r, odrediste, http.StatusSeeOther)
+}
+
+// osnujMrezuPostavljanja osniva mrežu pri prvom postavljanju i vraća odredište
+// nakon prijave; ako osnivanje ne uspije, sirova greška ide u dnevnik programa,
+// a odredište nosi kratku oznaku razloga za poruku na Administraciji
+func (h *PostavljanjeHandler) osnujMrezuPostavljanja(ctx context.Context, korisnik, mreza string) string {
+	if h.peers != nil {
+		if err := h.peers.CreateNetwork(ctx, mreza); err != nil {
+			log.Printf("Postavljanje: administrator %s napravljen, ali mreža nije osnovana: %v", korisnik, err)
+			return "/administracija?mreza_greska=" + url.QueryEscape(kodGreskeOsnivanjaMreze(err)) + "#mreza-nije-osnovana"
+		}
+	}
+	log.Printf("Postavljanje: prvi administrator %s, mreža %q", korisnik, mreza)
+	return adresaPrvihKoraka
+}
+
+// kodGreskeOsnivanjaMreze svodi grešku osnivanja mreže na poznatu oznaku bez
+// sirove greške baze ili putanja na disku
+func kodGreskeOsnivanjaMreze(err error) string {
+	poruka := err.Error()
+	switch {
+	case strings.Contains(poruka, "ključ mreže se ne može zapisati"):
+		return "kljuc-upis"
+	case strings.Contains(poruka, "zatečena datoteka ključa mreže se ne čita"):
+		return "kljuc-citanje"
+	default:
+		return "spremanje"
+	}
+}
+
+// razlogNeosnovaneMreze pretvara oznaku greške iz preusmjeravanja u kratko
+// objašnjenje za administratora; nepoznatu oznaku odbacuje
+func razlogNeosnovaneMreze(kod string) string {
+	switch kod {
+	case "kljuc-upis":
+		return "Ključ mreže nije se dao zapisati na disk (provjeri ovlasti i slobodno mjesto u mapi baze; pojedinosti su u dnevniku programa)."
+	case "kljuc-citanje":
+		return "Zatečena datoteka ključa mreže nije se dala pročitati (provjeri datoteku u mapi baze; pojedinosti su u dnevniku programa)."
+	case "spremanje":
+		return "Podaci mreže nisu se dali spremiti u bazu (pojedinosti su u dnevniku programa)."
+	default:
+		return ""
+	}
 }
 
 // NoviZahtjev je POST /postavljanje/zahtjev: novi zahtjev za primanje na

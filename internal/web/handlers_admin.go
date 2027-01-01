@@ -87,6 +87,9 @@ type AdminPageData struct {
 	TestneUkljucene  []string
 	// Napredak: traka napretka Prvih koraka
 	Napredak NapredakKoraka
+	// MrezaNijeOsnovana: razlog neuspjelog osnivanja mreže pri prvom
+	// postavljanju, dok računalo još nije u mreži
+	MrezaNijeOsnovana string
 
 	SuccessMessage string
 	ErrorMessage   string
@@ -112,12 +115,26 @@ func (h *AdminHandler) imaKontaktPomoci() bool {
 	return ok || models.Terms().Pomoc.Upisan()
 }
 
+// porukaNeosnovaneMreze vraća razlog zašto mreža nije osnovana pri prvom
+// postavljanju; pokazuje se samo globalnom administratoru dok računalo još
+// nije u mreži
+func (h *AdminHandler) porukaNeosnovaneMreze(r *http.Request, perms *models.UserPermissions) string {
+	if perms == nil || !perms.IsGlobalAdmin {
+		return ""
+	}
+	if h.peers != nil && h.peers.NetworkInfo() != nil {
+		return ""
+	}
+	return razlogNeosnovaneMreze(r.URL.Query().Get("mreza_greska"))
+}
+
 // ShowAdmin prikazuje ulaznu stranicu administracije
 func (h *AdminHandler) ShowAdmin(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	data := h.pageData(r)
 	g := h.dodajUstroj(ctx, &data)
 	data.NoContact = !h.imaKontaktPomoci()
+	data.MrezaNijeOsnovana = h.porukaNeosnovaneMreze(r, data.Permissions)
 	if h.drugiKorak != nil {
 		dk := h.drugiKorak()
 		data.PINBezPosiljatelja = dk.BezPosiljatelja(ctx)

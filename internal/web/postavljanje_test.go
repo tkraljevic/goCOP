@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"html/template"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -26,14 +29,16 @@ const lozinkaPocetnogAdmina = "nasumicna-lozinka-admina"
 // okolinaPostavljanja je svjež čvor: samo početni račun admin
 type okolinaPostavljanja struct {
 	*okolinaPrijave
-	h     *PostavljanjeHandler
-	mreza *peers.Service
+	h       *PostavljanjeHandler
+	mreza   *peers.Service
+	cvorDir string
 }
 
 func novaOkolinaPostavljanja(t *testing.T) *okolinaPostavljanja {
 	o := novaOkolinaPrijave(t)
 	o.racun("admin", lozinkaPocetnogAdmina, true, true)
-	dbPath := filepath.Join(t.TempDir(), "cvor.db")
+	cvorDir := t.TempDir()
+	dbPath := filepath.Join(cvorDir, "cvor.db")
 	cvor, err := peers.LoadNode(dbPath, "pperic-thinkpad", "ThinkPad", "test")
 	if err != nil {
 		t.Fatal(err)
@@ -54,7 +59,7 @@ func novaOkolinaPostavljanja(t *testing.T) *okolinaPostavljanja {
 	o.mux.HandleFunc("GET /postavljanje/zahtjev", h.Zahtjev)
 	o.mux.HandleFunc("POST /postavljanje/zahtjev", h.NoviZahtjev)
 	o.mux.HandleFunc("POST /postavljanje/potvrda", h.Potvrda)
-	return &okolinaPostavljanja{okolinaPrijave: o, h: h, mreza: mreza}
+	return &okolinaPostavljanja{okolinaPrijave: o, h: h, mreza: mreza, cvorDir: cvorDir}
 }
 
 func lokalno(r *http.Request) *http.Request {
@@ -326,5 +331,108 @@ func TestPostavljanjeNaDaljinu(t *testing.T) {
 	}
 	if w := noviZahtjev(lokalno, url.Values{}); w.Code != http.StatusConflict {
 		t.Errorf("zahtjev čvora koji je već u mreži: %d", w.Code)
+	}
+}
+
+// Kad pri prvom postavljanju osnivanje mreže ne uspije, račun administratora
+// ostaje napravljen, greška ide u dnevnik programa, a preusmjeravanje vodi na
+// Administraciju s kratkom oznakom razloga (bez sirove greške baze)
+func TestPostavljanjeNeuspjeloOsnivanjeMreze(t *testing.T) {
+	t.Run("nečitljiv ključ mreže", func(t *testing.T) {
+		o := novaOkolinaPostavljanja(t)
+		nijeVisePozvan := false
+		o.h.nijeVise = func() { nijeVisePozvan = true }
+		dnevnik := hvatajDnevnik(t)
+		if err := os.WriteFile(filepath.Join(o.cvorDir, peers.NetworkKeyFileName), []byte("nije ključ"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		w := o.post(lokalno, obrazac("korisnik", "zhorvat", "ime", "Zoran Horvat", "email", "zhorvat@example.org"))
+		if w.Code != http.StatusSeeOther || kolacicSesije(w) == nil || !nijeVisePozvan {
+			t.Fatalf("neuspjelo osnivanje mreže: %d %v %q", w.Code, nijeVisePozvan, w.Body.String())
+		}
+		u, err := o.repo.GetUserByUsername("zhorvat")
+		if err != nil || u == nil || !u.IsGlobalAdmin {
+			t.Fatalf("prvi administrator nije spremljen: %+v %v", u, err)
+		}
+		if loc := w.Header().Get("Location"); loc != "/administracija?mreza_greska=kljuc-citanje#mreza-nije-osnovana" {
+			t.Errorf("preusmjeravanje: %q", loc)
+		}
+		if !strings.Contains(dnevnik.String(), "mreža nije osnovana") {
+			t.Errorf("greška nije zapisana u dnevnik programa: %q", dnevnik.String())
+		}
+	})
+
+	t.Run("greška baze ne ide u adresu", func(t *testing.T) {
+		o := novaOkolinaPostavljanja(t)
+		dnevnik := hvatajDnevnik(t)
+		if _, err := o.baza.Exec(`DROP TABLE network`); err != nil {
+			t.Fatal(err)
+		}
+		w := o.post(lokalno, obrazac("korisnik", "lkovac", "ime", "Luka Kovač", "email", "lkovac@example.org"))
+		if w.Code != http.StatusSeeOther || kolacicSesije(w) == nil {
+			t.Fatalf("neuspjelo osnivanje uz kvar baze: %d %q", w.Code, w.Body.String())
+		}
+		u, err := o.repo.GetUserByUsername("lkovac")
+		if err != nil || u == nil || !u.IsGlobalAdmin {
+			t.Fatalf("prvi administrator nije spremljen: %+v %v", u, err)
+		}
+		loc := w.Header().Get("Location")
+		if loc != "/administracija?mreza_greska=spremanje#mreza-nije-osnovana" || strings.Contains(loc, "network") {
+			t.Errorf("preusmjeravanje: %q", loc)
+		}
+		if !strings.Contains(dnevnik.String(), "no such table: network") {
+			t.Errorf("sirova greška baze nije u dnevniku programa: %q", dnevnik.String())
+		}
+	})
+
+	t.Run("već u mreži odbija osnivanje", func(t *testing.T) {
+		o := novaOkolinaPostavljanja(t)
+		if err := o.mreza.CreateNetwork(context.Background(), "Postojeća mreža"); err != nil {
+			t.Fatal(err)
+		}
+		if w := o.post(lokalno, obrazac("korisnik", "mnovak", "ime", "Maja Novak", "email", "mnovak@example.org")); w.Code != http.StatusUnprocessableEntity {
+			t.Errorf("osnivanje kad je čvor već u mreži: %d %q", w.Code, w.Body.String())
+		}
+	})
+
+	if got := kodGreskeOsnivanjaMreze(errors.New("ključ mreže se ne može zapisati: disk pun")); got != "kljuc-upis" {
+		t.Errorf("kod upisa ključa: %q", got)
+	}
+	for _, kod := range []string{"kljuc-upis", "kljuc-citanje", "spremanje"} {
+		if r := razlogNeosnovaneMreze(kod); !strings.Contains(r, "dnevniku programa") {
+			t.Errorf("razlog %s: %q", kod, r)
+		}
+	}
+	if r := razlogNeosnovaneMreze("nepoznat"); r != "" {
+		t.Errorf("nepoznat kod: %q", r)
+	}
+}
+
+// Kad je mapa ključa samo za čitanje, osnivanje mreže pada pri zapisivanju
+// ključa, račun administratora ostaje napravljen, a odredište nosi kljuc-upis
+func TestPostavljanjeNeuspjeloZapisivanjeKljucaMreze(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("ovlasti mape samo za čitanje ne vrijede na Windowsu ni kao root")
+	}
+	o := novaOkolinaPostavljanja(t)
+	dnevnik := hvatajDnevnik(t)
+	if err := os.Chmod(o.cvorDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(o.cvorDir, 0o700); err != nil {
+			t.Errorf("vraćanje ovlasti mape: %v", err)
+		}
+	})
+
+	w := o.post(lokalno, obrazac("korisnik", "ibabic", "ime", "Iva Babić", "email", "ibabic@example.org"))
+	if w.Code != http.StatusSeeOther || kolacicSesije(w) == nil {
+		t.Fatalf("neuspjelo zapisivanje ključa: %d %q", w.Code, w.Body.String())
+	}
+	if loc := w.Header().Get("Location"); loc != "/administracija?mreza_greska=kljuc-upis#mreza-nije-osnovana" {
+		t.Errorf("preusmjeravanje: %q", loc)
+	}
+	if !strings.Contains(dnevnik.String(), "ključ mreže se ne može zapisati") {
+		t.Errorf("dnevnik programa bez uzroka upisa ključa: %q", dnevnik.String())
 	}
 }
