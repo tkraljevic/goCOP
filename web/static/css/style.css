@@ -7900,11 +7900,25 @@ button.karta-nedostaje-ucrtaj { padding: 0; border: 0; background: none; font-fa
    ploča dolje, pa je poruka na vrhu. Klik kroz poruku ide na kartu. */
 body:has(.karta-stranica) .toast-container { z-index: 10001; pointer-events: none; }
 body:has(.karta-stranica:not(.karta-slojevi-zatvoreno)) .toast-container { right: 396px; }
+/* U punom zaslonu (Fullscreen API i CSS zamjena) obavijest stoji iznad svih karata i profila */
+:fullscreen > .toast-container,
+:-webkit-full-screen > .toast-container,
+body.karta-puni-zaslon-otvoren .toast-container,
+body.uzd-puni-zaslon-otvoren .toast-container { z-index: 10001; pointer-events: none; }
 @media (max-width: 839px) {
   body:has(.karta-stranica:not(.karta-slojevi-zatvoreno)) .toast-container { top: calc(var(--vrh-visina, 64px) + 12px); left: 12px; right: 12px; bottom: auto; }
+  /* U punom zaslonu nema gornje trake, pa poruka ide uz vrh zaslona */
+  body:has(.karta-stranica.karta-puni-zaslon:not(.karta-slojevi-zatvoreno)) .toast-container,
+  .karta-stranica:fullscreen:not(.karta-slojevi-zatvoreno) > .toast-container,
+  .karta-stranica:-webkit-full-screen:not(.karta-slojevi-zatvoreno) > .toast-container { top: 12px; }
 }
 @media (max-width: 599px) {
   .karta-stranica { height: calc(100dvh - var(--vrh-visina, 64px) - var(--donja-visina, 80px)); }
+  /* U punom zaslonu nema donje trake, pa se poruka spušta na rub zaslona */
+  :fullscreen > .toast-container,
+  :-webkit-full-screen > .toast-container,
+  body.karta-puni-zaslon-otvoren .toast-container,
+  body.uzd-puni-zaslon-otvoren .toast-container { bottom: 1rem; }
 }
 /* Puni zaslon bez podrške preglednika (npr. na iPhoneu): karta prekrije
    cijelu stranicu, zajedno s gornjom i donjom trakom */
@@ -8040,6 +8054,21 @@ body:has(.karta-stranica:not(.karta-slojevi-zatvoreno)) .toast-container { right
   min-height: 40px; margin-left: 12px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer;
 }
 @media (max-width: 599px) { .odziv-poruka { bottom: calc(var(--donja-visina, 80px) + 12px); } }
+/* U punom zaslonu traka i poruka odziva stoje iznad karte i profila */
+:fullscreen > .odziv-traka,
+:-webkit-full-screen > .odziv-traka,
+body.karta-puni-zaslon-otvoren .odziv-traka,
+body.uzd-puni-zaslon-otvoren .odziv-traka,
+:fullscreen > .odziv-poruka,
+:-webkit-full-screen > .odziv-poruka,
+body.karta-puni-zaslon-otvoren .odziv-poruka,
+body.uzd-puni-zaslon-otvoren .odziv-poruka { z-index: 10002; }
+@media (max-width: 599px) {
+  :fullscreen > .odziv-poruka,
+  :-webkit-full-screen > .odziv-poruka,
+  body.karta-puni-zaslon-otvoren .odziv-poruka,
+  body.uzd-puni-zaslon-otvoren .odziv-poruka { bottom: 24px; }
+}
 .odziv-ceka { pointer-events: none; opacity: 0.7; }
 /* popis koji se lista bez nove stranice blijedi dok ne stigne sljedeća */
 [data-listanje][aria-busy="true"] { opacity: 0.55; transition: opacity 0.15s; }

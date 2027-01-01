@@ -864,6 +864,21 @@ function osvjeziAkoSmije(poruka) {
   }, 1200);
 }
 
+// Domaćin plutajućih obavijesti: element preko cijelog zaslona dok je aktivan,
+// inače tijelo stranice, jer preglednik u punom zaslonu prikazuje samo njega.
+function domacinObavijesti() {
+  return document.fullscreenElement || document.webkitFullscreenElement || document.body;
+}
+
+// Premješta okvir plutajućih obavijesti u trenutnog domaćina kako poruke ne bi
+// ostale skrivene iza elementa preko cijelog zaslona.
+function smjestiToastOkvir(container) {
+  const cilj = domacinObavijesti();
+  if (container && cilj && container.parentNode !== cilj) {
+    cilj.appendChild(container);
+  }
+}
+
 // Prikaz plutajuće toast obavijesti
 function showToast(msg) {
   let container = document.getElementById("toast-container");
@@ -871,8 +886,8 @@ function showToast(msg) {
     container = document.createElement("div");
     container.id = "toast-container";
     container.className = "toast-container";
-    document.body.appendChild(container);
   }
+  smjestiToastOkvir(container);
 
   const toast = document.createElement("div");
   toast.className = "toast";
@@ -883,6 +898,12 @@ function showToast(msg) {
     toast.remove();
   }, 4000);
 }
+
+["fullscreenchange", "webkitfullscreenchange"].forEach((vrsta) => {
+  document.addEventListener(vrsta, () => {
+    smjestiToastOkvir(document.getElementById("toast-container"));
+  });
+});
 
 // Otvaranje i zatvaranje modala
 function openModal(id) {

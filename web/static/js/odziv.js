@@ -35,10 +35,21 @@
 
   var traka = null, poruka = null, satovi = [], aktivnaPosta = null;
 
+  // domacin vraća element preko cijelog zaslona dok je aktivan, inače tijelo stranice.
+  function domacin() {
+    return document.fullscreenElement || document.webkitFullscreenElement || document.body;
+  }
+
+  // smjesti premješta traku ili poruku u trenutnog domaćina da ostane vidljiva i u punom zaslonu.
+  function smjesti(e) {
+    var d = domacin();
+    if (e && d && e.parentNode !== d) d.appendChild(e);
+  }
+
   function element(oznaka, razred) {
     var e = document.createElement(oznaka);
     e.className = razred;
-    document.body.appendChild(e);
+    smjesti(e);
     return e;
   }
 
@@ -54,6 +65,8 @@
     if (!poruka) {
       poruka = element('div', 'odziv-poruka');
       poruka.setAttribute('role', 'status');
+    } else {
+      smjesti(poruka);
     }
     poruka.textContent = tekst;
     poruka.hidden = false;
@@ -85,6 +98,7 @@
   function pocni(vrsta, trajanje, kraj, postaGdje) {
     ocisti();
     if (!traka) traka = element('div', 'odziv-traka');
+    else smjesti(traka);
     satovi.push(setTimeout(function () { traka.classList.add('aktivna'); }, TRAKA_NAKON));
     if (trajanje) {
       satovi.push(setTimeout(function () { ocisti(); if (kraj) kraj(); }, trajanje));
@@ -225,6 +239,7 @@
     var izvorno = null, gotov = false;
     ocisti();
     if (!traka) traka = element('div', 'odziv-traka');
+    else smjesti(traka);
     satovi.push(setTimeout(function () { traka.classList.add('aktivna'); }, TRAKA_NAKON));
     satovi.push(setTimeout(function () { javi(SPORO.obrada); }, SPORO_NAKON));
     if (gumb) {
@@ -271,4 +286,13 @@
     ocisti();
     document.querySelectorAll('form[data-odziv-salje]').forEach(oslobodi);
   });
+
+  if (document.addEventListener) {
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (v) {
+      document.addEventListener(v, function () {
+        smjesti(traka);
+        smjesti(poruka);
+      });
+    });
+  }
 })();
