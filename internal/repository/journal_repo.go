@@ -126,6 +126,8 @@ const journalUpsert = `INSERT INTO journals (` + journalColumns + `)
 		longitude = excluded.longitude, gauges = excluded.gauges, notes = excluded.notes, updated_at = excluded.updated_at,
 		zakljucio_id = excluded.zakljucio_id, zakljucio = excluded.zakljucio, zakljuceno_at = excluded.zakljuceno_at`
 
+const journalChannelUpdate = `UPDATE journals SET channel = ? WHERE id = ?`
+
 // ListJournals vraća dnevnike područja, najnoviji prvi; 0 = sva područja
 func (r *JournalRepository) ListJournals(ctx context.Context, areaID int) ([]models.Journal, error) {
 	q := `SELECT ` + journalColumns + ` FROM journals`
@@ -223,6 +225,54 @@ func channelOfJournal(ctx context.Context, q rowQuerier, journalID string) strin
 	return ch
 }
 
+// ErrDnevnikNijePronaden javlja da dnevnika koji se mijenja nema u bazi
+var ErrDnevnikNijePronaden = errors.New("dnevnik nije pronađen")
+
+// IzmijeniDnevnik u jednoj transakciji pročita dnevnik id kakav je sad u
+// bazi, preda ga izmjeni i spremi s verzijom u knjizi. Kad izmjena vrati
+// grešku, ništa se ne sprema: istodobne izmjene naslovnice i dežurnog tako
+// ne pregaze jedna drugu, a spremanje na temelju stare stranice ne mijenja
+// skupinu polja koju osoba nije dirala.
+func (r *JournalRepository) IzmijeniDnevnik(ctx context.Context, id string, izmjena func(*models.Journal) error) (*models.Journal, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	j, err := dnevnikUTx(ctx, tx, id)
+	if err == nil && j == nil {
+		err = ErrDnevnikNijePronaden
+	}
+	if err == nil {
+		err = izmjena(j)
+	}
+	if err == nil {
+		j.UpdatedAt = time.Now().UTC()
+		err = r.upisiDnevnikUTx(ctx, tx, j)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return j, tx.Commit()
+}
+
+// upisiDnevnikUTx sprema dnevnik j u knjigu i na površinu u transakciji tx.
+// Prije upisa bilježi spojeno stanje s površine kad ga zadnja verzija nema,
+// a na površinu stavlja dnevnik složen iz povijesti (postaviDnevnik).
+func (r *JournalRepository) upisiDnevnikUTx(ctx context.Context, tx *sql.Tx, j *models.Journal) error {
+	kanal := journalChannel(j)
+	if err := r.zabiljeziSpojeniDnevnik(ctx, tx, kanal, j); err != nil {
+		return err
+	}
+	if _, err := r.rec.RecordIn(ctx, tx, kanal, EntityJournals, j.ID, j); err != nil {
+		return err
+	}
+	if err := postaviDnevnik(ctx, tx, j.ID, kanal, *j); err != nil {
+		return fmt.Errorf("greška pri upisu dnevnika: %w", err)
+	}
+	return nil
+}
+
 // SaveJournal upisuje novi dnevnik ili mijenja naslovnicu
 func (r *JournalRepository) SaveJournal(ctx context.Context, j *models.Journal) error {
 	now := time.Now().UTC()
@@ -242,14 +292,7 @@ func (r *JournalRepository) SaveJournal(ctx context.Context, j *models.Journal) 
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, journalUpsert, journalArgs(j)...); err != nil {
-		return fmt.Errorf("greška pri upisu dnevnika: %w", err)
-	}
-	channel := journalChannel(j)
-	if _, err := tx.ExecContext(ctx, `UPDATE journals SET channel = ? WHERE id = ?`, channel, j.ID); err != nil {
-		return err
-	}
-	if _, err := r.rec.RecordIn(ctx, tx, channel, EntityJournals, j.ID, j); err != nil {
+	if err := r.upisiDnevnikUTx(ctx, tx, j); err != nil {
 		return err
 	}
 	return tx.Commit()

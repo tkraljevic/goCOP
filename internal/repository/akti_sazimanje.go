@@ -18,11 +18,13 @@ import (
 // povijesti ovjere (sPonistenjemIZamjenama), pa bi bez toga obnova površine
 // vratila poništen akt ili izgubila zamjenu skena s drugog računala.
 //
-// Dnevnik zadržava zadnju verziju svake ovjere, a dežurstvo zadnju živu
-// verziju: na površini ovjerenog dnevnika stoji najnovija ovjerena verzija i
-// ono što brisanje s čvora bez ovjere nije odnijelo (dnevnikNaPovrsini,
-// zivoDijeteOvjerenog). Bez toga bi obnova površine nakon sažimanja skinula
-// ovjeru ili obrisala zapise ovjerenog dnevnika (Odluke (30. 10. 2026.)).
+// Dnevnik zadržava svaku različitu verziju i svaku prethodnicu (Supersedes):
+// uz najnoviju ovjerenu verziju (dnevnikNaPovrsini), neovjereni dnevnik
+// slaže dežurnog i ostala polja naslovnice iz svih živih verzija
+// (apply_dnevnik_naslovnica.go). Dežurstvo zadržava zadnju živu verziju: na
+// površini ovjerenog dnevnika ostaje ono što brisanje s čvora bez ovjere nije
+// odnijelo (zivoDijeteOvjerenog). Bez toga bi obnova površine nakon sažimanja
+// skinula ovjeru ili obrisala zapise ovjerenog dnevnika (Odluke (30. 10. 2026.)).
 // List zadržava svaku različitu verziju (sloziListDnevnika), a upis dnevnika
 // svaku različitu verziju i svaku prethodnicu (Supersedes), jer se poništenje,
 // stanje naloga i odgovor davatelja slažu iz svih živih verzija
@@ -53,7 +55,7 @@ var pravilaSazimanja = []ledger.ZadrziPo{
 	{Entity: EntityAkti, Kljuc: "$.ovjera_kod"},
 	{Entity: EntityAkti, Kljuc: "$.storno"},
 	{Entity: EntityAkti, Kljuc: "$.zamjene_skena"},
-	{Entity: EntityJournals, Kljuc: "$.zakljuceno_at"},
+	{Entity: EntityJournals, Kljuc: "$", SPrethodnicima: true},
 	{Entity: EntityJournalEntries, Kljuc: "$", SPrethodnicima: true},
 	{Entity: EntityJournalSheets, Kljuc: "$"},
 	{Entity: EntityDezurstva, Kljuc: "$.journal_id"},

@@ -39,19 +39,6 @@ var primjeneDnevnika = map[string]primjena{
 	EntityPrijaveIzvornici:      {upis: primijeniIzvornikPrijave, brisanje: obrisi(`DELETE FROM prijave_izvornici WHERE prijava_id = ?`)},
 }
 
-// primijeniDnevnik stavlja primljeni dnevnik na površinu, u kanalu verzije
-func primijeniDnevnik(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
-	var j models.Journal
-	if err := json.Unmarshal(v.Payload, &j); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, journalUpsert, journalArgs(&j)...); err != nil {
-		return err
-	}
-	_, err := tx.ExecContext(ctx, `UPDATE journals SET channel = ? WHERE id = ?`, v.Channel, j.ID)
-	return err
-}
-
 // primijeniIzvornikDnevnika stavlja primljeni izvornik dnevnika na površinu,
 // a PDF u spremište
 func primijeniIzvornikDnevnika(ctx context.Context, tx *sql.Tx, v ledger.Version) error {

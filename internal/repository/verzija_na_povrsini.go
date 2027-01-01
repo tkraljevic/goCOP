@@ -134,10 +134,23 @@ func bezVerzije(povijest []ledger.Version, id string) []ledger.Version {
 
 func dnevnikVerzijaNaPovrsini(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
 	povijest, err := povijestTx(ctx, tx, v.Entity, v.EntityID)
-	if err != nil || len(povijest) == 0 {
+	if err != nil || !sadrziVerziju(povijest, v.VersionID) {
 		return false, err
 	}
-	return dnevnikNaPovrsini(povijest).VersionID == v.VersionID, nil
+	return dnevnikVerzijaVrijedi(povijest, v), nil
+}
+
+// dnevnikVerzijaVrijedi javlja stoji li verzija v dnevnika na površini ili
+// ulazi u sastav neovjerenog dnevnika složenog iz svih živih verzija
+func dnevnikVerzijaVrijedi(povijest []ledger.Version, v ledger.Version) bool {
+	izabrana := dnevnikNaPovrsini(povijest)
+	if izabrana.VersionID == v.VersionID {
+		return true
+	}
+	if verzijaOvjerenogDnevnika(izabrana) || izabrana.Archived || v.Archived {
+		return false
+	}
+	return mijenjaSlozeno(povijest, v.VersionID, nil, vrijemeDnevnika, dijeloviDnevnika)
 }
 
 func dijeteDnevnikaNaPovrsini(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {

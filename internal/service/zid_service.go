@@ -1063,8 +1063,12 @@ func (c *opisivac) dnevnikCOPa(d *Dogadjaj, v ledger.Version, nova bool) bool {
 }
 
 // promjenaDnevnika: izmjena dnevnika COP-a na zidu je samo ovjera i
-// zaključenje, prema dnevniku iz verzije koju je zamijenila
+// zaključenje, prema dnevniku iz verzije koju je zamijenila. Zapis spajanja
+// nosi isto vrijeme izmjene kao prethodna verzija i nije novi događaj.
 func promjenaDnevnika(d *Dogadjaj, j, prije models.Journal) bool {
+	if !j.UpdatedAt.IsZero() && j.UpdatedAt.Equal(prije.UpdatedAt) {
+		return false
+	}
 	switch {
 	case j.Ovjeren() && !prije.Ovjeren():
 		d.Naslov, d.Tekst, d.Tko = "Ovjeren dnevnik COP-a", j.DisplayTitle(), j.Zakljucio
