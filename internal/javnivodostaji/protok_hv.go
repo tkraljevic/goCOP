@@ -51,15 +51,16 @@ func (c *Client) Protoci(ctx context.Context, p Postaja) ([]Redak, error) {
 		adresa = c.Base + "/Home/PregledProtokaPostaje?sektorID=" +
 			strconv.Itoa(max(p.Sektor, 1)) + "&bpID=0&postajaID=" + strconv.Itoa(p.ID)
 	}
+	procitano := time.Now()
 	b, err := c.dohvati(ctx, adresa)
 	if err != nil {
 		return nil, err
 	}
-	return CitajProtokHV(string(b))
+	return CitajProtokHV(string(b), procitano)
 }
 
 // CitajProtokHV razlaže tablicu protoka. Vrijeme je lokalno, kao i na letvi.
-func CitajProtokHV(html string) ([]Redak, error) {
+func CitajProtokHV(html string, procitano ...time.Time) ([]Redak, error) {
 	if strings.Contains(html, "an error occurred") {
 		return nil, fmt.Errorf("stranica je javila grešku umjesto podataka")
 	}
@@ -82,6 +83,7 @@ func CitajProtokHV(html string) ([]Redak, error) {
 		kad := time.Date(2000+g, time.Month(mj), d, h, min, 0, 0, models.Zagreb)
 		out = append(out, Redak{Kad: kad.UTC(), FlowM3s: floatPtr(q)})
 	}
+	razdvojiPonovljeniSat(out, vrijemeCitanja(procitano), true)
 	return out, nil
 }
 

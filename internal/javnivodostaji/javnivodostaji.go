@@ -225,13 +225,9 @@ func vrijemeSPopisa(s string, procitano time.Time) (time.Time, bool) {
 	g, _ := strconv.Atoi(m[3])
 	h, _ := strconv.Atoi(m[4])
 	min, _ := strconv.Atoi(m[5])
-	t := time.Date(g, time.Month(mj), d, h, min, 0, 0, models.Zagreb)
-	if !procitano.IsZero() && t.After(procitano) {
-		if raniji := t.Add(-time.Hour); raniji.In(models.Zagreb).Hour() == h {
-			t = raniji
-		}
-	}
-	return t.UTC(), true
+	r := []Redak{{Kad: time.Date(g, time.Month(mj), d, h, min, 0, 0, models.Zagreb).UTC()}}
+	razdvojiPonovljeniSat(r, procitano, true)
+	return r[0].Kad, true
 }
 
 // reStranicaPostaje vadi brojeve postaja s popisa jednog sektora
@@ -457,11 +453,12 @@ func (c *Client) Postaje(ctx context.Context) ([]Postaja, error) {
 
 // Ocitanja vraća satna očitanja postaje za zadnja dva-tri dana, najstarije prvo
 func (c *Client) Ocitanja(ctx context.Context, postajaID int) ([]Redak, error) {
+	procitano := time.Now()
 	b, err := c.post(ctx, "/Home/PregledPodatakaPostaje?id="+strconv.Itoa(postajaID)+"&prikazVodostaja=true&natrag=true")
 	if err != nil {
 		return nil, err
 	}
-	return CitajTablicu(string(b))
+	return CitajTablicu(string(b), procitano)
 }
 
 // reRedak prepoznaje redak tablice: datum, vrijeme i vodostaj u tri ćelije.
@@ -473,7 +470,7 @@ var errPraznaTablica = errors.New("tablica je prazna")
 
 // CitajTablicu čita HTML tablicu očitanja. Vrijeme na stranici je lokalno,
 // kao i na letvi, pa se pretvara u UTC jednako kao zalijepljeni ispis.
-func CitajTablicu(html string) ([]Redak, error) {
+func CitajTablicu(html string, procitano ...time.Time) ([]Redak, error) {
 	if strings.Contains(html, "an error occurred") {
 		return nil, fmt.Errorf("stranica je javila grešku umjesto podataka")
 	}
@@ -494,6 +491,7 @@ func CitajTablicu(html string) ([]Redak, error) {
 		}
 		return nil, fmt.Errorf("na stranici nema tablice očitanja — je li se stranica promijenila?")
 	}
+	razdvojiPonovljeniSat(out, vrijemeCitanja(procitano), true)
 	sort.Slice(out, func(i, j int) bool { return out[i].Kad.Before(out[j].Kad) })
 	return out, nil
 }

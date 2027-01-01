@@ -128,6 +128,7 @@ func (v Vizugy) Ocitanja(ctx context.Context, adresa string) ([]Redak, error) {
 	if v.Base != "" {
 		posluzitelj = v.Base
 	}
+	procitano := time.Now()
 	b, err := v.dohvati(ctx, stranicaVizugy(posluzitelj, oznaka))
 	if err != nil {
 		return nil, err
@@ -135,11 +136,12 @@ func (v Vizugy) Ocitanja(ctx context.Context, adresa string) ([]Redak, error) {
 	// Obavijest o preseljenju slijedi se jednom, samo unutar vizugy.hu, pa
 	// letve rade i dok su na staroj adresi i kad se služba vrati na nju.
 	if nova := preseljenaVizugy(string(b)); nova != "" && nova != posluzitelj && v.Base == "" {
+		procitano = time.Now()
 		if b, err = v.dohvati(ctx, stranicaVizugy(nova, oznaka)); err != nil {
 			return nil, err
 		}
 	}
-	return CitajVizugy(string(b))
+	return CitajVizugy(string(b), procitano)
 }
 
 // dohvati čita stranicu klijentom koji zna za njihov međucertifikat
@@ -169,7 +171,7 @@ func (v Vizugy) klijent() *http.Client {
 }
 
 // CitajVizugy čita satne vrijednosti iz polja koja stranica crta.
-func CitajVizugy(html string) ([]Redak, error) {
+func CitajVizugy(html string, procitano ...time.Time) ([]Redak, error) {
 	vrijednosti := poljeNiza(html, "Vizallas")
 	vremena := poljeNiza(html, "Idopont")
 	protoci := poljeNavodnika(html, "Vizhozam")
@@ -212,6 +214,7 @@ func CitajVizugy(html string) ([]Redak, error) {
 	if len(out) == 0 {
 		return nil, fmt.Errorf("polja su prazna — postaja možda ne javlja vodostaj")
 	}
+	razdvojiPonovljeniSat(out, vrijemeCitanja(procitano), false)
 	sort.Slice(out, func(i, j int) bool { return out[i].Kad.Before(out[j].Kad) })
 	return out, nil
 }

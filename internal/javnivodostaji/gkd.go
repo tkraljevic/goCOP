@@ -55,33 +55,28 @@ func (g GKD) Ocitanja(ctx context.Context, adresa string) ([]Redak, error) {
 	if c == nil {
 		c = &Client{}
 	}
+	procitano := time.Now()
 	b, err := c.dohvati(ctx, adresa)
 	if err != nil {
 		return nil, err
 	}
-	return CitajGKD(string(b))
+	return CitajGKD(string(b), procitano)
 }
 
-func CitajGKD(html string) ([]Redak, error) {
-	var out []Redak
-	vidjeno := make(map[int64]bool)
+func CitajGKD(html string, procitano ...time.Time) ([]Redak, error) {
+	var svi []Redak
 	for _, m := range reGKDRedak.FindAllStringSubmatch(html, -1) {
 		min, _ := strconv.Atoi(m[5])
-		if min != 0 {
-			continue
-		}
 		d, _ := strconv.Atoi(m[1])
 		mj, _ := strconv.Atoi(m[2])
 		god, _ := strconv.Atoi(m[3])
 		sat, _ := strconv.Atoi(m[4])
 		cm, _ := strconv.Atoi(m[6])
 		kad := time.Date(god, time.Month(mj), d, sat, min, 0, 0, models.Zagreb).UTC()
-		if vidjeno[kad.Unix()] {
-			continue
-		}
-		vidjeno[kad.Unix()] = true
-		out = append(out, Redak{Kad: kad, LevelCm: intPtr(cm)})
+		svi = append(svi, Redak{Kad: kad, LevelCm: intPtr(cm)})
 	}
+	razdvojiPonovljeniSat(svi, vrijemeCitanja(procitano), true)
+	out := bezPonovljenihVremena(samoPuniSati(svi))
 	if len(out) == 0 {
 		if strings.Contains(html, "Wasserstand [cm]") {
 			return nil, fmt.Errorf("GKD tablica nema nijedno valjano očitanje na punom satu")

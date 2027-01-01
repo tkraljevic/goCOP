@@ -128,11 +128,12 @@ func (d DanubeHIS) Ocitanja(ctx context.Context, adresa string) ([]Redak, error)
 	if d.Base != "" {
 		vodostaji = d.Base + "/results/" + oznaka + "/h"
 	}
+	procitano := time.Now()
 	b, err := d.klijent().dohvati(ctx, vodostaji)
 	if err != nil {
 		return nil, err
 	}
-	out, err := CitajDanubeHIS(string(b))
+	out, err := CitajDanubeHIS(string(b), procitano)
 	if err != nil {
 		return nil, err
 	}
@@ -152,12 +153,13 @@ func (d DanubeHIS) dodajProtok(ctx context.Context, oznaka string, redci []Redak
 	if d.Base != "" {
 		protoci = d.Base + "/results/" + oznaka + upitProtoka
 	}
+	procitano := time.Now()
 	b, err := d.klijent().dohvati(ctx, protoci)
 	if err != nil {
 		javiBezProtoka(oznaka, fmt.Sprintf("stranica protoka se ne javlja (%v)", err))
 		return err
 	}
-	q := CitajDanubeHISProtok(string(b))
+	q := CitajDanubeHISProtok(string(b), procitano)
 	if len(q) == 0 {
 		javiBezProtoka(oznaka, "na stranici protoka nema tablice protoka; je li se stranica promijenila?")
 	}
@@ -177,16 +179,21 @@ func javiBezProtoka(oznaka, razlog string) {
 
 // CitajDanubeHISProtok čita protoke s tablice rezultata, po punom satu (UTC,
 // unix sekunde).
-func CitajDanubeHISProtok(html string) map[int64]float64 {
-	out := map[int64]float64{}
+func CitajDanubeHISProtok(html string, procitano ...time.Time) map[int64]float64 {
+	var redci []Redak
 	for _, m := range reDanubeHISProtok.FindAllStringSubmatch(html, -1) {
 		kad, err := time.ParseInLocation("2006-01-02 15:04", m[1], models.Zagreb)
-		if err != nil || kad.Minute() != 0 {
+		if err != nil {
 			continue
 		}
 		if q, err := brojDanubeHIS(m[2]); err == nil && q >= 0 {
-			out[kad.Unix()] = q
+			redci = append(redci, Redak{Kad: kad.UTC(), FlowM3s: floatPtr(q)})
 		}
+	}
+	razdvojiPonovljeniSat(redci, vrijemeCitanja(procitano), true)
+	out := map[int64]float64{}
+	for _, r := range samoPuniSati(redci) {
+		out[r.Kad.Unix()] = *r.FlowM3s
 	}
 	return out
 }
@@ -203,11 +210,11 @@ func dodajProtokDanubeHIS(redci []Redak, protoci map[int64]float64) {
 }
 
 // CitajDanubeHIS čita tablicu rezultata; zadržava samo trenutne vodostaje.
-func CitajDanubeHIS(html string) ([]Redak, error) {
+func CitajDanubeHIS(html string, procitano ...time.Time) ([]Redak, error) {
 	var out []Redak
 	for _, m := range reDanubeHISRedak.FindAllStringSubmatch(html, -1) {
 		kad, err := time.ParseInLocation("2006-01-02 15:04", m[1], models.Zagreb)
-		if err != nil || kad.Minute() != 0 {
+		if err != nil {
 			continue
 		}
 		v, err := brojDanubeHIS(m[2])
@@ -216,6 +223,8 @@ func CitajDanubeHIS(html string) ([]Redak, error) {
 		}
 		out = append(out, Redak{Kad: kad.UTC(), LevelCm: intPtr(int(v))})
 	}
+	razdvojiPonovljeniSat(out, vrijemeCitanja(procitano), true)
+	out = samoPuniSati(out)
 	if len(out) == 0 {
 		return nil, fmt.Errorf("na stranici nema tablice vodostaja — je li se stranica promijenila?")
 	}

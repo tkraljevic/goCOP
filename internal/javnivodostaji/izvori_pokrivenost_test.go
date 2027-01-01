@@ -218,14 +218,17 @@ func TestEHYDOcitanjaIRubovi(t *testing.T) {
 }
 
 // GKD: stranica postaje s tablicom; tablica bez punih sati i adresa bez
-// broja postaje su greške, a ponovljeni puni sat (jesenski pomak) ulazi
-// jednom.
+// broja postaje su greške, ponovljeni jesenski sat daje oba očitanja, a
+// pravi duplikat istog sata ulazi jednom.
 func TestGKDOcitanjaIRubovi(t *testing.T) {
 	adresa := "https://www.gkd.bayern.de/de/fluesse/wasserstand/isar/muenchen-16005701/messwerte/tabelle"
-	html := `<tr><td >25.10.2026 02:00 Uhr</td><td class="center">170</td></tr><tr><td >25.10.2026 02:00 Uhr</td><td class="center">171</td></tr><tr><td >25.10.2026 01:00 Uhr</td><td class="center">168</td></tr>`
+	html := `<tr><td >25.10.2026 02:00 Uhr</td><td class="center">170</td></tr>` +
+		`<tr><td >25.10.2026 02:00 Uhr</td><td class="center">171</td></tr>` +
+		`<tr><td >25.10.2026 01:00 Uhr</td><td class="center">168</td></tr>` +
+		`<tr><td >25.10.2026 01:00 Uhr</td><td class="center">169</td></tr>`
 	c, _ := klijentIz(stranice(map[string]string{"www.gkd.bayern.de/de/fluesse/wasserstand/isar/muenchen-16005701/messwerte/tabelle": html}))
 	r, err := GKD{Client: c}.Ocitanja(context.Background(), adresa)
-	if err != nil || len(r) != 2 || *r[0].LevelCm != 168 || *r[1].LevelCm != 170 {
+	if err != nil || len(r) != 3 || *r[0].LevelCm != 168 || *r[1].LevelCm != 171 || *r[2].LevelCm != 170 {
 		t.Fatalf("redci: %+v %v", r, err)
 	}
 	if _, err := (GKD{Client: c}).Ocitanja(context.Background(), "https://www.gkd.bayern.de/de/fluesse/abfluss"); err == nil {
