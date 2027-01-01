@@ -916,10 +916,25 @@ func (r *UserRepository) RevokeDuty(id uuid.UUID) error {
 func (r *UserRepository) opozoviDuznost(ctx context.Context, tx *sql.Tx, id uuid.UUID) error {
 	prije := procitajPrijeDuznosti(ctx, tx, r.potpis, id.String())
 	_, err := tx.ExecContext(ctx, "UPDATE duties SET is_active = 0 WHERE id = ?", id.String())
-	if err != nil {
-		return err
+	if err == nil {
+		err = r.zapisiDuznost(ctx, tx, id.String(), nil, prije)
 	}
-	return r.zapisiDuznost(ctx, tx, id.String(), nil, prije)
+	if err == nil {
+		err = obnoviOpozvane(ctx, tx, []string{id.String()})
+	}
+	return err
+}
+
+// obnoviOpozvane stavlja na površinu upravo opozvane dužnosti kakve su po knjizi. Kad je
+// opoziv konačan, izmjene s ovog računala koje su dotad čekale potvrdu više ne vrijede,
+// pa dužnost ostaje zapisana s istom ulogom i rokom kao na drugim računalima.
+func obnoviOpozvane(ctx context.Context, tx *sql.Tx, ids []string) error {
+	for _, id := range ids {
+		if err := obnoviZapis(ctx, tx, EntityDuties, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // GetDutiesForUser dohvaća sve aktivne funkcije korisnika

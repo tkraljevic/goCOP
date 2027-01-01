@@ -61,6 +61,9 @@ func (r *UserRepository) odlazak(ctx context.Context, tx *sql.Tx, id string, raz
 		err = r.recordDuties(ctx, tx, ids)
 	}
 	if err == nil {
+		err = obnoviOpozvane(ctx, tx, ids)
+	}
+	if err == nil {
 		err = r.zapisiRacun(ctx, tx, id)
 	}
 	return ids, err

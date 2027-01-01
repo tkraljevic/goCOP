@@ -88,6 +88,44 @@ func TestPokrivenOpozivNeVracaTrajanje(t *testing.T) {
 	}
 }
 
+// Običnoj dužnosti laptop sam da upravu, pa je prije potvrde opozove. Opoziv je odmah
+// konačan, a uprava nikad nije potvrđena, pa je dužnost i na laptopu zapisana s ulogom i
+// rokom kakve imaju svi. Isto je kad osoba ode iz službe.
+func TestOpozvanaOstajeSPotvrdjenomUlogom(t *testing.T) {
+	for opis, opozovi := range map[string]func(r *UserRepository, d models.Duty) error{
+		"opoziv": func(r *UserRepository, d models.Duty) error { return r.RevokeDuty(d.ID) },
+		"odlazak iz službe": func(r *UserRepository, d models.Duty) error {
+			_, err := r.OdlazakIzSluzbe(d.UserID, models.OdlazakMirovina, time.Now())
+			return err
+		},
+	} {
+		t.Run(opis, func(t *testing.T) {
+			m, k, laptop, _ := mrezaSUpravom(t)
+			u := noviRacun("iva.ivic")
+			d := obicnaZa(u.ID)
+			nuzno(t, m.racuni(k).CreateUser(&u, nil))
+			nuzno(t, m.racuni(k).AddDuty(&d))
+			razmijeniKanalom(t, m.sva())
+			novaMilisekunda()
+			rok := time.Now().Add(24 * time.Hour).UTC().Truncate(time.Second)
+			uprava := d
+			uprava.Role, uprava.IsTemporary, uprava.Reason, uprava.Rok, uprava.ExpiresAt = models.RoleNationalDeputy, true, "zamjena", &rok, &rok
+			nuzno(t, m.racuni(laptop).UpdateDuty(&uprava))
+			novaMilisekunda()
+			nuzno(t, opozovi(m.racuni(laptop), d))
+			razmijeniKanalom(t, m.sva())
+			m.opozvanaSvugdje(t, "nakon razmjene", d.ID)
+			for _, c := range m.sva() {
+				ima, err := m.racuni(c).GetDuty(d.ID)
+				nuzno(t, err)
+				if ima.Role != d.Role || ima.Rok != nil || ima.ExpiresAt != nil {
+					t.Errorf("%s: %s, rok %v, istek %v", c.ime, ima.Role, ima.Rok, ima.ExpiresAt)
+				}
+			}
+		})
+	}
+}
+
 // Dužnost koju je računalo s ključem mreže s uprave spustilo na običnu ulogu opoziva
 // se kao svaka obična: odmah i bez potpisa.
 func TestOpozivSpusteneUprave(t *testing.T) {

@@ -100,23 +100,30 @@ func (s *UserService) izvorIsteka(d models.Duty) string {
 // već prošao tada ostaje: taj trenutak nije zapisan. Kad se izvor ne da pročitati,
 // ostaje dosadašnji istek.
 func (s *UserService) istekIzvora(id uuid.UUID, dosad *time.Time, sad time.Time) *time.Time {
-	izvor, err := s.userRepo.GetDuty(id)
-	var opozvan time.Time
-	zna := false
-	if err == nil && izvor != nil && !izvor.IsActive {
-		opozvan, zna, err = s.userRepo.VrijemeOpoziva(id)
-	}
+	kraj, zna, err := s.krajIzvora(id, sad)
 	switch {
 	case err != nil:
 		return dosad
-	case izvor != nil && izvor.IsActive:
-		return izvor.ExpiresAt
 	case zna:
-		return raniji(&opozvan, &sad)
+		return kraj
 	case dosad != nil && !dosad.After(sad):
 		return dosad
 	}
 	return &sad
+}
+
+// krajIzvora je istek dužnosti koja vrijedi, a trenutak opoziva one koja je opozvana;
+// zna je false kad dužnosti ili njezina opoziva na ovom računalu nema
+func (s *UserService) krajIzvora(id uuid.UUID, sad time.Time) (kraj *time.Time, zna bool, err error) {
+	izvor, err := s.userRepo.GetDuty(id)
+	if err != nil || izvor == nil {
+		return nil, false, err
+	}
+	if izvor.IsActive {
+		return izvor.ExpiresAt, true, nil
+	}
+	opozvan, zna, err := s.userRepo.VrijemeOpoziva(id)
+	return raniji(&opozvan, &sad), zna, err
 }
 
 // UskladiPrivremene preračunava stvarni istek privremenih dužnosti kojima on
