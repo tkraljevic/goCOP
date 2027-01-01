@@ -6,6 +6,7 @@ package peers
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"testing"
@@ -424,5 +425,63 @@ func TestOpozivObnovePokrivaKasnijuOvlast(t *testing.T) {
 		OpozvanoAt: sada, Opozvao: a.node.ID}.Potpisi(a.network.Private())}
 	if got := st.zadnjaNeopozvana(sada); !got.Equal(sada) {
 		t.Errorf("trenutak %v, a treba %v", got, sada)
+	}
+}
+
+// Nečitljiv redak opoziva jednog računala ne zaustavlja opoziv obnove drugih.
+// I njegova se obnova opozove kad opoziv stoji u knjizi; kad ga ni ondje nema,
+// ostaje mu zatvoren pristup.
+func TestNecitljivOpozivNeZaustavljaOstale(t *testing.T) {
+	for ime, sl := range map[string]struct {
+		brisi string
+		treba int
+	}{
+		"u knjizi":       {"", 4},
+		"samo u tablici": {`DELETE FROM record_versions WHERE entity = 'opozivi' AND instr(entity_id, ?) > 0`, 0},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			sc := sKljucem(t)
+			e := rubniCvor(t, "laptop-ilok")
+			me := potpisanoClanstvo(t, sc.a.network.Private(), e.node.ID, e.javni(), odDanas(-200), odDanas(165))
+			for _, s := range []*Service{sc.a, sc.p} {
+				if err := s.saveMembership(ctxRub, me); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sc.a.satOpoziva = func() time.Time { return time.Now().Add(-10 * time.Second) }
+			for _, s := range []*Service{sc.c, e} {
+				if _, err := sc.p.ObnoviClana(ctxRub, s.node.ID); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := sc.a.RevokeMembership(ctxRub, s.node.ID); err != nil {
+					t.Fatal(err)
+				}
+				for _, v := range verzijeEntiteta(t, sc.a, EntityOpozivi) {
+					var op Opoziv
+					if err := json.Unmarshal(v.Payload, &op); err != nil {
+						t.Fatal(err)
+					}
+					primiOpoziv(t, sc.p, op)
+				}
+			}
+			if _, err := sc.p.db.Exec(`UPDATE opozivi SET opozvano_at = 'jučer' WHERE public_key = ?`, e.node.PublicKey()); err != nil {
+				t.Fatal(err)
+			}
+			if sl.brisi != "" {
+				if _, err := sc.p.db.Exec(sl.brisi, e.node.PublicKey()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sc.p.opozoviSvojeObnove(ctxRub)
+			if n := brojOpoziva(t, sc.p, sc.c); n != 4 {
+				t.Errorf("opoziva računala s čitljivim opozivom je %d, a treba 4", n)
+			}
+			if n := brojOpoziva(t, sc.p, e); n != sl.treba {
+				t.Errorf("opoziva računala s nečitljivim opozivom je %d, a treba %d", n, sl.treba)
+			}
+			if pusta(t, sc.p, sc.c) || pusta(t, sc.p, e) {
+				t.Error("opozvano računalo ulazi")
+			}
+		})
 	}
 }

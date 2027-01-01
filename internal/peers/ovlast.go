@@ -215,7 +215,12 @@ func pokrivaju(opozivi []Opoziv, izdano time.Time, ovlasteni ...ed25519.PublicKe
 func (s *Service) opoziviKljuca(ctx context.Context, vrsta, kljuc string) ([]Opoziv, error) {
 	od, do := rasponOznaka(vrsta, kljuc)
 	opozivi, err := s.opoziviURasponu(ctx, od, do)
-	return slices.DeleteFunc(opozivi, func(op Opoziv) bool { return op.Vrsta != vrsta || op.PublicKey != kljuc }), err
+	return samoKljuca(opozivi, vrsta, kljuc), err
+}
+
+// samoKljuca su od zadanih opozivi te vrste i ključa
+func samoKljuca(opozivi []Opoziv, vrsta, kljuc string) []Opoziv {
+	return slices.DeleteFunc(opozivi, func(op Opoziv) bool { return op.Vrsta != vrsta || op.PublicKey != kljuc })
 }
 
 // opoziviURasponu su redovi tablice i opozivi iz svih verzija u knjizi s
@@ -225,9 +230,15 @@ func (s *Service) opoziviURasponu(ctx context.Context, od, do string) ([]Opoziv,
 	if err != nil {
 		return nil, err
 	}
-	uKnjizi, err := sadrzajiVerzija[Opoziv](ctx, s.db, `SELECT payload FROM record_versions WHERE entity = ? AND entity_id >= ? AND entity_id < ?`,
-		EntityOpozivi, od, do)
+	uKnjizi, err := s.opoziviUKnjizi(ctx, od, do)
 	return append(uTablici, uKnjizi...), err
+}
+
+// opoziviUKnjizi su opozivi iz svih verzija u knjizi s oznakom u rasponu
+// [od, do)
+func (s *Service) opoziviUKnjizi(ctx context.Context, od, do string) ([]Opoziv, error) {
+	return sadrzajiVerzija[Opoziv](ctx, s.db, `SELECT payload FROM record_versions WHERE entity = ? AND entity_id >= ? AND entity_id < ?`,
+		EntityOpozivi, od, do)
 }
 
 // rasponOznaka su granice oznaka opoziva te vrste i ključa: od

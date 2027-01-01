@@ -227,11 +227,26 @@ func (sp stanjaPotvrda) dodajPotvrde(mreza ed25519.PublicKey, clanstva []razmjen
 // dodajOpozive upiše u stanja opozive svakog ključa iz njih
 func (s *Service) dodajOpozive(ctx context.Context, sp stanjaPotvrda) (err error) {
 	for k, st := range sp {
-		if st.opozivi, err = s.opoziviKljuca(ctx, k.vrsta, k.kljuc); err != nil {
+		if st.opozivi, err = s.poznatiOpozivi(ctx, k.vrsta, k.kljuc); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// poznatiOpozivi su opozivi te vrste i ključa. Kad mu se redak tablice ne da
+// pročitati, to su opozivi iz knjige, da se ostali ključevi obrade i da se ono
+// što je sigurno opozvano opozove. Pristup se ovdje ne odlučuje: nečitljiv
+// redak ga i dalje zatvara (opozvano).
+func (s *Service) poznatiOpozivi(ctx context.Context, vrsta, kljuc string) ([]Opoziv, error) {
+	opozivi, err := s.opoziviKljuca(ctx, vrsta, kljuc)
+	if err == nil {
+		return opozivi, nil
+	}
+	s.javiPreskocen(EntityOpozivi, vrsta+":"+kljuc, err)
+	od, do := rasponOznaka(vrsta, kljuc)
+	opozivi, err = s.opoziviUKnjizi(ctx, od, do)
+	return samoKljuca(opozivi, vrsta, kljuc), err
 }
 
 // kljucMrezeOvdje je ključ mreže kad ga ovo računalo drži, inače nil
