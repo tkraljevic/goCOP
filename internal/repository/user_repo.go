@@ -958,7 +958,7 @@ func (r *UserRepository) dutiesForUser(userID uuid.UUID, uvjet, redoslijed strin
 		duties = append(duties, d)
 	}
 
-	return duties, nil
+	return duties, rows.Err()
 }
 
 // GetUserPermissions izračunava ukupne ovlasti korisnika iz svih njegovih dužnosti
@@ -1035,7 +1035,7 @@ func (r *UserRepository) ListSectors() ([]models.Sector, error) {
 		}
 		sectors = append(sectors, s)
 	}
-	return sectors, nil
+	return sectors, rows.Err()
 }
 
 // ListAreas vraća branjena područja

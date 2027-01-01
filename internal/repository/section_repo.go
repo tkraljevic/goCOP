@@ -117,7 +117,7 @@ func (r *SectionRepository) ListSections(sectorID string, areaID int, search str
 		}
 		return models.ManjaSifraDionice(a.Code, b.Code)
 	})
-	return sections, nil
+	return sections, rows.Err()
 }
 
 // GetSectionByCode dohvaća pojedinačnu dionicu sa svim detaljima
@@ -519,7 +519,7 @@ func (r *SectionRepository) GetSectionPersonnel(code string, areaID int, sectorI
 		}
 		return hr.CompareString(a.FullName, b.FullName) < 0
 	})
-	return spojiDuznosti(officers), nil
+	return spojiDuznosti(officers), rows.Err()
 }
 
 // spojiDuznosti sažima istu osobu s više dužnosti na istoj razini u jedan

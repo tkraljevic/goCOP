@@ -144,6 +144,9 @@ func dnevneIzArhive(ctx context.Context, arhiva *sql.DB, letva string, sada time
 			out[d] = v
 		}
 	}
+	if rows.Err() != nil {
+		return map[string]float64{}
+	}
 	return out
 }
 

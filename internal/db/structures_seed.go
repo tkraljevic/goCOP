@@ -53,34 +53,16 @@ func seedStructures(database *sql.DB) error {
 	now := time.Now().UTC()
 	added, linkedStations := 0, 0
 	for _, it := range items {
-		id := StableID("structure", it.Code).String()
-
-		var exists int
-		if err := tx.QueryRow(`SELECT COUNT(*) FROM structures WHERE id = ?`, id).Scan(&exists); err != nil {
+		dodan, vezan, err := dodajSeedObjekt(tx, it, now)
+		if err != nil {
 			return err
 		}
-		if exists > 0 {
-			continue
+		if dodan {
+			added++
 		}
-
-		system := ""
-		if it.ZeroDatum != nil {
-			system = "TRST"
-		}
-		stationID := matchStation(tx, it)
-		if stationID != "" {
+		if vezan {
 			linkedStations++
 		}
-		if _, err := tx.Exec(`INSERT INTO structures (id, code, name, kind, sector_id, area_id, watercourse_code, station_id,
-			zero_datum, zero_datum_system, capacity_text, start_cm, start_text, stop_cm, stop_text, notes, origin,
-			latitude, longitude, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, '', ?, NULL, NULL, ?, ?)`,
-			id, it.Code, it.Name, it.Kind, it.SectorID, it.AreaID, stationID,
-			it.ZeroDatum, system, it.CapacityText, it.StartCm, it.StartText, it.StopCm, it.StopText, it.Origin, now, now); err != nil {
-			return fmt.Errorf("greška pri upisu objekta %s: %w", it.Name, err)
-		}
-		added++
-
 	}
 	if err := tx.Commit(); err != nil {
 		return err
@@ -91,15 +73,46 @@ func seedStructures(database *sql.DB) error {
 	return nil
 }
 
+// dodajSeedObjekt upisuje jedan objekt iz registra ako još ne postoji i veže ga na vodomjer.
+func dodajSeedObjekt(tx *sql.Tx, it seedStructure, now time.Time) (bool, bool, error) {
+	id := StableID("structure", it.Code).String()
+
+	var exists int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM structures WHERE id = ?`, id).Scan(&exists); err != nil {
+		return false, false, err
+	}
+	if exists > 0 {
+		return false, false, nil
+	}
+
+	system := ""
+	if it.ZeroDatum != nil {
+		system = "TRST"
+	}
+	stationID, err := matchStation(tx, it)
+	if err != nil {
+		return false, false, err
+	}
+	if _, err := tx.Exec(`INSERT INTO structures (id, code, name, kind, sector_id, area_id, watercourse_code, station_id,
+		zero_datum, zero_datum_system, capacity_text, start_cm, start_text, stop_cm, stop_text, notes, origin,
+		latitude, longitude, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, '', ?, NULL, NULL, ?, ?)`,
+		id, it.Code, it.Name, it.Kind, it.SectorID, it.AreaID, stationID,
+		it.ZeroDatum, system, it.CapacityText, it.StartCm, it.StartText, it.StopCm, it.StopText, it.Origin, now, now); err != nil {
+		return false, false, fmt.Errorf("greška pri upisu objekta %s: %w", it.Name, err)
+	}
+	return true, stationID != "", nil
+}
+
 // matchStation traži vodomjer istog naziva među postajama mjerodavnim za
 // dionice istog područja: "CS Draž" ↔ "CS Draž", "Ustava Zmajevac" ↔
 // "CS i ustava Zmajevac"
-func matchStation(tx *sql.Tx, it seedStructure) string {
+func matchStation(tx *sql.Tx, it seedStructure) (string, error) {
 	rows, err := tx.Query(`SELECT DISTINCT st.id, st.name FROM stations st
 		JOIN section_stations ss ON ss.station_id = st.id
 		JOIN sections s ON s.code = ss.section_code WHERE s.area_id = ?`, it.AreaID)
 	if err != nil {
-		return ""
+		return "", err
 	}
 	defer rows.Close()
 	want := normalizeName(it.Name)
@@ -111,10 +124,10 @@ func matchStation(tx *sql.Tx, it seedStructure) string {
 		}
 		got := normalizeName(name)
 		if got == want || got == "cs i ustava "+base {
-			return id
+			return id, nil
 		}
 	}
-	return ""
+	return "", rows.Err()
 }
 
 func normalizeName(s string) string {

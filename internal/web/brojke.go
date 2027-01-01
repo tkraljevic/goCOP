@@ -323,14 +323,21 @@ func (s *Server) brojkeRadneBaze(ctx context.Context, b *BrojkePodataka, letve m
 	if err != nil {
 		return
 	}
+	defer rows.Close()
+	var uzivo []string
 	for rows.Next() {
 		var l string
 		if rows.Scan(&l) == nil {
-			letve[l] = true
-			b.LetviUzivo++
+			uzivo = append(uzivo, l)
 		}
 	}
-	rows.Close()
+	if rows.Err() != nil {
+		return
+	}
+	for _, l := range uzivo {
+		letve[l] = true
+		b.LetviUzivo++
+	}
 }
 
 // velicinePodataka mjeri baze i izvorne datoteke, po dijelovima.

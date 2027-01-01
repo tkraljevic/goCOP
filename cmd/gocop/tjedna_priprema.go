@@ -315,6 +315,10 @@ func stanjeTjedne(pb, registar *sql.DB, izdaje func() bool) func() web.StanjeTje
 				s.Nazivi[sifra] = naziv
 			}
 		}
+		if err := r.Err(); err != nil {
+			log.Printf("tjedna priprema: nazivi letvi: %v", err)
+			clear(s.Nazivi)
+		}
 		return s
 	}
 }

@@ -151,7 +151,11 @@ func (s *Service) ImportFile(ctx context.Context, path string) (ImportReport, er
 		versions = append(versions, v)
 		rep.Channels[v.Channel]++
 	}
+	err = rows.Err()
 	rows.Close()
+	if err != nil {
+		return rep, err
+	}
 	rep.Versions = len(versions)
 	if len(versions) == 0 {
 		return rep, fmt.Errorf("arhiva je prazna")

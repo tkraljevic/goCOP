@@ -256,6 +256,29 @@ func PreseliSadrzaj(ctx context.Context, db *sql.DB) (int, int64, error) {
 	return ukupno, bajtova, nil
 }
 
+type staraSlika struct {
+	id, prijavaID string
+	jpg           []byte
+}
+
+// citajStareSlike čita sve fotografije iz stare tablice prijave_slike_stari.
+func citajStareSlike(ctx context.Context, db *sql.DB) ([]staraSlika, error) {
+	rows, err := db.QueryContext(ctx, `SELECT id, prijava_id, slika FROM prijave_slike_stari`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var redovi []staraSlika
+	for rows.Next() {
+		var r staraSlika
+		if err := rows.Scan(&r.id, &r.prijavaID, &r.jpg); err != nil {
+			return nil, err
+		}
+		redovi = append(redovi, r)
+	}
+	return redovi, rows.Err()
+}
+
 // preseliSlike premješta fotografije prijava iz stare tablice u spremište.
 // Opis fotografije u knjizi verzija ostaje kakav je bio: otisak smanjene
 // slike u njemu nose tek fotografije snimljene nakon ove promjene, a stare
@@ -271,24 +294,10 @@ func preseliSlike(ctx context.Context, db *sql.DB) (int, int64, error) {
 	if spremiste == nil {
 		return 0, 0, errBezSpremista
 	}
-	rows, err := db.QueryContext(ctx, `SELECT id, prijava_id, slika FROM prijave_slike_stari`)
+	redovi, err := citajStareSlike(ctx, db)
 	if err != nil {
 		return 0, 0, err
 	}
-	type red struct {
-		id, prijavaID string
-		jpg           []byte
-	}
-	var redovi []red
-	for rows.Next() {
-		var r red
-		if err := rows.Scan(&r.id, &r.prijavaID, &r.jpg); err != nil {
-			rows.Close()
-			return 0, 0, err
-		}
-		redovi = append(redovi, r)
-	}
-	rows.Close()
 	var n int
 	var bajtova int64
 	for _, r := range redovi {
@@ -431,7 +440,11 @@ func prepisiVerzije(ctx context.Context, tx *sql.Tx, entitet, id, otisak string,
 		}
 		verzije = append(verzije, x)
 	}
+	err = rows.Err()
 	rows.Close()
+	if err != nil {
+		return err
+	}
 	for _, x := range verzije {
 		body, ok := bezBajtova(x.payload, otisak, bajtova)
 		if !ok {

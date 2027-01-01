@@ -592,18 +592,7 @@ func uzmiBraveIzdanja(db *sql.DB, uMapu, izdao string, zapisi io.Writer) (func()
 // putBaze vraća stazu glavne SQLite datoteke arhive iz otvorene veze;
 // prazno za bazu u memoriji ili kad se putanja ne da pročitati.
 func putBaze(db *sql.DB) string {
-	rows, err := db.Query(`PRAGMA database_list`)
-	if err != nil {
-		return ""
-	}
-	defer rows.Close()
 	var put string
-	for rows.Next() {
-		var seq int
-		var name, file string
-		if err := rows.Scan(&seq, &name, &file); err == nil && name == "main" {
-			put = file
-		}
-	}
+	_ = db.QueryRow(`SELECT file FROM pragma_database_list WHERE name = 'main'`).Scan(&put) // bez odgovora ili baza u memoriji
 	return put
 }

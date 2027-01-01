@@ -341,7 +341,7 @@ func (r *ArhivaRepository) ekstremiPoGodini(ctx context.Context, nizID int64) (m
 		}
 		e.uzmi(v, danNaseg(t))
 	}
-	return po, nil
+	return po, dat.Err()
 }
 
 // upisiDatumeEkstrema prepisuje dane ekstrema u godine zbirnog upita.
@@ -498,22 +498,32 @@ func (r *ArhivaRepository) Profili(ctx context.Context, letva string) ([]models.
 		return nil, err
 	}
 	for i := range out {
-		t, err := r.db.QueryContext(ctx, `SELECT stacionaza, visina FROM profil_tocke
-			WHERE profil = ? ORDER BY stacionaza`, out[i].ID)
+		tocke, err := tockeProfila(ctx, r.db, out[i].ID)
 		if err != nil {
 			return nil, err
 		}
-		for t.Next() {
-			var x models.TockaProfila
-			if err := t.Scan(&x.Stacionaza, &x.Visina); err != nil {
-				t.Close()
-				return nil, err
-			}
-			out[i].Tocke = append(out[i].Tocke, x)
-		}
-		t.Close()
+		out[i].Tocke = tocke
 	}
 	return out, nil
+}
+
+// tockeProfila čita točke jednog poprečnog profila redom po stacionaži.
+func tockeProfila(ctx context.Context, db *sql.DB, profilID int64) ([]models.TockaProfila, error) {
+	t, err := db.QueryContext(ctx, `SELECT stacionaza, visina FROM profil_tocke
+		WHERE profil = ? ORDER BY stacionaza`, profilID)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Close()
+	var out []models.TockaProfila
+	for t.Next() {
+		var x models.TockaProfila
+		if err := t.Scan(&x.Stacionaza, &x.Visina); err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, t.Err()
 }
 
 // PromjeneKote vraća zabilježena premještanja nule letve, najnovije prvo.
@@ -659,24 +669,11 @@ func (r *ArhivaRepository) SpojDosezi(ctx context.Context, letva string) ([]mode
 		return nil, err
 	}
 	for i := range out {
-		dio, err := r.db.QueryContext(ctx, `
-			SELECT izvor, vrsta, count(*), min(vrijeme), max(vrijeme), max(tocnost)
-			FROM spoj WHERE letva=? AND velicina=? AND korak=?
-			GROUP BY izvor, vrsta ORDER BY min(vrijeme)`, letva, out[i].Velicina, out[i].Korak)
+		dijelovi, err := dijeloviSpoja(ctx, r.db, letva, out[i].Velicina, out[i].Korak)
 		if err != nil {
 			return nil, err
 		}
-		for dio.Next() {
-			var x models.SpojDio
-			var od, do int64
-			if err := dio.Scan(&x.Izvor, &x.Vrsta, &x.Zapisa, &od, &do, &x.Tocnost); err != nil {
-				dio.Close()
-				return nil, err
-			}
-			x.Od, x.Do = danNaseg(od), danNaseg(do)
-			out[i].Dijelovi = append(out[i].Dijelovi, x)
-		}
-		dio.Close()
+		out[i].Dijelovi = dijelovi
 	}
 	sort.SliceStable(out, func(a, b int) bool {
 		if out[a].Velicina != out[b].Velicina {
@@ -685,6 +682,29 @@ func (r *ArhivaRepository) SpojDosezi(ctx context.Context, letva string) ([]mode
 		return out[a].Korak < out[b].Korak
 	})
 	return out, nil
+}
+
+// dijeloviSpoja čita sažetak pojedinih izvora unutar spojenog niza letve.
+func dijeloviSpoja(ctx context.Context, db *sql.DB, letva, velicina, korak string) ([]models.SpojDio, error) {
+	dio, err := db.QueryContext(ctx, `
+		SELECT izvor, vrsta, count(*), min(vrijeme), max(vrijeme), max(tocnost)
+		FROM spoj WHERE letva=? AND velicina=? AND korak=?
+		GROUP BY izvor, vrsta ORDER BY min(vrijeme)`, letva, velicina, korak)
+	if err != nil {
+		return nil, err
+	}
+	defer dio.Close()
+	var out []models.SpojDio
+	for dio.Next() {
+		var x models.SpojDio
+		var od, do int64
+		if err := dio.Scan(&x.Izvor, &x.Vrsta, &x.Zapisa, &od, &do, &x.Tocnost); err != nil {
+			return nil, err
+		}
+		x.Od, x.Do = danNaseg(od), danNaseg(do)
+		out = append(out, x)
+	}
+	return out, dio.Err()
 }
 
 // SpojZadnje vraća zadnju vrijednost spojenog niza — brzi podatak, s izvorom
@@ -1013,6 +1033,9 @@ func (r *ArhivaRepository) RedoviIzvora(ctx context.Context) map[string]int {
 			out[n] = red
 		}
 	}
+	if rows.Err() != nil {
+		return map[string]int{}
+	}
 	return out
 }
 
@@ -1238,14 +1261,8 @@ func (r *ArhivaRepository) Brojke(ctx context.Context) (*ArhivaBrojke, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if lr, err := r.db.QueryContext(ctx, `SELECT DISTINCT letva FROM nizovi WHERE velicina IN ('vodostaj','protok','kota')`); err == nil {
-		for lr.Next() {
-			var l string
-			if lr.Scan(&l) == nil {
-				b.Letve = append(b.Letve, l)
-			}
-		}
-		lr.Close()
+	if b.Letve, err = letveIzArhive(ctx, r.db); err != nil {
+		return nil, err
 	}
 	_ = r.db.QueryRowContext(ctx, `SELECT count(DISTINCT letva) FROM nizovi
 		WHERE velicina = 'oborina' AND izvor LIKE 'kisomjer-%'`).Scan(&b.PravihKisomjera)
@@ -1269,18 +1286,31 @@ type DesetljeceZapisa struct {
 // meteoVelicine su veličine koje nisu voda nego vrijeme nad slivom.
 var meteoVelicine = map[string]bool{"oborina": true, "snijeg": true, "temperatura-zraka": true, "visina-snijega": true, "snijeg-na-tlu": true}
 
-// PoDesetljecima broji sve zapise arhive po desetljeću. Prolazi kroz svaki
-// zapis — na arhivi od deset gigabajta to traje oko minute — pa ga se zove
-// rijetko i u pozadini.
-func (r *ArhivaRepository) PoDesetljecima(ctx context.Context) ([]DesetljeceZapisa, error) {
-	if r == nil {
-		return nil, nil
-	}
-	velicina := map[int64]string{}
-	nr, err := r.db.QueryContext(ctx, `SELECT id, velicina FROM nizovi`)
+// letveIzArhive vraća šifre svih letava koje u arhivi imaju vodostaj, protok ili kotu.
+func letveIzArhive(ctx context.Context, db *sql.DB) ([]string, error) {
+	lr, err := db.QueryContext(ctx, `SELECT DISTINCT letva FROM nizovi WHERE velicina IN ('vodostaj','protok','kota')`)
 	if err != nil {
 		return nil, err
 	}
+	defer lr.Close()
+	var out []string
+	for lr.Next() {
+		var l string
+		if lr.Scan(&l) == nil {
+			out = append(out, l)
+		}
+	}
+	return out, lr.Err()
+}
+
+// velicineNizova vraća veličinu svakog niza po njegovom identifikatoru.
+func velicineNizova(ctx context.Context, db *sql.DB) (map[int64]string, error) {
+	velicina := map[int64]string{}
+	nr, err := db.QueryContext(ctx, `SELECT id, velicina FROM nizovi`)
+	if err != nil {
+		return nil, err
+	}
+	defer nr.Close()
 	for nr.Next() {
 		var id int64
 		var v string
@@ -1288,7 +1318,20 @@ func (r *ArhivaRepository) PoDesetljecima(ctx context.Context) ([]DesetljeceZapi
 			velicina[id] = v
 		}
 	}
-	nr.Close()
+	return velicina, nr.Err()
+}
+
+// PoDesetljecima broji sve zapise arhive po desetljeću. Prolazi kroz svaki
+// zapis — na arhivi od deset gigabajta to traje oko minute — pa ga se zove
+// rijetko i u pozadini.
+func (r *ArhivaRepository) PoDesetljecima(ctx context.Context) ([]DesetljeceZapisa, error) {
+	if r == nil {
+		return nil, nil
+	}
+	velicina, err := velicineNizova(ctx, r.db)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := r.db.QueryContext(ctx, `SELECT niz, CAST(strftime('%Y', vrijeme, 'unixepoch') AS INTEGER) / 10 * 10 AS d, count(*)
 		FROM ocitanja GROUP BY niz, d`)
 	if err != nil {

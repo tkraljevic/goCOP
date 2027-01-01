@@ -2399,26 +2399,54 @@ func migrateSchema(database *sql.DB) error {
 // version_id različit sadržaj na različitim čvorovima, a brojanje
 // zaduženja po redoslijedu redaka srušilo je kućni server (2.10.2026.).
 // Preimenovani korisnik zadržava svoj identifikator.
-func rekeySeedIdentities(database *sql.DB) error {
-	type rename struct{ old, new string }
+type prekodiranaVeza struct{ old, new string }
 
-	// postaje: identitet iz šifre
+// letveZaPrekodiranjeIzBaze čita postaje čija oznaka nije stalna oznaka iz šifre.
+func letveZaPrekodiranjeIzBaze(database *sql.DB) ([]letvaZaPrekodiranje, error) {
 	var stations []letvaZaPrekodiranje
 	rows, err := database.Query(`SELECT id, code FROM stations`)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var id, code string
 		if err := rows.Scan(&id, &code); err != nil {
-			rows.Close()
-			return err
+			return nil, err
 		}
 		if want := StableID("station", code).String(); want != id {
 			stations = append(stations, letvaZaPrekodiranje{id, want, code})
 		}
 	}
-	rows.Close()
+	return stations, rows.Err()
+}
+
+// vezeZaPrekodiranje čita veze postaja i dionica čija oznaka nije stalna oznaka iz para.
+func vezeZaPrekodiranje(tx *sql.Tx) ([]prekodiranaVeza, error) {
+	linkRows, err := tx.Query(`SELECT id, section_code, station_id FROM section_stations`)
+	if err != nil {
+		return nil, err
+	}
+	defer linkRows.Close()
+	var links []prekodiranaVeza
+	for linkRows.Next() {
+		var id, code, station string
+		if err := linkRows.Scan(&id, &code, &station); err != nil {
+			return nil, err
+		}
+		if want := StableID("section_station", code+"|"+station).String(); want != id {
+			links = append(links, prekodiranaVeza{id, want})
+		}
+	}
+	return links, linkRows.Err()
+}
+
+func rekeySeedIdentities(database *sql.DB) error {
+	// postaje: identitet iz šifre
+	stations, err := letveZaPrekodiranjeIzBaze(database)
+	if err != nil {
+		return err
+	}
 
 	tx, err := database.Begin()
 	if err != nil {
@@ -2447,22 +2475,10 @@ func rekeySeedIdentities(database *sql.DB) error {
 		return err
 	}
 	// veze postaja i dionica: i njihov id slijedi iz para
-	linkRows, err := tx.Query(`SELECT id, section_code, station_id FROM section_stations`)
+	links, err := vezeZaPrekodiranje(tx)
 	if err != nil {
 		return err
 	}
-	var links []rename
-	for linkRows.Next() {
-		var id, code, station string
-		if err := linkRows.Scan(&id, &code, &station); err != nil {
-			linkRows.Close()
-			return err
-		}
-		if want := StableID("section_station", code+"|"+station).String(); want != id {
-			links = append(links, rename{id, want})
-		}
-	}
-	linkRows.Close()
 	for _, r := range links {
 		if _, err := tx.Exec(`UPDATE section_stations SET id = ? WHERE id = ?`, r.new, r.old); err != nil {
 			return err

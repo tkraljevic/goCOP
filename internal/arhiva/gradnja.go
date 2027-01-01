@@ -2436,6 +2436,24 @@ func uzmiSatne(nizovi []nizSpoja, redSpajanja []string, uzmi func(nizSpoja) erro
 	return nil
 }
 
+// nizoviZaSpoj čita sve nizove jedne letve i veličine koji ulaze u spoj.
+func nizoviZaSpoj(db Izvrsitelj, letva, velicina string) ([]nizSpoja, error) {
+	rows, err := db.Query(`SELECT id, izvor, vrsta FROM nizovi WHERE letva=? AND velicina=?`, letva, velicina)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var nizovi []nizSpoja
+	for rows.Next() {
+		var n nizSpoja
+		if err := rows.Scan(&n.id, &n.izvor, &n.vrsta); err != nil {
+			return nil, err
+		}
+		nizovi = append(nizovi, n)
+	}
+	return nizovi, rows.Err()
+}
+
 func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, tocnosti map[string]float64) (int, error) {
 	tocnost := func(izvor string) float64 {
 		if t, ok := tocnosti[izvor]; ok {
@@ -2444,20 +2462,10 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 		return zadanaTocnost(izvor)
 	}
 	// koji nizovi postoje i kojim korakom
-	rows, err := db.Query(`SELECT id, izvor, vrsta FROM nizovi WHERE letva=? AND velicina=?`, letva, velicina)
+	nizovi, err := nizoviZaSpoj(db, letva, velicina)
 	if err != nil {
 		return 0, err
 	}
-	var nizovi []nizSpoja
-	for rows.Next() {
-		var n nizSpoja
-		if err := rows.Scan(&n.id, &n.izvor, &n.vrsta); err != nil {
-			rows.Close()
-			return 0, err
-		}
-		nizovi = append(nizovi, n)
-	}
-	rows.Close()
 
 	satni := map[int64]spojena{}
 	dnevni := map[int64]spojena{}

@@ -234,20 +234,34 @@ type territoryRow struct {
 
 // NewLinker učitava registre potrebne za vezanje
 func NewLinker(ctx context.Context, tx Execer) (*Linker, error) {
-	l := &Linker{tx: tx, stations: map[string][]string{}, kmPostaje: map[string]float64{}, vodaPostaje: map[string]string{}, osnova: map[string][]string{}, areas: map[int]models.Area{}, territory: map[string][]territoryRow{}}
+	l := &Linker{tx: tx, stations: map[string][]string{}, kmPostaje: map[string]float64{}, vodaPostaje: map[string]string{}, osnova: map[string][]string{}}
 	var err error
 	if l.waters, err = watercourseIndexTx(ctx, tx); err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id, name, stationing, watercourse_code FROM stations`)
-	if err != nil {
+	if err = ucitajPostajeVeze(ctx, tx, l); err != nil {
 		return nil, err
 	}
+	if l.areas, err = ucitajPodrucjaVeze(ctx, tx); err != nil {
+		return nil, err
+	}
+	if l.territory, err = ucitajTeritorijeVeze(ctx, tx); err != nil {
+		return nil, err
+	}
+	return l, nil
+}
+
+// ucitajPostajeVeze puni kazala postaja potrebna za povezivanje dionica.
+func ucitajPostajeVeze(ctx context.Context, tx Execer, l *Linker) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id, name, stationing, watercourse_code FROM stations`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
 	for rows.Next() {
 		var id, name, stac, voda string
 		if err := rows.Scan(&id, &name, &stac, &voda); err != nil {
-			rows.Close()
-			return nil, err
+			return err
 		}
 		k := hydro.StationKey(name)
 		l.stations[k] = append(l.stations[k], id)
@@ -262,44 +276,53 @@ func NewLinker(ctx context.Context, tx Execer) (*Linker, error) {
 			l.osnova[ko] = append(l.osnova[ko], id)
 		}
 	}
-	rows.Close()
-	rows, err = tx.QueryContext(ctx, `SELECT id, sector_id, name, vgi_name, subcenter FROM areas`)
+	return rows.Err()
+}
+
+// ucitajPodrucjaVeze čita branjena područja po šifri.
+func ucitajPodrucjaVeze(ctx context.Context, tx Execer) (map[int]models.Area, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id, sector_id, name, vgi_name, subcenter FROM areas`)
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
+	out := map[int]models.Area{}
 	for rows.Next() {
 		var a models.Area
 		var vgi, sub sql.NullString
 		if err := rows.Scan(&a.ID, &a.SectorID, &a.Name, &vgi, &sub); err != nil {
-			rows.Close()
 			return nil, err
 		}
 		a.VgiName, a.Subcenter = vgi.String, sub.String
-		l.areas[a.ID] = a
+		out[a.ID] = a
 	}
-	rows.Close()
-	rows, err = tx.QueryContext(ctx, `SELECT st.section_code, st.county_id, st.municipality_id, st.settlement_id,
+	return out, rows.Err()
+}
+
+// ucitajTeritorijeVeze čita postojeće veze dionica s općinama i naseljima.
+func ucitajTeritorijeVeze(ctx context.Context, tx Execer) (map[string][]territoryRow, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT st.section_code, st.county_id, st.municipality_id, st.settlement_id,
 		COALESCE(m.name, ''), COALESCE(s.name, '')
 		FROM section_territories st LEFT JOIN municipalities m ON m.id = st.municipality_id LEFT JOIN settlements s ON s.id = st.settlement_id`)
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
+	out := map[string][]territoryRow{}
 	for rows.Next() {
 		var code string
 		var r territoryRow
 		var sett sql.NullInt64
 		if err := rows.Scan(&code, &r.county, &r.municipality, &sett, &r.muniName, &r.settName); err != nil {
-			rows.Close()
 			return nil, err
 		}
 		if sett.Valid {
 			v := int(sett.Int64)
 			r.settlement = &v
 		}
-		l.territory[code] = append(l.territory[code], r)
+		out[code] = append(out[code], r)
 	}
-	rows.Close()
-	return l, nil
+	return out, rows.Err()
 }
 
 func watercourseIndexTx(ctx context.Context, tx Execer) (map[string][]hydro.Candidate, error) {
@@ -767,24 +790,33 @@ func (l *Linker) poStacionazi(ids []string, stac, voda string) []string {
 	return out
 }
 
-// linkStructures veže nasipe i brane na registar objekata (upisuje ih kad ih
-// nema) i naše objekte po nazivu; mostovi i propusti ostaju samo redak
-func (l *Linker) linkStructures(ctx context.Context, p *models.SectionPart, area models.Area) error {
-	type st struct{ id, name, kind string }
-	rows, err := l.tx.QueryContext(ctx, `SELECT id, name, kind FROM structures WHERE area_id = ?`, area.ID)
+type objektVeze struct{ id, name, kind string }
+
+// objektiPodrucjaVeze čita postojeće objekte jednog branjenog područja za vezanje.
+func objektiPodrucjaVeze(ctx context.Context, tx Execer, areaID int) ([]objektVeze, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id, name, kind FROM structures WHERE area_id = ?`, areaID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var all []st
+	defer rows.Close()
+	var all []objektVeze
 	for rows.Next() {
-		var s st
+		var s objektVeze
 		if err := rows.Scan(&s.id, &s.name, &s.kind); err != nil {
-			rows.Close()
-			return err
+			return nil, err
 		}
 		all = append(all, s)
 	}
-	rows.Close()
+	return all, rows.Err()
+}
+
+// linkStructures veže nasipe i brane na registar objekata (upisuje ih kad ih
+// nema) i naše objekte po nazivu; mostovi i propusti ostaju samo redak
+func (l *Linker) linkStructures(ctx context.Context, p *models.SectionPart, area models.Area) error {
+	all, err := objektiPodrucjaVeze(ctx, l.tx, area.ID)
+	if err != nil {
+		return err
+	}
 
 	for i := range p.Embankments {
 		e := &p.Embankments[i]
@@ -822,7 +854,7 @@ func (l *Linker) linkStructures(ctx context.Context, p *models.SectionPart, area
 			id, code, strings.TrimSpace(e.Name), kind, area.SectorID, area.ID, p.WatercourseCode, l.origin(), now, now); err != nil {
 			return fmt.Errorf("nasip %q: %w", e.Name, err)
 		}
-		all = append(all, st{id, e.Name, kind})
+		all = append(all, objektVeze{id, e.Name, kind})
 		e.StructureID = id
 		l.Added.Embankments++
 		l.Created = append(l.Created, id)
@@ -835,7 +867,7 @@ func (l *Linker) linkStructures(ctx context.Context, p *models.SectionPart, area
 				return err
 			}
 			if o.NewRecord == nil && o.StructureID != "" {
-				all = append(all, st{o.StructureID, o.Name, ""})
+				all = append(all, objektVeze{o.StructureID, o.Name, ""})
 			}
 		}
 		if o.StructureID != "" || o.WatercourseCode != "" {

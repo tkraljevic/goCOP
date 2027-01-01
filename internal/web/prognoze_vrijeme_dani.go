@@ -100,6 +100,9 @@ func daniTocke(sp *kisomjeri.Spremiste, code string, sada time.Time) []DanVremen
 		}
 		upisiSatUDane(zbrojevi, ponoc, s, obo, snij, temp)
 	}
+	if r.Err() != nil {
+		return nil
+	}
 	var out []DanVremena
 	for i, z := range zbrojevi {
 		if z.sati >= satiZaDan {

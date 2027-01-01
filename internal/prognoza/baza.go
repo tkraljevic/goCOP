@@ -740,21 +740,11 @@ func SpremiZapisIzdanja(db *sql.DB, z ZapisIzdanja) (int, error) {
 		z.Model, z.Operat = model.String, operat.String
 	}
 	if z.Tude == nil {
-		z.Tude = map[string]int64{}
-		rows, err := tx.Query(`SELECT izvor, max(izdano) FROM tude WHERE izdano <= ? GROUP BY izvor`, z.Izdano)
+		var err error
+		z.Tude, err = zadnjeTudeDo(tx, z.Izdano)
 		if err != nil {
 			return 0, err
 		}
-		for rows.Next() {
-			var izvor string
-			var sat int64
-			if err := rows.Scan(&izvor, &sat); err != nil {
-				rows.Close()
-				return 0, err
-			}
-			z.Tude[izvor] = sat
-		}
-		rows.Close()
 	}
 	tude, err := json.Marshal(z.Tude)
 	if err != nil {
@@ -783,6 +773,25 @@ func SpremiZapisIzdanja(db *sql.DB, z ZapisIzdanja) (int, error) {
 		}
 	}
 	return z.Verzija, tx.Commit()
+}
+
+// zadnjeTudeDo čita zadnje izdanje svakog tuđeg izvora do zadanog sata.
+func zadnjeTudeDo(tx *sql.Tx, izdano int64) (map[string]int64, error) {
+	out := map[string]int64{}
+	rows, err := tx.Query(`SELECT izvor, max(izdano) FROM tude WHERE izdano <= ? GROUP BY izvor`, izdano)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var izvor string
+		var sat int64
+		if err := rows.Scan(&izvor, &sat); err != nil {
+			return nil, err
+		}
+		out[izvor] = sat
+	}
+	return out, rows.Err()
 }
 
 // zapisUpozorenja je stupac upozorenja: prazan za izdavača koji ih ne

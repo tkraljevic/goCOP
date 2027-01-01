@@ -1538,22 +1538,32 @@ func KrivuljeIzArhive(ctx context.Context, arhiva *sql.DB, letva string) ([]mode
 		return nil, err
 	}
 	for i := range out {
-		s, err := arhiva.QueryContext(ctx, `SELECT od_cm, do_cm, oblik, p1, p2, p3, p4
-			FROM hq_odsjecci WHERE krivulja = ? ORDER BY od_cm`, out[i].ID)
+		odsjecci, err := odsjecciKrivuljeArhive(ctx, arhiva, out[i].ID)
 		if err != nil {
 			return nil, err
 		}
-		for s.Next() {
-			var x models.HQOdsjecak
-			if err := s.Scan(&x.OdCm, &x.DoCm, &x.Oblik, &x.P1, &x.P2, &x.P3, &x.P4); err != nil {
-				s.Close()
-				return nil, err
-			}
-			out[i].Odsjecci = append(out[i].Odsjecci, x)
-		}
-		s.Close()
+		out[i].Odsjecci = odsjecci
 	}
 	return out, nil
+}
+
+// odsjecciKrivuljeArhive čita odsječke jedne H-Q krivulje iz arhive.
+func odsjecciKrivuljeArhive(ctx context.Context, arhiva *sql.DB, krivuljaID int64) ([]models.HQOdsjecak, error) {
+	s, err := arhiva.QueryContext(ctx, `SELECT od_cm, do_cm, oblik, p1, p2, p3, p4
+		FROM hq_odsjecci WHERE krivulja = ? ORDER BY od_cm`, krivuljaID)
+	if err != nil {
+		return nil, err
+	}
+	defer s.Close()
+	var out []models.HQOdsjecak
+	for s.Next() {
+		var x models.HQOdsjecak
+		if err := s.Scan(&x.OdCm, &x.DoCm, &x.Oblik, &x.P1, &x.P2, &x.P3, &x.P4); err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, s.Err()
 }
 
 // sidraVrhova zapisuje zadnju izmjerenu vrijednost letvi koje nemaju svoj

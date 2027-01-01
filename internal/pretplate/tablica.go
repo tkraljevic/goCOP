@@ -169,6 +169,9 @@ func (t *Tablica) sectorLookup(ctx context.Context) func(int) string {
 					cache[id] = sector
 				}
 			}
+			if rows.Err() != nil {
+				clear(cache)
+			}
 		})
 		return cache[areaID]
 	}

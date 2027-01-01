@@ -108,7 +108,7 @@ func (r *TerritoryRepository) ListCounties(ctx context.Context) ([]models.County
 
 		list = append(list, c)
 	}
-	return list, nil
+	return list, rows.Err()
 }
 
 // GetCountyByID vraća pojedinu županiju
@@ -192,7 +192,7 @@ func (r *TerritoryRepository) ListMunicipalities(ctx context.Context, countyID i
 		list = append(list, m)
 	}
 	sloziHrvatski(list, func(m models.Municipality) string { return m.Name })
-	return list, nil
+	return list, rows.Err()
 }
 
 // ListSettlements dohvaća naselja za određeni grad/općinu ili županiju
@@ -241,7 +241,7 @@ func (r *TerritoryRepository) ListSettlements(ctx context.Context, municipalityI
 		list = append(list, s)
 	}
 	sloziHrvatski(list, func(s models.Settlement) string { return s.Name })
-	return list, nil
+	return list, rows.Err()
 }
 
 // GetSectionTerritories dohvaća sva povezana naselja/općine za dionicu
@@ -284,7 +284,7 @@ func (r *TerritoryRepository) GetSectionTerritories(ctx context.Context, section
 		list = append(list, item)
 	}
 	sloziTeritorijeDionice(list)
-	return list, nil
+	return list, rows.Err()
 }
 
 // GetTerritoryCounts vraća ukupan broj županija, gradova/općina i naselja
@@ -673,5 +673,5 @@ func (r *TerritoryRepository) GetSectionsAffectedByTerritory(ctx context.Context
 			codes = append(codes, c)
 		}
 	}
-	return codes, nil
+	return codes, rows.Err()
 }

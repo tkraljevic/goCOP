@@ -624,25 +624,36 @@ func ucitajNizove(db Izvrsitelj, letva string) ([]nizUPaketu, [][]int64, [][]flo
 	vremena := make([][]int64, len(ids))
 	vrijednosti := make([][]float64, len(ids))
 	for i, id := range ids {
-		v, err := db.Query(`SELECT vrijeme, vrijednost FROM ocitanja WHERE niz = ? ORDER BY vrijeme`, id)
+		vr, vj, err := ucitajOcitanjaNiza(db, id)
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		for v.Next() {
-			var t int64
-			var x float64
-			if err := v.Scan(&t, &x); err != nil {
-				v.Close()
-				return nil, nil, nil, err
-			}
-			vremena[i] = append(vremena[i], t)
-			vrijednosti[i] = append(vrijednosti[i], x)
-		}
-		v.Close()
+		vremena[i], vrijednosti[i] = vr, vj
 		nizovi[i].Mjerilo = mjeriloZa(vrijednosti[i])
 		nizovi[i].Zapisa = len(vremena[i])
 	}
 	return nizovi, vremena, vrijednosti, nil
+}
+
+// ucitajOcitanjaNiza čita vremena i vrijednosti jednog niza redom po vremenu.
+func ucitajOcitanjaNiza(db Izvrsitelj, id int64) ([]int64, []float64, error) {
+	v, err := db.Query(`SELECT vrijeme, vrijednost FROM ocitanja WHERE niz = ? ORDER BY vrijeme`, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer v.Close()
+	var vr []int64
+	var vj []float64
+	for v.Next() {
+		var t int64
+		var x float64
+		if err := v.Scan(&t, &x); err != nil {
+			return nil, nil, err
+		}
+		vr = append(vr, t)
+		vj = append(vj, x)
+	}
+	return vr, vj, v.Err()
 }
 
 func ucitajKrivulje(db Izvrsitelj, letva string) ([]krivuljaUPaketu, error) {
@@ -663,23 +674,36 @@ func ucitajKrivulje(db Izvrsitelj, letva string) ([]krivuljaUPaketu, error) {
 		out = append(out, k)
 		ids = append(ids, id)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	for i, id := range ids {
-		o, err := db.Query(`SELECT od_cm, do_cm, oblik, p1, p2, p3, p4 FROM hq_odsjecci
-			WHERE krivulja = ? ORDER BY od_cm`, id)
+		odsjecci, err := ucitajOdsjeckeKrivulje(db, id)
 		if err != nil {
 			return nil, err
 		}
-		for o.Next() {
-			var s odsjecakUPaketu
-			if err := o.Scan(&s.OdCm, &s.DoCm, &s.Oblik, &s.P1, &s.P2, &s.P3, &s.P4); err != nil {
-				o.Close()
-				return nil, err
-			}
-			out[i].Odsjecci = append(out[i].Odsjecci, s)
-		}
-		o.Close()
+		out[i].Odsjecci = odsjecci
 	}
 	return out, nil
+}
+
+// ucitajOdsjeckeKrivulje čita odsječke jedne H-Q krivulje redom po vodostaju.
+func ucitajOdsjeckeKrivulje(db Izvrsitelj, id int64) ([]odsjecakUPaketu, error) {
+	o, err := db.Query(`SELECT od_cm, do_cm, oblik, p1, p2, p3, p4 FROM hq_odsjecci
+		WHERE krivulja = ? ORDER BY od_cm`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer o.Close()
+	var out []odsjecakUPaketu
+	for o.Next() {
+		var s odsjecakUPaketu
+		if err := o.Scan(&s.OdCm, &s.DoCm, &s.Oblik, &s.P1, &s.P2, &s.P3, &s.P4); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, o.Err()
 }
 
 func ucitajProfile(db Izvrsitelj, letva string) ([]profilUPaketu, error) {
@@ -702,22 +726,35 @@ func ucitajProfile(db Izvrsitelj, letva string) ([]profilUPaketu, error) {
 		out = append(out, p)
 		ids = append(ids, id)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	for i, id := range ids {
-		t, err := db.Query(`SELECT stacionaza, visina FROM profil_tocke WHERE profil = ? ORDER BY stacionaza`, id)
+		tocke, err := ucitajTockeProfila(db, id)
 		if err != nil {
 			return nil, err
 		}
-		for t.Next() {
-			var s, v float64
-			if err := t.Scan(&s, &v); err != nil {
-				t.Close()
-				return nil, err
-			}
-			out[i].Tocke = append(out[i].Tocke, [2]float64{s, v})
-		}
-		t.Close()
+		out[i].Tocke = tocke
 	}
 	return out, nil
+}
+
+// ucitajTockeProfila čita točke jednog poprečnog profila redom po stacionaži.
+func ucitajTockeProfila(db Izvrsitelj, id int64) ([][2]float64, error) {
+	t, err := db.Query(`SELECT stacionaza, visina FROM profil_tocke WHERE profil = ? ORDER BY stacionaza`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Close()
+	var out [][2]float64
+	for t.Next() {
+		var s, v float64
+		if err := t.Scan(&s, &v); err != nil {
+			return nil, err
+		}
+		out = append(out, [2]float64{s, v})
+	}
+	return out, t.Err()
 }
 
 func ucitajPromjene(db Izvrsitelj, letva string) ([]promjenaUPaketu, error) {
@@ -736,7 +773,7 @@ func ucitajPromjene(db Izvrsitelj, letva string) ([]promjenaUPaketu, error) {
 		out = append(out, p)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Datum < out[j].Datum })
-	return out, nil
+	return out, rows.Err()
 }
 
 // PripremiPraznu stvara shemu u praznoj arhivi. Čvor koji arhivu ne gradi

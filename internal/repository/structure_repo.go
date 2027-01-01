@@ -104,8 +104,13 @@ func (r *StructureRepository) decorate(ctx context.Context, s *models.Structure)
 				s.SectionCodes = append(s.SectionCodes, code)
 			}
 		}
+		err = rows.Err()
 		rows.Close()
-		models.SloziSifreDionica(s.SectionCodes)
+		if err != nil {
+			s.SectionCodes = nil
+		} else {
+			models.SloziSifreDionica(s.SectionCodes)
+		}
 	}
 	if s.StationID != "" {
 		_ = r.db.QueryRowContext(ctx, `SELECT name FROM stations WHERE id = ?`, s.StationID).Scan(&s.StationName)

@@ -133,6 +133,9 @@ func (h *KisomjerStranicaHandler) snijegIzBaze(ctx context.Context, code string,
 		poSatu[kad.Unix()] = v
 		poDanu[kad.In(models.Zagreb).Add(-time.Minute).Format("2006-01-02")] += v
 	}
+	if rows.Err() != nil {
+		return map[int64]float64{}, map[string]float64{}
+	}
 	return poSatu, poDanu
 }
 
