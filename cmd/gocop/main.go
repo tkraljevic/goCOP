@@ -634,6 +634,11 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	if err != nil {
 		log.Fatal(err)
 	}
+	// Zajednički znak za kraj za razmjenu i sve poslove u pozadini: otkazuje
+	// se pri gašenju (i kad gasi Postava ili administrator iz programa, ne
+	// samo na SIGINT/SIGTERM), prije zatvaranja baze.
+	syncCtx, stopSync := context.WithCancel(ctx)
+	defer stopSync()
 
 	// 4. Inicijalizacija repozitorija i servisa
 	// Knjiga verzija: svaki upis ostavlja verziju u ime ovog čvora
@@ -751,7 +756,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	mjerilo.korak("uloge i razmjena")
 	obnovaPriPokretanju(context.Background(), database, recorder)
 	mjerilo.korak("obnova površine iz knjige")
-	go javiNeispravneUKnjizi(ctx, recorder, ledger.Sada())
+	go javiNeispravneUKnjizi(syncCtx, recorder, ledger.Sada())
 
 	userRepo := repository.NewUserRepository(database, recorder)
 	// Na računalu s ključem mreže izmjena prava odmah dobiva potvrdu
@@ -868,7 +873,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	authService.SetZastitaPrijave(drugiKorak)
 
 	// Čišćenje starih sesija (i isteklog drugog koraka prijave) periodički
-	go cistiSesije(ctx, sessionRepo, drugiKorak, razmakCiscenjaSesija)
+	go cistiSesije(syncCtx, sessionRepo, drugiKorak, razmakCiscenjaSesija)
 
 	// 5. Inicijalizacija web poslužitelja s ugrađenim embed.FS resursima
 	server, err := web.NewServer(*addr, authService, userService, sectionService, territoryService, stationService, watercourseService, structureService, readingService, episodeService, moduleService, maintenanceService, journalService, orgService, supportContact(cfg),
@@ -889,8 +894,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	izvjescaService.SetStanjeObrane(aktService.StanjeObrane)
 	// privremeno imenovanje ističe s krajem redovne i izvanredne obrane
 	userService.SetPrestanakObrane(aktService.PrestanakObraneDuznosti)
-	go pratiPrivremeneDuznosti(ctx, userService, 10*time.Minute)
-	go pratiAkteNaSnazi(ctx, aktService, 10*time.Minute)
+	go pratiPrivremeneDuznosti(syncCtx, userService, 10*time.Minute)
+	go pratiAkteNaSnazi(syncCtx, aktService, 10*time.Minute)
 	models.SetTema(aktService.Tema(context.Background()))
 	models.SetPostavkeKarte(aktService.PostavkeKarte(context.Background()))
 	ucitajKartuBezInterneta(ctx, aktService.KartaBezInterneta)
@@ -948,7 +953,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// primljeni sadržaj kojem je istekao rok otpušta se, a višak datoteka miče
 	go pospremajSadrzaj(func() bool { time.Sleep(pospremanjeSadrzajaSvakih); return true }, peersService.OtpustiStare, spremiste)
 	// izvorne fotografije s terena brišu se nakon roka iz opcija; PDF ih nosi trajno
-	go brisiStareFotografije(ctx, aktService, prijavaService, razmakBrisanjaFotografija)
+	go brisiStareFotografije(syncCtx, aktService, prijavaService, razmakBrisanjaFotografija)
 	potpisService := service.NewPotpisService(repository.NewPotpisRepository(database, recorder), userService, node.ID, node.PrivateKey(), authService.CheckPassword)
 	if err := potpisService.Pokreni(context.Background()); err != nil {
 		log.Printf("izdavatelj potpisa nije spreman, novi potpisni ključevi se ne izdaju: %v", err)
@@ -1014,8 +1019,6 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 
 	// Sinkronizacija: prima razmjene, odgovara na probe s lokalne mreže,
 	// povremeno sam nazove poznate čvorove
-	syncCtx, stopSync := context.WithCancel(context.Background())
-	defer stopSync()
 	razmjenaArh = novaRazmjenaArhive(database, recorder, spremiste, server, peersService, arhivaPut, z.paketi)
 	server.SetKazaloArhive(razmjenaArh.uKazalu)
 	go razmjenaArh.vrti(syncCtx)
@@ -1197,6 +1200,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// u roku i ne prati svoj kontekst može i dalje raditi; to se upiše u
 	// dnevnik.
 	ugasiWeb(server, web.RokGasenja)
+	stopSync()
 	time.Sleep(500 * time.Millisecond)
 	fmt.Println("goCOP poslužitelj ugašen.")
 	return kod
