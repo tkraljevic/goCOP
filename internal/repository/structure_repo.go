@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 
@@ -173,15 +174,10 @@ func (r *StructureRepository) GetByCode(ctx context.Context, code string) (*mode
 	return &s, nil
 }
 
-// CreateStructure upisuje objekt i njegovu verziju
+// CreateStructure upisuje objekt i njegovu verziju. Objekt sa šifrom bez
+// zadane oznake dobiva stalnu oznaku iz šifre (db.OznakaNovogObjekta), istu na
+// svakom računalu.
 func (r *StructureRepository) CreateStructure(ctx context.Context, s *models.Structure) error {
-	if s.ID == uuid.Nil {
-		id, err := uuid.NewV7()
-		if err != nil {
-			return err
-		}
-		s.ID = id
-	}
 	now := time.Now().UTC()
 	s.CreatedAt, s.UpdatedAt = now, now
 
@@ -190,6 +186,14 @@ func (r *StructureRepository) CreateStructure(ctx context.Context, s *models.Str
 		return err
 	}
 	defer tx.Rollback()
+
+	if s.ID == uuid.Nil {
+		id, err := db.OznakaNovogObjekta(ctx, tx, s.Code)
+		if err != nil {
+			return err
+		}
+		s.ID = id
+	}
 
 	if _, err := tx.ExecContext(ctx, `INSERT INTO structures (`+structureColumns+`)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

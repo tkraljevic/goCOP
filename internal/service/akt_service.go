@@ -137,8 +137,14 @@ func (s *AktService) SetKljuc(k ed25519.PrivateKey) { s.kljuc = k }
 // SetVode daje servisu registar voda, iz kojeg akt piše vodu letve
 func (s *AktService) SetVode(v *repository.WatercourseRepository) { s.vode = v }
 
-// SetProvjeraKvara daje aktu provjeru kvara mjernog uređaja.
-func (s *AktService) SetProvjeraKvara(p *ProvjeraKvara) { s.kvar = p }
+// SetProvjeraKvara daje aktu i epizodama obrane provjeru kvara mjernog
+// uređaja.
+func (s *AktService) SetProvjeraKvara(p *ProvjeraKvara) {
+	s.kvar = p
+	if s.episodes != nil {
+		s.episodes.kvar = p
+	}
+}
 
 // Stanja elektroničkog potpisa akta
 const (

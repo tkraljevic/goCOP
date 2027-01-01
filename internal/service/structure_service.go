@@ -38,6 +38,12 @@ func (s *StructureService) Get(ctx context.Context, id uuid.UUID) (*models.Struc
 	return s.repo.GetStructure(ctx, id)
 }
 
+// SukobNovogObjekta vraća podatke o paru ili nezavisnim prvim upisima objekta
+// na više računala prije razmjene, ili nil kad sukoba nema.
+func (s *StructureService) SukobNovogObjekta(ctx context.Context, st *models.Structure) (*models.SukobNovogObjekta, error) {
+	return s.repo.SukobNovogObjekta(ctx, st)
+}
+
 // CanEdit: globalni administrator, uprava i rukovoditelji sektora ili područja
 // u kojem objekt stoji, i rukovoditelj dionice uz koju objekt stoji, kad je
 // objekt iz područja te dionice. Ostali objekt samo gledaju (Odluke

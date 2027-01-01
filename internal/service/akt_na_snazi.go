@@ -44,10 +44,10 @@ func (s *AktService) UskladiStupileNaSnagu(ctx context.Context, od, do time.Time
 }
 
 // uskladiPrijedenePragove iznova izvodi povijest dionica na kojima obrana
-// traje, a voda je prag pripremnog stanja prešla tek nakon proglašenja
-// (EpisodeService.dioniceSNovimPragom): izvođenje tada epizodi upiše
-// prijelaz. Gleda se sektor po sektor ovjerenih akata, jer se povijest izvodi
-// pod bravom sektora.
+// traje, a prijelaz praga pripremnog stanja pojavio se naknadno ili ga je
+// promijenio kvar uređaja (EpisodeService.dioniceSNovimPragom). Gleda se
+// sektor po sektor ovjerenih akata, jer se povijest izvodi pod bravom
+// sektora.
 func (s *AktService) uskladiPrijedenePragove(ctx context.Context, ovjereni []models.Akt) []string {
 	var upozorenja []string
 	gledano := map[string]bool{}
@@ -67,4 +67,53 @@ func (s *AktService) uskladiPrijedenePragove(ctx context.Context, ovjereni []mod
 		}
 	}
 	return upozorenja
+}
+
+// UskladiPragLetve ponovno izvodi povijest dionica čije je epizode na letvi
+// promijenila nova ili obrisana ručna oznaka kvara mjernog uređaja.
+func (s *AktService) UskladiPragLetve(ctx context.Context, stationID string) []string {
+	if s.episodes == nil {
+		return nil
+	}
+	sifre, err := s.episodes.dioniceSPromijenjenimPragomLetve(ctx, stationID)
+	if err != nil {
+		return []string{"prijelaz praga nije provjeren: " + err.Error()}
+	}
+	if len(sifre) == 0 {
+		return nil
+	}
+	return s.uskladiDionicePraga(ctx, sifre)
+}
+
+// uskladiDionicePraga izvodi povijest obrane zadanih dionica po njihovim
+// sektorima iz ovjerenih akata.
+func (s *AktService) uskladiDionicePraga(ctx context.Context, sifre []string) []string {
+	ovjereni, err := s.repo.ListAkti(ctx, repository.FiltarAkata{Status: models.AktOvjeren})
+	if err != nil {
+		return []string{"povijest obrane nije usklađena: " + err.Error()}
+	}
+	var upozorenja []string
+	for sektor, dionice := range dionicePoSektoru(ovjereni, sifre) {
+		upozorenja = append(upozorenja, s.uskladiPovijest(ctx, &models.Akt{Sektor: sektor, Dionice: dionice})...)
+	}
+	return upozorenja
+}
+
+// dionicePoSektoru svrstava tražene šifre dionica po sektoru njihovih
+// ovjerenih akata, svaku jednom.
+func dionicePoSektoru(ovjereni []models.Akt, sifre []string) map[string][]models.AktDionica {
+	trazene := map[string]bool{}
+	for _, c := range sifre {
+		trazene[c] = true
+	}
+	out := map[string][]models.AktDionica{}
+	for i := range ovjereni {
+		for _, d := range ovjereni[i].Dionice {
+			if trazene[d.Code] {
+				delete(trazene, d.Code)
+				out[ovjereni[i].Sektor] = append(out[ovjereni[i].Sektor], models.AktDionica{Code: d.Code})
+			}
+		}
+	}
+	return out
 }

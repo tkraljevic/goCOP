@@ -299,3 +299,34 @@ func TestApplyGreskaBazeVracaCijeliPaket(t *testing.T) {
 		t.Errorf("u knjizi je ostalo %d verzija iz paketa koji nije primljen", n)
 	}
 }
+
+// LatestIn vidi i nepotvrđenu verziju upisanu u istoj transakciji, a vraća
+// ErrNoVersion kad zapisa nema i grešku kad je transakcija zatvorena.
+func TestLatestInTransakcija(t *testing.T) {
+	db := openTestDB(t)
+	rec := New(db, "primjer-cvor")
+	ctx := context.Background()
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rec.LatestIn(ctx, tx, "stations", "st-novi"); err != ErrNoVersion {
+		tx.Rollback()
+		t.Fatalf("očekivan ErrNoVersion, dobiveno %v", err)
+	}
+	id, err := rec.Record(ctx, tx, "stations", "st-novi", probni{"Primjer", 1})
+	if err != nil {
+		tx.Rollback()
+		t.Fatal(err)
+	}
+	v, err := rec.LatestIn(ctx, tx, "stations", "st-novi")
+	if err != nil || v.VersionID != id {
+		tx.Rollback()
+		t.Fatalf("LatestIn u istoj transakciji: %+v %v (očekivano %s)", v, err, id)
+	}
+	tx.Rollback()
+	if _, err := rec.LatestIn(ctx, tx, "stations", "st-novi"); err == nil {
+		t.Error("očekivana greška za otkazanu transakciju")
+	}
+}

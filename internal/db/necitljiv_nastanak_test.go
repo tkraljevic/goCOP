@@ -36,7 +36,7 @@ func TestNemoguciNastanakNeOdlucujeOLetvi(t *testing.T) {
 	if letva, err := LetvaPoPovijestiSifara(ctx, database, "letva-2"); err != nil || letva != "letva-ziva" {
 		t.Errorf("letva po povijesti šifara: %q (%v)", letva, err)
 	}
-	if zauzeta, err := oznakaLetveZauzeta(ctx, database, "letva-2", "P-1"); err != nil || zauzeta {
+	if zauzeta, err := oznakaZapisaZauzeta(ctx, database, "stations", upitPostojiLetva, "letva-2", "P-1"); err != nil || zauzeta {
 		t.Errorf("oznaka letve zauzeta: %v (%v)", zauzeta, err)
 	}
 	if obrisanURegistru(ctx, database, zivURegistru("stations"), "letva-2", "letva-2") {

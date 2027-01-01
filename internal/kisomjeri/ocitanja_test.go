@@ -59,8 +59,8 @@ func spremisteOborina(t *testing.T) *Spremiste {
 }
 
 // Kiša upisana uz očitanje 22. 11. u 7 h ide na kišomjer uz letvu kao
-// dnevna kiša 21. 11.; ispravak je zamijeni, a brisanje očitanja odnese.
-// Povijesni niz drugih dana ostaje.
+// dnevna kiša 21. 11.; ispravak je zamijeni, a brisanje očitanja ukloni
+// ručni upis i vrati raniji povijesni podatak istog dana.
 func TestKisaSOcitanjaNaKisomjeru(t *testing.T) {
 	ctx := context.Background()
 	registar := registarSKisomjerom(t)
@@ -116,7 +116,7 @@ func TestKisaSOcitanjaNaKisomjeru(t *testing.T) {
 	if _, err := registar.Exec(`DELETE FROM readings WHERE id = 'o1'`); err != nil {
 		t.Fatal(err)
 	}
-	provjeri("brisanje", map[string]float64{"16. 11. hv": 3})
+	provjeri("brisanje", map[string]float64{"16. 11. hv": 3, "21. 11. hv": 1})
 }
 
 // Kiša sumnjivog i preračunatog ručnog očitanja ne ide na kišomjer, a kiša

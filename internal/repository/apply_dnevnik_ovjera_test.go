@@ -2,11 +2,13 @@ package repository
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/sadrzaj"
 )
 
 // Na površini dnevnika stoji najnovija ovjerena verzija, a dok dnevnik nije
@@ -155,5 +157,132 @@ func TestZapisNakonOvjereOstajeUDnevniku(t *testing.T) {
 	}
 	if oznake["01a00000-0000-7000-8000-0000000e0001"] || !oznake["01a00000-0000-7000-8000-0000000e0002"] {
 		t.Errorf("oznake nakon ovjere: %v", oznake)
+	}
+}
+
+// Popis zapisa koji su ušli u potpisani PDF putuje zapisom ovjere razmjenom,
+// čuva se u bazi (i kad je prazan) te označava naknadno primljeni zapis nastao
+// prije ovjere. Stariji program bez tog polja bez greške čita zapis i prenosi
+// izvorni JSON dalje.
+func TestOvjereniZapisiPutujuRazmjenom(t *testing.T) {
+	sNedovrsenima(t)
+	sp, err := sadrzaj.Otvori(filepath.Join(t.TempDir(), "sadrzaj.db"))
+	nuzno(t, err)
+	prijasnje := Spremiste()
+	SetSpremiste(sp)
+	t.Cleanup(func() {
+		SetSpremiste(prijasnje)
+		if err := sp.Zatvori(); err != nil {
+			t.Error(err)
+		}
+	})
+	a, b := noviCvor(t, "cop-a"), noviCvor(t, "cop-b")
+	ra, rb := NewJournalRepository(a.db, a.rec), NewJournalRepository(b.db, b.rec)
+
+	pocetak := time.Date(2026, 10, 29, 8, 0, 0, 0, time.UTC)
+	kraj := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
+	ovjera := time.Date(2026, 10, 30, 14, 0, 0, 0, time.UTC)
+	j := &models.Journal{Kind: models.JournalKindDefense, CentarSektor: "B", Title: "Dnevnik COP-a, 2026.", Year: 2026, StartedAt: &pocetak, EndedAt: &kraj}
+	nuzno(t, ra.SaveJournal(ctxRaz, j))
+	e1 := &models.JournalEntry{ID: "01a00000-0000-7000-8000-0000000e0101", JournalID: j.ID, Number: 1, Date: kraj,
+		Kind: models.EntryKindNote, Text: "u izvorniku", UserID: "u-1", UserName: "Ana Anić", CreatedAt: ovjera.Add(-2 * time.Hour), UpdatedAt: ovjera.Add(-2 * time.Hour)}
+	nuzno(t, ra.SaveEntry(ctxRaz, e1))
+	razmijeni(t, a, b)
+
+	// na B nastaje zapis prije ovjere dok veze nema
+	e2 := &models.JournalEntry{ID: "01a00000-0000-7000-8000-0000000e0102", JournalID: j.ID, Number: 2, Date: kraj,
+		Kind: models.EntryKindNote, Text: "na terenu prije ovjere", UserID: "u-2", UserName: "Iva Ivić", CreatedAt: ovjera.Add(-time.Hour), UpdatedAt: ovjera.Add(-time.Hour)}
+	nuzno(t, rb.SaveEntry(ctxRaz, e2))
+
+	// A ovjerava samo sa zapisom e1
+	j.ZakljucioID, j.Zakljucio, j.ZakljucenoAt = "r-1", "Ana Anić", &ovjera
+	j.PostaviOvjereneZapise([]models.JournalEntry{*e1})
+	nuzno(t, ra.SaveOvjeraCOP(ctxRaz, j, []byte("%PDF-1.4\nprobni")))
+
+	// stariji program bez polja OvjereniZapisi čita zapis ovjere bez greške
+	v, err := a.rec.Latest(ctxRaz, EntityJournals, j.ID)
+	nuzno(t, err)
+	var stariModel struct {
+		ID           string     `json:"id"`
+		ZakljucenoAt *time.Time `json:"zakljuceno_at,omitempty"`
+	}
+	if err := json.Unmarshal(v.Payload, &stariModel); err != nil || stariModel.ZakljucenoAt == nil {
+		t.Fatalf("stariji model ne čita ovjeru: %+v (%v)", stariModel, err)
+	}
+
+	// razmjena u oba smjera: oba čvora vide e2 kao izvan ovjerenog PDF-a, a e1 ne
+	razmijeni(t, a, b)
+	razmijeni(t, b, a)
+	for ime, r := range map[string]*JournalRepository{"A": ra, "B": rb} {
+		got, err := r.GetJournal(ctxRaz, j.ID)
+		nuzno(t, err)
+		if got.OvjereniZapisi == nil || len(*got.OvjereniZapisi) != 1 || (*got.OvjereniZapisi)[0] != e1.ID {
+			t.Fatalf("%s: popis ovjerenih zapisa: %+v", ime, got.OvjereniZapisi)
+		}
+		zapisi, err := r.EntriesForJournal(ctxRaz, j.ID)
+		nuzno(t, err)
+		if len(zapisi) != 2 {
+			t.Fatalf("%s: %d zapisa, očekivano 2", ime, len(zapisi))
+		}
+		for _, e := range zapisi {
+			treba := e.ID == e2.ID
+			if got.ZapisNijeUOvjerenomPDF(e) != treba {
+				t.Errorf("%s: zapis %s ZapisNijeUOvjerenomPDF=%v, želim %v", ime, e.ID, got.ZapisNijeUOvjerenomPDF(e), treba)
+			}
+		}
+	}
+
+	// rubovi kodiranja/dekodiranja popisa u tablici journals
+	var nilSlice []string
+	if s := kodirajOvjereneZapise(nil); s != "" {
+		t.Errorf("nil pokazivač: %q", s)
+	}
+	if s := kodirajOvjereneZapise(&nilSlice); s != "[]" {
+		t.Errorf("pokazivač na nil niz: %q", s)
+	}
+	if got := dekodirajOvjereneZapise(""); got != nil {
+		t.Errorf("prazan tekst: %+v", got)
+	}
+	if got := dekodirajOvjereneZapise("neispravan"); got != nil {
+		t.Errorf("neispravan JSON: %+v", got)
+	}
+	if got := dekodirajOvjereneZapise("null"); got == nil || len(*got) != 0 {
+		t.Errorf("null JSON: %+v", got)
+	}
+	if got := dekodirajOvjereneZapise("[]"); got == nil || len(*got) != 0 {
+		t.Errorf("prazan niz JSON: %+v", got)
+	}
+
+	// greške upisa u SaveOvjeraCOP (bez spremišta, kvar baze na tablici i zatvorena baza)
+	c := noviCvor(t, "cop-kvar")
+	rc := NewJournalRepository(c.db, c.rec)
+	jc := &models.Journal{Kind: models.JournalKindDefense, CentarSektor: "B", Title: "Kvar", Year: 2026, StartedAt: &pocetak, EndedAt: &kraj}
+	nuzno(t, rc.SaveJournal(ctxRaz, jc))
+	jc.ZakljucioID, jc.Zakljucio, jc.ZakljucenoAt = "r-1", "Ana Anić", &ovjera
+	SetSpremiste(nil)
+	if err := rc.SaveOvjeraCOP(ctxRaz, jc, []byte("%PDF-1.4\nprobni")); err == nil {
+		t.Error("SaveOvjeraCOP bez spremišta mora javiti grešku")
+	}
+	SetSpremiste(sp)
+	if _, err := c.db.Exec(`CREATE TRIGGER kvar_izvornika BEFORE INSERT ON journal_izvornici BEGIN SELECT RAISE(ABORT, 'disk'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := rc.SaveOvjeraCOP(ctxRaz, jc, []byte("%PDF-1.4\nprobni")); err == nil {
+		t.Error("SaveOvjeraCOP uz kvar upisa izvornika mora javiti grešku")
+	}
+	if _, err := c.db.Exec(`DROP TRIGGER kvar_izvornika`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.db.Exec(`CREATE TRIGGER kvar_dnevnika BEFORE UPDATE ON journals BEGIN SELECT RAISE(ABORT, 'disk'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := rc.SaveOvjeraCOP(ctxRaz, jc, []byte("%PDF-1.4\nprobni")); err == nil {
+		t.Error("SaveOvjeraCOP uz kvar upisa dnevnika mora javiti grešku")
+	}
+	if err := c.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := rc.SaveOvjeraCOP(ctxRaz, jc, []byte("%PDF-1.4\nprobni")); err == nil {
+		t.Error("SaveOvjeraCOP nad zatvorenom bazom mora javiti grešku")
 	}
 }

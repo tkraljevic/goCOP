@@ -30,12 +30,13 @@ import (
 // ništa što ovisi o čvoru ili satu (updated_at = sada), jer bi takva verzija
 // na svakom čvoru ispala drukčija.
 //
-// Isti ispravak na dva čvora prije nego što se sretnu ipak daje dvije
-// verzije. To se ne rješava izvedenim (determinističkim) oznakama verzija:
-// granica razmjene je MAX(version_id) po autoru i kanalu, a oznaka koja ne
-// raste s vremenom kao UUIDv7 zna ispasti ispod granice, pa je druga strana
-// nikad ne zatraži. Dvije verzije istog sadržaja su bezopasne: zadnja
-// pobjeđuje, a sadržaj je isti.
+// Isti ispravak na dva čvora prije nego što se sretnu daje dvije verzije
+// istog sadržaja, a obje stoje neposredno iza verzije koju popravljaju
+// (RecordNakon), pa pobjeđuju nju i gube od svake novije prave izmjene s
+// drugog računala. Ako je ovaj čvor u istom kanalu već poslao noviju verziju
+// drugom čvoru, oznaka popravka pada ispod granice razmjene i taj je čvor
+// neće povući, nego će popravak izvesti sam pri svom pokretanju; nov čvor u
+// mreži primi je redovnom razmjenom.
 //
 // Zapis koji je zadnji izmijenio noviji program (ledger.ErrNovijaShema) ovaj
 // ne smije prepisati: popravak ga preskače, ostale popravi, a ne bilježi se
@@ -105,75 +106,28 @@ var fixups = []fixup{
 			if zupanija < 2 {
 				return 0, nil
 			}
+			gradovi := []models.Municipality{
+				{
+					ID: 555, CountyID: 5, Name: "Ivanec", Type: "GRAD", HeadTitle: "Gradonačelnik",
+					PostalCode: "42240", AreaSqKm: 95.81, Population: 12723,
+					Email: "grad@ivanec.hr", Phone: "042/404-100", Website: "https://www.ivanec.hr",
+				},
+				{
+					ID: 556, CountyID: 1, Name: "Vrbovec", Type: "GRAD", HeadTitle: "Gradonačelnik",
+					PostalCode: "10340", AreaSqKm: 159.05, Population: 12981,
+					Email: "grad-vrbovec@vrbovec.hr", Phone: "01/2799-900", Website: "https://www.vrbovec.hr",
+				},
+			}
 			changed := 0
-			// Ivanec
-			var nIvanec int
-			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM municipalities WHERE name = 'Ivanec'`).Scan(&nIvanec); err != nil {
-				return 0, err
-			}
-			if nIvanec == 0 {
-				mIvanec := models.Municipality{
-					ID:         555,
-					CountyID:   5,
-					Name:       "Ivanec",
-					Type:       "GRAD",
-					HeadTitle:  "Gradonačelnik",
-					HeadName:   "", // ime čelnika upisuje se u registru, ne u kodu
-					PostalCode: "42240",
-					AreaSqKm:   95.81,
-					Population: 12723,
-					Email:      "grad@ivanec.hr",
-					Phone:      "042/404-100",
-					Website:    "https://www.ivanec.hr",
-				}
-				if _, err := tx.ExecContext(ctx, `
-					INSERT INTO municipalities (id, county_id, name, type, head_title, head_name, postal_code, area_sqkm, population, email, phone, website)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-					mIvanec.ID, mIvanec.CountyID, mIvanec.Name, mIvanec.Type, mIvanec.HeadTitle, mIvanec.HeadName,
-					mIvanec.PostalCode, mIvanec.AreaSqKm, mIvanec.Population, mIvanec.Email, mIvanec.Phone, mIvanec.Website,
-				); err != nil {
-					return 0, fmt.Errorf("unos Ivanec: %w", err)
-				}
-				if _, err := rec.Record(ctx, tx, EntityMunicipalities, "555", mIvanec); err != nil {
+			for _, m := range gradovi {
+				ok, err := upisiGradPopravka(ctx, tx, rec, m)
+				if err != nil {
 					return 0, err
 				}
-				changed++
-			}
-
-			// Vrbovec
-			var nVrbovec int
-			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM municipalities WHERE name = 'Vrbovec'`).Scan(&nVrbovec); err != nil {
-				return 0, err
-			}
-			if nVrbovec == 0 {
-				mVrbovec := models.Municipality{
-					ID:         556,
-					CountyID:   1,
-					Name:       "Vrbovec",
-					Type:       "GRAD",
-					HeadTitle:  "Gradonačelnik",
-					HeadName:   "", // ime čelnika upisuje se u registru, ne u kodu
-					PostalCode: "10340",
-					AreaSqKm:   159.05,
-					Population: 12981,
-					Email:      "grad-vrbovec@vrbovec.hr",
-					Phone:      "01/2799-900",
-					Website:    "https://www.vrbovec.hr",
+				if ok {
+					changed++
 				}
-				if _, err := tx.ExecContext(ctx, `
-					INSERT INTO municipalities (id, county_id, name, type, head_title, head_name, postal_code, area_sqkm, population, email, phone, website)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-					mVrbovec.ID, mVrbovec.CountyID, mVrbovec.Name, mVrbovec.Type, mVrbovec.HeadTitle, mVrbovec.HeadName,
-					mVrbovec.PostalCode, mVrbovec.AreaSqKm, mVrbovec.Population, mVrbovec.Email, mVrbovec.Phone, mVrbovec.Website,
-				); err != nil {
-					return 0, fmt.Errorf("unos Vrbovec: %w", err)
-				}
-				if _, err := rec.Record(ctx, tx, EntityMunicipalities, "556", mVrbovec); err != nil {
-					return 0, err
-				}
-				changed++
 			}
-
 			return changed, nil
 		},
 	},
@@ -187,6 +141,32 @@ var fixups = []fixup{
 		run:  oznaciLetveAkumulacija,
 	},
 	prijepisLetavaObjekta,
+}
+
+// upisiGradPopravka dodaje grad iz popravka samo kad ga nema ni na površini
+// ni u knjizi, uz zadano vrijeme ispred svih pravih izmjena (RecordZadano),
+// pa na drugom računalu nikad ne pregazi naknadnu izmjenu ni brisanje.
+func upisiGradPopravka(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, m models.Municipality) (bool, error) {
+	var ima int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM municipalities WHERE id = ? OR name = ?`, m.ID, m.Name).Scan(&ima); err != nil {
+		return false, err
+	}
+	if ima > 0 {
+		return false, nil
+	}
+	upisan, err := rec.RecordZadano(ctx, tx, EntityMunicipalities, fmt.Sprint(m.ID), m)
+	if err != nil || !upisan {
+		return false, err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO municipalities (id, county_id, name, type, head_title, head_name, postal_code, area_sqkm, population, email, phone, website)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		m.ID, m.CountyID, m.Name, m.Type, m.HeadTitle, m.HeadName,
+		m.PostalCode, m.AreaSqKm, m.Population, m.Email, m.Phone, m.Website,
+	); err != nil {
+		return false, fmt.Errorf("unos %s: %w", m.Name, err)
+	}
+	return true, nil
 }
 
 // oznaciLetveAkumulacija upisuje oznaku kote letvama akumulacija koje čvor
@@ -272,7 +252,9 @@ func zaPopravak(v ledger.Version) bool {
 
 // popraviZapis je put kojim popravak mijenja sinkronizirani zapis: čita
 // zadnju verziju iz knjige (ne površinu), daje popravku njezin JSON i piše
-// novu verziju samo ako se sadržaj zaista promijenio. Površina se zatim
+// novu verziju samo ako se sadržaj zaista promijenio. Nova verzija stoji
+// neposredno iza verzije koju popravlja (upisiPopravak), pa pobjeđuje nju,
+// a gubi od svake novije prave izmjene s drugog računala. Površina se zatim
 // osvježi iz te nove verzije istim putem kao primljena razmjena (applyOne),
 // pa je površina jednaka knjizi. Polja koja ovaj program ne poznaje ostaju u
 // mapi kakva jesu. Arhiviran zapis, zapis bez verzije i zapis kojem zadnja
@@ -308,7 +290,7 @@ func popraviZapis(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, entity,
 	if isto, err := istiJSON(top.Payload, novo); err != nil || isto {
 		return false, err
 	}
-	versionID, err := rec.RecordIn(ctx, tx, top.Channel, entity, id, m)
+	versionID, err := upisiPopravak(ctx, tx, rec, *top, entity, id, m)
 	if err != nil {
 		return false, err
 	}
@@ -327,6 +309,17 @@ func popraviZapis(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, entity,
 		return false, fmt.Errorf("površina %s/%s nakon popravka: %w", entity, id, err)
 	}
 	return true, nil
+}
+
+// upisiPopravak upisuje verziju popravka neposredno iza verzije top koju
+// popravlja (RecordNakon) kad iza nje stane nova oznaka (StaneIza), pa svaka
+// novija prava izmjena s drugog računala pobjeđuje. Kad je top predaleko u
+// budućnosti ili bez vremena nastanka, upisuje se redovnim putem (RecordIn).
+func upisiPopravak(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, top ledger.Version, entity, id string, m map[string]json.RawMessage) (string, error) {
+	if ledger.StaneIza(top.VersionID) {
+		return rec.RecordNakon(ctx, tx, top.Channel, entity, id, m, top.VersionID)
+	}
+	return rec.RecordIn(ctx, tx, top.Channel, entity, id, m)
 }
 
 // zadnjaVerzijaTx čita zadnju verziju zapisa u transakciji popravka

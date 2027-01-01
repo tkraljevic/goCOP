@@ -82,7 +82,7 @@ func (s *Service) ponoviRanija(ctx context.Context, tx *sql.Tx, v *vlastitoKanal
 			return err
 		}
 	}
-	v.vracaSe += r.neponovljenih(v.spomenici)
+	r.zabiljeziNeponovljene(v)
 	return s.ponoviBrisanjaRoditelja(ctx, tx, v, k)
 }
 
@@ -94,15 +94,14 @@ type ranijaBrisanja struct {
 	iza               map[string]bool
 }
 
-// neponovljenih je broj zapisa koji se vraćaju: nijedno njihovo brisanje nije
-// ponovljeno
-func (r *ranijaBrisanja) neponovljenih(spomenici map[zapisKnjige]bool) (n int) {
+// zabiljeziNeponovljene bilježi zapise koji se vraćaju jer nijedno njihovo
+// brisanje nije ponovljeno vlastitim spomenikom.
+func (r *ranijaBrisanja) zabiljeziNeponovljene(v *vlastitoKanala) {
 	for z := range r.vracaSe {
-		if !spomenici[z] {
-			n++
+		if !v.spomenici[z] {
+			v.zabiljeziPovrat(z)
 		}
 	}
-	return n
 }
 
 // ponoviRanije ponovi jedno tuđe brisanje (z) iza kojeg je zapis ponovno
@@ -134,7 +133,7 @@ func (r *ranijaBrisanja) trebaSpomenik(v *vlastitoKanala, z zapisKnjige, sp vlas
 		}
 		return false
 	case ozivio:
-		v.spomenici[z] = true
+		v.zabiljeziSpomenik(z, sp)
 	default:
 		v.drugih++
 	}

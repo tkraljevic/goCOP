@@ -855,6 +855,8 @@ func napomenaOvjere(j *models.Journal, e models.JournalEntry) string {
 	switch {
 	case j.ZapisNakonOvjere(e):
 		return "\n[nastao nakon ovjere, upisan " + e.CreatedAt.In(models.Zagreb).Format("2.1.2006. 15:04") + "]"
+	case j.ZapisNijeUOvjerenomPDF(e):
+		return "\n[nije u ovjerenom PDF-u]"
 	case j.ZapisIzmijenjenNakonOvjere(e) && e.Voided:
 		return "\n[poništen nakon ovjere, " + e.UpdatedAt.In(models.Zagreb).Format("2.1.2006. 15:04") + "]"
 	case j.ZapisIzmijenjenNakonOvjere(e):

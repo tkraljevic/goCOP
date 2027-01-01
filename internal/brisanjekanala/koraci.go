@@ -106,6 +106,11 @@ func korak(tablica, uKanalu, ostaje string) peers.KorakBrisanja {
 	return peers.KorakBrisanja{Tablica: tablica, UKanalu: uKanalu, Ostaje: ostaje}
 }
 
+// korakKljuca je korak brisanja tablice čiji stupac oznake zapisa nije "id".
+func korakKljuca(tablica, stupacID, uKanalu, ostaje string) peers.KorakBrisanja {
+	return peers.KorakBrisanja{Tablica: tablica, UKanalu: uKanalu, Ostaje: ostaje, StupacID: stupacID}
+}
+
 // koraciOcitanja: uz očitanja i zapisi o vrijednostima odbačenima izvan
 // raspona, koji putuju u istom kanalu (Odluke (8. 10. 2026.), pitanje 21).
 // Tablica odbačenih kanal ne pamti, pa se njezin redak nalazi po verziji u
@@ -138,7 +143,7 @@ func koraciDnevnika() []peers.KorakBrisanja {
 			uKanalu += ` OR id IN (SELECT entity_id FROM record_versions WHERE channel = @kanal AND entity = 'dezurstva')`
 			ostaje += ` AND EXISTS (SELECT 1 FROM journals j WHERE j.id = dezurstva.journal_id)`
 		}
-		koraci = append(koraci, korak(d.tablica, uKanalu, ostaje))
+		koraci = append(koraci, korakKljuca(d.tablica, d.id, uKanalu, ostaje))
 		ostajeDnevnik += " OR EXISTS (SELECT 1 FROM " + d.tablica + " c WHERE c.journal_id = journals.id AND " + peers.UvjetVlastito(d.tablica, "c."+d.id) + ")"
 	}
 	return append(koraci, korak("journals", `channel = @kanal`, ostajeDnevnik))
@@ -157,7 +162,7 @@ var zadaciKanala = `SELECT z.entity_id FROM record_versions z WHERE z.channel = 
 
 func koraciVodocuvara() []peers.KorakBrisanja {
 	return []peers.KorakBrisanja{
-		korak("vodocuvarski_izvornici", `list_id IN (`+listoviKanala+`)`, peers.UvjetVlastito("vodocuvarski_izvornici", "vodocuvarski_izvornici.list_id")),
+		korakKljuca("vodocuvarski_izvornici", "list_id", `list_id IN (`+listoviKanala+`)`, peers.UvjetVlastito("vodocuvarski_izvornici", "vodocuvarski_izvornici.list_id")),
 		korak("vodocuvarski_zadaci", `id IN (`+zadaciKanala+`)`, peers.UvjetVlastito("vodocuvarski_zadaci", "vodocuvarski_zadaci.id")),
 		korak("vodocuvarski_listovi", `area_id = @podrucje AND substr(datum, 1, 4) = @godina`, peers.UvjetVlastito("vodocuvarski_listovi", "vodocuvarski_listovi.id")),
 	}
@@ -165,7 +170,7 @@ func koraciVodocuvara() []peers.KorakBrisanja {
 
 func koraciPrijava() []peers.KorakBrisanja {
 	return []peers.KorakBrisanja{
-		korak("prijave_izvornici", `prijava_id IN (SELECT id FROM prijave WHERE area_id = @podrucje AND substr(datum, 1, 4) = @godina)`,
+		korakKljuca("prijave_izvornici", "prijava_id", `prijava_id IN (SELECT id FROM prijave WHERE area_id = @podrucje AND substr(datum, 1, 4) = @godina)`,
 			peers.UvjetVlastito("prijave_izvornici", "prijave_izvornici.prijava_id")),
 		korak("prijave", `area_id = @podrucje AND substr(datum, 1, 4) = @godina`, peers.UvjetVlastito("prijave", "prijave.id")),
 	}

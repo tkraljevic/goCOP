@@ -434,18 +434,26 @@ func (r *razmjenaArhive) uKazalu(letva string) (int, string) {
 }
 
 // upisiUKazalo stavlja paket u spremište sadržaja i upisuje njegovo kazalo u
-// knjigu pod zadanim kanalom.
+// knjigu pod zadanim kanalom, u jednoj transakciji da čitanje zadnje verzije
+// i upis nove budu u ispravnom poretku.
 func (r *razmjenaArhive) upisiUKazalo(ctx context.Context, p arhiva.UPaketu, b []byte, kanal string) error {
 	otisak, err := r.sp.Upisi(ctx, VrstaPaketa, b, "ovdje",
 		sadrzaj.Veza{Entitet: EntitetArhive, EntitetID: p.Letva, Uloga: "paket", Kanal: kanal})
 	if err != nil {
 		return err
 	}
-	_, err = r.rec.Record(ctx, r.baza, EntitetArhive, p.Letva, paketUKnjizi{
+	tx, err := r.baza.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := r.rec.Record(ctx, tx, EntitetArhive, p.Letva, paketUKnjizi{
 		Letva: p.Letva, Izdanje: p.Izdanje, Otisak: p.Otisak, Sadrzaj: otisak, Bajtova: int64(len(b)),
 		Nizova: p.Nizova, Zapisa: p.Zapisa, Od: p.Od, Do: p.Do, Izdao: r.rec.Cvor(), Kanal: kanal,
-	})
-	return err
+	}); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // primi prolazi kazalo u knjizi: što ovaj čvor prati, a nema u tom izdanju,

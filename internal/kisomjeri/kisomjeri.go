@@ -73,9 +73,15 @@ type Citac interface {
 // Spremiste drži mjerenja u radnoj bazi oborina.
 type Spremiste struct{ DB *sql.DB }
 
-// Pripremi stvara tablicu ako je nema.
+// Pripremi stvara tablice mjerenja ako ih nema i prenosi postojeće retke
+// u pomoćnu tablicu po izvorima.
 func (s *Spremiste) Pripremi() error {
-	_, err := s.DB.Exec(`CREATE TABLE IF NOT EXISTS izmjerene (
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS izmjerene (
 		kisomjer TEXT NOT NULL,
 		kraj INTEGER NOT NULL,
 		sati INTEGER NOT NULL,
@@ -83,12 +89,18 @@ func (s *Spremiste) Pripremi() error {
 		izvor TEXT NOT NULL,
 		preuzeto INTEGER NOT NULL,
 		PRIMARY KEY (kisomjer, kraj, sati)
-	)`)
-	return err
+	)`); err != nil {
+		return err
+	}
+	if err := pripremiIzvoreTx(context.Background(), tx); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
-// Upisi upisuje mjerenja; isto razdoblje se prepisuje, jer izvor zna
-// naknadno ispraviti ili dopuniti sat (dnevni zbroj raste do kraja dana).
+// Upisi upisuje mjerenja po izvoru i usklađuje tablicu izmjerene; isto
+// razdoblje istog izvora se prepisuje, a ručna kiša uz očitanje zadržava
+// prednost nad drugim izvorima.
 func (s *Spremiste) Upisi(ctx context.Context, m []Mjerenje) (int, error) {
 	if len(m) == 0 {
 		return 0, nil
@@ -98,19 +110,15 @@ func (s *Spremiste) Upisi(ctx context.Context, m []Mjerenje) (int, error) {
 		return 0, err
 	}
 	defer tx.Rollback()
-	st, err := tx.PrepareContext(ctx, `INSERT INTO izmjerene (kisomjer, kraj, sati, oborina, izvor, preuzeto)
-		VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT(kisomjer, kraj, sati) DO UPDATE SET oborina = excluded.oborina, izvor = excluded.izvor,
-			preuzeto = excluded.preuzeto`)
-	if err != nil {
+	if err := osigurajIzvoreTx(ctx, tx); err != nil {
 		return 0, err
 	}
-	defer st.Close()
-	sada := time.Now().Unix()
-	for _, x := range m {
-		if _, err := st.ExecContext(ctx, x.Kisomjer, x.Kraj.Unix(), x.Sati, x.Oborina, x.Izvor, sada); err != nil {
-			return 0, err
-		}
+	kljucevi := map[kljucMjerenja]struct{}{}
+	if err := upisiUIzvoreTx(ctx, tx, m, "", time.Now().Unix(), kljucevi); err != nil {
+		return 0, err
+	}
+	if err := uskladiIzmjerenaTx(ctx, tx, kljucevi); err != nil {
+		return 0, err
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, err

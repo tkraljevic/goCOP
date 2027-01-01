@@ -232,6 +232,17 @@ func (r *Recorder) ArchivePotpisan(ctx context.Context, tx Execer, entity, entit
 	return r.upisi(ctx, tx, "", entity, entityID, payload, true, "", true)
 }
 
+// RecordNakon upisuje živu verziju zapisa koja u poretku stoji odmah iza
+// zadane verzije (milisekundu iza nje), ne s današnjim vremenom. Za popravke
+// pri pokretanju: popravak pobjeđuje verziju koju popravlja, ali gubi od
+// svake novije prave izmjene s drugog računala.
+func (r *Recorder) RecordNakon(ctx context.Context, tx Execer, channel, entity, entityID string, payload any, nakon string) (string, error) {
+	if nakon == "" {
+		return "", fmt.Errorf("upis %s/%s: nije zadana verzija iza koje se upisuje", entity, entityID)
+	}
+	return r.write(ctx, tx, channel, entity, entityID, payload, false, nakon)
+}
+
 // ArchiveNakon uklanja zapis s površine verzijom koja u poretku stoji odmah
 // iza zadane verzije, ne s današnjim vremenom. Za brisanje kanala, koje
 // zapis obrisan na drugom čvoru ostavlja obrisanim (Odluke (13. 10.
@@ -390,7 +401,14 @@ func (r *Recorder) upisiVlastitu(ctx context.Context, tx Execer, v Version) erro
 
 // Latest vraća verziju koja je na površini za zapis
 func (r *Recorder) Latest(ctx context.Context, entity, entityID string) (*Version, error) {
-	versions, err := r.query(ctx, `
+	return r.LatestIn(ctx, r.db, entity, entityID)
+}
+
+// LatestIn vraća verziju koja je na površini za zapis čitajući kroz zadanu
+// transakciju ili bazu, pa čitanje i upis nove verzije mogu biti u istoj
+// transakciji.
+func (r *Recorder) LatestIn(ctx context.Context, tx Execer, entity, entityID string) (*Version, error) {
+	versions, err := r.citajVerzije(ctx, tx, `
 		SELECT `+columns+` FROM record_versions
 		WHERE entity = ? AND entity_id = ? AND NOT `+izvanGodina+`
 		ORDER BY version_id DESC LIMIT 1
