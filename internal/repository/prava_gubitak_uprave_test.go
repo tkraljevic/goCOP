@@ -102,7 +102,7 @@ func TestGubitakUpraveOdbijaStoCeka(t *testing.T) {
 		},
 		"istek dužnosti": func(t *testing.T, g gubitak) {
 			prosao := time.Now().Add(-time.Hour)
-			nuzno(t, g.m.racuni(g.k).PostaviIstek(g.d.ID, &prosao))
+			postaviKraj(t, g.m.racuni(g.k), g.d.ID, &prosao)
 		},
 		"potvrda opoziva s drugog računala": func(t *testing.T, g gubitak) {
 			nuzno(t, g.m.racuni(g.ured).RevokeDuty(g.d.ID))
@@ -111,11 +111,11 @@ func TestGubitakUpraveOdbijaStoCeka(t *testing.T) {
 		},
 		"zakašnjeli opoziv s popisa": func(t *testing.T, g gubitak) {
 			istek, dulje := time.Now().Add(time.Hour), time.Now().Add(2*time.Hour)
-			nuzno(t, g.m.racuni(g.k).PostaviIstek(g.d.ID, &istek))
+			postaviKraj(t, g.m.racuni(g.k), g.d.ID, &istek)
 			razmijeniKanalom(t, []*cvor{g.k, g.ured})
 			nuzno(t, g.m.racuni(g.ured).RevokeDuty(g.d.ID))
 			novaMilisekunda()
-			nuzno(t, g.m.racuni(g.k).PostaviIstek(g.d.ID, &dulje)) // produljenje se potpisuje
+			postaviKraj(t, g.m.racuni(g.k), g.d.ID, &dulje) // produljenje se potpisuje
 			razmijeniKanalom(t, []*cvor{g.k, g.ured})
 			g.potvrdi(t, EntityDuties, true)
 		},

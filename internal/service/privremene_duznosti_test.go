@@ -202,6 +202,34 @@ func TestDuznostPrivremeneUpraveIsticeSNjom(t *testing.T) {
 	if poslije := o.duznostOsobe(t, zamjenik.ID, models.RoleAreaDeputy); !istiTrenutak(poslije.ExpiresAt, *d.ExpiresAt) || o.verzijeDuznosti(t, d.ID) != verzije {
 		t.Errorf("usklađivanje mijenja prošli istek: %v → %v, verzija %d → %d", d.ExpiresAt, poslije.ExpiresAt, verzije, o.verzijeDuznosti(t, d.ID))
 	}
+	// računalo koje istek računa tek poslije dobije isti: trenutak opoziva iz knjige
+	racuni := repository.NewUserRepository(o.baza, ledger.New(o.baza, "test"))
+	opozvano, zna, err := racuni.VrijemeOpoziva(imenovanje.ID)
+	if err != nil || !zna {
+		t.Fatalf("vrijeme opoziva: %v, %v", zna, err)
+	}
+	postaviIPreracunaj := func(istek *time.Time) *time.Time {
+		t.Helper()
+		if err := racuni.PostaviIstek(d.ID, istek); err != nil {
+			t.Fatal(err)
+		}
+		if err := o.users.UskladiPrivremene(); err != nil {
+			t.Fatal(err)
+		}
+		return o.duznostOsobe(t, zamjenik.ID, models.RoleAreaDeputy).ExpiresAt
+	}
+	time.Sleep(5 * time.Millisecond)
+	if ima := postaviIPreracunaj(nil); !istiTrenutak(ima, opozvano) {
+		t.Errorf("istek preračunat poslije opoziva: %v, a opozvano je %v", ima, opozvano)
+	}
+	// bez zapisa o imenovanju trenutak se ne zna: prestaje odmah
+	if _, err := o.baza.Exec(`DELETE FROM duties WHERE id = ?`, imenovanje.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	prije = time.Now()
+	if ima := postaviIPreracunaj(nil); ima == nil || ima.Before(prije.Add(-time.Second)) || ima.After(time.Now()) {
+		t.Errorf("istek bez imenovanja: %v", ima)
+	}
 }
 
 // Imenovanje za branjeno područje ili sektor (bez upisanih dionica) gleda

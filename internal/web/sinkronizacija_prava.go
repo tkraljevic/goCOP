@@ -37,6 +37,8 @@ type potvrdePrava struct {
 	rec     *ledger.Recorder
 	potpis  repository.PotpisMreze        // ključ mreže, kad ga ovo računalo drži
 	lozinka func(uuid.UUID, string) error // lozinka računa za odluku izvana
+	// uskladi preračuna istek privremenih dužnosti poslije odluke; nil kad ga nema
+	uskladi func() error
 }
 
 // potvrdePrava su potvrde promjena prava ovog poslužitelja, s ključem
@@ -45,6 +47,9 @@ func (s *Server) potvrdePrava() *potvrdePrava {
 	p := &potvrdePrava{baza: func() *sql.DB { return s.db }, rec: s.recorder, lozinka: s.authService.ProvjeriLozinku}
 	if s.peersService != nil {
 		p.potpis = s.peersService
+	}
+	if s.userService != nil {
+		p.uskladi = s.userService.UskladiPrivremene
 	}
 	return p
 }
@@ -183,7 +188,7 @@ func (h *SyncHandler) handleOdlukaPrava(w http.ResponseWriter, r *http.Request) 
 	}
 	id, tko := strings.TrimSpace(r.FormValue("verzija")), korisnikZahtjeva(r)
 	if err == nil {
-		err = o.radnja(h.prava, r, id, tko)
+		err = h.prava.odluci(r, o.radnja, id, tko)
 	}
 	if err != nil {
 		redirectWith(w, r, "/sinkronizacija#prava", "error", odlukaNijeZapisana(err))
@@ -191,6 +196,19 @@ func (h *SyncHandler) handleOdlukaPrava(w http.ResponseWriter, r *http.Request) 
 	}
 	log.Printf("razmjena: promjenu prava %s (%s) odlučio %q, s adrese %s", id, r.FormValue("odluka"), tko, klijentIz(r).String())
 	redirectWith(w, r, "/sinkronizacija#prava", "success", o.gotovo[nacin])
+}
+
+// odluci zapisuje odluku, pa odmah preračuna istek privremenih dužnosti: potvrđeno
+// produženje inače bi vrijedilo tek od sljedećeg redovnog kruga. Odluka je tada već
+// zapisana, pa se greška preračuna samo bilježi (krug ga ponavlja).
+func (p *potvrdePrava) odluci(r *http.Request, radnja func(*potvrdePrava, *http.Request, string, string) error, id, tko string) error {
+	if err := radnja(p, r, id, tko); err != nil || p.uskladi == nil {
+		return err
+	}
+	if err := p.uskladi(); err != nil {
+		log.Printf("privremene dužnosti nakon odluke o promjeni prava %s: %v", id, err)
+	}
+	return nil
 }
 
 // odlukaNijeZapisana je poruka o odluci koja nije prošla. Greška o satu već

@@ -225,6 +225,7 @@ func TestDuznostUpraveOrganizacijeCekaPotvrdu(t *testing.T) {
 	}
 	for _, s := range []struct {
 		naziv, opis string                                // opis je prazan kad dužnost ne čeka
+		samaRacuna  bool                                  // upisani istek se zanemaruje, jer ga svako računalo računa samo
 		postoji     func(korisnik uuid.UUID) *models.Duty // dužnost upisana na ovom računalu
 		stize       func(korisnik, drugi uuid.UUID, d *models.Duty) (models.Duty, uuid.UUID)
 	}{
@@ -303,7 +304,7 @@ func TestDuznostUpraveOrganizacijeCekaPotvrdu(t *testing.T) {
 				n.IsTemporary, n.ExpiresAt = true, &jucer
 				return n, k
 			}},
-		{naziv: "kraj_obrane",
+		{naziv: "kraj_obrane", samaRacuna: true,
 			postoji: func(k uuid.UUID) *models.Duty { return privremena(k, &sutra, true, nil) },
 			stize: func(k, _ uuid.UUID, d *models.Duty) (models.Duty, uuid.UUID) {
 				n := *d
@@ -356,6 +357,9 @@ func TestDuznostUpraveOrganizacijeCekaPotvrdu(t *testing.T) {
 			v := tudja(t, EntityDuties, d.ID.String(), d)
 			primi(t, c, []ledger.Version{v})
 			ceka := s.opis != ""
+			if s.samaRacuna {
+				d.ExpiresAt = postoji.ExpiresAt
+			}
 			if stigla := kakvaJeStigla(t, c, d, za); stigla == ceka {
 				t.Fatalf("dužnost na površini: %v, a čeka potvrdu: %v", stigla, ceka)
 			}

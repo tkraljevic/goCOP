@@ -100,7 +100,8 @@ func samoOznakaIzdanja(code string, upisa int) bool {
 // svaku drugu datoteku. Skupina koja počne pisati u sinkroniziranu tablicu
 // ide na ovaj popis, a datoteka koja prestane, s njega. reading_kota.go je
 // ovdje jer površinu računa iz broja koji je već u knjizi (kota_cm): nova
-// kota nule mijenja prikaz vodostaja, a ne upisano.
+// kota nule mijenja prikaz vodostaja, a ne upisano. user_privremene.go upisuje
+// samo istek dužnosti koji svako računalo računa samo (PostaviIstek).
 var datotekePrimjene = map[string]bool{
 	"apply_organizacija.go": true,
 	"apply_dodjelitelj.go":  true,
@@ -109,4 +110,5 @@ var datotekePrimjene = map[string]bool{
 	"apply_dnevnik.go":      true,
 	"apply_propisi.go":      true,
 	"reading_kota.go":       true,
+	"user_privremene.go":    true,
 }

@@ -39,6 +39,7 @@ func TestVracenaVerzijaIzBuducnostiNeVracaPrava(t *testing.T) {
 		t.Run(ime, func(t *testing.T) {
 			m := novaMreza(t, laptopMreze)
 			k, b := m.kljucem, m.ostala[0]
+			uzDrugogAdministratora(t, k)
 			u := noviRacun("ppetric")
 			nuzno(t, m.racuni(k).CreateUser(&u, nil))
 			posalji(t, k, b)

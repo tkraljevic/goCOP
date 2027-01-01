@@ -379,7 +379,7 @@ func TestPokretanjePopravljaVremenaPrijeObnove(t *testing.T) {
 	if !stane {
 		t.Error("run nastavlja i kad popravak vremena u knjizi ne uspije")
 	}
-	red := []string{"popraviVremena", "RunFixups", "PostaviPopravakNastanka", "PotpisiVlastiteStare", "obnovaPriPokretanju", "upisiPunjenjeUKnjigu", "potpisiStanjePrava", "Serve"}
+	red := []string{"popraviVremena", "RunFixups", "PostaviPopravakNastanka", "PotpisiVlastiteStare", "obnovaPriPokretanju", "upisiPunjenjeUKnjigu", "potpisiStanjePrava", "preracunajIstek", "Serve"}
 	for i, ime := range red {
 		if mjesto[ime] == token.NoPos {
 			t.Errorf("run ne zove %s", ime)

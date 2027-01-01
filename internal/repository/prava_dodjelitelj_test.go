@@ -69,6 +69,7 @@ func TestOdbijenRacunKojiJeDodijelioDuznost(t *testing.T) {
 func TestBrisanjeStigneZaRacunKojiJeDodijelioDuznost(t *testing.T) {
 	m := novaMreza(t, laptopMreze)
 	k, b := m.kljucem, m.ostala[0]
+	uzDrugogAdministratora(t, k)
 	n := noviAdmin("nnovi")
 	nuzno(t, m.racuni(k).CreateUser(&n, nil))
 	posalji(t, k, b)

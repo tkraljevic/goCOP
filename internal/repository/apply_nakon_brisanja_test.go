@@ -900,14 +900,14 @@ func TestObnovaNakonBrisanjaRacunaNecitljivaVremena(t *testing.T) {
 	u := noviRacun("ana.anic")
 	u.IsActive = false
 	sektor := "B"
-	d := models.Duty{ID: uuid.New(), UserID: u.ID, Role: models.RoleOperator, ScopeType: models.ScopeSector, SectorID: &sektor, CreatedAt: time.Now()}
+	d := models.Duty{ID: uuid.New(), UserID: u.ID, Role: models.RoleOperator, ScopeType: models.ScopeSector, SectorID: &sektor, IsActive: true, CreatedAt: time.Now()}
 	stariRacun := neispravnogSadrzaja(t, verzijaZa(t, EntityUsers, u.ID.String(), vid(1), u))
 	staraDuznost := neispravnogSadrzaja(t, verzijaZa(t, EntityDuties, d.ID.String(), vid(2), d))
 	nuzno(t, primiPaket(t, c, stariRacun, staraDuznost))
-	u.IsActive, d.IsActive = true, true
+	u.IsActive, d.IsPrimary = true, true
 	nuzno(t, primiPaket(t, c, izBuducnosti(t, EntityUsers, u.ID.String(), 1, u), izBuducnosti(t, EntityDuties, d.ID.String(), 2, d)))
 	aktivni := func() string {
-		return stupacRacuna(t, c, u.ID, "is_active") + tekstIz(t, c, `SELECT CAST(is_active AS TEXT) FROM duties WHERE id = ?`, d.ID.String())
+		return stupacRacuna(t, c, u.ID, "is_active") + tekstIz(t, c, `SELECT CAST(is_primary AS TEXT) FROM duties WHERE id = ?`, d.ID.String())
 	}
 	if a := aktivni(); a != "11" {
 		t.Fatalf("prije brisanja: %s", a)

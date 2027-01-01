@@ -250,12 +250,25 @@ func duznostSPravima(v ledger.Version, prava string) (ledger.Version, error) {
 		return v, errNemaPrava
 	}
 	d.UserID, d.Role, d.IsActive, d.IsTemporary, d.IsticeSObranom, d.OvisiO = p.UserID, p.Role, p.IsActive, p.IsTemporary, p.IsticeSObranom, p.OvisiO
-	d.ExpiresAt, d.Rok = trenutak(sekunde(p.ExpiresAt), d.ExpiresAt), trenutak(sekunde(p.Rok), d.Rok)
+	d.ExpiresAt, d.Rok = istekZaPovrsinu(d, *p), trenutak(sekunde(p.Rok), d.Rok)
 	if necitljivIstek(d) {
 		istekniDuznost(&d, istekPoOznaci(v.VersionID))
 	}
 	v, _, err = sDrugimSadrzajem(v, d)
 	return v, err
+}
+
+// istekZaPovrsinu je istek dužnosti d kad vrijede prava p. Istek koji se računa nije u
+// pravima: dok ga ovo računalo ne izračuna, vrijedi onaj iz verzije, a kad ga ni ona
+// nema, zadani rok.
+func istekZaPovrsinu(d, p models.Duty) *time.Time {
+	switch {
+	case !preracunavaSe(p):
+		return trenutak(sekunde(p.ExpiresAt), d.ExpiresAt)
+	case d.ExpiresAt == nil:
+		return p.Rok
+	}
+	return d.ExpiresAt
 }
 
 // identitetDuznosti je oznaka dužnosti pod kojom bi primjena upisala verziju
@@ -270,17 +283,23 @@ func identitetDuznosti(v ledger.Version) string {
 // promjenaDuznostiOd je promjena prava u verziji dužnosti prema pravima koja
 // vrijede (prazno: dužnosti nema): nova uprava organizacije, prenesena na
 // drugi račun, s drukčijim trajanjem, ili oduzeta (ugašena, obrisana,
-// istekla). Uspoređuju se polja prava, pa djelići sekunde ne broje.
+// istekla). Uspoređuju se polja prava, pa djelići sekunde ne broje. Ne broji ni
+// istek koji svako računalo računa samo.
 func promjenaDuznostiOd(ctx context.Context, tx *sql.Tx, _ string, prava string, v ledger.Version, _ func() (bool, error)) (promjenaPrava, error) {
 	nova, citljivo := pravaVerzijeDuznosti(v)
 	if !citljivo {
 		return promjenaPrava{}, nil // primjena javi grešku sadržaja
 	}
+	return promjenaDuznosti(ctx, tx, bezIzracunatog(prava), bezIzracunatog(nova), v.Archived)
+}
+
+// promjenaDuznosti je promjena prava dužnosti s prava na nova
+func promjenaDuznosti(ctx context.Context, tx *sql.Tx, prava, nova string, obrisana bool) (promjenaPrava, error) {
 	d := duznostIzPrava(nova)
 	if d == nil {
 		d = &models.Duty{}
 	}
-	opis, vlasnik := opisPromjeneDuznosti(duznostIzPrava(prava), *d, v.Archived, time.Now())
+	opis, vlasnik := opisPromjeneDuznosti(duznostIzPrava(prava), *d, obrisana, time.Now())
 	if opis == "" {
 		return promjenaPrava{}, nil
 	}

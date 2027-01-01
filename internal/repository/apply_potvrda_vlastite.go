@@ -12,6 +12,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 
 	"gocop/internal/ledger"
 	"gocop/internal/razmjena"
@@ -37,6 +39,56 @@ func potpisiVlastitu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potp
 	}
 	err = z.potpisi(ctx, tx, rec, potpis)
 	return err == nil, err
+}
+
+// potpisiVlastituUzUpravu je potpisiVlastitu na računalu koje je ključ mreže dobilo
+// tek poslije te izmjene. Izmjena koja bi svima oduzela zadnja stalna prava globalnog
+// administratora ne potpisuje se, nego čeka odluku na popisu (ErrZadnjiAdministrator).
+func potpisiVlastituUzUpravu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, entitet, id string) (bool, error) {
+	z, err := vlastitaBezPotpisa(ctx, tx, entitet, id)
+	if err == nil && z.v != nil {
+		err = cekaZbogUprave(ctx, tx, entitet, id)
+	}
+	if err != nil || z.v == nil {
+		return false, err
+	}
+	err = z.potpisi(ctx, tx, rec, potpis)
+	return err == nil, err
+}
+
+// cekaZbogUprave: kad stalna prava globalnog administratora nema nitko, a bez izmjena
+// zapisa s ovog računala imao bi ih netko, te izmjene više ne vrijede kao vlastite:
+// čekaju na popisu kao da su stigle s drugog računala, a zapis je opet kakav je i
+// drugdje. Inače ne mijenja ništa.
+func cekaZbogUprave(ctx context.Context, tx *sql.Tx, entitet, id string) error {
+	ima, err := imaAdministratora(ctx, tx)
+	if err != nil || ima {
+		return err
+	}
+	var bezNjih error
+	err = uSavepointu(ctx, tx, func() error { return bezVlastitih(ctx, tx, entitet, id) }, func(e error) { bezNjih = e })
+	switch {
+	case err != nil || errors.Is(bezNjih, ErrZadnjiAdministrator): // ni bez njih nitko
+		return err
+	case bezNjih != nil:
+		return bezNjih
+	}
+	return fmt.Errorf("promjena s ovog računala nije potpisana i čeka odluku na stranici Stanje razmjene: %w", ErrZadnjiAdministrator)
+}
+
+// bezVlastitih: izmjene zapisa s ovog računala više se ne vode kao vlastite, a na
+// površini je zapis kakav je i drugdje. ErrZadnjiAdministrator kad ni tada stalna prava
+// globalnog administratora nema nitko.
+func bezVlastitih(ctx context.Context, tx *sql.Tx, entitet, id string) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM prava_vlastite WHERE version_id IN
+		(SELECT version_id FROM record_versions WHERE entity = ? AND entity_id = ?)`, entitet, id)
+	if err == nil {
+		err = obnoviUzRacun(ctx, tx, entitet, id)
+	}
+	if err == nil {
+		err = ostajeAdministrator(ctx, tx)
+	}
+	return err
 }
 
 // vlastitaBezPotpisa je vlastita verzija koju treba potpisati, i ispred koje
@@ -139,9 +191,13 @@ func (s stanjePrava) uzOduzimanja(versionID string, vlastite map[string]bool, pr
 	return prava
 }
 
-// vlastitaZaPotpis je zadnja vlastita verzija poslije zadnje točke, kad bi
-// bez potpisa čekala ili bila odbijena; nil kad je nema ili ne treba potpis
+// vlastitaZaPotpis je opoziv dužnosti koji drugdje čeka, a inače zadnja vlastita
+// verzija poslije zadnje točke, kad bi bez potpisa čekala ili bila odbijena; nil
+// kad je nema ili ne treba potpis
 func (s stanjePrava) vlastitaZaPotpis(vlastite map[string]bool) *ledger.Version {
+	if v := s.opozivCekaPotpis(vlastite); v != nil {
+		return v
+	}
 	if i := s.zadnjaVlastita(vlastite); i != nil {
 		return i.bezOdluke()
 	}

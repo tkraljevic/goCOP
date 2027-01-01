@@ -94,28 +94,42 @@ func (s *UserService) izvorIsteka(d models.Duty) string {
 	return ""
 }
 
-// istekIzvora je istek dužnosti iz koje je privremena dodijeljena. Opozvana
-// ili obrisana (s računom) prekida je odmah, a istek koji je već prošao tada
-// ostaje: trenutak opoziva nije zapisan, pa bi svaki čvor upisao svoj „sad”
-// i prepisivali bi ga jedan drugome. Kad se izvor ne da pročitati, ostaje
-// dosadašnji istek.
+// istekIzvora je istek dužnosti iz koje je privremena dodijeljena. Opozvana je
+// prekida u trenutku opoziva, koji je u knjizi isti na svakom računalu. Kad izvora
+// nema (obrisan je s računom ili još nije stigao), prekida je odmah, a istek koji je
+// već prošao tada ostaje: taj trenutak nije zapisan. Kad se izvor ne da pročitati,
+// ostaje dosadašnji istek.
 func (s *UserService) istekIzvora(id uuid.UUID, dosad *time.Time, sad time.Time) *time.Time {
-	izvor, err := s.userRepo.GetDuty(id)
+	kraj, zna, err := s.krajIzvora(id, sad)
 	switch {
 	case err != nil:
 		return dosad
-	case izvor != nil && izvor.IsActive:
-		return izvor.ExpiresAt
+	case zna:
+		return kraj
 	case dosad != nil && !dosad.After(sad):
 		return dosad
 	}
 	return &sad
 }
 
+// krajIzvora je istek dužnosti koja vrijedi, a trenutak opoziva one koja je opozvana;
+// zna je false kad dužnosti ili njezina opoziva na ovom računalu nema
+func (s *UserService) krajIzvora(id uuid.UUID, sad time.Time) (kraj *time.Time, zna bool, err error) {
+	izvor, err := s.userRepo.GetDuty(id)
+	if err != nil || izvor == nil {
+		return nil, false, err
+	}
+	if izvor.IsActive {
+		return izvor.ExpiresAt, true, nil
+	}
+	opozvan, zna, err := s.userRepo.VrijemeOpoziva(id)
+	return raniji(&opozvan, &sad), zna, err
+}
+
 // UskladiPrivremene preračunava stvarni istek privremenih dužnosti kojima on
 // ovisi o obrani ili o drugoj dužnosti: nakon ovjere i poništenja akta, nakon
-// opoziva dužnosti i u redovnom krugu (akti stižu i razmjenom). Promjena se
-// bilježi u knjigu, pa je dobivaju i drugi čvorovi. Ovisnost može ići preko
+// opoziva dužnosti, nakon razmjene, pri pokretanju i u redovnom krugu. Upisuje se
+// samo na ovom računalu: svako ga računa samo, iz istih akata i dužnosti. Ovisnost može ići preko
 // više dužnosti (privremena uprava sektora dodijeli upravu područja, a ona
 // dalje), pa se ponavlja dok se ništa ne mijenja, najviše tri puta. Na kraju se
 // usklade računi kojima je uprava istekla, i kad preračunavanje ne prođe.

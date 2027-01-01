@@ -39,7 +39,7 @@ var bezPopravkaVremena = map[string]string{
 	"potpisi_slike": lokalnoVrijeme, "prava_na_potvrdi": lokalnoVrijeme, "preuzimanja_letve": lokalnoVrijeme, "prijave_gresaka_posta": lokalnoVrijeme,
 	"prijave_na_cekanju": lokalnoVrijeme, "racuni_sustava": lokalnoVrijeme, "razmjena_odbijeno": lokalnoVrijeme, "reading_follows": lokalnoVrijeme,
 	"rupe_knjige": lokalnoVrijeme, "rupe_pravilo": lokalnoVrijeme, "sessions": lokalnoVrijeme, "sync_log": lokalnoVrijeme,
-	"vracene_izmjene_racuna": lokalnoVrijeme, "zaboravljena_javna": lokalnoVrijeme, "zapamcena_racunala": lokalnoVrijeme,
+	"opozvane_duznosti": lokalnoVrijeme, "vracene_izmjene_racuna": lokalnoVrijeme, "zaboravljena_javna": lokalnoVrijeme, "zapamcena_racunala": lokalnoVrijeme,
 }
 
 const lokalnoVrijeme = "lokalna tablica: vrijeme upisuje samo ovo računalo, razmjenom ne stiže"
@@ -193,6 +193,7 @@ func TestPopravakVremenaIzIspravneVerzije(t *testing.T) {
 					delete(prije, "last_login_at")
 					delete(poslije, "last_login_at")
 				}
+				bezIzracunatogIsteka(t, prije, poslije)
 				if !maps.Equal(prije, poslije) {
 					t.Errorf("prije kvara:\n%v\nnakon popravka:\n%v", prije, poslije)
 				}
@@ -238,6 +239,7 @@ func TestPopravakVremenaBezIspravneVerzije(t *testing.T) {
 				}
 				delete(prije, "last_login_at")
 				delete(poslije, "last_login_at")
+				bezIzracunatogIsteka(t, prije, poslije)
 				if !maps.Equal(prije, poslije) {
 					t.Errorf("prije kvara:\n%v\nnakon popravka:\n%v", prije, poslije)
 				}

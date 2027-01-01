@@ -1,7 +1,7 @@
 package repository
 
 import (
-	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -89,12 +89,14 @@ func TestPrivremeneSIstekom(t *testing.T) {
 	}
 }
 
-// Upis isteka mijenja samo istek i bilježi verziju, koja ga nosi drugim čvorovima
+// Upis izračunatog isteka mijenja samo istek na ovom računalu. U knjigu ne ide ništa:
+// svako ga računalo računa samo.
 func TestPostaviIstek(t *testing.T) {
 	n := noviCvor(t, "ured")
 	repo := NewUserRepository(n.db, n.rec)
 	d := privremena(nil, true, nil)
 	nuzno(t, repo.AddDuty(d))
+	prije := brojVerzijaUKnjizi(t, n)
 	kraj := time.Date(2026, 11, 4, 9, 0, 0, 0, time.UTC)
 	nuzno(t, repo.PostaviIstek(d.ID, &kraj))
 
@@ -103,22 +105,28 @@ func TestPostaviIstek(t *testing.T) {
 	if p.ExpiresAt == nil || !p.ExpiresAt.Equal(kraj) || !p.IsticeSObranom || p.Rok != nil {
 		t.Fatalf("poslije upisa isteka: istek %v, s obranom %v, rok %v", p.ExpiresAt, p.IsticeSObranom, p.Rok)
 	}
-	top, err := n.rec.Latest(ctxRaz, EntityDuties, d.ID.String())
-	nuzno(t, err)
-	var uVerziji models.Duty
-	nuzno(t, json.Unmarshal(top.Payload, &uVerziji))
-	if uVerziji.ExpiresAt == nil || !uVerziji.ExpiresAt.Equal(kraj) {
-		t.Errorf("verzija ne nosi istek: %v", uVerziji.ExpiresAt)
-	}
 
 	// poništen prekid obrane vraća imenovanje: istek se briše
 	nuzno(t, repo.PostaviIstek(d.ID, nil))
 	if p, _ := repo.GetDuty(d.ID); p.ExpiresAt != nil {
 		t.Errorf("istek nije obrisan: %v", p.ExpiresAt)
 	}
-	// nepostojeća dužnost: nema verzije
-	if err := repo.PostaviIstek(uuid.New(), &kraj); err == nil {
-		t.Errorf("nepostojeća dužnost bez greške")
+	if n := brojVerzijaUKnjizi(t, n); n != prije {
+		t.Errorf("upis isteka je u knjigu dodao %d verzija", n-prije)
+	}
+}
+
+// bezIzracunatogIsteka iz redaka dužnosti kojoj se istek računa miče istek: dok ga ovo
+// računalo ne izračuna, ovisi o tome što je prije bilo na površini. Nikad nije poslije
+// zadanog dana.
+func bezIzracunatogIsteka[T any](t *testing.T, redci ...map[string]T) {
+	t.Helper()
+	for _, r := range redci {
+		istek, ima := r["expires_at"]
+		if rok := fmt.Sprint(r["rok"]); ima && (fmt.Sprint(istek) == "" || fmt.Sprint(istek) > rok) {
+			t.Errorf("istek %v je poslije zadanog dana %s", istek, rok)
+		}
+		delete(r, "expires_at")
 	}
 }
 
@@ -170,24 +178,5 @@ func TestPrivremeneGreskeBaze(t *testing.T) {
 	}
 	if _, err := repo.PrivremeneSIstekom(); err == nil {
 		t.Errorf("necitljiv zapis bez greške")
-	}
-
-	// knjiga se ne da upisati: istek se ne sprema bez verzije
-	bezKnjige := noviCvor(t, "ured")
-	repo = NewUserRepository(bezKnjige.db, bezKnjige.rec)
-	d = privremena(nil, true, nil)
-	nuzno(t, repo.AddDuty(d))
-	if _, err := bezKnjige.db.Exec(`ALTER TABLE record_versions RENAME TO record_versions_negdje`); err != nil {
-		t.Fatal(err)
-	}
-	kraj := time.Now()
-	if err := repo.PostaviIstek(d.ID, &kraj); err == nil {
-		t.Errorf("upis isteka bez knjige bez greške")
-	}
-	if _, err := bezKnjige.db.Exec(`ALTER TABLE record_versions_negdje RENAME TO record_versions`); err != nil {
-		t.Fatal(err)
-	}
-	if p, _ := repo.GetDuty(d.ID); p.ExpiresAt != nil {
-		t.Errorf("istek spremljen bez verzije: %v", p.ExpiresAt)
 	}
 }

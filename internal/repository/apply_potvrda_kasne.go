@@ -10,7 +10,9 @@ package repository
 // Izračun prava (apply_potvrda_stanje.go) se zbog toga ne mijenja. Oduzimanje
 // se provodi novom izmjenom na računalu s ključem, koja mijenja samo ono što se
 // oduzima: potvrda na mjestu zakašnjele promjene ne bi mijenjala ništa, a s
-// njom bi se vratila i lozinka iz te promjene.
+// njom bi se vratila i lozinka iz te promjene. Opoziv uprave ne može se zamijeniti,
+// nego čeka i dalje (apply_duznost_opoziv.go), ali kad je poslije njega potpisano
+// nešto drugo, provodi se na isti način (opozivi).
 
 import (
 	"cmp"
@@ -88,8 +90,35 @@ func kasnePromjene(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis
 			out = append(out, p)
 		}
 	}
+	var opozivi []PromjenaPrava
+	if err == nil {
+		opozivi, err = g.opozivi(ctx, tx)
+		out = append(out, opozivi...)
+	}
 	if err == nil {
 		err = spojiOduzimanja(ctx, tx, out)
+	}
+	return out, err
+}
+
+// opozivi su opozivi uprave koji čekaju, a poslije njih je o istoj dužnosti
+// potpisano nešto drugo. Opoziv bi vrijedio i s potvrdom na svom mjestu, ali ga
+// raniji programi ondje ne bi vidjeli, a račun bi u međuvremenu mogao izgubiti
+// upravu prije nego što se provede ostalo što mu se oduzima. Dužnost koja nije na
+// površini ne može se opozvati novom izmjenom, pa se potvrđuje kao i svaka druga.
+func (g gledateljKasnih) opozivi(ctx context.Context, tx *sql.Tx) ([]PromjenaPrava, error) {
+	sve, err := citajPromjenePrava(ctx, tx, `p.stanje = ? AND p.entity = ? AND p.entity_id IN (SELECT id FROM duties)
+		AND `+promjenaJeOpoziv+` ORDER BY p.version_id DESC`, PravaCeka, EntityDuties)
+	var out []PromjenaPrava
+	for _, p := range sve {
+		var iza []potvrdaIza
+		if err == nil {
+			iza, err = g.citajPotvrdeIza(ctx, tx, p)
+		}
+		if len(iza) > 0 {
+			p.Kasna, p.Potvrdiva = true, true
+			out = append(out, p)
+		}
 	}
 	return out, err
 }
@@ -294,13 +323,14 @@ func vrstaPromjene(opis string) string {
 // promjenaZaOdluku je promjena o kojoj se na računalu s ključem mreže može
 // odlučiti: ona koja čeka ili zakašnjela
 func promjenaZaOdluku(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, versionID string) (PromjenaPrava, error) {
-	nadjene, err := citajPromjenePrava(ctx, tx, `p.version_id = ? AND p.stanje = ?`, versionID, PravaCeka)
+	kljuc, err := kljucMreze(ctx, tx)
+	var nadjene []PromjenaPrava
+	if err == nil {
+		nadjene, err = kasnePromjene(ctx, tx, rec, potpis, kljuc)
+		nadjene = slices.DeleteFunc(nadjene, func(p PromjenaPrava) bool { return p.VersionID != versionID })
+	}
 	if err == nil && len(nadjene) == 0 {
-		var kljuc ed25519.PublicKey
-		if kljuc, err = kljucMreze(ctx, tx); err == nil {
-			nadjene, err = kasnePromjene(ctx, tx, rec, potpis, kljuc)
-			nadjene = slices.DeleteFunc(nadjene, func(p PromjenaPrava) bool { return p.VersionID != versionID })
-		}
+		nadjene, err = citajPromjenePrava(ctx, tx, `p.version_id = ? AND p.stanje = ?`, versionID, PravaCeka)
 	}
 	if err == nil && len(nadjene) == 0 {
 		err = ErrNemaPromjenePrava
@@ -319,11 +349,11 @@ func provediOduzimanje(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, po
 		return ErrNemaPromjenePrava
 	}
 	for _, o := range p.racun.sva {
-		if err := cekaPotvrdu(ctx, tx, o.entitet, o.zapis); err != nil {
+		if err := cekaOsimOpoziva(ctx, tx, o.entitet, o.zapis); err != nil {
 			return err
 		}
 	}
-	r := &UserRepository{rec: rec, potpis: potpis, potvrdio: tko}
+	r := &UserRepository{rec: rec, potpis: potpis, potvrdio: tko, cekaDuznost: cekaOsimOpoziva}
 	var err error
 	for _, o := range p.racun.sva {
 		if err == nil {

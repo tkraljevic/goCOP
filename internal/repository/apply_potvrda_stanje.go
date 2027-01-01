@@ -22,6 +22,8 @@ package repository
 //     ne zamjenjuje promjenu koja prije nje čeka;
 //   - ostale čekaju.
 //
+// Opoziv dužnosti ne ide ovim redom, nego je konačan (apply_duznost_opoziv.go).
+//
 // Na površinu ide zadnja živa verzija s pravima koja vrijede; zapisa kojem
 // prava ne vrijede ili je obrisan na površini nema. Isti skup verzija i
 // odluka zato daje istu površinu kojim god redom stigao, i na računalu koje
@@ -64,6 +66,7 @@ type stanjePrava struct {
 	tocka   string          // mjesto zadnje potvrde ili vlastite verzije u redoslijedu
 	izvor   string          // oznaka zadnje verzije s kojom ta prava vrijede
 	zadnja  *ledger.Version // zadnja živa verzija koja se da pročitati
+	opoziv  string          // oznaka opoziva po kojem je dužnost opozvana; prazno kad nije
 	verzije []ishodVerzije
 	odluke  odlukeZapisa
 	// zastarjele su prijave na račun sa starim podacima (poIzmjeni). O pravima
@@ -146,8 +149,19 @@ func izracunajStanje(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id
 	if odluke.uzUpravu {
 		z.uprava = imaUpravu
 	}
+	racunaj := z.redom
+	if entitet == EntityDuties {
+		racunaj = z.stanjeDuznosti
+	}
+	s, err := racunaj(ctx, tx, verzije)
+	s.zastarjele = zastarjele
+	return s, err
+}
+
+// redom računa stanje iz verzija i potvrda redom mjesta
+func (z izracun) redom(ctx context.Context, tx *sql.Tx, verzije []ledger.Version) (stanjePrava, error) {
 	z.pripremi(verzije)
-	s := stanjePrava{odluke: odluke, zastarjele: zastarjele}
+	s := stanjePrava{odluke: z.odluke}
 	for _, d := range z.dogadjaji(verzije) {
 		if d.v == nil {
 			s.postavi(d.id, d.verzija, d.potvrda.Prava)

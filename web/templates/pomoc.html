@@ -4868,6 +4868,10 @@
       rukovoditelja branjenog područja dužnost rukovoditelja istog područja smije opozvati, ali je
       ne smije dati iznova. Zamjenik rukovoditelja sektora dužnost rukovoditelja istog sektora smije
       i dati.</p>
+    <p><strong>Opoziv je konačan.</strong> Opozvana dužnost ostaje opozvana i kad ju je netko u isto
+      vrijeme mijenjao na drugom računalu. Ako je osobi opet treba, dodijeli joj novu. Opoziv dužnosti
+      uprave organizacije s drugog računala najprije čeka
+      <a href="#prava">potvrdu</a>.</p>
     <p><strong>Nepoznata uloga.</strong> Uloga koju ovo izdanje programa ne poznaje ne daje pravo
       pisanja i ne može se dodijeliti. Takva uloga stigne kad računalo s novijim programom pošalje
       novu ulogu. Dok se računalo ne nadogradi, ona vidi što i Gost i ne upisuje ništa.</p>
@@ -4933,7 +4937,11 @@
       administratora.</p>
     <p>Stalnoj upravi organizacije samo stalna uprava organizacije daje lozinku i kod te uključuje
       ili isključuje račun. Samo ona toj upravi opoziva dužnost razine 1, mijenja je u drugu ulogu
-      ili ograničava rokom. Privremena uprava to ne smije.</p>
+      ili ograničava rokom, i briše njezin račun. Privremena uprava to ne smije.</p>
+    <p><strong>Zadnji globalni administrator.</strong> Trajna prava globalnog administratora uvijek
+      mora imati bar jedna osoba. Ako ih ima samo jedna, program joj ne da opozvati dužnost, skinuti
+      oznaku, isključiti ili obrisati račun ni upisati odlazak iz službe. Najprije ta prava dodijeli
+      još nekome.</p>
 
     <h3 id="users-iskljucenje">Isključenje računa, adresa i ime</h3>
     <p>Račun osobe u svom dosegu isključuje i ponovno uključuje i uprava sektora ili branjenog
@@ -5010,8 +5018,8 @@
       imenovanje opozvano. To treba pisati i u rješenju.</p>
     <p>Na profilu djelatnika uz privremenu dužnost stoji <em>Privremeno</em> i dokle vrijedi. Kad
       dužnost prestaje s obranom, stoji i oznaka akta o prestanku obrane.</p>
-    <p>Istek program preračunava pri ovjeri i poništenju akta, pri opozivu i svakih deset minuta, jer
-      akti stižu i razmjenom.</p>
+    <p>Istek program preračunava pri pokretanju, pri ovjeri i poništenju akta, pri opozivu, pri
+      odluci o promjeni prava i svakih deset minuta. Preračuna ga i kad razmjenom stigne akt, račun ili dužnost.</p>
     <p><strong>Bez kvačice.</strong> Kad kvačica nije označena, imenovanje vrijedi do dana pod
       <em>Vrijedi zaključno s</em> ili do opoziva. Ako ga je dala privremena uprava, ističe
       najkasnije s njezinom ovlasti.</p>
@@ -5888,8 +5896,12 @@
       već donesena novija odluka. Ta promjena nije provedena, ali na računalu s ključem mreže
       ostaje na popisu, s napomenom. Kad se njome nešto oduzima, gumb <em>Provedi oduzimanje</em>
       oduzme samo to, a lozinka ostaje sadašnja. Ako promjena više nije potrebna, odbij je.</p>
+    <p>Opoziv dužnosti uprave na popisu ostaje dok o njemu ne odlučiš, i kad je ista dužnost
+      u međuvremenu produžena ili promijenjena. Kad ga odbiješ, dužnost opet vrijedi i ondje gdje je
+      opozvana.</p>
     <p>Kad računalo učita kopiju ključa mreže, potpiše i svoje ranije izmjene prava koje drugdje
-      čekaju.</p>
+      čekaju. Izmjena nakon koje nitko ne bi imao trajna prava globalnog administratora ostaje na
+      popisu.</p>
     <p><strong>Računalo bez ključa mreže.</strong> Na računalima bez ključa mreže popis se samo
       vidi, uz napomenu gdje se odlučuje.</p>
     <p><strong>Računalo izvan mreže.</strong> Računalo koje još nije u mreži o promjenama prava
@@ -5919,6 +5931,9 @@
     <p><strong>Računi s vraćenim izmjenama.</strong> Nakon nadogradnje ovdje može biti popis računa
       kojima je program vratio zadnju izmjenu. Gdje piše da provjeriš prava, učini to na stranici
       <em>Djelatnici i dežurstva</em>. Osobi koja ne zna zadnju postavljenu lozinku postavi novu.</p>
+    <p><strong>Opozvane dužnosti koje više ne vrijede.</strong> Nakon nadogradnje ovdje može biti popis
+      dužnosti koje su opozvane ranije, ali ih je vratila izmjena s drugog računala. One više ne
+      vrijede. Ako osobi dužnost ipak treba, dodijeli joj novu.</p>
     <p>Potpisani <code>.cop</code> paket ugrađuje se i izvana. Stara <code>.db</code> arhiva nema
       potpis, pa se uvozi samo s ovog računala ili iz lokalne mreže, i to tek kad je računalo u
       mreži.</p>

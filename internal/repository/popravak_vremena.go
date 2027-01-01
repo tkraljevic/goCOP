@@ -728,7 +728,11 @@ func duznostVrijediDrugdje(ctx context.Context, baza *sql.DB, id string) (bool, 
 	}
 	s, err := stanjeDrugdje(ctx, tx, ogradePrava[EntityDuties], EntityDuties, id)
 	d := duznostIzPrava(s.prava)
-	return d != nil && d.IsActive && (d.ExpiresAt == nil || d.ExpiresAt.After(time.Now())), err
+	if d == nil || !d.IsActive {
+		return false, err
+	}
+	istek := istekZaPovrsinu(models.Duty{}, *d)
+	return istek == nil || istek.After(time.Now()), err
 }
 
 // pravaKaoUKnjizi javlja jesu li prava i lozinka računa isti kao u njegovoj

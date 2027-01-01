@@ -154,6 +154,7 @@ type zastavice struct {
 	pripremi         bool
 	noviKljucCvora   bool
 	otisakLetvice    bool
+	pregledOpoziva   string
 	korisnik         string
 	zadane           map[string]bool
 }
@@ -199,6 +200,7 @@ func procitajZastavice(args []string) (zastavice, error) {
 	fs.BoolVar(&z.pripremi, "pripremi", false, "Zapiši gocop.toml uz bazu s imenom računala (-node) prije prvog pokretanja i završi; postojeće ime se ne mijenja")
 	fs.BoolVar(&z.otisakLetvice, "otisak-letvice", false, "Za probe Letvice: ispiši uputu, alate i otisak ovog izdanja (JSON) i završi; uz -db i -korisnik ono što Letvica šalje tom korisniku (baza samo za čitanje). -db samo na izmišljenoj bazi ili probnoj kopiji s probnim računima, nikad na bazi instalacije ni na kućnom serveru")
 	fs.StringVar(&z.korisnik, "korisnik", "", "Uz -otisak-letvice: korisničko ime čije alate ispisati")
+	fs.StringVar(&z.pregledOpoziva, "pregled-opoziva", "", "Prije nadogradnje: na kopiji baze s te putanje ispiši dužnosti koje će prestati vrijediti jer su već opozvane, i završi; kopija se samo čita")
 	fs.BoolVar(&z.noviKljucCvora, peers.ZastavicaNovogKljuca, false, "Postojećoj bazi bez ključa računala (node-key) izričito dopusti novi ključ, dakle novi identitet u mreži; samo za jedno pokretanje")
 	if err := fs.Parse(args); err != nil {
 		return z, err
@@ -552,6 +554,9 @@ func samoIspis(z zastavice, izlaz io.Writer) (int, bool) {
 	case z.otisakLetvice:
 		// baza samo za čitanje
 		return otisakLetvice(z.db, z.korisnik, izlaz), true
+	case z.pregledOpoziva != "":
+		// kopija baze, samo za čitanje
+		return pregledOpoziva(z.pregledOpoziva, izlaz), true
 	}
 	return 0, false
 }
@@ -742,9 +747,12 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	}
 	postaviRazmjenu(peersService, cfg)
 	spojiSpremisteRazmjene(peersService, spremiste, database)
-	var razmjenaArh *razmjenaArhive // arhiva razmjenom; postavlja se kad je poznato gdje arhiva stoji
+	var razmjenaArh *razmjenaArhive    // arhiva razmjenom; postavlja se kad je poznato gdje arhiva stoji
+	var uskladiPrivremene func() error // istek privremenih dužnosti; postavlja se kad su servisi spremni
 	peersService.OnApplied(func(ctx context.Context, versions []ledger.Version) error {
-		return primljeno(ctx, database, recorder, peersService, razmjenaArh, versions)
+		err := primljeno(ctx, database, recorder, peersService, razmjenaArh, versions)
+		istekNakonPrimjene(versions, uskladiPrivremene)
+		return err
 	})
 	// Površina se pri pokretanju obnovi iz knjige, da zapela primjena s
 	// prethodne razmjene ne ostavi čvor sa starim stanjem
@@ -889,6 +897,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	izvjescaService.SetStanjeObrane(aktService.StanjeObrane)
 	// privremeno imenovanje ističe s krajem redovne i izvanredne obrane
 	userService.SetPrestanakObrane(aktService.PrestanakObraneDuznosti)
+	uskladiPrivremene = userService.UskladiPrivremene
+	preracunajIstek(uskladiPrivremene)
 	go pratiPrivremeneDuznosti(syncCtx, userService, 10*time.Minute)
 	go pratiAkteNaSnazi(syncCtx, aktService, 10*time.Minute)
 	models.SetTema(aktService.Tema(context.Background()))
@@ -1023,7 +1033,9 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	nadzorDiska := pokreniNadzorDiska(syncCtx, *dbPath, arhivaPut, z.podaci, z.paketi,
 		func() string { return imeCvora(peersService.Node()) }, aktService.ObavijestiSanducima)
 	server.SetRazmjena(func(ctx context.Context) web.RazmjenaStanje {
-		return stanjeRazmjene(ctx, peersService, recorder, spremiste, razmjenaArh, pbRazmjena, nadzorDiska)
+		st := stanjeRazmjene(ctx, peersService, recorder, spremiste, razmjenaArh, pbRazmjena, nadzorDiska)
+		st.Upozorenja = append(st.Upozorenja, upozorenjeUprave(ctx, database, st.Cvorovi)...)
+		return st
 	})
 	if *syncPort > 0 {
 		go func() {

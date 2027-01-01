@@ -1261,6 +1261,19 @@ func InitSchema(database *sql.DB) error {
 			kad DATETIME NOT NULL
 		);`,
 
+		// Dužnosti koje je prvo pokretanje novog programa ugasilo, jer su već
+		// bile opozvane, a izmjena s drugog računala ih je vratila
+		// (repository/opozvane_duznosti.go), za Održavanje baze. Lokalno: ne ide
+		// u knjigu ni u razmjenu.
+		`CREATE TABLE IF NOT EXISTS opozvane_duznosti (
+			id TEXT PRIMARY KEY,
+			ime TEXT NOT NULL,
+			duznost TEXT NOT NULL,
+			opozvano DATETIME NOT NULL,
+			glavna TEXT NOT NULL DEFAULT '',
+			kad DATETIME NOT NULL
+		);`,
+
 		// Zapamćen ishod provjere stare zajedničke početne lozinke
 		// (web/stare_lozinke.go): otvara li ona račun s tim sažetkom lozinke.
 		// Ključ je otisak sažetka (SHA-256), ne sam sažetak, uz oznaku

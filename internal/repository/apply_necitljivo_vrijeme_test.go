@@ -135,6 +135,7 @@ func TestNecitljivoVrijemePrava(t *testing.T) {
 				if ima := redak(t, b, s, id); ima == nil || !reflect.DeepEqual(ima, primljeno) {
 					t.Errorf("%s: nakon obnove %v\nprije %v", ime, ima, primljeno)
 				}
+				bezIzracunatogIsteka(t, primljeno)
 				// created_at ostaje onaj s kojim je zapis nastao
 				delete(primljeno, "created_at")
 				if prvi == nil {
@@ -153,6 +154,7 @@ func TestNecitljivoVrijemePrava(t *testing.T) {
 				obnovi(t, b)
 				ima := redak(t, b, s, id)
 				delete(ima, "created_at")
+				bezIzracunatogIsteka(t, ima)
 				if !reflect.DeepEqual(ima, prvi) {
 					t.Errorf("%s: brisanje je vrijedilo i prije popravka: %v", ime, ima)
 				}
@@ -232,6 +234,7 @@ func TestPravaRacunaOstajuNakonPopravka(t *testing.T) {
 						c = noviCvor(t, "ured")
 						r = NewUserRepository(c.db, c.rec)
 					}
+					uzDrugogAdministratora(t, c)
 					u := noviRacun("iva")
 					u.IsGlobalAdmin = strings.Contains(sto, "zastavica") || strings.Contains(sto, "administrator")
 					nuzno(t, r.CreateUser(&u, nil))
@@ -617,6 +620,7 @@ func TestPotpisanoOduzimanjeUzNecitljivoVrijeme(t *testing.T) {
 		popravi(t, c)
 		obnovi(t, c)
 	}
+	uzDrugogAdministratora(t, k)
 	u.IsGlobalAdmin, u.IsActive = false, false
 	nuzno(t, m.racuni(k).UpdateUser(&u))
 	kvariKnjigu(t, k, true, "") // i nova verzija nosi isto vrijeme
