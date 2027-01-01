@@ -325,23 +325,27 @@ func sadrzajTragaNosiBroj(sadrzaj []byte, ocitanjeID string, cm int) bool {
 	return o.Upisano != nil && o.Upisano.Cm != nil && *o.Upisano.Cm == cm
 }
 
-// upitKandidataSazimanjaOcitanja nalazi očitanja čija povijest može imati
-// brisanje ili pražnjenje iza kojeg stoji noviji automatski ispravak.
-var upitKandidataSazimanjaOcitanja = `SELECT DISTINCT v.entity_id
-	FROM record_versions v INDEXED BY idx_versions_arhivirane
-	WHERE v.entity = '` + EntityReadings + `' AND v.archived = 1 AND ` + ledger.UvjetVremena("v.created_at") + `
-		AND EXISTS (SELECT 1 FROM record_versions n
-			WHERE n.entity = '` + EntityReadings + `' AND n.entity_id = v.entity_id AND n.version_id > v.version_id
-				AND n.archived = 0 AND ` + ledger.UvjetVremena("n.created_at") + `)
-	UNION
-	SELECT r.id FROM readings r
-	WHERE r.source = '` + models.ReadingSourceImport + `' AND r.level_cm IS NULL
-		AND (SELECT COUNT(*) FROM record_versions v WHERE v.entity = '` + EntityReadings + `' AND v.entity_id = r.id) > 1
-	UNION
-	SELECT r.id FROM readings r
-	WHERE r.source = '` + models.ReadingSourceImport + `' AND r.level2_cm IS NULL
-		AND EXISTS (SELECT 1 FROM odbacena_ocitanja o
-			WHERE o.letva = 'station:' || r.station_id AND o.kad = r.measured_at AND o.polje = '` + models.PoljeNizvodni + `')`
+// upitKandidataSazimanjaOcitanja nalazi iz knjige verzija očitanja čija
+// povijest može imati brisanje ili pražnjenje iza kojeg stoji noviji
+// automatski ispravak; ne oslanja se na površinske tablice.
+var upitKandidataSazimanjaOcitanja = `SELECT v.entity_id
+	FROM (SELECT entity_id FROM record_versions WHERE entity = '` + EntityReadings + `'
+		GROUP BY entity_id HAVING COUNT(*) > 1) z
+	JOIN record_versions v ON v.entity = '` + EntityReadings + `' AND v.entity_id = z.entity_id
+	WHERE ` + ledger.UvjetVremena("v.created_at") + `
+	GROUP BY v.entity_id
+	HAVING MAX(CASE WHEN v.archived = 1 THEN v.version_id END)
+			< MAX(CASE WHEN v.archived = 0 THEN v.version_id END)
+		OR MAX(CASE WHEN v.archived = 0 AND json_valid(v.payload)
+				AND json_extract(v.payload, '$.source') = '` + models.ReadingSourceImport + `'
+				AND json_extract(v.payload, '$.level_cm') IS NULL THEN v.version_id END)
+			< MAX(CASE WHEN v.archived = 0 AND json_valid(v.payload)
+				AND json_extract(v.payload, '$.level_cm') IS NOT NULL THEN v.version_id END)
+		OR (MAX(CASE WHEN json_valid(v.payload) AND json_extract(v.payload, '$.level2_cm') IS NOT NULL THEN 1 ELSE 0 END) = 1
+			AND MAX(CASE WHEN v.archived = 0 AND json_valid(v.payload)
+					AND json_extract(v.payload, '$.source') = '` + models.ReadingSourceImport + `'
+					AND json_extract(v.payload, '$.level2_cm') IS NULL THEN v.version_id END)
+				< MAX(CASE WHEN v.archived = 0 THEN v.version_id END))`
 
 // ocitanjaZaCuvanje vraća oznake očitanja čiju povijest sažimanje ne smije
 // skratiti jer na površini ne stoji njihova zadnja verzija u knjizi.

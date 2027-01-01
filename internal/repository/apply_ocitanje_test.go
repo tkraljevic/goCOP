@@ -4,11 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
@@ -444,6 +448,11 @@ func TestOcitanjePovrsinaGreskeIRubovi(t *testing.T) {
 	if err := repo.Update(ctx, rdK); err != nil {
 		t.Fatal(err)
 	}
+	rdK = ocitanjeProbe(t, repo, idK)
+	rdK.LevelCm = cmProbe(205)
+	if err := repo.Update(ctx, rdK); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := c.db.Exec(`UPDATE record_versions SET created_at = 123 WHERE entity = ? AND entity_id = ?`, EntityReadings, idK.String()); err != nil {
 		t.Fatal(err)
 	}
@@ -480,4 +489,193 @@ func TestOcitanjePovrsinaGreskeIRubovi(t *testing.T) {
 		t.Error("zadnjaVerzijaNaPovrsini s prekinutim kontekstom")
 	}
 	_ = txL.Rollback()
+}
+
+// TestSazimanjeOcitanjaBezTabliceReadings provjerava da ZaSazimanje i
+// SazmiKnjigu čitaju kandidate očitanja samo iz knjige verzija (i kad su
+// površinske tablice nedostupne ili sadržaj ima nevaljan JSON), čuvaju sporna
+// očitanja te koriste kazalo idx_versions_entity.
+func TestSazimanjeOcitanjaBezTabliceReadings(t *testing.T) {
+	ctx := context.Background()
+	ca := noviCvorZaRazmjenu(t, "a")
+	cb := noviCvorZaRazmjenu(t, "b")
+	letva := letvaUPodrucju(t, ca, "letva-bez-readings")
+	ca.razmijeniProbe(t, cb)
+	ra, rb := NewReadingRepository(ca.db, ca.rec), NewReadingRepository(cb.db, cb.rec)
+	dan := time.Date(2026, 7, 10, 6, 0, 0, 0, time.UTC)
+
+	idBris, idPraz, idNiz, idNorm := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	for _, r := range []*models.Reading{
+		{ID: idBris, StationID: letva.ID.String(), MeasuredAt: dan, LevelCm: cmProbe(300), Source: models.ReadingSourceImport, Origin: "hdv.voda.hr"},
+		{ID: idPraz, StationID: letva.ID.String(), MeasuredAt: dan.Add(time.Hour), LevelCm: cmProbe(310), Source: models.ReadingSourceImport, Origin: "hdv.voda.hr"},
+		{ID: idNiz, StationID: letva.ID.String(), MeasuredAt: dan.Add(2 * time.Hour), LevelCm: cmProbe(320), Level2Cm: cmProbe(180), Source: models.ReadingSourceImport, Origin: "hdv.voda.hr"},
+		{ID: idNorm, StationID: letva.ID.String(), MeasuredAt: dan.Add(3 * time.Hour), LevelCm: cmProbe(330), Source: models.ReadingSourceImport, Origin: "hdv.voda.hr"},
+	} {
+		if err := ra.Create(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ca.razmijeniProbe(t, cb)
+
+	if err := ra.Delete(ctx, idBris); err != nil {
+		t.Fatal(err)
+	}
+	praz := ocitanjeProbe(t, ra, idPraz)
+	praz.LevelCm = nil
+	if err := ra.Update(ctx, praz); err != nil {
+		t.Fatal(err)
+	}
+	niz := ocitanjeProbe(t, ra, idNiz)
+	niz.Level2Cm = nil
+	if err := ra.Update(ctx, niz); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Millisecond)
+	if err := rb.IspraviTelemetriju(ctx, []models.IspravljenoOcitanje{
+		{ID: idBris, LevelCm: 280, SirovoCm: cmProbe(300), PomakCm: -20},
+		{ID: idPraz, LevelCm: 290, SirovoCm: cmProbe(310), PomakCm: -20},
+		{ID: idNiz, LevelCm: 300, SirovoCm: cmProbe(320), PomakCm: -20},
+		{ID: idNorm, LevelCm: 310, SirovoCm: cmProbe(330), PomakCm: -20},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	cb.razmijeniProbe(t, ca)
+
+	// Nevaljan JSON u knjizi ne smije srušiti upit sažimanja.
+	losID := uuid.NewString()
+	for i, vid := range []string{"01900000-0000-7000-8000-000000000001", "01900000-0000-7000-8000-000000000002"} {
+		if _, err := ca.db.Exec(`INSERT INTO record_versions (version_id, entity, entity_id, node_id, archived, payload, channel, schema_version, created_at)
+			VALUES (?, ?, ?, 'a', 0, ?, '', 1, ?)`, vid, EntityReadings, losID, "{nije-json-"+string(rune('0'+i)), time.Now().UTC().Format(time.RFC3339)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Plan upita koristi kazalo knjige i ne dotiče površinske tablice.
+	rows, err := ca.db.QueryContext(ctx, `EXPLAIN QUERY PLAN `+upitKandidataSazimanjaOcitanja)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plan strings.Builder
+	for rows.Next() {
+		var id, parent, notused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &notused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan.WriteString(detail + "\n")
+	}
+	rows.Close()
+	t.Logf("EXPLAIN QUERY PLAN:\n%s", plan.String())
+	if p := plan.String(); !strings.Contains(p, "idx_versions_entity") || strings.Contains(p, "readings") || strings.Contains(p, "odbacena_ocitanja") {
+		t.Errorf("neočekivan plan upita:\n%s", p)
+	}
+
+	// Površinske tablice readings i odbacena_ocitanja nisu dostupne.
+	for _, q := range []string{`ALTER TABLE readings RENAME TO readings_nema`, `ALTER TABLE odbacena_ocitanja RENAME TO odbacena_nema`} {
+		if _, err := ca.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rok := time.Now().Add(time.Hour)
+	zaSaz, err := ZaSazimanje(ctx, ca.db, ca.rec, rok)
+	if err != nil {
+		t.Fatalf("ZaSazimanje bez tablice readings: %v", err)
+	}
+	sazeto, err := SazmiKnjigu(ctx, ca.db, ca.rec, rok)
+	if err != nil {
+		t.Fatalf("SazmiKnjigu bez tablice readings: %v", err)
+	}
+	if int(sazeto) != zaSaz || sazeto == 0 {
+		t.Errorf("sažeto %d, a ZaSazimanje %d", sazeto, zaSaz)
+	}
+
+	// Vrati površinske tablice i obnovi površinu: sva tri sporna očitanja ostaju uklonjena, normalno je sažeto.
+	for _, q := range []string{`ALTER TABLE readings_nema RENAME TO readings`, `ALTER TABLE odbacena_nema RENAME TO odbacena_ocitanja`} {
+		if _, err := ca.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := ObnoviPovrsinu(ctx, ca.db, ca.rec); err != nil {
+		t.Fatal(err)
+	}
+	if rd := ocitanjeProbe(t, ra, idBris); rd != nil {
+		t.Errorf("obrisano se vratilo: %+v", rd)
+	}
+	if rd := ocitanjeProbe(t, ra, idPraz); rd == nil || rd.LevelCm != nil {
+		t.Errorf("ispražnjeno se vratilo: %+v", rd)
+	}
+	if rd := ocitanjeProbe(t, ra, idNiz); rd == nil || rd.Level2Cm != nil {
+		t.Errorf("nizvodni se vratio: %+v", rd)
+	}
+	if rd := ocitanjeProbe(t, ra, idNorm); rd == nil || rd.LevelCm == nil || *rd.LevelCm != 310 {
+		t.Errorf("normalno očitanje: %+v", rd)
+	}
+}
+
+// BenchmarkOcitanjaZaCuvanje provjerava plan i trajanje upita sažimanja
+// očitanja na knjizi s 200 tisuća verzija (uz ANALYZE).
+func BenchmarkOcitanjaZaCuvanje(b *testing.B) {
+	ctx := context.Background()
+	baza, err := db.BazaIzPredloska(filepath.Join(b.TempDir(), "ocitanja.db"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(func() { _ = baza.Close() })
+	tx, err := baza.BeginTx(ctx, nil)
+	if err != nil {
+		b.Fatal(err)
+	}
+	stmt, err := tx.PrepareContext(ctx, `INSERT INTO record_versions
+		(version_id, entity, entity_id, node_id, archived, payload, channel, schema_version, created_at)
+		VALUES (?, ?, ?, 'a', ?, ?, '', 1, '2026-06-01T12:00:00Z')`)
+	if err != nil {
+		b.Fatal(err)
+	}
+	const obicnih = 190000
+	const viseVerzija = 5000
+	for i := 0; i < obicnih; i++ {
+		if _, err := stmt.ExecContext(ctx, fmt.Sprintf("01900000-0000-7000-8000-%012d", i), EntityReadings,
+			fmt.Sprintf("r-%06d", i), 0, `{"source":"IMPORT","level_cm":200}`); err != nil {
+			b.Fatal(err)
+		}
+	}
+	for i := 0; i < viseVerzija; i++ {
+		id := fmt.Sprintf("m-%06d", i)
+		if _, err := stmt.ExecContext(ctx, fmt.Sprintf("01900001-0000-7000-8000-%012d", i*2), EntityReadings,
+			id, 0, `{"source":"IMPORT","level_cm":200}`); err != nil {
+			b.Fatal(err)
+		}
+		if _, err := stmt.ExecContext(ctx, fmt.Sprintf("01900001-0000-7000-8000-%012d", i*2+1), EntityReadings,
+			id, 0, `{"source":"IMPORT","level_cm":205,"sirovo_cm":200}`); err != nil {
+			b.Fatal(err)
+		}
+	}
+	_ = stmt.Close()
+	if err := tx.Commit(); err != nil {
+		b.Fatal(err)
+	}
+	if _, err := baza.ExecContext(ctx, `ANALYZE`); err != nil {
+		b.Fatal(err)
+	}
+	rows, err := baza.QueryContext(ctx, `EXPLAIN QUERY PLAN `+upitKandidataSazimanjaOcitanja)
+	if err != nil {
+		b.Fatal(err)
+	}
+	var plan strings.Builder
+	for rows.Next() {
+		var id, parent, notused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &notused, &detail); err != nil {
+			b.Fatal(err)
+		}
+		plan.WriteString(detail + "\n")
+	}
+	_ = rows.Close()
+	b.Logf("EXPLAIN QUERY PLAN (200k + ANALYZE):\n%s", plan.String())
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := ocitanjaZaCuvanje(ctx, baza); err != nil {
+			b.Fatal(err)
+		}
+	}
 }
