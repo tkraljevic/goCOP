@@ -104,7 +104,7 @@ func (u *Ulagac) uStablu(sliv string, n niz) (map[int64]float64, error) {
 // više nisu sve u knjizi (sažimanje), vrijedi popis kvarova programa: on
 // izdvaja vrijednosti živih očitanja.
 func (u *Ulagac) odakle(velicina string, t int64, v float64, oznake []string, izdvojeno *maknutiNiz) (podrijetloVrijednosti, error) {
-	stoji, sve, err := u.uPovijesti(velicina, v, oznake)
+	stoji, sve, err := u.uPovijesti(velicina, time.Unix(t, 0).UTC(), v, oznake)
 	switch {
 	case err != nil:
 		return nepoznato, err
@@ -123,25 +123,25 @@ func (u *Ulagac) odakle(velicina string, t int64, v float64, oznake []string, iz
 // je to prva vrijednost očitanja, jer su mu vrijeme upisa i promjene isti; bez
 // nje je knjiga sažeta, pa se ne zna što je očitanje prije imalo.
 func upitPovijesti(n int) string {
-	return `SELECT json_extract(v.payload, '$.level_cm'), json_extract(v.payload, '$.sirovo_cm'), json_extract(v.payload, '$.flow_m3s'),
+	return `SELECT COALESCE(s.id, ''), json_extract(v.payload, '$.level_cm'), json_extract(v.payload, '$.sirovo_cm'), json_extract(v.payload, '$.flow_m3s'),
 			COALESCE(json_extract(v.payload, '$.flow_method'), ''), COALESCE(json_extract(v.payload, '$.flow_note'), ''),
 			json_extract(v.payload, '$.temp_c'), s.umjerenje_odsjecak, s.umjerenje_nagib,
 			COALESCE(json_extract(v.payload, '$.updated_at') = json_extract(v.payload, '$.created_at'), 0)
 		FROM record_versions v LEFT JOIN stations s ON s.id = json_extract(v.payload, '$.station_id')
 		WHERE v.entity = 'readings' AND v.entity_id IN (` + mjesta(n) + `)
-		UNION ALL SELECT CASE WHEN o.polje = '` + models.PoljeIspravakVodostaja + `' THEN CAST(o.vrijednost AS INTEGER) END, o.sirovo_cm,
+		UNION ALL SELECT COALESCE(s.id, ''), CASE WHEN o.polje = '` + models.PoljeIspravakVodostaja + `' THEN CAST(o.vrijednost AS INTEGER) END, o.sirovo_cm,
 			CASE WHEN o.polje = '` + models.PoljeIspravakProtoka + `' THEN o.vrijednost END, '', '', NULL,
 			s.umjerenje_odsjecak, s.umjerenje_nagib, 0
 		FROM odbacena_ocitanja o LEFT JOIN stations s ON o.letva = 'station:' || s.id
 		WHERE o.ocitanje IN (` + mjesta(n) + `)
-		UNION ALL SELECT r.level_cm, r.sirovo_cm, r.flow_m3s, r.flow_method, r.flow_note, r.temp_c,
+		UNION ALL SELECT s.id, r.level_cm, r.sirovo_cm, r.flow_m3s, r.flow_method, r.flow_note, r.temp_c,
 			s.umjerenje_odsjecak, s.umjerenje_nagib, r.updated_at = r.created_at
 		FROM readings r JOIN stations s ON s.id = r.station_id WHERE r.id IN (` + mjesta(n) + `)`
 }
 
-// uPovijesti javlja je li neko od zadanih očitanja ikad imalo vrijednost v,
-// i zna li baza sve vrijednosti koje su imala.
-func (u *Ulagac) uPovijesti(velicina string, v float64, oznake []string) (stoji, sve bool, err error) {
+// citajPovijest čita sve pohranjene vrijednosti zadanih očitanja iz knjige,
+// tragova ispravaka i tablice očitanja, te javlja zna li baza prvu verziju.
+func (u *Ulagac) citajPovijest(oznake []string) (redci []redakOcitanja, sve bool, err error) {
 	args := make([]any, 0, 3*len(oznake))
 	for range 3 {
 		for _, id := range oznake {
@@ -151,14 +151,33 @@ func (u *Ulagac) uPovijesti(velicina string, v float64, oznake []string) (stoji,
 	err = zaRetke(u.Baza, upitPovijesti(len(oznake)), args, func(r *sql.Rows) error {
 		var o redakOcitanja
 		var prva bool
-		err := r.Scan(&o.razina, &o.sirovo, &o.protok, &o.metoda, &o.biljeska, &o.temp, &o.odsjecak, &o.nagib, &prva)
-		if dao := o.ocitanje("").vrijednost(velicina); dao != nil {
+		if err := r.Scan(&o.letvaID, &o.razina, &o.sirovo, &o.protok, &o.metoda, &o.biljeska, &o.temp, &o.odsjecak, &o.nagib, &prva); err != nil {
+			return err
+		}
+		redci = append(redci, o)
+		sve = sve || prva
+		return nil
+	})
+	return redci, sve, err
+}
+
+// uPovijesti javlja je li neko od zadanih očitanja ikad imalo vrijednost v,
+// i zna li baza sve vrijednosti koje su imala.
+func (u *Ulagac) uPovijesti(velicina string, kad time.Time, v float64, oznake []string) (stoji, sve bool, err error) {
+	redci, sve, err := u.citajPovijest(oznake)
+	if err != nil {
+		return false, false, err
+	}
+	umj, err := u.umjerenjaRedaka(redci)
+	if err != nil {
+		return false, false, err
+	}
+	for _, o := range redci {
+		if dao := o.ocitanje("", umj[o.letvaID].za(kad)).vrijednost(velicina); dao != nil {
 			stoji = stoji || !drukcija([]float64{*dao}, v)
 		}
-		sve = sve || prva
-		return err
-	})
-	return stoji, sve, err
+	}
+	return stoji, sve, nil
 }
 
 // satiStabla su vrijednosti nizova letve u stablu od od do do; svaki se niz
