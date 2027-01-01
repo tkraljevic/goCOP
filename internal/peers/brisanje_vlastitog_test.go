@@ -242,6 +242,11 @@ func TestTudjiSpomeniciRoditeljaRuboviIGreske(t *testing.T) {
 	}
 	_ = tx2.Rollback()
 
+	// Greška čitanja djece: upit u zatvorenoj transakciji mora se vratiti
+	if _, err := s.tudjiSpomeniciRoditelja(ctxRub, tx2, kanal, oblik, najvisa, nil); err == nil {
+		t.Error("greška čitanja djece nije javljena")
+	}
+
 	// Greška skeniranja u procitajRoditeljeDjece
 	tx3, err := s.db.BeginTx(ctxRub, nil)
 	if err != nil {
