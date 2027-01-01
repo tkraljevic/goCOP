@@ -159,11 +159,14 @@ nosi ograničenu količinu. Kad ima više, odmah ide sljedeći.
 Sat svakog računala mora biti točan na pet minuta. Svaki zapis nosi
 vrijeme kad je nastao, a računalo ne prima zapis s vremenom više od pet
 minuta ispred svog sata: takav stigne tek kad mu vrijeme dođe. Ako sat
-jednog računala žuri ili kasni više od toga, njegovi novi podaci na ostala
-računala stižu sa zakašnjenjem. Kad se satovi dvaju računala razlikuju, na
-oba u Stanju razmjene piše koji ide naprijed i koliko. Razmjena, arhiva i
-paket `.cop` primaju samo verziju s oznakom u obliku koji program sam daje;
-ostale se preskoče, a razmjena ide dalje.
+jednog računala žuri više od toga, njegovi novi podaci na ostala računala
+stižu sa zakašnjenjem. Ako sat kasni više od deset minuta, ono što se u to
+vrijeme upiše može ostati samo na tom računalu. Stanje razmjene ondje kaže
+na koja računala upisi ne stižu, a kad sat bude točan, treba ih ponovno
+spremiti. Kad se satovi dvaju računala razlikuju, na oba u Stanju razmjene
+piše koji ide naprijed i koliko. Razmjena, arhiva i paket `.cop` primaju
+samo verziju s oznakom u obliku koji program sam daje; ostale se preskoče, a
+razmjena ide dalje.
 
 Zapise koje razmjena danas ne bi primila, a u povijest izmjena ušli su
 prije, npr. s vremenom iz budućnosti, stranica Održavanje baze pokaže i nudi

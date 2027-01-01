@@ -88,6 +88,10 @@ var upozorenjaSPodacima = map[peers.VrstaUpozorenja]func(peers.Upozorenje) strin
 		return "Ovlast za primanje je oduzeta, a računalo ima i novu: " + popisImena(u) +
 			". Ako mu je nisi ponovno dao, oduzmi je. Ako jesi, klikni Obnovi uz njega i upozorenje će nestati."
 	},
+	peers.UpozorenjeUpisiNeStizu: func(u peers.Upozorenje) string {
+		return "Novi upisi s ovog računala ne stižu na: " + popisImena(u) + ". Ondje su već zapisi ovog računala s kasnijim vremenom, do " +
+			u.Do.In(models.Zagreb).Format("2. 1. 2006. u 15:04") + ". Provjeri sat ovog računala, a kad ovo upozorenje nestane, ponovno spremi što je dotad ovdje upisano."
+	},
 	peers.UpozorenjePotvrdaNecitljiva: func(u peers.Upozorenje) string {
 		return "Zapis o članstvu ili ovlasti za primanje ne da se pročitati za: " + popisImena(u) +
 			". Takav zapis ne daje pristup. Računalo koje se zbog toga ne može spojiti ponovno primi u mrežu."
