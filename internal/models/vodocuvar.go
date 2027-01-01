@@ -72,13 +72,18 @@ type VodocuvarskiList struct {
 	// obrazac, a nula kad na listu još nije pisao. Kad na listu poslije toga
 	// nastane drukčiji tekst, spremanje ga ne prepiše. Nil se ne provjerava.
 	ZatekaoNapisano *time.Time `json:"-"`
-	PredanoAt       *time.Time `json:"predano_at,omitempty"` // potpis vodočuvara
-	PotvrdioID      string     `json:"potvrdio_id,omitempty"`
-	Potvrdio        string     `json:"potvrdio,omitempty"`
-	PotvrdenoAt     *time.Time `json:"potvrdeno_at,omitempty"` // potpis rukovoditelja VGI
-	Cvor            string     `json:"cvor,omitempty"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	// ProcitanoNapisano je NapisanoAt koji je list imao kad je pročitan iz
+	// baze (nula kad ga nije bilo). Po njemu spremanje objave prijave,
+	// bilješke ili akta vidi da se vodočuvarov tekst promijenio od čitanja i
+	// kad sat računala koje ga je upisalo kasni.
+	ProcitanoNapisano *time.Time `json:"-"`
+	PredanoAt         *time.Time `json:"predano_at,omitempty"` // potpis vodočuvara
+	PotvrdioID        string     `json:"potvrdio_id,omitempty"`
+	Potvrdio          string     `json:"potvrdio,omitempty"`
+	PotvrdenoAt       *time.Time `json:"potvrdeno_at,omitempty"` // potpis rukovoditelja VGI
+	Cvor              string     `json:"cvor,omitempty"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
 }
 
 // IDListaVodocuvara je unutarnja oznaka novog dnevnog lista, izvedena iz

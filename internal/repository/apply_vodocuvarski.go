@@ -47,10 +47,12 @@ import (
 
 // verzijaLista je jedna verzija lista iz knjige, s čvorom koji ju je upisao
 type verzijaLista struct {
-	arhivirana bool
-	list       models.VodocuvarskiList
-	cvor       string // čvor koji je verziju upisao
-	verzija    string // oznaka verzije, redom nastanka na čvoru
+	arhivirana    bool
+	list          models.VodocuvarskiList
+	cvor          string // čvor koji je verziju upisao
+	verzija       string // oznaka verzije, redom nastanka na čvoru
+	zamijenila    string // oznaka verzije na površini kad je ova nastala (supersedes)
+	tekstZastario bool   // druga verzija u povijesti zamijenila je ovaj vodočuvarov tekst
 }
 
 // vodocuvarskiIzPovijesti upisuje list složen iz povijesti; i vrijeme
@@ -100,7 +102,7 @@ func upisiSlozeni(ctx context.Context, tx *sql.Tx, id string, l *models.Vodocuva
 // verzijeListaTx čita sve verzije lista iz knjige, od najstarije, bez žive
 // verzije koja u sadržaju nosi list druge oznake (listPodOznakom)
 func verzijeListaTx(ctx context.Context, tx *sql.Tx, id string) ([]verzijaLista, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT archived, payload, node_id, version_id FROM record_versions
+	rows, err := tx.QueryContext(ctx, `SELECT archived, payload, node_id, version_id, COALESCE(supersedes, '') FROM record_versions
 		WHERE entity = ? AND entity_id = ? ORDER BY version_id`, EntityVodocuvarski, id)
 	if err != nil {
 		return nil, err
@@ -111,7 +113,7 @@ func verzijeListaTx(ctx context.Context, tx *sql.Tx, id string) ([]verzijaLista,
 		var arhivirana int
 		var payload string
 		var v verzijaLista
-		if err := rows.Scan(&arhivirana, &payload, &v.cvor, &v.verzija); err != nil {
+		if err := rows.Scan(&arhivirana, &payload, &v.cvor, &v.verzija, &v.zamijenila); err != nil {
 			return nil, err
 		}
 		v.arhivirana = arhivirana != 0
@@ -174,6 +176,7 @@ func brojIzVerzija(broj int, zive []verzijaLista) int {
 // vidjelo, a nije je pokrilo, vrijedi ono za što ono nije znalo
 // (apply_vodocuvarski_brisanje.go)
 func ziveVerzije(verzije []verzijaLista) []verzijaLista {
+	verzije = oznaciZastarjeliTekst(verzije)
 	var out []verzijaLista
 	for i, v := range verzije {
 		if v.arhivirana || pokrivenaKasnijom(verzije, i) {
@@ -289,6 +292,9 @@ func vrijediVerzija(verzije []verzijaLista) int {
 func imaPrednost(v, w verzijaLista) bool {
 	if a, b := prednostVerzije(v.list), prednostVerzije(w.list); a != b || a == prednostPredanog {
 		return a >= b
+	}
+	if zastarjeliRazlikuje(v, w) {
+		return !v.tekstZastario
 	}
 	return !napisano(v.list).Before(napisano(w.list))
 }

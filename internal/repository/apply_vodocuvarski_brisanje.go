@@ -41,6 +41,9 @@ func brisanjeZnaTekst(w, v verzijaLista) bool {
 // ili ranije) ne kaže što je vidjelo, pa se gleda sam tekst: obrisan je onaj
 // koji brisanje ima, a drukčiji, možda napisan na drugom računalu, ostaje.
 func tekstNijeNoviji(v, w verzijaLista) bool {
+	if zastarjeliRazlikuje(v, w) {
+		return v.tekstZastario
+	}
 	if !napisano(v.list).After(napisano(w.list)) {
 		return true
 	}
