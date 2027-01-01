@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"log"
+	"time"
 
 	"gocop/internal/repository"
 	"gocop/internal/web"
@@ -30,17 +31,24 @@ func upozorenjeUprave(ctx context.Context, baza *sql.DB, cvorovi []web.CvorRazmj
 	return []string{porukaBezUprave}
 }
 
-// razmjenaZavrsena: s barem jednim računalom razmjena je prošla, a ni od jednog se više
-// ništa ne prima. Jedan razgovor nosi ograničen broj verzija, pa na novo računalo računi
-// mogu stići prije potpisanih odluka o njihovim pravima. Računalo koje nema s kim
-// razmjenjivati nema što ni čekati.
+// nijeNaMrezi je vrijeme od zadnje razmjene nakon kojeg se ono što računalo još ima za
+// poslati više ne čeka: ugašeno računalo inače bi upozorenje skrivalo dok se ne javi
+const nijeNaMrezi = 24 * time.Hour
+
+// razmjenaZavrsena: s barem jednim računalom razmjena je prošla, a ni od jednog koje se
+// javlja (nijeNaMrezi) više se ništa ne prima. Jedan razgovor nosi ograničen broj verzija,
+// pa na novo računalo računi mogu stići prije potpisanih odluka o njihovim pravima.
+// Računalo koje nema s kim razmjenjivati nema što ni čekati.
 func razmjenaZavrsena(cvorovi []web.CvorRazmjene) bool {
 	prosla := len(cvorovi) == 0
 	for _, c := range cvorovi {
-		if c.JosPrima {
+		if c.Zadnja == nil {
+			continue
+		}
+		if c.JosPrima && time.Since(*c.Zadnja) <= nijeNaMrezi {
 			return false
 		}
-		prosla = prosla || c.Zadnja != nil
+		prosla = true
 	}
 	return prosla
 }
