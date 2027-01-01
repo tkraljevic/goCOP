@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"gocop/internal/ledger"
 	"gocop/internal/razmjena"
 )
 
@@ -222,8 +223,8 @@ func TestObjavaCekaCijeluRazmjenu(t *testing.T) {
 		zeli int
 	}{
 		{syncOutcome{err: errors.New("veza")}, 0},
-		{syncOutcome{frontier: map[string]string{"ured-c": visak}}, 0},
-		{syncOutcome{frontier: map[string]string{"ured-c|ocitanja/16/2027": visak}}, 1}, // što se ne prati ne zaustavlja
+		{syncOutcome{applied: 3, frontier: map[string]string{"ured-c": visak}}, 0},
+		{syncOutcome{applied: 3, frontier: map[string]string{"ured-c|ocitanja/16/2027": visak}}, 1}, // što se ne prati ne zaustavlja
 		{syncOutcome{}, 1},
 	} {
 		a.objaviNakonRazmjene(ctxRub, &p, k.o)
@@ -297,6 +298,9 @@ func TestObjavaUzGresku(t *testing.T) {
 	if n := verzijaCvora(t, a, p.NodeID); n != 1 {
 		t.Errorf("nakon kvara: verzija %d", n)
 	}
+	if _, ceka := a.objave.za(p.NodeID); ceka {
+		t.Error("objavljeno uparivanje i dalje čeka")
+	}
 
 	// isto ime s drugim ključem ne prepisuje zapis
 	drugi := p
@@ -364,5 +368,60 @@ func TestUparivanjeNePrepisujeNovijiZapis(t *testing.T) {
 				t.Error("uparivanje i dalje čeka")
 			}
 		})
+	}
+}
+
+// Kad upis ne uspije, uparivanje se ne zaboravi, pa sljedeća razmjena dopuni
+// zapis koji knjiga već ima. Ime koje je u međuvremenu dobilo drugi ključ i
+// zapis novijeg programa ne smiju se prepisati ni poslije, pa se ne pokušava.
+func TestUparivanjeSePamtiDokSeNeObjavi(t *testing.T) {
+	a, b := rubnaMreza(t, "ured-primjer"), rubniCvor(t, "laptop-b")
+	primiVerziju(t, a, EntityPeers, b.node.ID, b.node.ID, false, Peer{NodeID: b.node.ID, PublicKey: b.node.PublicKey(), Addresses: []string{novaAdresa}, CreatedAt: time.Now()})
+	res := uparenS(b)
+	res.Peer.Name = "Laptop B"
+	if _, err := a.spremiUparenog(ctxRub, res); err != nil {
+		t.Fatal(err)
+	}
+	p := &Peer{NodeID: b.node.ID}
+	kvarUpisa(t, a, "INSERT", "record_versions", "")
+	a.objaviNakonRazmjene(ctxRub, p, syncOutcome{})
+	if z, err := a.GetPeer(ctxRub, b.node.ID); err != nil || z.Name != "" {
+		t.Fatalf("uz kvar: %+v, %v", z, err)
+	}
+	if _, err := a.db.Exec(fmt.Sprintf(`DROP TRIGGER kvar_%d`, brojKvarova)); err != nil {
+		t.Fatal(err)
+	}
+	a.objaviNakonRazmjene(ctxRub, p, syncOutcome{})
+	if z, err := a.GetPeer(ctxRub, b.node.ID); err != nil || z.Name != "Laptop B" || !slices.Equal(z.Addresses, []string{novaAdresa}) {
+		t.Errorf("nakon kvara: %+v, %v", z, err)
+	}
+	if objavaSePonavlja(b.node.ID, fmt.Errorf("%w: %s", ErrIstoImeDrugiKljuc, b.node.ID)) || objavaSePonavlja(b.node.ID, ledger.ErrNovijaShema) {
+		t.Error("objava koja ne može uspjeti pokušava se opet")
+	}
+}
+
+// Drugo računalo ima zajednički zapis koji se ovdje ne može upisati, jer autor
+// nema članstvo s tim ključem. Zapis o računalu svejedno se objavi kad razmjena
+// više ne donosi ništa novo.
+func TestObjavaNeCekaZapisKojiSeNeMozeUpisati(t *testing.T) {
+	d := novaDvaPodImenom(t)
+	h := rubniCvor(t, "server-kuca")
+	mrezaNaPetlji(t, []*Service{d.a, h}, clanstvoKod(t, d.a, d.a.node.ID), primiIzravno(t, d.a, h))
+	if _, err := d.a.rec.Apply(ctxRub, []ledger.Version{potpisanaProbe(t, d.x.node.key, d.z.node.ID, entitetProbe, "z2", `{"cm":2}`)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []*Service{h, d.a} {
+		if _, err := s.db.Exec(`DELETE FROM record_versions WHERE entity = 'peers'`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 3 {
+		moraRazmijeniti(t, h, d.a)
+	}
+	if n := verzijaZapisa(t, h, entitetProbe, "z2"); n != 0 {
+		t.Fatalf("zapis koji treba čekati je upisan: %d", n)
+	}
+	if n := verzijaCvora(t, h, d.a.node.ID); n != 1 {
+		t.Errorf("zapis o drugom računalu: verzija %d", n)
 	}
 }
