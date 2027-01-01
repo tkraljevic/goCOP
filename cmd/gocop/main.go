@@ -1034,7 +1034,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		func() string { return imeCvora(peersService.Node()) }, aktService.ObavijestiSanducima)
 	server.SetRazmjena(func(ctx context.Context) web.RazmjenaStanje {
 		st := stanjeRazmjene(ctx, peersService, recorder, spremiste, razmjenaArh, pbRazmjena, nadzorDiska)
-		st.Upozorenja = append(st.Upozorenja, upozorenjeUprave(ctx, database)...)
+		st.Upozorenja = append(st.Upozorenja, upozorenjeUprave(ctx, database, st.Cvorovi)...)
 		return st
 	})
 	if *syncPort > 0 {
