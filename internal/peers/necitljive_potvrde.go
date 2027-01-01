@@ -277,7 +277,7 @@ func (s *Service) redakNecitljiv(ctx context.Context, vrsta, id string) bool {
 		_, losi, _ := tablicaOvlasti.redovi(ctx, s, s.db, `WHERE node_id = ?`, id) // kao gore
 		return len(losi) > 0
 	}
-	_, losi, _ := tablicaClanstava.redovi(ctx, s, s.db, `WHERE node_id = ?`, id)
+	_, losi, _ := tablicaClanstava.redovi(ctx, s, s.db, `WHERE node_id = ?`, id) // kao gore
 	return len(losi) > 0
 }
 
