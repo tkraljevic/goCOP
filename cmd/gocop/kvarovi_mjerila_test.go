@@ -62,4 +62,14 @@ func TestSitoIspravkaUzNecitljivuArhivu(t *testing.T) {
 	if err := daj(); err == nil {
 		t.Error("arhiva se ne da pročitati, a greške nema")
 	}
+	ima := imaDatotekuArhive(arhiva)
+	if !ima() {
+		t.Error("postojeća datoteka arhive javlja da arhive nema")
+	}
+	if err := os.Remove(arhiva); err != nil {
+		t.Fatal(err)
+	}
+	if ima() {
+		t.Error("obrisana datoteka arhive javlja da arhive ima")
+	}
 }

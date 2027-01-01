@@ -133,12 +133,24 @@ func (u *Uvoznik) ispraviPoRucnom(ctx context.Context, st *models.Station, podri
 		return sloziPlanIspravka(upisana, valjani, podrijetlo, p.pocetak, st.Umjeri, z.preuzimanja), upisana
 	}
 	plan, upisana := slozi(z.ulazPlana)
+	for i := range redci {
+		ispraviRedak(&redci[i], plan.pomakU(redci[i].Kad))
+	}
+	return u.uskladiUpisana(ctx, st, podrijetlo, z, plan, upisana, slozi)
+}
+
+// uskladiUpisana usklađuje već upisana preuzeta očitanja s planom. Računalo
+// bez arhive ne može provjeriti kvar mjernog uređaja, pa već upisane sate ne
+// mijenja; kad je program prepoznao kvar, mijenjaju se samo sati u kojima bi
+// i račun bez prepoznatog kvara dao isti ispravak (istoKao).
+func (u *Uvoznik) uskladiUpisana(ctx context.Context, st *models.Station, podrijetlo string, z ulazIspravka,
+	plan planIspravka, upisana []models.UpisanoOcitanje, slozi func(ulazPlana) (planIspravka, []models.UpisanoOcitanje)) error {
+	if u.nemaArhive() {
+		return nil
+	}
 	if z.bezPrepoznatih != nil {
 		drugi, _ := slozi(*z.bezPrepoznatih)
 		upisana = plan.istoKao(drugi, upisana)
-	}
-	for i := range redci {
-		ispraviRedak(&redci[i], plan.pomakU(redci[i].Kad))
 	}
 	promjene := plan.zaUpisana(upisana, podrijetlo, st.Umjerenje())
 	if len(promjene) == 0 {
@@ -148,6 +160,10 @@ func (u *Uvoznik) ispraviPoRucnom(ctx context.Context, st *models.Station, podri
 		st.Name, plan[len(plan)-1].pomak, len(promjene))
 	return u.Spremiste.Ispravi(ctx, promjene, u.krivuljeLetve(ctx, st))
 }
+
+// nemaArhive javlja da ovo računalo nema arhivu vodostaja, pa ne može
+// pouzdano provjeriti kvar mjernog uređaja.
+func (u *Uvoznik) nemaArhive() bool { return u.ImaArhivu != nil && !u.ImaArhivu() }
 
 // vratiUpisano vraća letvi vodostaje koje je upisao čovjek, a prepisalo ih je
 // drugo računalo prije nego što je izmjenu primilo (Odluke (23. 12. 2026.)).
