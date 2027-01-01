@@ -8,11 +8,13 @@ import (
 	"gocop/internal/razmjena"
 )
 
-// prviOpozivObnoveUProgramu je granica s kojom program radi. Povijesti u
-// testovima mjere se od danas, pa za njih granice nema.
-var prviOpozivObnoveUProgramu = prviOpozivObnove
-
-func init() { prviOpozivObnove = time.Time{} }
+// bezPrvogOpoziva: u testu i raniji opoziv može biti programov, jer se
+// povijest mjeri od danas
+func bezPrvogOpoziva(t *testing.T) {
+	stari := prviOpozivObnove
+	prviOpozivObnove = time.Time{}
+	t.Cleanup(func() { prviOpozivObnove = stari })
+}
 
 // opozivObnove: na računalo s stignu obnova c-a koju je ured-vukovar izdao tog
 // dana i opoziv koji je program ondje napisao za nju, kad je to bilo (u danima
@@ -107,8 +109,6 @@ func TestOpozivUDvojbiJeAdministratorov(t *testing.T) {
 // kao i programov opoziv obnove. Zadao ih je administrator, pa ploča upozori na
 // obnovu izdanu poslije njih, koju program nije zapamtio.
 func TestStariOpozivNijeOpozivObnove(t *testing.T) {
-	prviOpozivObnove = prviOpozivObnoveUProgramu
-	t.Cleanup(func() { prviOpozivObnove = time.Time{} })
 	podne := func(god int, mj time.Month, d int) time.Time { return time.Date(god, mj, d, 12, 0, 0, 0, time.UTC) }
 	for ime, sl := range map[string]struct {
 		potpisan time.Time
@@ -136,6 +136,7 @@ func TestStariOpozivNijeOpozivObnove(t *testing.T) {
 // Program svoj opoziv obnove potpiše poslije nje i kad sat računala kasni, pa
 // ga drugo računalo ne uzme kao administratorov
 func TestOpozivObnovePotpisanJePoslijeNje(t *testing.T) {
+	bezPrvogOpoziva(t)
 	pc := bezPovijesti(t)
 	m0 := pc.clanstvo(-200)
 	pc.stigne(m0)
@@ -200,6 +201,7 @@ func TestPrimanjePokrivenoOpozivomObnoveSeJavlja(t *testing.T) {
 
 // Upozorenje stoji samo dok je opoziv obnove jedini razlog i najviše 30 dana
 func TestPrimanjePokrivenoOpozivomKadSeNeJavlja(t *testing.T) {
+	bezPrvogOpoziva(t)
 	for ime, sl := range map[string]struct {
 		opozovi func(pc povijestClana)
 		primio  bool
@@ -250,6 +252,7 @@ func TestPrimanjePokrivenoOpozivomKadSeNeJavlja(t *testing.T) {
 
 // Isto za ovlast za primanje danu na ovom računalu, dok se ne da ponovno
 func TestDanaOvlastPokrivenaOpozivomSeJavlja(t *testing.T) {
+	bezPrvogOpoziva(t)
 	sc := sKljucem(t)
 	pc := povijestClana{t: t, a: sc.a, p: sc.p, c: sc.c}
 	o := potpisanaOvlast(t, pc.a.network.Private(), pc.c.node.ID, pc.c.javni(), odDanas(-50), odDanas(600))

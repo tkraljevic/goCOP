@@ -9,7 +9,13 @@ package peers
 //     oba upozoravaju;
 //   - računalo svjesno primljeno poslije zadnjeg opoziva ulazi dok mu članstvo
 //     traje, osim kad je opoziv tuđe obnove pokrio i to primanje: tada
-//     računalo koje ga je primilo upozorava da ga treba primiti ponovno.
+//     računalo koje ga je primilo upozorava da ga treba primiti ponovno;
+//   - dok opozvano računalo ulazi, upozorava svako računalo s ključem mreže na
+//     kojem administrator zadnji opoziv nije potvrdio gumbom Obnovi.
+//
+// U svakoj drugoj povijesti satovi kasne ili idu naprijed do 40 dana, i
+// namještaju se. Tada se ne zna tko je što prije izdao, pa vrijedi samo zadnji
+// uvjet: opozvano računalo nikad ne ulazi bez upozorenja.
 
 import (
 	"crypto/ed25519"
@@ -30,7 +36,10 @@ import (
 )
 
 // brojPovijesti je koliko se redoslijeda proba
-const brojPovijesti = 300
+const brojPovijesti = 400
+
+// kriviSat je za koliko najviše dana sat računala kasni ili ide naprijed
+const kriviSat = 40
 
 // slucajnaPovijest je jedan redoslijed za jedno izmišljeno računalo. Primanja,
 // obnove i opozivi nose zadane trenutke iz prošlosti, a razmjene teku sada.
@@ -44,6 +53,11 @@ type slucajnaPovijest struct {
 	kljuc   ed25519.PublicKey
 	kad     time.Time
 	tijek   []string
+
+	kriviSatovi bool
+	pomak       map[*Service]time.Duration // za koliko sat tog računala ide naprijed
+	stranica    map[*Service][]string      // oznake opoziva na zadnjoj otvorenoj stranici
+	odbijeno    int                        // koliko je puta gumb sa stare stranice odbijen
 
 	opozvano  string                // oznaka zadnjeg opoziva
 	svjesno   *Service              // tko ga je zadnji svjesno primio poslije tog opoziva
@@ -65,8 +79,30 @@ func (sp *slucajnaPovijest) mora(err error) {
 	}
 }
 
-func (sp *slucajnaPovijest) novo() razmjena.Membership {
-	m := potpisanoClanstvo(sp.t, sp.priv, sp.id, sp.kljuc, sp.kad, sp.kad.Add(MembershipValidity))
+// pokvariSatove: satovi računala s ključem mreže ne idu točno, pa ni opoziv koji
+// program napiše za svoju obnovu ne nosi pravi trenutak
+func (sp *slucajnaPovijest) pokvariSatove() {
+	sp.kriviSatovi, sp.kad = true, sp.kad.Add(-2*kriviSat*24*time.Hour)
+	for _, s := range sp.kljucni {
+		sp.namjestiSat(s)
+		s.satOpoziva = func() time.Time { return sp.sat(s) }
+	}
+}
+
+// sat je koliko je sati na računalu s
+func (sp *slucajnaPovijest) sat(s *Service) time.Time { return sp.kad.Add(sp.pomak[s]) }
+
+// namjestiSat promijeni za koliko sat računala s kasni ili ide naprijed
+func (sp *slucajnaPovijest) namjestiSat(s *Service) {
+	sp.pomak[s] = time.Duration(sp.r.IntN(2*kriviSat*24*60)-kriviSat*24*60) * time.Minute
+	sp.zapisi("%s: sat je pomaknut za %v", s.node.ID, sp.pomak[s])
+}
+
+// novo je članstvo koje s izda sada, kao izdajClanstvo
+func (sp *slucajnaPovijest) novo(s *Service) razmjena.Membership {
+	od, err := s.nakonOpoziva(ctxRub, OpozivClanstva, razmjena.PublicKeyString(sp.kljuc), sp.sat(s), sp.priv.Public().(ed25519.PublicKey))
+	sp.mora(err)
+	m := potpisanoClanstvo(sp.t, sp.priv, sp.id, sp.kljuc, od, od.Add(MembershipValidity))
 	sp.izdana = append(sp.izdana, m)
 	return m
 }
@@ -76,7 +112,7 @@ func (sp *slucajnaPovijest) vrijediTada(s *Service) *razmjena.Membership {
 	p, err := s.ucitajClanstva(ctxRub)
 	sp.mora(err)
 	for _, m := range slices.Backward(p.sva) {
-		if m.DeviceID == sp.id && sp.kad.Before(m.ExpiresAt.Add(PricuvniRok)) && s.opozivClanstva(ctxRub, p.mreza, m) == nil {
+		if m.DeviceID == sp.id && sp.sat(s).Before(m.ExpiresAt.Add(PricuvniRok)) && s.opozivClanstva(ctxRub, p.mreza, m) == nil {
 			return &m
 		}
 	}
@@ -92,7 +128,7 @@ func (sp *slucajnaPovijest) svjesnoPrimio(s *Service) {
 
 // primi: administrator na s prima računalo u mrežu
 func (sp *slucajnaPovijest) primi(s *Service) {
-	m := sp.novo()
+	m := sp.novo(s)
 	sp.zapisi("%s prima", s.node.ID)
 	sp.mora(s.saveMembership(ctxRub, m))
 	s.zapamtiPotvrdu(ctxRub, m.Signature)
@@ -102,27 +138,30 @@ func (sp *slucajnaPovijest) primi(s *Service) {
 // obnovi: s obnovi članstvo na zahtjev tog računala, ili, kad je gumb, na
 // zahtjev administratora. Ne obnavlja ono što ondje ne vrijedi ni ono što je
 // izdano isti dan, osim kad gumb potvrđuje računalo koje vrijedi uz opoziv.
+// Administrator potvrđuje samo opozive koje je vidio na stranici.
 func (sp *slucajnaPovijest) obnovi(s *Service, gumb bool) {
 	m := sp.vrijediTada(s)
 	if m == nil {
 		return
 	}
 	najmanje := razmakObnove
-	svi, err := s.NepotvrdjeniOpozivi(ctxRub)
-	sp.mora(err)
-	opozivi := svi[m.DeviceKey]
+	var opozivi []Opoziv
 	if gumb {
+		var ok bool
+		if opozivi, ok = sp.klikniObnovi(s, m.DeviceKey); !ok {
+			return
+		}
 		najmanje = s.najmanjeUzGumb(ctxRub, *m, opozivi)
 	}
-	zna, znaPrimanje := sp.znaOpoziv(s), sp.znaPrimanje(s)
-	sp.potvrdio[s] = sp.potvrdio[s] || gumb && zna
-	if !sp.kad.Before(m.IssuedAt.Add(najmanje)) {
+	zna, znaPrimanje := gumb && slices.Contains(sp.stranica[s], sp.opozvano), sp.znaPrimanje(s)
+	sp.potvrdio[s] = sp.potvrdio[s] || zna
+	if !sp.sat(s).Before(m.IssuedAt.Add(najmanje)) {
 		sp.zapisi("%s obnavlja članstvo od %s, gumbom: %v", s.node.ID, m.IssuedAt.Format("2006-01-02 15:04"), gumb)
-		novo := sp.novo()
+		novo := sp.novo(s)
 		sp.mora(s.upisiObnovljeno(ctxRub, novo, *m))
 		m = &novo
 		switch {
-		case gumb && zna:
+		case zna:
 			sp.svjesnoPrimio(s)
 		case !znaPrimanje:
 			sp.neznajuci = true
@@ -132,6 +171,30 @@ func (sp *slucajnaPovijest) obnovi(s *Service, gumb bool) {
 	if gumb {
 		s.zapamtiPotvrdu(ctxRub, append(OznakeOpoziva(opozivi), m.Signature)...)
 	}
+}
+
+// klikniObnovi: administrator na s klikne Obnovi, na svježoj stranici ili na
+// onoj koju je otvorio prije. Vrati opozive koje time potvrđuje.
+func (sp *slucajnaPovijest) klikniObnovi(s *Service, kljuc string) ([]Opoziv, bool) {
+	if sp.r.IntN(2) == 0 {
+		sp.otvoriStranicu(s)
+	}
+	opozivi, err := s.prikazaniOpozivi(ctxRub, kljuc, sp.stranica[s])
+	if errors.Is(err, ErrNeprikazanOpoziv) {
+		sp.zapisi("%s: gumb sa stare stranice odbijen", s.node.ID)
+		sp.odbijeno++
+		return nil, false
+	}
+	sp.mora(err)
+	return opozivi, true
+}
+
+// otvoriStranicu zapamti koje je opozive tog računala stranica na s dosad
+// pokazala administratoru
+func (sp *slucajnaPovijest) otvoriStranicu(s *Service) {
+	svi, err := s.NepotvrdjeniOpozivi(ctxRub)
+	sp.mora(err)
+	sp.stranica[s] = append(sp.stranica[s], OznakeOpoziva(svi[razmjena.PublicKeyString(sp.kljuc)])...)
 }
 
 // znaPrimanje: na s je stiglo članstvo kojim je računalo prvi put svjesno
@@ -144,21 +207,23 @@ func (sp *slucajnaPovijest) znaPrimanje(s *Service) bool {
 	})
 }
 
-func (sp *slucajnaPovijest) znaOpoziv(s *Service) bool {
-	opozivi, err := s.opoziviKljuca(ctxRub, OpozivClanstva, razmjena.PublicKeyString(sp.kljuc))
-	sp.mora(err)
-	return slices.ContainsFunc(opozivi, func(op Opoziv) bool { return op.ID == sp.opozvano })
-}
-
-// opozovi: administrator na s opozove računalo koje ondje vrijedi
+// opozovi: administrator na s opozove računalo koje ondje vrijedi, kao
+// zaOpozivClana. Stariji program potpisao bi ga i koju sekundu poslije, kad je
+// upis čekao bazu.
 func (sp *slucajnaPovijest) opozovi(s *Service) {
-	if sp.vrijediTada(s) == nil {
+	m := sp.vrijediTada(s)
+	if m == nil {
 		return
 	}
-	sp.zapisi("%s opoziva", s.node.ID)
-	op := opozivKljuca(sp.priv, sp.id, sp.kljuc, sp.kad)
+	op := opozivKljuca(sp.priv, sp.id, sp.kljuc, sp.sat(s).Add(time.Duration(sp.r.IntN(6))*time.Second))
+	op.IssuedAt = trenuciOpozivaClanstva(sp.sat(s), []string{m.DeviceKey}, []razmjena.Membership{*m})[m.DeviceKey].UTC().Truncate(time.Second)
+	op = op.Potpisi(sp.priv)
+	sp.zapisi("%s opoziva do %s", s.node.ID, op.IssuedAt.Format("2006-01-02 15:04"))
 	primiOpoziv(sp.t, s, op)
-	sp.opozvano, sp.svjesno = op.ID, nil
+	if sp.vrijediTada(s) != nil {
+		sp.mora(errors.New("računalo vrijedi i ondje gdje je upravo opozvano"))
+	}
+	sp.opozvano, sp.svjesno = op.Oznaka(), nil
 	sp.obnovili, sp.potvrdio = map[*Service]bool{}, map[*Service]bool{}
 }
 
@@ -216,16 +281,31 @@ func (sp *slucajnaPovijest) razmijeneSve() {
 
 func (sp *slucajnaPovijest) jedan(od []*Service) *Service { return od[sp.r.IntN(len(od))] }
 
-// dalje pomakne vrijeme za sat do pet mjeseci, ali najdalje oko jučer. Dva
+// najkasnije je trenutak do kojeg povijest ide: jučer, a kad satovi idu
+// naprijed, toliko prije da nijedan ne pokazuje budućnost
+func (sp *slucajnaPovijest) najkasnije() time.Time {
+	if sp.kriviSatovi {
+		return odDanas(-kriviSat - 1)
+	}
+	return odDanas(-1)
+}
+
+// dalje pomakne vrijeme za sat do pet mjeseci, ali najdalje do najkasnije. Dva
 // događaja nikad nisu u istoj sekundi, kao ni u programu (nakonOpoziva).
 func (sp *slucajnaPovijest) dalje() {
 	najvise := []int{1, 20, 150}[sp.r.IntN(3)]
 	za := time.Duration(1+sp.r.IntN(24*najvise)) * time.Hour
-	sp.kad = sp.kad.Add(max(time.Minute, min(za, odDanas(-1).Sub(sp.kad)/2)))
+	sp.kad = sp.kad.Add(max(time.Minute, min(za, sp.najkasnije().Sub(sp.kad)/2)))
 }
 
 // korak je jedan slučajni događaj, ili niz koji bi sam rijetko ispao
 func (sp *slucajnaPovijest) korak() {
+	if sp.kriviSatovi && sp.r.IntN(4) == 0 {
+		sp.namjestiSat(sp.jedan(sp.kljucni))
+	}
+	if sp.r.IntN(4) == 0 {
+		sp.otvoriStranicu(sp.jedan(sp.kljucni))
+	}
 	x, y := sp.sva[0], sp.sva[1]
 	if sp.r.IntN(2) == 0 {
 		x, y = y, x
@@ -309,23 +389,26 @@ func (sp *slucajnaPovijest) provjeri() string {
 		sp.t.Errorf("%s: %s, ulazi na %d od %d računala\n%s", sp.id, sto, ulazi, len(sp.sva), strings.Join(sp.tijek, "\n"))
 		return "greška"
 	}
+	for _, s := range sp.kljucni {
+		if ulazi > 0 && sp.opozvano != "" && !sp.potvrdio[s] && !sp.upozorava(s, UpozorenjeClanNakonOpoziva) {
+			return padni("opozvano ulazi, a " + s.node.ID + " ne upozorava")
+		}
+	}
 	nitkoNeUpozorava := func(vrsta VrstaUpozorenja) bool {
 		return !slices.ContainsFunc(sp.kljucni, func(s *Service) bool { return sp.upozorava(s, vrsta) })
 	}
 	switch {
 	case ulazi != 0 && ulazi != len(sp.sva):
 		return padni("računala se ne slažu")
+	case sp.kriviSatovi && ulazi == 0:
+		return "krivi sat, ne ulazi"
+	case sp.kriviSatovi:
+		return "krivi sat, ulazi"
 	case sp.svjesno == nil && ulazi == 0:
 		return "opozvano ne ulazi"
+	case sp.svjesno == nil && len(sp.obnovili) < len(sp.kljucni):
+		return padni("opozvano je ostalo u mreži")
 	case sp.svjesno == nil:
-		if len(sp.obnovili) < len(sp.kljucni) {
-			return padni("opozvano je ostalo u mreži")
-		}
-		for _, s := range sp.kljucni {
-			if !sp.potvrdio[s] && !sp.upozorava(s, UpozorenjeClanNakonOpoziva) {
-				return padni("opozvano je ostalo u mreži, a " + s.node.ID + " ne upozorava")
-			}
-		}
 		return "obnovila ga oba"
 	case !sp.traje():
 		return "isteklo"
@@ -344,6 +427,7 @@ func (sp *slucajnaPovijest) provjeri() string {
 // pocisti obriše zapise o tom računalu, da iduća povijest počne ispočetka
 func (sp *slucajnaPovijest) pocisti() {
 	for _, s := range sp.sva {
+		s.satOpoziva = nil
 		for _, naredba := range []string{
 			`DELETE FROM record_versions WHERE entity IN ('memberships', 'opozivi', 'ovlasti') AND payload LIKE '%"' || ? || '"%'`,
 			`DELETE FROM memberships WHERE node_id = ?`,
@@ -358,6 +442,7 @@ func (sp *slucajnaPovijest) pocisti() {
 }
 
 func TestSlucajniRedoslijediOpoziva(t *testing.T) {
+	bezPrvogOpoziva(t)
 	log.SetOutput(io.Discard)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 	sc := sKljucem(t)
@@ -370,7 +455,10 @@ func TestSlucajniRedoslijediOpoziva(t *testing.T) {
 		}
 		sp := &slucajnaPovijest{t: t, r: r, kljucni: []*Service{sc.a, sc.p}, sva: []*Service{sc.a, sc.p, sc.d},
 			priv: sc.a.network.Private(), id: fmt.Sprintf("laptop-%d", i), kljuc: pub, kad: odDanas(-float64(30 + r.IntN(900))),
-			obnovili: map[*Service]bool{}, potvrdio: map[*Service]bool{}}
+			obnovili: map[*Service]bool{}, potvrdio: map[*Service]bool{}, stranica: map[*Service][]string{}, pomak: map[*Service]time.Duration{}}
+		if i%2 == 1 {
+			sp.pokvariSatove()
+		}
 		sp.primi(sp.jedan(sp.kljucni))
 		sp.razmijeneSve()
 		for range 3 + r.IntN(10) {
@@ -379,12 +467,14 @@ func TestSlucajniRedoslijediOpoziva(t *testing.T) {
 		}
 		sp.razmijeneSve()
 		ishodi[sp.provjeri()]++
+		ishodi["gumb sa stare stranice odbijen"] += sp.odbijeno
 		sp.pocisti()
 	}
 	t.Log(ishodi)
-	for _, ishod := range []string{"opozvano ne ulazi", "obnovila ga oba", "primljeno ulazi", "primljeno ispalo, uz upozorenje"} {
+	for _, ishod := range []string{"opozvano ne ulazi", "obnovila ga oba", "primljeno ulazi", "primljeno ispalo, uz upozorenje",
+		"krivi sat, ne ulazi", "krivi sat, ulazi", "gumb sa stare stranice odbijen"} {
 		if ishodi[ishod] == 0 {
-			t.Errorf("nijedna povijest ne završava s: %s", ishod)
+			t.Errorf("nijedna povijest nema: %s", ishod)
 		}
 	}
 }
