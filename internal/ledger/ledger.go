@@ -401,7 +401,14 @@ func (r *Recorder) upisiVlastitu(ctx context.Context, tx Execer, v Version) erro
 
 // Latest vraća verziju koja je na površini za zapis
 func (r *Recorder) Latest(ctx context.Context, entity, entityID string) (*Version, error) {
-	versions, err := r.query(ctx, `
+	return r.LatestIn(ctx, r.db, entity, entityID)
+}
+
+// LatestIn vraća verziju koja je na površini za zapis čitajući kroz zadanu
+// transakciju ili bazu, pa čitanje i upis nove verzije mogu biti u istoj
+// transakciji.
+func (r *Recorder) LatestIn(ctx context.Context, tx Execer, entity, entityID string) (*Version, error) {
+	versions, err := r.citajVerzije(ctx, tx, `
 		SELECT `+columns+` FROM record_versions
 		WHERE entity = ? AND entity_id = ? AND NOT `+izvanGodina+`
 		ORDER BY version_id DESC LIMIT 1
