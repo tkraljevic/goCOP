@@ -135,7 +135,7 @@ func TestPromjenaStanjaNalogaNakonPotvrde(t *testing.T) {
 		t.Fatalf("izvođač kasnije: %v, očekivano %v", got, drugaPotvrda)
 	}
 
-	const ocekivano = "promijenjeno 23. 10. 2026. 10:15"
+	const ocekivano = "zadnja izmjena naloga 23. 10. 2026. 10:15"
 	for _, s := range []struct {
 		ime  string
 		list JournalSheet

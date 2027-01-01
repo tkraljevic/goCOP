@@ -455,9 +455,10 @@ func (s JournalSheet) PotvrdenoAt() *time.Time {
 	return s.ContractorConfirmedAt
 }
 
-// PromjenaStanjaNaloga vraća kratak natpis s vremenom kad je stanje naloga
-// promijenjeno poslije potvrde lista, ili prazno kad list nije potvrđen ili
-// nalog nije mijenjan poslije potvrde.
+// PromjenaStanjaNaloga vraća kratak natpis s vremenom zadnje izmjene naloga
+// poslije potvrde lista, ili prazno kad list nije potvrđen ili nalog nije
+// mijenjan poslije potvrde. Natpis ne kaže da je promijenjeno baš stanje:
+// isto vrijeme pomiče i odgovor davatelja na nalog.
 func (s JournalSheet) PromjenaStanjaNaloga(e JournalEntry) string {
 	if !e.IsTask() || e.Voided {
 		return ""
@@ -466,7 +467,7 @@ func (s JournalSheet) PromjenaStanjaNaloga(e JournalEntry) string {
 	if potvrda == nil || !e.UpdatedAt.After(*potvrda) || !e.UpdatedAt.After(e.CreatedAt) {
 		return ""
 	}
-	return "promijenjeno " + e.UpdatedAt.In(Zagreb).Format("2. 1. 2006. 15:04")
+	return "zadnja izmjena naloga " + e.UpdatedAt.In(Zagreb).Format("2. 1. 2006. 15:04")
 }
 
 // Count je jedna stavka strukture osoblja ili strojeva

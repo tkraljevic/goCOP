@@ -109,7 +109,7 @@ func TestStanjeNalogaNakonPotvrdeListaNaZaslonuIIspisu(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ocekivaniNatpis := "otkazan (promijenjeno 23. 10. 2026. 10:15)"
+	ocekivaniNatpis := "otkazan (zadnja izmjena naloga 23. 10. 2026. 10:15)"
 
 	// Zaslon potvrđenog lista
 	wList := p.salji(t, nadzor, http.MethodGet, "/dnevnici/"+usluga.ID+"/listovi/"+potvrdeni.ID, nil)
@@ -142,14 +142,14 @@ func TestStanjeNalogaNakonPotvrdeListaNaZaslonuIIspisu(t *testing.T) {
 	if wNepotv.Code != http.StatusOK {
 		t.Fatalf("nepotvrđen list: %d", wNepotv.Code)
 	}
-	if strings.Contains(wNepotv.Body.String(), "promijenjeno ") {
+	if strings.Contains(wNepotv.Body.String(), "zadnja izmjena naloga ") {
 		t.Error("nepotvrđen list na zaslonu ne smije imati oznaku promjene stanja")
 	}
 	wIspisNepotv := p.salji(t, nadzor, http.MethodGet, "/dnevnici/"+usluga.ID+"/ispis?od=2026-10-24&do=2026-10-24", nil)
 	if wIspisNepotv.Code != http.StatusOK {
 		t.Fatalf("ispis nepotvrđenog lista: %d", wIspisNepotv.Code)
 	}
-	if strings.Contains(wIspisNepotv.Body.String(), "promijenjeno ") {
+	if strings.Contains(wIspisNepotv.Body.String(), "zadnja izmjena naloga ") {
 		t.Error("ispis nepotvrđenog lista ne smije imati oznaku promjene stanja")
 	}
 
@@ -163,7 +163,7 @@ func TestStanjeNalogaNakonPotvrdeListaNaZaslonuIIspisu(t *testing.T) {
 	if err != nil || izBaze == nil {
 		t.Fatalf("GetEntry: %v", err)
 	}
-	natpisOtvoren := "otvoren (promijenjeno " + izBaze.UpdatedAt.In(models.Zagreb).Format("2. 1. 2006. 15:04") + ")"
+	natpisOtvoren := "otvoren (zadnja izmjena naloga " + izBaze.UpdatedAt.In(models.Zagreb).Format("2. 1. 2006. 15:04") + ")"
 	wList2 := p.salji(t, nadzor, http.MethodGet, "/dnevnici/"+usluga.ID+"/listovi/"+potvrdeni.ID, nil)
 	wIspis2 := p.salji(t, nadzor, http.MethodGet, "/dnevnici/"+usluga.ID+"/ispis?od=2026-10-22&do=2026-10-22", nil)
 	if !strings.Contains(wList2.Body.String(), natpisOtvoren) {
