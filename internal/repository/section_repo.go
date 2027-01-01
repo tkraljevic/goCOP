@@ -202,7 +202,8 @@ func sektorPodrucja(ctx context.Context, db *sql.DB, areaID int) (string, error)
 // SaveSection upisuje novu ili izmijenjenu dionicu s poddionicama, obnavlja
 // kazala i bilježi verziju. Sektor slijedi iz područja.
 func (r *SectionRepository) SaveSection(ctx context.Context, s *models.Section) error {
-	return r.SaveSectionUzProvjeru(ctx, s, nil)
+	_, err := r.SaveSectionUzProvjeru(ctx, s, true, nil)
+	return err
 }
 
 // NoveVezeDionice su objekti i vodomjeri koje spremanje dionice tek veže na
@@ -232,21 +233,22 @@ type VodomjerUzDionice struct {
 
 // SaveSectionUzProvjeru sprema dionicu kao SaveSection, a prije upisa
 // pozove provjeri s novim vezama na objekte i vodomjere; kad ona vrati
-// grešku, ništa se ne upisuje
-func (r *SectionRepository) SaveSectionUzProvjeru(ctx context.Context, s *models.Section, provjeri func(NoveVezeDionice) error) error {
+// grešku, ništa se ne upisuje. Kad je smijeNoveVode false, nove vode iz
+// opisa poddionica ne upisuju se u registar nego se vraćaju njihovi nazivi.
+func (r *SectionRepository) SaveSectionUzProvjeru(ctx context.Context, s *models.Section, smijeNoveVode bool, provjeri func(NoveVezeDionice) error) ([]string, error) {
 	zateceno, err := getSectionTx(ctx, r.db, s.Code)
 	if err := smijeSePrepisati(zateceno.Necitljivo, err, "dionice"); err != nil {
-		return err
+		return nil, err
 	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback()
 
 	if s.SectorID == "" {
 		if err := tx.QueryRowContext(ctx, `SELECT sector_id FROM areas WHERE id = ?`, s.AreaID).Scan(&s.SectorID); err != nil {
-			return fmt.Errorf("branjeno područje %d ne postoji", s.AreaID)
+			return nil, fmt.Errorf("branjeno područje %d ne postoji", s.AreaID)
 		}
 	}
 	var dosad models.Section
@@ -254,42 +256,43 @@ func (r *SectionRepository) SaveSectionUzProvjeru(ctx context.Context, s *models
 		s.CreatedAt = cur.CreatedAt
 		dosad = cur
 	} else if err != sql.ErrNoRows {
-		return err
+		return nil, err
 	}
 	// objekti po nazivu na registar; nasip ili brana koje registar nema upisuje se u njega
 	linker, err := db.NewLinker(ctx, tx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	linker.Origin = "RUČNI_UNOS"
+	linker.BezNovihVoda = !smijeNoveVode
 	if err := linker.LinkRegistries(ctx, s); err != nil {
-		return err
+		return nil, err
 	}
 	linker.LinkNewGauges(s, &dosad)
 	if provjeri != nil {
 		nove, err := noveVezeDionice(ctx, tx, dosad, s, linker.Created)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if err := provjeri(nove); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if err := r.zabiljeziNastalo(ctx, tx, linker.Created, linker.NoveVode); err != nil {
-		return err
+		return nil, err
 	}
 	s.UpdatedAt = "" // vlastiti upis nosi sadašnje vrijeme
 	if err := db.WriteSection(ctx, tx, s); err != nil {
-		return err
+		return nil, err
 	}
 	saved, err := getSectionTx(ctx, tx, s.Code)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := zabiljeziSDjecom(ctx, tx, r.rec, EntitySections, s.Code, saved); err != nil {
-		return err
+		return nil, err
 	}
-	return tx.Commit()
+	return linker.PreskoceneVode, tx.Commit()
 }
 
 // zabiljeziNastalo zapisuje verzije objekata i voda koje je spremanje dionice

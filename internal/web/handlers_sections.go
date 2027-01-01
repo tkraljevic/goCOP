@@ -233,6 +233,18 @@ func prazanNasip(e models.PartEmbankment) bool {
 		!slices.ContainsFunc([]*float64{e.WaterFrom, e.WaterTo, e.EmbFrom, e.EmbTo, e.LengthKm}, func(km *float64) bool { return km != nil })
 }
 
+// porukaPreskocenihVoda dopunjuje poruku spremanja kad opis poddionice
+// navodi vodu koje nema u registru, a osoba je ne smije dodati
+func porukaPreskocenihVoda(osnova string, vode []string) string {
+	if len(vode) == 0 {
+		return osnova
+	}
+	if len(vode) == 1 {
+		return osnova + " Voda " + vode[0] + " nije u registru i nije dodana, jer nove vode upisuje globalni administrator."
+	}
+	return osnova + " Vode " + strings.Join(vode, ", ") + " nisu u registru i nisu dodane, jer nove vode upisuje globalni administrator."
+}
+
 // HandleCreateSection kreira novu dionicu
 func (h *SectionsHandler) HandleCreateSection(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
@@ -249,7 +261,8 @@ func (h *SectionsHandler) HandleCreateSection(w http.ResponseWriter, r *http.Req
 		redirectWith(w, r, "/sections/new?area="+strconv.Itoa(sec.AreaID), "error", err.Error())
 		return
 	}
-	if err := h.sectionService.SaveSection(r.Context(), perms, sec, true); err != nil {
+	preskocene, err := h.sectionService.SaveSection(r.Context(), perms, sec, true)
+	if err != nil {
 		redirectWith(w, r, "/sections/new?area="+strconv.Itoa(sec.AreaID), "error", err.Error())
 		return
 	}
@@ -259,10 +272,10 @@ func (h *SectionsHandler) HandleCreateSection(w http.ResponseWriter, r *http.Req
 	// područja dalje nego što treba.
 	if r.FormValue("dalje") != "" {
 		redirectWith(w, r, "/sections/new?area="+strconv.Itoa(sec.AreaID), "success",
-			"Dionica "+sec.Code+" je upisana. Na redu je sljedeća.")
+			porukaPreskocenihVoda("Dionica "+sec.Code+" je upisana. Na redu je sljedeća.", preskocene))
 		return
 	}
-	redirectWith(w, r, "/sections/"+sec.Code, "success", "Dionica "+sec.Code+" je upisana.")
+	redirectWith(w, r, "/sections/"+sec.Code, "success", porukaPreskocenihVoda("Dionica "+sec.Code+" je upisana.", preskocene))
 }
 
 // HandleUpdateSection ažurira postojeću dionicu
@@ -281,9 +294,10 @@ func (h *SectionsHandler) HandleUpdateSection(w http.ResponseWriter, r *http.Req
 		redirectWith(w, r, "/sections/"+sec.Code+"/edit", "error", err.Error())
 		return
 	}
-	if err := h.sectionService.SaveSection(r.Context(), perms, sec, false); err != nil {
+	preskocene, err := h.sectionService.SaveSection(r.Context(), perms, sec, false)
+	if err != nil {
 		redirectWith(w, r, "/sections/"+sec.Code+"/edit", "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/sections/"+sec.Code, "success", "Izmjene su spremljene.")
+	redirectWith(w, r, "/sections/"+sec.Code, "success", porukaPreskocenihVoda("Izmjene su spremljene.", preskocene))
 }

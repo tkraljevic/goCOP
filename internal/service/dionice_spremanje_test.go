@@ -106,7 +106,7 @@ func TestNovaDionicaUlaz(t *testing.T) {
 		{"nova voda bez globalnog", dionicaS("F.41.1", 41, models.SectionPart{Description: "x", Objects: []models.PartObject{{Name: "ušće potoka Probni",
 			NewRecord: &models.NewRegistryRecord{Registry: models.RegistryWatercourse, Kind: "potok", Name: "Probni"}}}}), "globalni administrator"},
 	} {
-		err := o.svc.SaveSection(ctx, upravaSektoraF, s.sec, true)
+		_, err := o.svc.SaveSection(ctx, upravaSektoraF, s.sec, true)
 		if err == nil || !strings.Contains(err.Error(), s.greska) {
 			t.Errorf("%s: očekivano „%s”, dobiveno %v", s.ime, s.greska, err)
 		}
@@ -126,7 +126,7 @@ func TestNovaDionicaUpis(t *testing.T) {
 	sec := dionicaS(" f.41.1 ", 41,
 		models.SectionPart{Description: "rijeka Primjerica", KmFrom: &od, KmTo: &do, Bank: "LD", Seq: 7},
 		models.SectionPart{Description: "kanal Probni", Seq: 7})
-	if err := o.svc.SaveSection(ctx, upravaSektoraF, sec, true); err != nil {
+	if _, err := o.svc.SaveSection(ctx, upravaSektoraF, sec, true); err != nil {
 		t.Fatal(err)
 	}
 	// šifra velikim slovima i bez razmaka, sektor iz šifre, poddionice
@@ -147,11 +147,11 @@ func TestNovaDionicaUpis(t *testing.T) {
 		t.Errorf("verzija u knjizi: %d %v", verzija, err)
 	}
 	// ista šifra drugi put ne
-	if err := o.svc.SaveSection(ctx, upravaSektoraF, dionicaS("F.41.1", 41), true); err == nil || !strings.Contains(err.Error(), "već postoji") {
+	if _, err := o.svc.SaveSection(ctx, upravaSektoraF, dionicaS("F.41.1", 41), true); err == nil || !strings.Contains(err.Error(), "već postoji") {
 		t.Errorf("dvostruka šifra: %v", err)
 	}
 	// područje kojeg nema
-	if err := o.svc.SaveSection(ctx, globalni, &models.Section{Code: "F.49.1", AreaID: 49, SectorID: "", Parts: []models.SectionPart{{Description: "x"}}}, true); err == nil {
+	if _, err := o.svc.SaveSection(ctx, globalni, &models.Section{Code: "F.49.1", AreaID: 49, SectorID: "", Parts: []models.SectionPart{{Description: "x"}}}, true); err == nil {
 		t.Error("dionica nepostojećeg područja")
 	}
 }
@@ -172,7 +172,7 @@ func TestPravoNaNovuDionicu(t *testing.T) {
 		{"bez ovlasti", nil, dionicaS("F.41.4", 41), false},
 		{"globalni administrator", globalni, dionicaS("E.43.1", 43), true},
 	} {
-		err := o.svc.SaveSection(ctx, s.perms, s.sec, true)
+		_, err := o.svc.SaveSection(ctx, s.perms, s.sec, true)
 		if s.smije && err != nil {
 			t.Errorf("%s: %v", s.ime, err)
 		}
@@ -203,7 +203,7 @@ func TestSifraDioniceProvjeravaPodrucje(t *testing.T) {
 		{"zadani sektor nije sektor područja", globalni, dionicaS("E.41.9", 41), "E", "pripada sektoru F"},
 	} {
 		s.sec.SectorID = s.sektor
-		err := o.svc.SaveSection(ctx, s.perms, s.sec, true)
+		_, err := o.svc.SaveSection(ctx, s.perms, s.sec, true)
 		if err == nil || !strings.Contains(err.Error(), s.greska) {
 			t.Errorf("%s: očekivano „%s”, dobiveno %v", s.ime, s.greska, err)
 		}
@@ -214,7 +214,7 @@ func TestSifraDioniceProvjeravaPodrucje(t *testing.T) {
 	// zadani sektor koji se slaže sa šifrom i područjem prolazi, i malim slovom
 	sec := dionicaS("E.43.1", 43)
 	sec.SectorID = " e "
-	if err := o.svc.SaveSection(ctx, globalni, sec, true); err != nil || sec.SectorID != "E" {
+	if _, err := o.svc.SaveSection(ctx, globalni, sec, true); err != nil || sec.SectorID != "E" {
 		t.Errorf("zadani sektor: %q %v", sec.SectorID, err)
 	}
 	if d, _ := o.svc.GetSectionWithDetails("E.43.1"); d == nil || d.SectorID != "E" || d.AreaID != 43 {
@@ -225,12 +225,12 @@ func TestSifraDioniceProvjeravaPodrucje(t *testing.T) {
 func TestIzmjenaDionice(t *testing.T) {
 	o := novaOkolinaDionica(t)
 	ctx := context.Background()
-	if err := o.svc.SaveSection(ctx, globalni, dionicaS("F.41.1", 41), true); err != nil {
+	if _, err := o.svc.SaveSection(ctx, globalni, dionicaS("F.41.1", 41), true); err != nil {
 		t.Fatal(err)
 	}
 	o.zadnjiDogadjaj(t)
 	// uprava drugog područja ne uređuje
-	if err := o.svc.SaveSection(ctx, vodiPodr42, dionicaS("F.41.1", 41), false); !errors.Is(err, ErrUnauthorized) {
+	if _, err := o.svc.SaveSection(ctx, vodiPodr42, dionicaS("F.41.1", 41), false); !errors.Is(err, ErrUnauthorized) {
 		t.Errorf("tuđe područje: %v", err)
 	}
 	// rukovoditelj dionice uređuje svoju, ali je ne premješta u drugo
@@ -242,7 +242,7 @@ func TestIzmjenaDionice(t *testing.T) {
 	}{{"drugo područje", 42, ""}, {"drugi sektor", 41, "E"}, {"oboje", 42, "E"}} {
 		premjestaj := dionicaS("F.41.1", s.podrucje, models.SectionPart{Description: "premještena"})
 		premjestaj.SectorID = s.sektor
-		if err := o.svc.SaveSection(ctx, dionicar411, premjestaj, false); err == nil || !strings.Contains(err.Error(), "ne premješta") {
+		if _, err := o.svc.SaveSection(ctx, dionicar411, premjestaj, false); err == nil || !strings.Contains(err.Error(), "ne premješta") {
 			t.Errorf("%s: %v", s.ime, err)
 		}
 	}
@@ -251,14 +251,14 @@ func TestIzmjenaDionice(t *testing.T) {
 	}
 	// izmjena koja ne dira područje i sektor (obrazac ne šalje sektor) prolazi
 	izmjena := dionicaS("F.41.1", 41, models.SectionPart{Description: "rijeka Primjerica, nova stacionaža"})
-	if err := o.svc.SaveSection(ctx, dionicar411, izmjena, false); err != nil {
+	if _, err := o.svc.SaveSection(ctx, dionicar411, izmjena, false); err != nil {
 		t.Fatal(err)
 	}
 	if izmjena.AreaID != 41 || izmjena.SectorID != "F" {
 		t.Errorf("izmjena: %d %s", izmjena.AreaID, izmjena.SectorID)
 	}
 	izmjena.SectorID = "f"
-	if err := o.svc.SaveSection(ctx, dionicar411, izmjena, false); err != nil {
+	if _, err := o.svc.SaveSection(ctx, dionicar411, izmjena, false); err != nil {
 		t.Errorf("isti sektor malim slovom: %v", err)
 	}
 	d, _ := o.svc.GetSectionWithDetails("F.41.1")
@@ -269,11 +269,11 @@ func TestIzmjenaDionice(t *testing.T) {
 		t.Errorf("događaj: %q", e)
 	}
 	// izmjena nepostojeće
-	if err := o.svc.SaveSection(ctx, globalni, dionicaS("F.41.8", 41), false); !errors.Is(err, ErrSectionNotFound) {
+	if _, err := o.svc.SaveSection(ctx, globalni, dionicaS("F.41.8", 41), false); !errors.Is(err, ErrSectionNotFound) {
 		t.Errorf("izmjena nepostojeće: %v", err)
 	}
 	// izmjena s neispravnom poddionicom ne mijenja ništa
-	if err := o.svc.SaveSection(ctx, globalni, dionicaS("F.41.1", 41, models.SectionPart{Bank: "X", Description: "x"}), false); err == nil {
+	if _, err := o.svc.SaveSection(ctx, globalni, dionicaS("F.41.1", 41, models.SectionPart{Bank: "X", Description: "x"}), false); err == nil {
 		t.Error("neispravna izmjena")
 	}
 	if d, _ := o.svc.GetSectionWithDetails("F.41.1"); d.Parts[0].Description != "rijeka Primjerica, nova stacionaža" {
@@ -370,7 +370,7 @@ func TestSljedecaSifraDionice(t *testing.T) {
 		t.Errorf("prazno područje: %s", got)
 	}
 	for _, d := range []*models.Section{dionicaS("F.41.1", 41), dionicaS("F.41.4", 41), dionicaS("F.42.9", 42)} {
-		if err := o.svc.SaveSection(ctx, globalni, d, true); err != nil {
+		if _, err := o.svc.SaveSection(ctx, globalni, d, true); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -389,7 +389,7 @@ func TestSljedecaSifraDionice(t *testing.T) {
 	if got, err := o.svc.SljedecaSifra("F", 41); err == nil || got != "" {
 		t.Errorf("bez dionica: %q %v", got, err)
 	}
-	if err := o.svc.SaveSection(ctx, globalni, dionicaS("F.41.6", 41), true); err == nil {
+	if _, err := o.svc.SaveSection(ctx, globalni, dionicaS("F.41.6", 41), true); err == nil {
 		t.Error("spremanje bez tablice dionica")
 	}
 }

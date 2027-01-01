@@ -275,7 +275,7 @@ func TestDionicaSNejasnomStacionazomObjekta(t *testing.T) {
 		t.Fatal(err)
 	}
 	sec.Parts[0].Objects[0].StationingText = "rkm 12.500"
-	if err := o.h.sectionService.SaveSection(t.Context(), o.peroOvl, sec, false); err != nil {
+	if _, err := o.h.sectionService.SaveSection(t.Context(), o.peroOvl, sec, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, zapis := range []string{"rkm 12.500", "12.500", "nkm 12.500"} { // obrazac zapisu bez vrste vrstu dopiše

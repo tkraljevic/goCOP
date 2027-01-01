@@ -69,62 +69,84 @@ func (s *SectionService) CanCreateSectionInArea(perms *models.UserPermissions, s
 	return perms.MijenjaRegistar(sectorID, areaID)
 }
 
+// smijeNovuVodu javlja smije li osoba dodati novu vodu u zajednički registar
+// voda (jednako za vodu iz retka objekta i vodu iz opisa poddionice)
+func smijeNovuVodu(perms *models.UserPermissions) bool {
+	return perms != nil && perms.IsGlobalAdmin
+}
+
+// provjeriNoveVodeURedcima odbija upis nove vode iz retka objekta kad osoba
+// ne smije mijenjati registar voda
+func provjeriNoveVodeURedcima(sec *models.Section, smijeVodu bool) error {
+	if smijeVodu {
+		return nil
+	}
+	for _, p := range sec.Parts {
+		for _, o := range p.Objects {
+			if o.NewRecord != nil && o.NewRecord.Registry == models.RegistryWatercourse {
+				return fmt.Errorf("novu vodu u registar upisuje globalni administrator — %q", o.NewRecord.Name)
+			}
+		}
+	}
+	return nil
+}
+
 // SaveSection upisuje novu ili izmijenjenu dionicu s poddionicama. Nova
 // traži pravo pisanja u području, postojeća pravo uređivanja te dionice.
-func (s *SectionService) SaveSection(ctx context.Context, perms *models.UserPermissions, sec *models.Section, isNew bool) error {
+// Vraća nazive voda iz opisa poddionica koje nisu dodane jer osoba ne smije
+// mijenjati registar voda.
+func (s *SectionService) SaveSection(ctx context.Context, perms *models.UserPermissions, sec *models.Section, isNew bool) ([]string, error) {
 	if sec == nil {
-		return ErrInvalidSection
+		return nil, ErrInvalidSection
 	}
 	sec.Code = strings.ToUpper(strings.TrimSpace(sec.Code))
 	if sec.Code == "" || sec.AreaID <= 0 {
-		return ErrInvalidSection
+		return nil, ErrInvalidSection
 	}
 	if !reSectionCode.MatchString(sec.Code) {
-		return fmt.Errorf("šifra dionice ima oblik SEKTOR.PODRUČJE.BROJ, npr. B.15.5")
+		return nil, fmt.Errorf("šifra dionice ima oblik SEKTOR.PODRUČJE.BROJ, npr. B.15.5")
 	}
 	existing, err := s.sectionRepo.GetSectionByCode(sec.Code)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if isNew {
 		if existing != nil {
-			return fmt.Errorf("dionica sa šifrom '%s' već postoji", sec.Code)
+			return nil, fmt.Errorf("dionica sa šifrom '%s' već postoji", sec.Code)
 		}
 		if err := s.sifraUPodrucju(ctx, sec); err != nil {
-			return err
+			return nil, err
 		}
 		if !s.CanCreateSectionInArea(perms, sec.SectorID, sec.AreaID) {
-			return ErrUnauthorized
+			return nil, ErrUnauthorized
 		}
 	} else if err := s.provjeriIzmjenu(perms, sec, existing); err != nil {
-		return err
+		return nil, err
 	}
 	if err := validateParts(sec); err != nil {
-		return err
+		return nil, err
 	}
 	// Registar voda zajednički je svim dionicama i mijenja ga globalni
 	// administrator (WatercourseService); novi objekt smije upisati tko smije
 	// urediti dionicu, kao i novi nasip.
-	for _, p := range sec.Parts {
-		for _, o := range p.Objects {
-			if o.NewRecord != nil && o.NewRecord.Registry == models.RegistryWatercourse && (perms == nil || !perms.IsGlobalAdmin) {
-				return fmt.Errorf("novu vodu u registar upisuje globalni administrator — %q", o.NewRecord.Name)
-			}
-		}
+	smijeVodu := smijeNovuVodu(perms)
+	if err := provjeriNoveVodeURedcima(sec, smijeVodu); err != nil {
+		return nil, err
 	}
 	// nova veza na objekt ili vodomjer drugog područja dala bi pisanje po
 	// njemu (objekt, očitanja, akti vodomjera); provjerava se nakon
 	// povezivanja s registrima, jer se vodomjer veže i po nazivu
 	provjeri := func(nove repository.NoveVezeDionice) error { return provjeriNoveVeze(perms, sec, nove) }
-	if err := s.sectionRepo.SaveSectionUzProvjeru(ctx, sec, provjeri); err != nil {
-		return err
+	preskocene, err := s.sectionRepo.SaveSectionUzProvjeru(ctx, sec, smijeVodu, provjeri)
+	if err != nil {
+		return nil, err
 	}
 	if isNew {
 		s.sse.Broadcast("section_created", fmt.Sprintf("Dodana nova dionica: %s", sec.Code), sec.Code)
 	} else {
 		s.sse.Broadcast("section_updated", fmt.Sprintf("Ažurirana dionica: %s", sec.Code), sec.Code)
 	}
-	return nil
+	return preskocene, nil
 }
 
 // sifraUPodrucju provjerava da šifra nove dionice nosi njezin sektor i

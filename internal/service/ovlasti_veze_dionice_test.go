@@ -51,7 +51,7 @@ func TestDionicaNeVezeTudjiObjektNiVodomjer(t *testing.T) {
 		t.Fatal(err)
 	}
 	d17.Parts = []models.SectionPart{{Seq: 1, Description: "poddionica 17", StationIDs: []string{letva17.ID.String()}}}
-	if err := sekcije.SaveSection(ctx, o.admin, d17, false); err != nil {
+	if _, err := sekcije.SaveSection(ctx, o.admin, d17, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -75,7 +75,8 @@ func TestDionicaNeVezeTudjiObjektNiVodomjer(t *testing.T) {
 			dio.Description = "poddionica 16"
 		}
 		sec.Parts = []models.SectionPart{dio}
-		return sekcije.SaveSection(ctx, p, sec, false)
+		_, err = sekcije.SaveSection(ctx, p, sec, false)
+		return err
 	}
 	objekt := func(st *models.Structure) models.SectionPart {
 		return models.SectionPart{Objects: []models.PartObject{{StructureID: st.ID.String(), Name: st.Name}}}
