@@ -725,20 +725,20 @@ func (r *JournalRepository) GetEntry(ctx context.Context, id string) (*models.Jo
 // ErrUpisNijePronaden javlja da upisa koji se mijenja nema u bazi
 var ErrUpisNijePronaden = errors.New("upis nije pronađen")
 
-// IzmijeniUpis u jednoj transakciji pročita upis id (i njegov list, kad ga
-// ima) kakvi su sad u bazi, preda ih izmjeni i spremi upis s verzijom u
-// knjizi. Kad izmjena vrati grešku, ništa se ne sprema: provjera potvrde
-// lista i spremanje idu zajedno, a istodobne izmjene različitih polja istog
-// upisa ne pregaze jedna drugu.
-func (r *JournalRepository) IzmijeniUpis(ctx context.Context, id string, izmjena func(*models.JournalEntry, *models.JournalSheet) error) error {
+// IzmijeniUpis u jednoj transakciji pročita upis id, njegov dnevnik i
+// (kad ga ima) njegov list kakvi su sad u bazi, preda ih izmjeni i spremi
+// upis s verzijom u knjizi. Kad izmjena vrati grešku, ništa se ne sprema:
+// provjere ovjere dnevnika i potvrde lista idu zajedno sa spremanjem, a
+// istodobne izmjene različitih polja istog upisa ne pregaze jedna drugu.
+func (r *JournalRepository) IzmijeniUpis(ctx context.Context, id string, izmjena func(*models.JournalEntry, *models.JournalSheet, *models.Journal) error) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	e, sh, err := upisIListUTx(ctx, tx, id)
+	e, sh, j, err := upisOkolinaUTx(ctx, tx, id)
 	if err == nil {
-		err = izmjena(e, sh)
+		err = izmjena(e, sh, j)
 	}
 	if err == nil {
 		e.UpdatedAt = time.Now().UTC()
@@ -750,18 +750,31 @@ func (r *JournalRepository) IzmijeniUpis(ctx context.Context, id string, izmjena
 	return tx.Commit()
 }
 
-// upisIListUTx čita upis id i, kad upis pripada listu, njegov list u
+// upisOkolinaUTx čita upis id, njegov dnevnik i (kad ga ima) njegov list u
 // transakciji tx
-func upisIListUTx(ctx context.Context, tx *sql.Tx, id string) (*models.JournalEntry, *models.JournalSheet, error) {
+func upisOkolinaUTx(ctx context.Context, tx *sql.Tx, id string) (*models.JournalEntry, *models.JournalSheet, *models.Journal, error) {
 	e, err := upisUTx(ctx, tx, id)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	j, err := dnevnikUTx(ctx, tx, e.JournalID)
 	if err != nil || e.SheetID == "" {
-		return e, nil, err
+		return e, nil, j, err
 	}
 	sh, err := listUTx(ctx, tx, e.SheetID)
 	if errors.Is(err, ErrListNijePronaden) {
-		return e, nil, nil
+		return e, nil, j, nil
 	}
-	return e, sh, err
+	return e, sh, j, err
+}
+
+// dnevnikUTx čita dnevnik id unutar transakcije tx; nil bez greške kad ga nema
+func dnevnikUTx(ctx context.Context, tx *sql.Tx, id string) (*models.Journal, error) {
+	j, err := scanJournal(tx.QueryRowContext(ctx, `SELECT `+journalColumns+` FROM journals WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return &j, err
 }
 
 // upisUTx čita upis id unutar transakcije tx

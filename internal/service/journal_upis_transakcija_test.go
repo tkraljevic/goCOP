@@ -302,4 +302,62 @@ func TestIzmjeneUpisaUTransakciji(t *testing.T) {
 			t.Errorf("valjan IspraviPrijepis: %v", err)
 		}
 	})
+
+	t.Run("izmjene odbijene kad se dnevnik ovjeri između otvaranja i spremanja", func(t *testing.T) {
+		o := novaOkolinaIzvjesca(t)
+		s := NewJournalService(o.dnevnici, nil, nil)
+		j := &models.Journal{Kind: models.JournalKindDefense, CentarSektor: "P", Title: "Prijepis COP", Year: 2026, Reconstruction: true}
+		if err := o.dnevnici.SaveJournal(ctx, j); err != nil {
+			t.Fatal(err)
+		}
+		zapis := &models.JournalEntry{JournalID: j.ID, Date: dan, Kind: models.EntryKindNote, Text: "Izvorni zapis", UserID: admin.ID.String(), UserName: admin.FullName}
+		nalog := &models.JournalEntry{JournalID: j.ID, Date: dan, Kind: models.EntryKindTask, Side: models.EntrySideContractor,
+			Text: "Izvorni nalog", Status: models.TaskOpen, DavateljID: davatelj.ID.String(), Davatelj: davatelj.FullName, UserID: admin.ID.String(), UserName: admin.FullName}
+		for _, e := range []*models.JournalEntry{zapis, nalog} {
+			if err := o.dnevnici.SaveEntry(ctx, e); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		// dnevnik je otvoren kao neovjeren (j.ZakljucenoAt == nil), a druga
+		// transakcija ga u međuvremenu ovjeri prije nego što spremanje prođe
+		tx, err := o.baza.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		sad := time.Now().UTC()
+		if _, err := tx.ExecContext(ctx, `UPDATE journals SET zakljucio_id = ?, zakljucio = 'Vinko Vodić', zakljuceno_at = ? WHERE id = ?`, admin.ID.String(), sad, j.ID); err != nil {
+			t.Fatal(err)
+		}
+
+		gotovo := make(chan error, 1)
+		go func() {
+			gotovo <- s.IspraviPrijepis(ctx, admin, perms, opseg, j, zapis.ID, models.JournalEntry{Kind: models.EntryKindNote, Text: "Promijenjen nakon ovjere"})
+		}()
+		time.Sleep(80 * time.Millisecond)
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		if err := cekaj(t, gotovo); err == nil || !strings.Contains(err.Error(), "ovjereni dnevnik više se ne mijenja") {
+			t.Fatalf("IspraviPrijepis na u međuvremenu ovjerenom dnevniku: %v", err)
+		}
+		if err := s.VoidEntry(ctx, admin, perms, opseg, j, zapis.ID, "kasni storno"); err == nil || !strings.Contains(err.Error(), "ovjereni dnevnik više se ne mijenja") {
+			t.Fatalf("VoidEntry na u međuvremenu ovjerenom dnevniku: %v", err)
+		}
+		if err := s.SetTaskStatus(ctx, admin, perms, opseg, j, nalog.ID, models.TaskDone); err == nil || !strings.Contains(err.Error(), "ovjereni dnevnik više se ne mijenja") {
+			t.Fatalf("SetTaskStatus na u međuvremenu ovjerenom dnevniku: %v", err)
+		}
+		if err := s.OdgovoriNaNalog(ctx, davatelj, j, nalog.ID, models.OdgovorPotvrden, ""); err == nil || !strings.Contains(err.Error(), "ovjereni dnevnik više se ne mijenja") {
+			t.Fatalf("OdgovoriNaNalog na u međuvremenu ovjerenom dnevniku: %v", err)
+		}
+		gotZapis, err := o.dnevnici.GetEntry(ctx, zapis.ID)
+		if err != nil || gotZapis == nil || gotZapis.Text != "Izvorni zapis" || gotZapis.Voided {
+			t.Fatalf("zapis je promijenjen nakon ovjere dnevnika: %+v %v", gotZapis, err)
+		}
+		gotNalog, err := o.dnevnici.GetEntry(ctx, nalog.ID)
+		if err != nil || gotNalog == nil || gotNalog.Status != models.TaskOpen || gotNalog.Odgovor != "" {
+			t.Fatalf("nalog je promijenjen nakon ovjere dnevnika: %+v %v", gotNalog, err)
+		}
+	})
 }

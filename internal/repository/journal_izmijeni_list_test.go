@@ -124,9 +124,9 @@ func TestIzmjenaListaIUpisUzKvarBaze(t *testing.T) {
 	}
 }
 
-// IzmijeniUpis čita najnoviji upis (i list, kad ga ima) u istoj transakciji
-// u kojoj sprema promjenu s verzijom u knjizi; kad izmjena odbije ili upis
-// ne postoji, ništa se ne sprema.
+// IzmijeniUpis čita najnoviji upis, njegov dnevnik i list (kad ga ima) u istoj
+// transakciji u kojoj sprema promjenu s verzijom u knjizi; kad izmjena odbije
+// ili upis ne postoji, ništa se ne sprema.
 func TestIzmijeniUpis(t *testing.T) {
 	p := noviDnevniciProbe(t)
 	ctx := context.Background()
@@ -140,22 +140,25 @@ func TestIzmijeniUpis(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// izmjena s listom vidi svježi upis i njegov list te sprema verziju
+	// izmjena s listom vidi svježi upis, njegov dnevnik i list te sprema verziju
 	if _, err := p.baza.Exec(`UPDATE journal_entries SET odgovor = 'POTVRDIO' WHERE id = ?`, naListu.ID); err != nil {
 		t.Fatal(err)
 	}
-	var vidioList string
-	if err := p.repo.IzmijeniUpis(ctx, naListu.ID, func(e *models.JournalEntry, sh *models.JournalSheet) error {
+	var vidioList, vidioDnevnik string
+	if err := p.repo.IzmijeniUpis(ctx, naListu.ID, func(e *models.JournalEntry, sh *models.JournalSheet, j *models.Journal) error {
 		if sh != nil {
 			vidioList = sh.ID
+		}
+		if j != nil {
+			vidioDnevnik = j.ID
 		}
 		e.Status = models.TaskDone
 		return nil
 	}); err != nil {
 		t.Fatalf("IzmijeniUpis s listom: %v", err)
 	}
-	if vidioList != p.list1.ID {
-		t.Errorf("list u transakciji: %q, želi %q", vidioList, p.list1.ID)
+	if vidioList != p.list1.ID || vidioDnevnik != p.odrzavanje.ID {
+		t.Errorf("list/dnevnik u transakciji: %q / %q, želi %q / %q", vidioList, vidioDnevnik, p.list1.ID, p.odrzavanje.ID)
 	}
 	got, err := p.repo.GetEntry(ctx, naListu.ID)
 	if err != nil || got == nil || got.Status != models.TaskDone || got.Odgovor != "POTVRDIO" {
@@ -166,20 +169,28 @@ func TestIzmijeniUpis(t *testing.T) {
 		t.Fatalf("verzija upisa u knjizi: %v %v", v, err)
 	}
 
-	// upis bez lista predaje nil list
-	if err := p.repo.IzmijeniUpis(ctx, bezLista.ID, func(e *models.JournalEntry, sh *models.JournalSheet) error {
+	// upis bez lista predaje nil list i svježi dnevnik (uključujući ovjeru)
+	if _, err := p.baza.Exec(`UPDATE journals SET zakljucio = 'Vinko Vodić', zakljuceno_at = '2026-10-06T12:00:00Z' WHERE id = ?`, p.obrana.ID); err != nil {
+		t.Fatal(err)
+	}
+	var vidioOvjeru bool
+	if err := p.repo.IzmijeniUpis(ctx, bezLista.ID, func(e *models.JournalEntry, sh *models.JournalSheet, j *models.Journal) error {
 		if sh != nil {
 			t.Errorf("upis bez lista dobio je list: %+v", sh)
 		}
+		vidioOvjeru = j != nil && j.Ovjeren()
 		e.Text = "Dopunjen zapis"
 		return nil
 	}); err != nil {
 		t.Fatalf("IzmijeniUpis bez lista: %v", err)
 	}
+	if !vidioOvjeru {
+		t.Error("IzmijeniUpis nije pročitao svježu ovjeru dnevnika u transakciji")
+	}
 
 	// odbijena izmjena ne sprema ništa; nepostojeći upis vraća ErrUpisNijePronaden
 	odbij := errors.New("odbijeno")
-	if err := p.repo.IzmijeniUpis(ctx, bezLista.ID, func(e *models.JournalEntry, _ *models.JournalSheet) error {
+	if err := p.repo.IzmijeniUpis(ctx, bezLista.ID, func(e *models.JournalEntry, _ *models.JournalSheet, _ *models.Journal) error {
 		e.Text = "Ne smije ostati"
 		return odbij
 	}); !errors.Is(err, odbij) {
@@ -188,7 +199,7 @@ func TestIzmijeniUpis(t *testing.T) {
 	if e, err := p.repo.GetEntry(ctx, bezLista.ID); err != nil || e == nil || e.Text != "Dopunjen zapis" {
 		t.Errorf("odbijena izmjena je spremljena: %+v %v", e, err)
 	}
-	if err := p.repo.IzmijeniUpis(ctx, "nepostojeci", func(*models.JournalEntry, *models.JournalSheet) error { return nil }); !errors.Is(err, ErrUpisNijePronaden) {
+	if err := p.repo.IzmijeniUpis(ctx, "nepostojeci", func(*models.JournalEntry, *models.JournalSheet, *models.Journal) error { return nil }); !errors.Is(err, ErrUpisNijePronaden) {
 		t.Errorf("nepostojeći upis: %v, želi ErrUpisNijePronaden", err)
 	}
 
@@ -196,7 +207,7 @@ func TestIzmijeniUpis(t *testing.T) {
 	if _, err := p.baza.Exec(`UPDATE journal_entries SET sheet_id = 'nestali-list' WHERE id = ?`, naListu.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.repo.IzmijeniUpis(ctx, naListu.ID, func(_ *models.JournalEntry, sh *models.JournalSheet) error {
+	if err := p.repo.IzmijeniUpis(ctx, naListu.ID, func(_ *models.JournalEntry, sh *models.JournalSheet, _ *models.Journal) error {
 		if sh != nil {
 			t.Errorf("nestali list vratio je %+v", sh)
 		}
@@ -205,11 +216,21 @@ func TestIzmijeniUpis(t *testing.T) {
 		t.Errorf("IzmijeniUpis s nestalim listom: %v", err)
 	}
 
+	// dnevnikUTx za nepostojeći dnevnik vraća nil bez greške
+	tx, err := p.baza.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j, err := dnevnikUTx(ctx, tx, "nepostojeci-dnevnik"); err != nil || j != nil {
+		t.Errorf("dnevnikUTx nepostojeći: %+v %v", j, err)
+	}
+	_ = tx.Rollback()
+
 	// kvar baze pri zatvorenoj bazi vraća grešku
 	if err := p.baza.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.repo.IzmijeniUpis(ctx, bezLista.ID, func(*models.JournalEntry, *models.JournalSheet) error { return nil }); err == nil {
+	if err := p.repo.IzmijeniUpis(ctx, bezLista.ID, func(*models.JournalEntry, *models.JournalSheet, *models.Journal) error { return nil }); err == nil {
 		t.Error("IzmijeniUpis na zatvorenoj bazi prošao")
 	}
 }

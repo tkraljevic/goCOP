@@ -127,8 +127,8 @@ func (s *JournalService) OdgovoriNaNalog(ctx context.Context, u *models.User, j 
 		return err
 	}
 	napomena = strings.TrimSpace(napomena)
-	return poNestalomUpisu(s.repo.IzmijeniUpis(ctx, id, func(e *models.JournalEntry, _ *models.JournalSheet) error {
-		if err := upisUDnevniku(j, e); err != nil {
+	return poNestalomUpisu(s.repo.IzmijeniUpis(ctx, id, func(e *models.JournalEntry, _ *models.JournalSheet, svjezi *models.Journal) error {
+		if err := upisUDnevniku(j, svjezi, e); err != nil {
 			return err
 		}
 		if err := provjeriOdgovor(u, e, odgovor, napomena); err != nil {

@@ -1117,13 +1117,13 @@ func nijePotvrden(sh *models.JournalSheet) error {
 	return nil
 }
 
-// upisUDnevniku provjerava da upis pripada dnevniku j: prava se računaju
-// za dnevnik iz adrese, pa upis iz drugog dnevnika nije pronađen
-func upisUDnevniku(j *models.Journal, e *models.JournalEntry) error {
+// upisUDnevniku provjerava da upis pripada dnevniku j i da taj dnevnik u
+// bazi (svjezi) nije u međuvremenu ovjeren
+func upisUDnevniku(j, svjezi *models.Journal, e *models.JournalEntry) error {
 	if j == nil || e.JournalID != j.ID {
 		return errors.New("upis nije pronađen u ovom dnevniku")
 	}
-	return nil
+	return neOvjeren(svjezi)
 }
 
 // poNestalomUpisu pretvara ErrUpisNijePronaden u poruku za korisnika
@@ -1177,15 +1177,15 @@ func (s *JournalService) VoidEntry(ctx context.Context, u *models.User, perms *m
 	if err := neOvjeren(j); err != nil {
 		return err
 	}
-	return poNestalomUpisu(s.repo.IzmijeniUpis(ctx, id, func(e *models.JournalEntry, sh *models.JournalSheet) error {
-		return s.ponistiUpisUTx(u, perms, o, j, e, sh, reason)
+	return poNestalomUpisu(s.repo.IzmijeniUpis(ctx, id, func(e *models.JournalEntry, sh *models.JournalSheet, svjezi *models.Journal) error {
+		return s.ponistiUpisUTx(u, perms, o, j, svjezi, e, sh, reason)
 	}))
 }
 
-// ponistiUpisUTx provjerava pripadnost dnevniku, pravo, potvrdu lista i
-// razlog te poništava upis e u transakciji spremanja
-func (s *JournalService) ponistiUpisUTx(u *models.User, perms *models.UserPermissions, o models.Opseg, j *models.Journal, e *models.JournalEntry, sh *models.JournalSheet, reason string) error {
-	if err := upisUDnevniku(j, e); err != nil {
+// ponistiUpisUTx provjerava pripadnost dnevniku, ovjeru dnevnika, pravo,
+// potvrdu lista i razlog te poništava upis e u transakciji spremanja
+func (s *JournalService) ponistiUpisUTx(u *models.User, perms *models.UserPermissions, o models.Opseg, j, svjezi *models.Journal, e *models.JournalEntry, sh *models.JournalSheet, reason string) error {
+	if err := upisUDnevniku(j, svjezi, e); err != nil {
 		return err
 	}
 	if e.Voided {
@@ -1222,15 +1222,15 @@ func (s *JournalService) SetTaskStatus(ctx context.Context, u *models.User, perm
 	if err := neOvjeren(j); err != nil {
 		return err
 	}
-	return poNestalomUpisu(s.repo.IzmijeniUpis(ctx, id, func(e *models.JournalEntry, _ *models.JournalSheet) error {
-		return s.promijeniStanjeNalogaUTx(u, perms, o, j, e, status)
+	return poNestalomUpisu(s.repo.IzmijeniUpis(ctx, id, func(e *models.JournalEntry, _ *models.JournalSheet, svjezi *models.Journal) error {
+		return s.promijeniStanjeNalogaUTx(u, perms, o, j, svjezi, e, status)
 	}))
 }
 
-// promijeniStanjeNalogaUTx provjerava nalog i ovlasti te mijenja samo
-// njegovo stanje u transakciji spremanja
-func (s *JournalService) promijeniStanjeNalogaUTx(u *models.User, perms *models.UserPermissions, o models.Opseg, j *models.Journal, e *models.JournalEntry, status string) error {
-	if err := upisUDnevniku(j, e); err != nil {
+// promijeniStanjeNalogaUTx provjerava nalog, ovjeru dnevnika i ovlasti te
+// mijenja samo njegovo stanje u transakciji spremanja
+func (s *JournalService) promijeniStanjeNalogaUTx(u *models.User, perms *models.UserPermissions, o models.Opseg, j, svjezi *models.Journal, e *models.JournalEntry, status string) error {
+	if err := upisUDnevniku(j, svjezi, e); err != nil {
 		return err
 	}
 	if !e.IsTask() {
@@ -1716,8 +1716,8 @@ func (s *JournalService) IspraviPrijepis(ctx context.Context, u *models.User, pe
 	if err := s.smijeIspravitiPrijepis(u, perms, o, j); err != nil {
 		return err
 	}
-	return poNestalomUpisu(s.repo.IzmijeniUpis(ctx, id, func(e *models.JournalEntry, sh *models.JournalSheet) error {
-		return s.ispraviPrijepisUTx(u, perms, o, j, e, sh, ispravak)
+	return poNestalomUpisu(s.repo.IzmijeniUpis(ctx, id, func(e *models.JournalEntry, sh *models.JournalSheet, svjezi *models.Journal) error {
+		return s.ispraviPrijepisUTx(u, perms, o, j, svjezi, e, sh, ispravak)
 	}))
 }
 
@@ -1736,10 +1736,10 @@ func (s *JournalService) smijeIspravitiPrijepis(u *models.User, perms *models.Us
 	return neOvjeren(j)
 }
 
-// ispraviPrijepisUTx provjerava upis, potvrdu lista i sadržaj ispravka te
-// mijenja samo polja prijepisa u transakciji spremanja
-func (s *JournalService) ispraviPrijepisUTx(u *models.User, perms *models.UserPermissions, o models.Opseg, j *models.Journal, e *models.JournalEntry, sh *models.JournalSheet, ispravak models.JournalEntry) error {
-	if err := s.provjeriUpisPrijepisa(u, perms, o, j, e, sh); err != nil {
+// ispraviPrijepisUTx provjerava upis, ovjeru dnevnika, potvrdu lista i sadržaj
+// ispravka te mijenja samo polja prijepisa u transakciji spremanja
+func (s *JournalService) ispraviPrijepisUTx(u *models.User, perms *models.UserPermissions, o models.Opseg, j, svjezi *models.Journal, e *models.JournalEntry, sh *models.JournalSheet, ispravak models.JournalEntry) error {
+	if err := s.provjeriUpisPrijepisa(u, perms, o, j, svjezi, e, sh); err != nil {
 		return err
 	}
 	if !slices.Contains(s.AllowedKinds(u, perms, o, j), ispravak.Kind) {
@@ -1756,10 +1756,10 @@ func (s *JournalService) ispraviPrijepisUTx(u *models.User, perms *models.UserPe
 	return nil
 }
 
-// provjeriUpisPrijepisa provjerava da upis pripada dnevniku, da ga osoba
-// smije ispravljati i da njegov list nije potvrđen
-func (s *JournalService) provjeriUpisPrijepisa(u *models.User, perms *models.UserPermissions, o models.Opseg, j *models.Journal, e *models.JournalEntry, sh *models.JournalSheet) error {
-	if err := upisUDnevniku(j, e); err != nil {
+// provjeriUpisPrijepisa provjerava da upis pripada dnevniku, da dnevnik nije
+// ovjeren, da ga osoba smije ispravljati i da njegov list nije potvrđen
+func (s *JournalService) provjeriUpisPrijepisa(u *models.User, perms *models.UserPermissions, o models.Opseg, j, svjezi *models.Journal, e *models.JournalEntry, sh *models.JournalSheet) error {
+	if err := upisUDnevniku(j, svjezi, e); err != nil {
 		return err
 	}
 	if err := s.tudiZapisCOP(u, perms, o, j, e); err != nil {
