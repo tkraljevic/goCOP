@@ -368,6 +368,7 @@ func (r *UserRepository) ListUsersDomena(sectorID string, areaID int, role, sear
 		SELECT DISTINCT ` + userColumnsOf("u") + `
 		FROM users u
 		LEFT JOIN duties d ON u.id = d.user_id AND d.is_active = 1
+			AND (d.expires_at IS NULL OR d.expires_at > CURRENT_TIMESTAMP)
 		WHERE 1=1
 	`
 	var args []any
