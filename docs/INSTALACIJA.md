@@ -1461,11 +1461,11 @@ Računalu na 0.0.38-alfa zato slati .cop paket, a ne staru .db arhivu.
 Paketi arhive vodostaja nisu se promijenili.
 
 Ako nakon nadogradnje dnevnik programa javi da pod nekim imenom valjano
-članstvo imaju dva računala, razmjena ide s onim čije je članstvo prvo
-izdano. Opoziv tog imena ukida članstvo obaju računala. Zato poslije opoziva
-ponovno primiti računalo koje zadržava to ime, a drugo pod drugim imenom.
-Opoziv može napraviti računalo s ključem mreže, a ovlašteni primatelj samo
-kad je oba članstva izdao on.
+članstvo imaju dva računala, ime zadržava ono koje je primljeno ključem
+mreže, a inače ono čije je članstvo prvo izdano. Opoziv tog imena ukida
+članstvo obaju računala. Zato poslije opoziva ponovno primiti računalo koje
+zadržava to ime, a drugo pod drugim imenom. Opoziv može napraviti računalo s
+ključem mreže, a ovlašteni primatelj samo kad je oba članstva izdao on.
 
 Na računalu koje gradi arhivu ili izdaje pakete nakon nadogradnje pogledati u
 dnevniku programa retke „Stablo arhive: …” i „Mapa paketa: …”. Kad relativne

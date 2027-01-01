@@ -60,7 +60,11 @@ type vjerodajniceCvora struct {
 // za certifikat razmjene; nil dok čvor nije član
 func (s *Service) vjerodajnice() []byte {
 	ctx := context.Background()
-	m := s.myMembership(ctx)
+	p, err := s.ucitajClanstva(ctx)
+	if err != nil {
+		return nil
+	}
+	m := p.zaPokazivanje(ctx)
 	if m == nil {
 		return nil
 	}

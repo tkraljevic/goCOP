@@ -92,7 +92,7 @@ func TestKrivotvorenoClanstvoNeMijenjaKljuc(t *testing.T) {
 
 // Ovlašteni primatelj U potpiše članstvo za ime B s drugim ključem: svojim
 // (izmijenjen program) ili ključem novog računala koje je primio, a za B
-// nije znao. Za B i dalje vrijedi prvo izdano članstvo: razmjena traži
+// nije znao. Za B i dalje vrijedi članstvo ključem mreže: razmjena traži
 // B-ov ključ, vrata ne puštaju drugo računalo pod imenom B, a razmjena s
 // U-ovim ključem bilježi se U-u. Sukob ide u dnevnik jednom po ključu.
 func TestPrimateljNeZauzimaTudjeIme(t *testing.T) {
@@ -135,10 +135,9 @@ func TestPrimateljNeZauzimaTudjeIme(t *testing.T) {
 	}
 }
 
-// Vrijedi prvo izdano članstvo, a ne prvo upisano: članstvo B-a izdano je
-// prije, a ovom čvoru stiglo je poslije članstva drugog računala pod istim
-// imenom. Izdana u istoj sekundi idu redom upisa u knjigu
-// (TestPrimateljNeZauzimaTudjeIme).
+// Od dva članstva ključem mreže vrijedi prvo izdano, a ne prvo upisano:
+// članstvo B-a izdano je prije, a ovom čvoru stiglo je poslije članstva
+// drugog računala pod istim imenom.
 func TestPrvoIzdanoClanstvoImaPrednost(t *testing.T) {
 	a := rubnaMreza(t, "cop-osijek")
 	x := rubniCvor(t, "ured-vukovar")
