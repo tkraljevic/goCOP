@@ -2089,6 +2089,14 @@ func (s *AktService) Opcije(ctx context.Context) models.Opcije {
 	return o
 }
 
+// ErrOpcijeOstecene javlja da je spremljeni zapis općih opcija u bazi oštećen
+// i ne može se pročitati kao ispravan JSON
+var ErrOpcijeOstecene = errors.New("zapis općih opcija je oštećen")
+
+// ErrOpcijeNisuOstecene javlja da zamjena oštećenog zapisa nije dopuštena jer
+// je zapis opcija čitljiv ili se baza trenutačno ne da pročitati
+var ErrOpcijeNisuOstecene = errors.New("zapis općih opcija nije oštećen")
+
 // ProcitajOpcije je Opcije koje javljaju i grešku čitanja. Treba ih svatko tko
 // po opciji nešto briše: zadani rok umjesto nepročitanog obrisao bi prerano.
 // Opcije koje još nitko nije spremio nisu greška, i tada vrijedi zadano.
@@ -2096,7 +2104,9 @@ func (s *AktService) ProcitajOpcije(ctx context.Context) (models.Opcije, error) 
 	var o models.Opcije
 	v, err := s.repo.GetPostavka(ctx, repository.PostavkaOpcije)
 	if err == nil && v != "" {
-		err = json.Unmarshal([]byte(v), &o)
+		if uerr := json.Unmarshal([]byte(v), &o); uerr != nil {
+			return o, fmt.Errorf("%w: %w", ErrOpcijeOstecene, uerr)
+		}
 	}
 	return o, err
 }
@@ -2111,6 +2121,19 @@ func (s *AktService) SpremiOpcije(ctx context.Context, perms *models.UserPermiss
 		return err
 	}
 	return s.repo.SavePostavka(ctx, repository.PostavkaOpcije, string(b))
+}
+
+// ZamijeniOsteceneOpcije zamjenjuje oštećeni zapis općih opcija novim, samo
+// za globalnog administratora i samo kad je spremljeni zapis doista oštećen;
+// prethodni zapis ostaje u povijesti izmjena
+func (s *AktService) ZamijeniOsteceneOpcije(ctx context.Context, perms *models.UserPermissions, o models.Opcije) error {
+	if perms == nil || !perms.IsGlobalAdmin {
+		return ErrUnauthorized
+	}
+	if _, err := s.ProcitajOpcije(ctx); !errors.Is(err, ErrOpcijeOstecene) {
+		return ErrOpcijeNisuOstecene
+	}
+	return s.SpremiOpcije(ctx, perms, o)
 }
 
 // ErrOpcijeNeprocitane javlja se kad se zapis općih postavki u bazi ne da

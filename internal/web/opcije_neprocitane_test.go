@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/repository"
 	"gocop/internal/service"
@@ -123,5 +124,122 @@ func TestOpcijeOstecenZapisUputaIZastita(t *testing.T) {
 	}
 	if sirovo != "{osteceno" {
 		t.Errorf("oštećeni zapis je pregažen: %q", sirovo)
+	}
+}
+
+// Kad je spremljeni zapis općih opcija oštećen, globalni administrator može ga
+// zamijeniti novim uz izričitu potvrdu na stranici, a stari zapis ostaje u
+// povijesti izmjena; bez potvrde, bez ovlasti ili nad zdravim zapisom zamjena
+// se odbija, a kvar upisa baze ide u dnevnik programa
+func TestOpcijeZamjenaOstecenogZapisaUzPotvrdu(t *testing.T) {
+	o := novaOkolinaSastavljaca(t)
+	ctx := t.Context()
+	uprava := &models.UserPermissions{IsGlobalAdmin: true}
+	obicni := &models.UserPermissions{IsGlobalAdmin: false}
+	pocetne := models.Opcije{UpisTudjimOcima: true, CuvanjeSlikaDana: 365}
+	if err := o.akti.SpremiOpcije(ctx, uprava, pocetne); err != nil {
+		t.Fatal(err)
+	}
+
+	opcijeH := NewAktiHandler(func() *service.AktService { return o.akti }, o.users, nil, nil, nil, nil, nil)
+	opcijeH.SetOpcije(predlozakStranice(t, "administracija_opcije.html"))
+
+	posalji := func(perms *models.UserPermissions, v url.Values) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/administracija/opcije", strings.NewReader(v.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		return odgovor(opcijeH.HandleOpcije, req, adminIvic, perms)
+	}
+
+	// zdrav zapis: potvrda zamjene se odbija i ne mijenja spremljeno
+	if w := posalji(uprava, url.Values{"zamijeni_ostecene": {"da"}}); !strings.Contains(w.Header().Get("Location"), "nije+o%C5%A1te%C4%87en") {
+		t.Errorf("zamjena nad zdravim zapisom: %q", w.Header().Get("Location"))
+	}
+	if got, err := o.akti.ProcitajOpcije(ctx); err != nil || got != pocetne {
+		t.Fatalf("zdrav zapis promijenjen: %+v %v", got, err)
+	}
+
+	// otvori obrazac, ništa ne mijenjaj, pošalji točno ono što je u poljima:
+	// zapis ostaje jednak prije i poslije
+	if w := posalji(uprava, url.Values{"upis_tudjim_ocima": {"1"}}); !strings.Contains(w.Header().Get("Location"), "success=") {
+		t.Fatalf("redovno spremanje bez izmjena: %q", w.Header().Get("Location"))
+	}
+	if got, err := o.akti.ProcitajOpcije(ctx); err != nil || got != pocetne {
+		t.Fatalf("spremanje bez izmjena promijenilo zapis: %+v (prije %+v), err=%v", got, pocetne, err)
+	}
+
+	// ošteti zapis u bazi i knjizi
+	if err := repository.NewAktiRepository(o.baza, ledger.New(o.baza, "proba")).SavePostavka(ctx, repository.PostavkaOpcije, "{osteceno"); err != nil {
+		t.Fatal(err)
+	}
+
+	// običan korisnik ne vidi potvrdu zamjene i ne može zamijeniti zapis
+	wObicni := odgovor(opcijeH.ShowOpcije, httptest.NewRequest(http.MethodGet, "/administracija/opcije", nil), adminIvic, obicni)
+	if strings.Contains(wObicni.Body.String(), `name="zamijeni_ostecene"`) {
+		t.Error("običan korisnik vidio je potvrdu zamjene oštećenog zapisa")
+	}
+	if w := posalji(obicni, url.Values{"zamijeni_ostecene": {"da"}}); !strings.Contains(w.Header().Get("Location"), "samo+globalni+administrator") {
+		t.Errorf("običan korisnik nije odbijen: %q", w.Header().Get("Location"))
+	}
+
+	// globalni administrator vidi potvrdu zamjene i uputu što se dogodilo, zašto i što sad može
+	w := odgovor(opcijeH.ShowOpcije, httptest.NewRequest(http.MethodGet, "/administracija/opcije", nil), adminIvic, uprava)
+	if w.Code != http.StatusOK {
+		t.Fatalf("ShowOpcije: %d %s", w.Code, w.Body.String())
+	}
+	html := w.Body.String()
+	for _, mora := range []string{`name="zamijeni_ostecene"`, `id="opcije-zamjena"`, "povijesti izmjena"} {
+		if !strings.Contains(html, mora) {
+			t.Errorf("stranica Opcije bez %q", mora)
+		}
+	}
+
+	// kvar upisa u bazu pri zamjeni: sirova greška ide u dnevnik programa, ne u URL
+	dnevnik := hvatajDnevnik(t)
+	if _, err := o.baza.Exec(`CREATE TRIGGER blokiraj_upis_opcija BEFORE UPDATE ON postavke BEGIN SELECT RAISE(ABORT, 'disk_blokiran_test'); END`); err != nil {
+		t.Fatal(err)
+	}
+	wKvar := posalji(uprava, url.Values{"zamijeni_ostecene": {"da"}, "upis_tudjim_ocima": {"1"}})
+	locKvar := wKvar.Header().Get("Location")
+	if !strings.Contains(locKvar, "dnevniku+programa") || strings.Contains(locKvar, "disk_blokiran_test") {
+		t.Errorf("kvar upisa u preusmjeravanju: %q", locKvar)
+	}
+	if !strings.Contains(dnevnik.String(), "disk_blokiran_test") {
+		t.Errorf("kvar upisa nije zapisan u dnevnik programa: %q", dnevnik.String())
+	}
+	if _, err := o.baza.Exec(`DROP TRIGGER blokiraj_upis_opcija`); err != nil {
+		t.Fatal(err)
+	}
+
+	// stvarna zamjena uz izričitu potvrdu: opcije postaju čitljive, stari zapis ostaje u povijesti
+	wPost := posalji(uprava, url.Values{"zamijeni_ostecene": {"da"}, "upis_tudjim_ocima": {"1"}})
+	if loc := wPost.Header().Get("Location"); !strings.Contains(loc, "success=") {
+		t.Fatalf("zamjena uz potvrdu nije uspjela: status %d Location=%q", wPost.Code, loc)
+	}
+	got, err := o.akti.ProcitajOpcije(ctx)
+	if err != nil || !got.UpisTudjimOcima {
+		t.Fatalf("nakon zamjene opcije nisu čitljive ili nemaju odabrani prekidač: %+v %v", got, err)
+	}
+	var imaStari int
+	if err := o.baza.QueryRow(`SELECT count(*) FROM record_versions WHERE entity = ? AND entity_id = ? AND payload LIKE '%{osteceno%'`,
+		repository.EntityPostavke, repository.PostavkaOpcije).Scan(&imaStari); err != nil || imaStari == 0 {
+		t.Errorf("stari oštećeni zapis nije ostao u povijesti izmjena: %d %v", imaStari, err)
+	}
+
+	// kvar čitanja tablice (nije oštećen JSON): potvrda zamjene ne smije se nuditi
+	if _, err := o.baza.Exec(`ALTER TABLE postavke RENAME TO postavke_nema`); err != nil {
+		t.Fatal(err)
+	}
+	wBaza := odgovor(opcijeH.ShowOpcije, httptest.NewRequest(http.MethodGet, "/administracija/opcije", nil), adminIvic, uprava)
+	if strings.Contains(wBaza.Body.String(), `name="zamijeni_ostecene"`) {
+		t.Error("kod kvara čitanja baze ponuđena je zamjena oštećenog zapisa")
+	}
+
+	// bez spojenog servisa akata rukovatelji se uredno vrate bez panike
+	bezServisa := NewAktiHandler(func() *service.AktService { return nil }, o.users, nil, nil, nil, nil, nil)
+	if wNil := odgovor(bezServisa.ShowOpcije, httptest.NewRequest(http.MethodGet, "/administracija/opcije", nil), adminIvic, uprava); wNil.Code != http.StatusServiceUnavailable {
+		t.Errorf("ShowOpcije bez servisa: %d", wNil.Code)
+	}
+	if wNil := odgovor(bezServisa.HandleOpcije, httptest.NewRequest(http.MethodPost, "/administracija/opcije", nil), adminIvic, uprava); wNil.Code != http.StatusServiceUnavailable {
+		t.Errorf("HandleOpcije bez servisa: %d", wNil.Code)
 	}
 }
