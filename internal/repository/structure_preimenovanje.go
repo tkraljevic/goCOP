@@ -89,7 +89,7 @@ func zamijeniNasipePoddionice(nasipi []models.PartEmbankment, id, stariNaziv, no
 	var ima, promijenjeno bool
 	kljucevi, ostali := map[string]bool{}, map[string]bool{}
 	for i := range nasipi {
-		k := kljucNazivaNasipa(nasipi[i].Name)
+		k := models.KljucNazivaNasipa(nasipi[i].Name)
 		if nasipi[i].StructureID != id {
 			ostali[k] = true
 			continue
@@ -104,7 +104,7 @@ func zamijeniNasipePoddionice(nasipi []models.PartEmbankment, id, stariNaziv, no
 	if !ima {
 		return nil, false
 	}
-	kljucevi[kljucNazivaNasipa(stariNaziv)] = true
+	kljucevi[models.KljucNazivaNasipa(stariNaziv)] = true
 	delete(kljucevi, "")
 	for k := range ostali {
 		delete(kljucevi, k)
@@ -115,15 +115,9 @@ func zamijeniNasipePoddionice(nasipi []models.PartEmbankment, id, stariNaziv, no
 // zamijeniNazivNaNasipu mijenja naziv nasipa u jednom polju ako njegov stari
 // ključ pripada preimenovanom nasipu.
 func zamijeniNazivNaNasipu(polje *string, kljucevi map[string]bool, noviNaziv string) bool {
-	if !kljucevi[kljucNazivaNasipa(*polje)] || *polje == noviNaziv {
+	if !kljucevi[models.KljucNazivaNasipa(*polje)] || *polje == noviNaziv {
 		return false
 	}
 	*polje = noviNaziv
 	return true
-}
-
-// kljucNazivaNasipa svodi naziv nasipa na usporedni ključ: mala slova, crtice
-// u razmak i sažeti razmaci — isto pravilo kao na kartici dionice.
-func kljucNazivaNasipa(s string) string {
-	return strings.Join(strings.Fields(strings.ToLower(strings.NewReplacer("-", " ", "–", " ").Replace(s))), " ")
 }

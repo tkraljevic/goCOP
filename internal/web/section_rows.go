@@ -59,12 +59,12 @@ func embankmentRows(p models.SectionPart) []EmbankmentRow {
 }
 
 func poNazivu(embankments []models.PartEmbankment, name string) int {
-	k := kljucNaziva(name)
+	k := models.KljucNazivaNasipa(name)
 	if k == "" {
 		return -1
 	}
 	for i, e := range embankments {
-		if kljucNaziva(e.Name) == k {
+		if models.KljucNazivaNasipa(e.Name) == k {
 			return i
 		}
 	}
@@ -202,10 +202,6 @@ func stacionazaKm(o models.PartObject) (float64, bool) {
 	return hydro.ParseStationingKm(o.StationingText)
 }
 
-func kljucNaziva(s string) string {
-	return strings.Join(strings.Fields(strings.ToLower(strings.NewReplacer("-", " ", "–", " ").Replace(s))), " ")
-}
-
 // razvrstajUgrozeno stavlja naselja uz nasip uz koji ih Privitak navodi.
 // Naselje bez te oznake — a takva su sva na dionici bez nasipa — ostaje na
 // poddionici i ispisuje se iznad tablice, kako je i bilo prije podjele.
@@ -213,7 +209,7 @@ func razvrstajUgrozeno(rows []EmbankmentRow, part models.SectionPart, poKljucu m
 	postoji := map[string]bool{}
 	for _, r := range rows {
 		if r.Embankment != nil {
-			postoji[kljucNaziva(r.Embankment.Name)] = true
+			postoji[models.KljucNazivaNasipa(r.Embankment.Name)] = true
 		}
 	}
 	uNasipu := map[string][]models.SectionTerritory{}
@@ -226,7 +222,7 @@ func razvrstajUgrozeno(rows []EmbankmentRow, part models.SectionPart, poKljucu m
 		// Nasip pod kojim naselje stoji mogao je u međuvremenu biti
 		// preimenovan ili uklonjen; naselje tada pada natrag na poddionicu, a
 		// ne nestaje s kartice.
-		if k := kljucNaziva(t.OnEmbankment); k != "" && postoji[k] {
+		if k := models.KljucNazivaNasipa(t.OnEmbankment); k != "" && postoji[k] {
 			uNasipu[k] = append(uNasipu[k], puni)
 			continue
 		}
@@ -236,7 +232,7 @@ func razvrstajUgrozeno(rows []EmbankmentRow, part models.SectionPart, poKljucu m
 		if rows[i].Embankment == nil {
 			continue
 		}
-		rows[i].Territories = uNasipu[kljucNaziva(rows[i].Embankment.Name)]
+		rows[i].Territories = uNasipu[models.KljucNazivaNasipa(rows[i].Embankment.Name)]
 	}
 	return ostalo
 }
@@ -290,7 +286,7 @@ func rasporediUgrozeno(rows []EmbankmentRow, part models.SectionPart, poKljucu m
 func podijeliBezNasipa(ostalo []models.SectionTerritory, part models.SectionPart) (zaPoddionicu, bezSvogNasipa []models.SectionTerritory) {
 	bezOznake := map[string]bool{}
 	for _, t := range part.Territories {
-		if kljucNaziva(t.OnEmbankment) == "" {
+		if models.KljucNazivaNasipa(t.OnEmbankment) == "" {
 			bezOznake[t.Key()] = true
 		}
 	}
