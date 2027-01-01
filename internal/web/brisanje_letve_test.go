@@ -161,11 +161,12 @@ const window = {
   alert: (t) => { upozorenje = t; },
 };
 ` + string(uzbroj) + "\n" + js[brStart:brEnd] + `
-function posalji(ocitanja) {
+function posalji(ocitanja, necitljivo) {
   potvrda = ""; upozorenje = "";
   let spreceno = false;
   const attr = { 'data-brisanje-letve': '', 'data-naziv': 'Srednja Kula', 'data-dionice': '2' };
   if (ocitanja !== null) attr['data-ocitanja'] = ocitanja;
+  if (necitljivo) attr['data-necitljivo'] = '1';
   const f = {
     hasAttribute: (k) => k in attr,
     getAttribute: (k) => (k in attr ? attr[k] : null),
@@ -178,11 +179,13 @@ for (const lose of [null, "", "  ", "-1", "abc", "40abc"]) {
   jednako("loš broj " + JSON.stringify(lose), [r.spreceno, r.potvrda, /prebrojiti/.test(r.upozorenje)], [true, "", true]);
 }
 const r0 = posalji("0");
-jednako("0 očitanja", [r0.spreceno, /NEĆE se obrisati/.test(r0.potvrda), r0.upozorenje], [false, false, ""]);
+jednako("0 očitanja", [r0.spreceno, /NEĆE se obrisati/.test(r0.potvrda), /neće ostati ni u povijesti izmjena/.test(r0.potvrda), r0.upozorenje], [false, false, false, ""]);
 const r1 = posalji("1");
 jednako("1 očitanje", [r1.spreceno, /1 očitanje upisano/.test(r1.potvrda), r1.upozorenje], [false, true, ""]);
 const r40 = posalji("40");
 jednako("40 očitanja", [r40.spreceno, /40 očitanja upisanih/.test(r40.potvrda), r40.upozorenje], [false, true, ""]);
+const rOst = posalji("0", true);
+jednako("nečitljiva letva", [rOst.spreceno, /Dio koji se ne da pročitati neće ostati ni u povijesti izmjena\./.test(rOst.potvrda), rOst.upozorenje], [false, true, ""]);
 console.log(greske.length ? greske.join("\n") : "sve u redu");
 `
 	put := filepath.Join(t.TempDir(), "brisanje_proba.js")

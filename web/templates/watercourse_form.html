@@ -163,7 +163,7 @@
 </form>
 {{if and .IsEdit (eq (add .Water.SectionCount .Water.StationCount) 0)}}
 <form id="obrisi-vodu" method="POST" action="/api/watercourses/delete" hidden
-      onsubmit="return confirm('Obrisati vodno tijelo „{{.Water.Name}}“ iz registra? Zapis ostaje u povijesti.')">
+      onsubmit="return confirm('Obrisati vodno tijelo „{{.Water.Name}}“ iz registra? Zapis ostaje u povijesti.{{if .Water.Necitljivo}} Dio koji se ne da pročitati neće ostati ni u povijesti izmjena.{{end}}')">
   <input type="hidden" name="code" value="{{.Water.Code}}">
 </form>
 {{end}}

@@ -2764,6 +2764,9 @@ function dodajKontroleKarte(karta, platno, opcije) {
     }
     posljedice.push('');
     posljedice.push('Zapis ostaje u povijesti verzija i može se vratiti.');
+    if (f.hasAttribute('data-necitljivo')) {
+      posljedice.push('Dio koji se ne da pročitati neće ostati ni u povijesti izmjena.');
+    }
 
     if (!window.confirm(posljedice.join('\n'))) {
       e.preventDefault();

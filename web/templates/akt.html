@@ -441,7 +441,7 @@
   <section class="list-kartica akt-panel akt-brisanje" id="brisanje">
     <h2>Obriši nacrt</h2>
     <p class="form-help mt-0">Briše se samo nacrt. Ovjeren akt se ne briše, nego poništava.</p>
-    <form method="POST" action="/akti/{{$a.ID}}/obrisi" onsubmit="return confirm('Obrisati nacrt?');"><button type="submit" class="btn btn-secondary btn-opasno">{{icon "trash"}} Obriši nacrt</button></form>
+    <form method="POST" action="/akti/{{$a.ID}}/obrisi" onsubmit="return confirm('Obrisati nacrt?{{if $a.Necitljivo}} Dio koji se ne da pročitati neće ostati ni u povijesti izmjena.{{end}}');"><button type="submit" class="btn btn-secondary btn-opasno">{{icon "trash"}} Obriši nacrt</button></form>
   </section>
   {{end}}
 
@@ -492,7 +492,7 @@
   {{if .SmijeObrisatiTrajno}}
   <section class="list-kartica akt-brisanje">
     {{if .SmijeObrisatiTrajno}}
-    <form method="POST" action="/akti/{{$a.ID}}/obrisi" onsubmit="return confirm('TRAJNO obrisati ovjereni akt {{$a.Oznaka}} s izvornikom i dnevnikom slanja? Ovo je dopušteno samo u testnom okruženju (Administracija › Opcije).');"><button type="submit" class="btn btn-secondary btn-opasno">{{icon "trash"}} Obriši trajno</button></form>
+    <form method="POST" action="/akti/{{$a.ID}}/obrisi" onsubmit="return confirm('TRAJNO obrisati ovjereni akt {{$a.Oznaka}} s izvornikom i dnevnikom slanja? Ovo je dopušteno samo u testnom okruženju (Administracija › Opcije).{{if $a.Necitljivo}} Dio koji se ne da pročitati neće ostati ni u povijesti izmjena.{{end}}');"><button type="submit" class="btn btn-secondary btn-opasno">{{icon "trash"}} Obriši trajno</button></form>
     {{end}}
   </section>
   {{end}}

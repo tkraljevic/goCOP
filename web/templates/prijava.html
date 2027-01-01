@@ -109,7 +109,7 @@
     <div class="list-radnje"><button type="submit" class="btn btn-primary">Objavi i potpiši</button></div>
   </form>
   {{end}}
-  <form method="POST" action="/prijave/{{$p.ID}}/radnja" class="prijava-brisanje" onsubmit="return confirm('Obrisati nacrt?')"><input type="hidden" name="radnja" value="obrisi"><button type="submit" class="btn btn-link btn-opasno">Obriši nacrt</button></form>
+  <form method="POST" action="/prijave/{{$p.ID}}/radnja" class="prijava-brisanje" onsubmit="return confirm('Obrisati nacrt?{{if $p.Necitljivo}} Dio koji se ne da pročitati neće ostati ni u povijesti izmjena.{{end}}')"><input type="hidden" name="radnja" value="obrisi"><button type="submit" class="btn btn-link btn-opasno">Obriši nacrt</button></form>
 </section>
 {{end}}
 
