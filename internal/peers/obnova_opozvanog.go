@@ -177,8 +177,19 @@ func (s *Service) ucitajStanja(ctx context.Context, mreza ed25519.PublicKey, obn
 		return nil, err
 	}
 	sp := stanjaPotvrda{}
+	sp.dodajPotvrde(mreza, p.sva, ovlasti)
+	for _, o := range obnove {
+		st := sp.za(o.obnova.vrsta, o.obnova.kljuc)
+		st.obnove = append(st.obnove, o)
+	}
+	return sp, s.dodajOpozive(ctx, sp)
+}
+
+// dodajPotvrde upiše u stanja članstva i ovlasti koje je potpisala mreža ili
+// njezin primatelj
+func (sp stanjaPotvrda) dodajPotvrde(mreza ed25519.PublicKey, clanstva []razmjena.Membership, ovlasti []razmjena.Ovlast) {
 	dodaj := func(x izdanaPotvrda) { st := sp.za(x.vrsta, x.kljuc); st.potvrde = append(st.potvrde, x) }
-	for _, m := range p.sva {
+	for _, m := range clanstva {
 		if potpisDoMreze(mreza, m) {
 			dodaj(potvrdaClanstva(mreza, m))
 		}
@@ -188,11 +199,6 @@ func (s *Service) ucitajStanja(ctx context.Context, mreza ed25519.PublicKey, obn
 			dodaj(potvrdaOvlasti(mreza, o))
 		}
 	}
-	for _, o := range obnove {
-		st := sp.za(o.obnova.vrsta, o.obnova.kljuc)
-		st.obnove = append(st.obnove, o)
-	}
-	return sp, s.dodajOpozive(ctx, sp)
 }
 
 // dodajOpozive upiše u stanja opozive svakog ključa iz njih
