@@ -28,6 +28,7 @@ func TestRecenicaNevazenja(t *testing.T) {
 			"članstvo je isteklo 1. 11. 2026. i pričuva je prošla; računalo treba ponovno primiti u mrežu"},
 		{peers.Nevazenje{ZastoNevazi: peers.NevaziBezClanstva}, "na ovom računalu nema njegovog valjanog članstva"},
 		{peers.Nevazenje{ZastoNevazi: peers.NevaziBezPotvrde}, "nema potvrde članstva"},
+		{peers.Nevazenje{ZastoNevazi: peers.NevaziClanstvoNecitljivo}, "članstvo se nije dalo pročitati"},
 		{peers.Nevazenje{ZastoNevazi: peers.NevaziOvlastPrije, Do: do}, "ovlast vrijedi tek od 1. 11. 2026."},
 		{peers.Nevazenje{ZastoNevazi: peers.NevaziOvlastIstekla, Do: do}, "ovlast je istekla 1. 11. 2026."},
 	} {

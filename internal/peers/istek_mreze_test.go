@@ -150,7 +150,14 @@ func TestClanNakonPricuveSamoNovimPrimanjem(t *testing.T) {
 	if _, err := p.ObnoviClana(ctxRub, c.node.ID); err == nil || !strings.Contains(err.Error(), "treba ponovno primiti") {
 		t.Errorf("gumb Obnovi nakon pričuve: %v", err)
 	}
-	if _, err := c.ZatraziObnovu(ctxRub); err != nil {
+	if _, err := c.ZatraziObnovu(ctxRub); !errors.Is(err, ErrObnovaNakonRoka) {
+		t.Errorf("gumb Obnovi članstvo nakon pričuve: %v", err)
+	}
+	if n := verzijaZapisa(t, c, EntityZahtjeviObnove, c.node.ID); n != 0 {
+		t.Errorf("nakon pričuve upisan je zahtjev za obnovu: %d", n)
+	}
+	// i ako je zahtjev već u knjizi (npr. upisan ranije), vrata ga ne puštaju
+	if err := c.zapisiZahtjevObnove(ctxRub, c.NetworkInfo()); err != nil {
 		t.Fatal(err)
 	}
 	if err := razmijeni(c, h); err == nil {

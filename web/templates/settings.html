@@ -129,7 +129,7 @@
       <dt>Ključ mreže</dt><dd class="mono text-xs">{{.Network.PublicKey}}</dd>
       <dt>Ovo računalo</dt><dd>{{if .Network.DrziKljuc}}<span class="badge badge-active">drži ključ mreže — može primati članove</span>{{else if .Network.Ovlast}}<span class="badge badge-active">ovlašteni primatelj — može primati članove</span> do {{formatDate .Network.Ovlast.ExpiresAt}}{{else}}član{{end}} · od {{formatDate .Network.JoinedAt}}</dd>
       {{with .RokClanstva}}<dt>Članstvo</dt><dd><span class="badge {{oznakaRoka .}}">{{opisRoka .}}</span>{{if $.Permissions.IsGlobalAdmin}} <button type="button" class="btn btn-sm btn-secondary" onclick="obnoviClanstvo()">Obnovi članstvo</button>{{end}}
-        <div class="form-help">Obnova se traži sama uz razmjenu 30 dana prije isteka. Gumbom se može tražiti u svako doba. Nakon isteka razmjena radi još 30 dana.</div></dd>{{end}}
+        <div class="form-help">Obnova se traži sama uz razmjenu 30 dana prije isteka. Nakon isteka razmjena radi još 30 dana; kad taj rok prođe, računalo bez ključa mreže treba ponovno upariti.</div></dd>{{end}}
       {{with .RokOvlasti}}<dt>Ovlast za primanje</dt><dd><span class="badge {{oznakaRoka .}}">{{opisRoka .}}</span></dd>{{end}}
     </dl>
     {{if .Permissions.IsGlobalAdmin}}

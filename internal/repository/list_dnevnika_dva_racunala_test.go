@@ -405,7 +405,7 @@ func TestListDnevnikaGreskeBaze(t *testing.T) {
 		nuzno(t, err)
 		_, err = c.db.Exec(`ALTER TABLE record_versions RENAME TO record_versions_proba`)
 		nuzno(t, err)
-		if _, ide, err := listDnevnikaZaPovrsinu(ctxRaz, c.rec, *v); err == nil || ide {
+		if _, ide, err := slozenoDijeteZaPovrsinu(ctxRaz, c.rec, *v); err == nil || ide {
 			t.Errorf("izbor verzije bez knjige: ide %v, greška %v", ide, err)
 		}
 		tx, err := c.db.BeginTx(ctxRaz, nil)

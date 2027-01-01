@@ -25,7 +25,7 @@ import (
 var primjeneDnevnika = map[string]primjena{
 	EntityJournals:          {upis: primijeniDnevnik, brisanje: obrisi(`DELETE FROM journals WHERE id = ?`)},
 	EntityJournalSheets:     {upis: primijeniListDnevnika, brisanje: obrisi(`DELETE FROM journal_sheets WHERE id = ?`)},
-	EntityJournalEntries:    {upis: poSadrzaju(primijeniUpisDnevnika), brisanje: obrisi(`DELETE FROM journal_entries WHERE id = ?`)},
+	EntityJournalEntries:    {upis: primijeniUpisDnevnika, brisanje: obrisi(`DELETE FROM journal_entries WHERE id = ?`)},
 	EntityJournalIzvornici:  {upis: primijeniIzvornikDnevnika, brisanje: obrisi(`DELETE FROM journal_izvornici WHERE journal_id = ?`)},
 	EntityDezurstva:         {upis: primijeniDezurstvo, brisanje: obrisi(`DELETE FROM dezurstva WHERE id = ?`)},
 	EntityDnevnaIzvjesca:    {upis: upisPoArgumentima(izvjesceUpsert, izvjesceArgs), brisanje: obrisi(`DELETE FROM dnevna_izvjesca WHERE id = ?`)},
@@ -37,29 +37,6 @@ var primjeneDnevnika = map[string]primjena{
 	EntityVodocuvarskiIzvornici: {upis: poIdentitetu(primijeniIzvornikeIzPovijesti), brisanje: poIdentitetu(primijeniIzvornikeIzPovijesti)},
 	EntityPrijave:               {upis: primijeniPrijavu, brisanje: obrisi(`DELETE FROM prijave WHERE id = ?`)},
 	EntityPrijaveIzvornici:      {upis: primijeniIzvornikPrijave, brisanje: obrisi(`DELETE FROM prijave_izvornici WHERE prijava_id = ?`)},
-}
-
-// primijeniUpisDnevnika stavlja primljeni upis dnevnika na površinu
-func primijeniUpisDnevnika(ctx context.Context, tx *sql.Tx, payload []byte) error {
-	var e models.JournalEntry
-	if err := json.Unmarshal(payload, &e); err != nil {
-		return err
-	}
-	_, err := tx.ExecContext(ctx, entryUpsert, entryArgs(&e)...)
-	return err
-}
-
-// primijeniDnevnik stavlja primljeni dnevnik na površinu, u kanalu verzije
-func primijeniDnevnik(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
-	var j models.Journal
-	if err := json.Unmarshal(v.Payload, &j); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, journalUpsert, journalArgs(&j)...); err != nil {
-		return err
-	}
-	_, err := tx.ExecContext(ctx, `UPDATE journals SET channel = ? WHERE id = ?`, v.Channel, j.ID)
-	return err
 }
 
 // primijeniIzvornikDnevnika stavlja primljeni izvornik dnevnika na površinu,

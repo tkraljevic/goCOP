@@ -960,12 +960,28 @@ func (s *JournalService) PreuzmiDezurstvo(ctx context.Context, u *models.User, p
 	if err := s.zakljuciPrethodnika(ctx, u, perms, j, sad); err != nil {
 		return err
 	}
-	j.DezurniID, j.DezurniIme, j.DezurniOd = u.ID.String(), u.FullName, &sad
-	if err := s.repo.SaveJournal(ctx, j); err != nil {
+	if err := s.postaviDezurnog(ctx, j, u.ID.String(), u.FullName, &sad); err != nil {
 		return err
 	}
 	return s.repo.SaveEntry(ctx, &models.JournalEntry{JournalID: j.ID, Date: pocetakDana(sad), Kind: models.EntryKindDuty, HappenedAt: &sad,
 		Text: "Dežurstvo preuzima " + u.FullName + ".", UserID: u.ID.String(), UserName: u.FullName})
+}
+
+// postaviDezurnog u jednoj transakciji provjerava svježi dnevnik i upisuje
+// samo polja dežurnog, bez diranja ostalih polja naslovnice
+func (s *JournalService) postaviDezurnog(ctx context.Context, j *models.Journal, id, ime string, od *time.Time) error {
+	novi, err := s.repo.IzmijeniDnevnik(ctx, j.ID, func(cur *models.Journal) error {
+		if err := otvorenZaDezurstvo(cur); err != nil {
+			return err
+		}
+		cur.DezurniID, cur.DezurniIme, cur.DezurniOd = id, ime, od
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	*j = *novi
+	return nil
 }
 
 // porukaPreuzimanjeOdIzvodjaca kaže tko zaključuje smjenu izvođača
@@ -1081,8 +1097,24 @@ func (s *JournalService) zakljuciDezurstvo(ctx context.Context, u *models.User, 
 		Text: tekst, UserID: u.ID.String(), UserName: u.FullName}); err != nil {
 		return err
 	}
-	j.DezurniID, j.DezurniIme, j.DezurniOd = "", "", nil
-	return s.repo.SaveJournal(ctx, j)
+	return s.ukloniDezurnog(ctx, j)
+}
+
+// ukloniDezurnog u jednoj transakciji čisti samo polja dežurnog na svježem
+// dnevniku, bez diranja ostalih polja naslovnice
+func (s *JournalService) ukloniDezurnog(ctx context.Context, j *models.Journal) error {
+	novi, err := s.repo.IzmijeniDnevnik(ctx, j.ID, func(cur *models.Journal) error {
+		if err := neOvjeren(cur); err != nil {
+			return err
+		}
+		cur.DezurniID, cur.DezurniIme, cur.DezurniOd = "", "", nil
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	*j = *novi
+	return nil
 }
 
 // razmakPredaje upisuje u plan razmak dežurstva koje se predaje, od od do
