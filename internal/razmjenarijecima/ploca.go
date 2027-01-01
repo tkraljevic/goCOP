@@ -80,6 +80,14 @@ var upozorenjaSPodacima = map[peers.VrstaUpozorenja]func(peers.Upozorenje) strin
 		return u.Racunalo + " zove ovo računalo, ali ovdje nije član mreže (članstvo je isteklo ili je opozvano), pa razmjena s njim ne ide. Javi administratoru."
 	},
 	peers.UpozorenjeKrivPotpis: upozorenjeKrivPotpis,
+	peers.UpozorenjeClanNakonOpoziva: func(u peers.Upozorenje) string {
+		return "Računalo je opozvano, a ima i novo članstvo izdano ključem mreže: " + popisImena(u) +
+			". Ako ga nisi ponovno primio u mrežu, opozovi ga. Ako jesi, klikni Obnovi uz njega i upozorenje će nestati."
+	},
+	peers.UpozorenjeOvlastNakonOpoziva: func(u peers.Upozorenje) string {
+		return "Ovlast za primanje je oduzeta, a računalo ima i novu: " + popisImena(u) +
+			". Ako mu je nisi ponovno dao, oduzmi je. Ako jesi, klikni Obnovi uz njega i upozorenje će nestati."
+	},
 	peers.UpozorenjePotvrdaNecitljiva: func(u peers.Upozorenje) string {
 		return "Zapis o članstvu ili ovlasti za primanje ne da se pročitati za: " + popisImena(u) +
 			". Takav zapis ne daje pristup. Računalo koje se zbog toga ne može spojiti ponovno primi u mrežu."

@@ -192,12 +192,15 @@ func (s *Service) opozvano(ctx context.Context, vrsta, kljuc string, izdano time
 	if err != nil {
 		return true
 	}
-	for _, op := range opozivi {
-		if op.IssuedAt.Unix() >= izdano.Unix() && op.Potpisao(ovlasteni...) {
-			return true
-		}
-	}
-	return false
+	return pokrivaju(opozivi, izdano, ovlasteni...)
+}
+
+// pokrivaju: među opozivima jedne vrste i ključa je opoziv potvrde izdane u
+// trenutku izdano, koji je potpisao jedan od ovlaštenih ključeva
+func pokrivaju(opozivi []Opoziv, izdano time.Time, ovlasteni ...ed25519.PublicKey) bool {
+	return slices.ContainsFunc(opozivi, func(op Opoziv) bool {
+		return op.IssuedAt.Unix() >= izdano.Unix() && op.Potpisao(ovlasteni...)
+	})
 }
 
 // opoziviKljuca su opozivi potvrda te vrste i ključa: redovi tablice i
@@ -438,8 +441,22 @@ func (s *Service) ovlastZaPrijem(ctx context.Context, sada time.Time) (*razmjena
 
 // IzdajOvlast daje članu ovlast da prima druge, za ključ iz članstva koje
 // za njega vrijedi (izabranoClanstvo), ne iz reda tablice. Samo nositelj
-// ključa mreže.
+// ključa mreže. Ovo je gumb administratora, pa se ovlast dana nakon opoziva
+// pamti kao svjesna (zapamtiPrimanje).
 func (s *Service) IzdajOvlast(ctx context.Context, nodeID string) (razmjena.Ovlast, error) {
+	o, err := s.ovlastZaClana(ctx, nodeID)
+	if err != nil {
+		return o, err
+	}
+	if err := s.saveOvlast(ctx, o); err != nil {
+		return o, err
+	}
+	s.zapamtiPrimanje(ctx, o.DeviceKey, o.IssuedAt, OpozivOvlasti)
+	return o, nil
+}
+
+// ovlastZaClana je nova ovlast za primanje člana nodeID, još neupisana
+func (s *Service) ovlastZaClana(ctx context.Context, nodeID string) (razmjena.Ovlast, error) {
 	s.mu.Lock()
 	network := s.network
 	s.mu.Unlock()
@@ -457,11 +474,7 @@ func (s *Service) IzdajOvlast(ctx context.Context, nodeID string) (razmjena.Ovla
 		return razmjena.Ovlast{}, err
 	}
 	kljuc, _ := razmjena.ParsePublicKey(m.DeviceKey) // izabrano vrijedi, pa se ključ da pročitati
-	o, err := s.novaOvlast(ctx, *network, nodeID, kljuc)
-	if err != nil {
-		return razmjena.Ovlast{}, err
-	}
-	return o, s.saveOvlast(ctx, o)
+	return s.novaOvlast(ctx, *network, nodeID, kljuc)
 }
 
 // OpozoviOvlast oduzima članu ovlast za primanje. Sva članstva koja je
@@ -513,15 +526,22 @@ func (s *Service) vazeceOvlasti(ctx context.Context, koje func(razmjena.Ovlast) 
 	if network == nil {
 		return nil, errNemaMreze
 	}
+	sve, err := s.poznateOvlasti(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.valjaneOvlasti(ctx, network.Public, sve, koje), nil
+}
+
+// poznateOvlasti su ovlasti iz svih verzija u knjizi, redom nastanka, pa
+// redovi tablice, bez ikakve provjere
+func (s *Service) poznateOvlasti(ctx context.Context) ([]razmjena.Ovlast, error) {
 	sve, err := sadrzajiVerzija[razmjena.Ovlast](ctx, s.db, `SELECT payload FROM record_versions WHERE entity = ? ORDER BY version_id`, EntityOvlasti)
 	if err != nil {
 		return nil, err
 	}
 	redovi, err := s.sveOvlasti(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return s.valjaneOvlasti(ctx, network.Public, append(sve, redovi...), koje), nil
+	return append(sve, redovi...), err
 }
 
 // valjaneOvlasti su od zadanih ovlasti one za koje vrijedi koje i koje

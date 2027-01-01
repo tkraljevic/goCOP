@@ -206,11 +206,18 @@ func (p *poznataClanstva) zaOpoziv(ctx context.Context, id string) []razmjena.Me
 func (p *poznataClanstva) potpisanaImena(id string) []razmjena.Membership {
 	var out []razmjena.Membership
 	for _, m := range p.sva {
-		if pub, err := razmjena.ParsePublicKey(m.DeviceKey); m.DeviceID == id && err == nil && m.Verify(p.mreza, pub, m.IssuedAt) == nil {
+		if m.DeviceID == id && potpisDoMreze(p.mreza, m) {
 			out = append(out, m)
 		}
 	}
 	return out
+}
+
+// potpisDoMreze: potpis članstva do ključa mreže vrijedi u trenutku
+// izdavanja; rok i opoziv se ne gledaju
+func potpisDoMreze(mreza ed25519.PublicKey, m razmjena.Membership) bool {
+	pub, err := razmjena.ParsePublicKey(m.DeviceKey)
+	return err == nil && m.Verify(mreza, pub, m.IssuedAt) == nil
 }
 
 // vlastito je članstvo ovog čvora za njegov sadašnji ključ, zadnje izdano:

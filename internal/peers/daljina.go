@@ -298,6 +298,7 @@ func (s *Service) PrimiZahtjev(ctx context.Context, raw []byte, kod string, sOvl
 	if err := s.upisiPrimljenog(ctx, m, ovlast); err != nil {
 		return nil, err
 	}
+	s.zapamtiPrimljenog(ctx, m, ovlast)
 	p := Potvrda{
 		V: verzijaPotvrde, Mreza: network.Name, KljucMreze: razmjena.PublicKeyString(network.Public),
 		Clanstvo: m, Ovlast: ovlast, Izdao: s.node.ID, Izdano: time.Now().UTC().Truncate(time.Second),
@@ -345,6 +346,14 @@ func (s *Service) ovlastAkoJeTrazena(ctx context.Context, network razmjena.Netwo
 		return nil, err
 	}
 	return &o, nil
+}
+
+// zapamtiPrimljenog zapamti svjesno primanje na daljinu, i ovlast ako je dana
+func (s *Service) zapamtiPrimljenog(ctx context.Context, m razmjena.Membership, o *razmjena.Ovlast) {
+	s.zapamtiPrimanje(ctx, m.DeviceKey, m.IssuedAt, OpozivClanstva)
+	if o != nil {
+		s.zapamtiPrimanje(ctx, o.DeviceKey, o.IssuedAt, OpozivOvlasti)
+	}
 }
 
 // upisiPrimljenog upisuje članstvo primljenog čvora i, ako je dana, ovlast,

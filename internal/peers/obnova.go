@@ -182,7 +182,21 @@ func (s *Service) obnoviSebe(ctx context.Context) (razmjena.Membership, error) {
 	if err != nil {
 		return m, fmt.Errorf("samo računalo s ključem mreže obnavlja sebi članstvo")
 	}
-	return m, s.saveMembership(ctx, m)
+	osnova, err := s.izabranoClanstvo(ctx, s.node.ID)
+	if err != nil { // bez valjanog članstva ovo nije obnova
+		return m, s.saveMembership(ctx, m)
+	}
+	return m, s.upisiObnovljeno(ctx, m, *osnova)
+}
+
+// upisiObnovljeno upiše obnovljeno članstvo i zapamti što je obnovljeno
+func (s *Service) upisiObnovljeno(ctx context.Context, novo, osnova razmjena.Membership) error {
+	return s.uTransakciji(ctx, func(tx *sql.Tx) error {
+		if err := s.upisiClanstvo(ctx, tx, novo); err != nil {
+			return err
+		}
+		return s.upisiObnovuClanstva(ctx, tx, novo, osnova)
+	})
 }
 
 // obnoviVlastituOvlast: računalo s ključem mreže koje ima i ovlast za
@@ -193,13 +207,13 @@ func (s *Service) obnoviVlastituOvlast(ctx context.Context, uvijek bool) {
 	if o == nil || (!uvijek && !rokZa(o.ExpiresAt, time.Now(), false).TraziPaznju()) {
 		return
 	}
-	if err := s.izdajVlastituOvlast(ctx); err != nil {
+	if err := s.izdajVlastituOvlast(ctx, *o); err != nil {
 		log.Printf("razmjena: vlastita ovlast za primanje nije obnovljena: %v", err)
 	}
 }
 
-// izdajVlastituOvlast: računalo s ključem mreže izda ovlast za primanje sebi
-func (s *Service) izdajVlastituOvlast(ctx context.Context) error {
+// izdajVlastituOvlast: računalo s ključem mreže obnovi sebi ovlast osnova
+func (s *Service) izdajVlastituOvlast(ctx context.Context, osnova razmjena.Ovlast) error {
 	s.mu.Lock()
 	network := s.network
 	s.mu.Unlock()
@@ -210,12 +224,33 @@ func (s *Service) izdajVlastituOvlast(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return s.saveOvlast(ctx, o)
+	return s.upisiObnovljenuOvlast(ctx, o, osnova)
+}
+
+// upisiObnovljenuOvlast upiše obnovljenu ovlast i zapamti što je obnovljeno
+func (s *Service) upisiObnovljenuOvlast(ctx context.Context, nova, osnova razmjena.Ovlast) error {
+	return s.uTransakciji(ctx, func(tx *sql.Tx) error {
+		if err := s.upisiOvlast(ctx, tx, nova); err != nil {
+			return err
+		}
+		return upisiObnovu(ctx, tx, OpozivOvlasti, nova.Signature, nova, osnova)
+	})
 }
 
 // ObnoviClana je gumb Obnovi uz člana na računalu koje prima: novo članstvo
-// s istim imenom i ključem, ako članstvo još vrijedi ili je u pričuvi
+// s istim imenom i ključem, ako članstvo još vrijedi ili je u pričuvi. Na
+// računalu s ključem mreže administrator time i potvrđuje da računalo želi
+// u mreži unatoč opozivima koji su ovdje poznati (zapamtiPrimanje).
 func (s *Service) ObnoviClana(ctx context.Context, nodeID string) (razmjena.Membership, error) {
+	m, err := s.obnoviPoImenu(ctx, nodeID)
+	if !neuspjelaObnova(err) {
+		s.zapamtiPrimanje(ctx, m.DeviceKey, time.Time{}, OpozivClanstva, OpozivOvlasti)
+	}
+	return m, err
+}
+
+// obnoviPoImenu obnovi članstvo računala nodeID, i samog sebe
+func (s *Service) obnoviPoImenu(ctx context.Context, nodeID string) (razmjena.Membership, error) {
 	if nodeID == s.node.ID {
 		if n := s.NetworkInfo(); n != nil && n.DrziKljuc {
 			return s.obnoviSebe(ctx)
@@ -233,7 +268,7 @@ func (s *Service) ObnoviClana(ctx context.Context, nodeID string) (razmjena.Memb
 var errNeProduzuje = errors.New("obnova ne bi produljila članstvo")
 
 // obnovi izda novo članstvo s imenom i ključem iz m i upiše ga, kad
-// produljuje rok barem za dan
+// produljuje rok barem za dan. Kad ga ne bi produljilo, uz grešku vrati m.
 func (s *Service) obnovi(ctx context.Context, m razmjena.Membership) (razmjena.Membership, error) {
 	kljuc, _ := razmjena.ParsePublicKey(m.DeviceKey) // m je izabrano, pa se ključ da pročitati
 	novo, err := s.izdajClanstvo(ctx, m.DeviceID, kljuc)
@@ -241,9 +276,9 @@ func (s *Service) obnovi(ctx context.Context, m razmjena.Membership) (razmjena.M
 		return razmjena.Membership{}, err
 	}
 	if !novo.ExpiresAt.After(m.ExpiresAt.Add(razmakObnove)) {
-		return razmjena.Membership{}, &NeProduzujeError{Racunalo: m.DeviceID, Do: m.ExpiresAt, NovoDo: novo.ExpiresAt}
+		return m, &NeProduzujeError{Racunalo: m.DeviceID, Do: m.ExpiresAt, NovoDo: novo.ExpiresAt}
 	}
-	return novo, s.saveMembership(ctx, novo)
+	return novo, s.upisiObnovljeno(ctx, novo, m)
 }
 
 // ovlastZaObnovu je zadnja izdana ovlast računala nodeID s ključem kljuc
@@ -286,6 +321,7 @@ func (s *Service) obnovaUzRazmjenu(ctx context.Context, o syncOutcome) {
 		return
 	}
 	defer s.obnovaTece.Unlock()
+	s.opozoviSvojeObnove(ctx)
 	s.mozdaZatraziObnovu(ctx)
 	s.obradiZahtjeveObnove(ctx)
 }
@@ -411,8 +447,11 @@ func (s *Service) obnoviOvlast(ctx context.Context, o razmjena.Ovlast) error {
 	if !time.Now().Add(OvlastValidity).After(o.ExpiresAt.Add(razmakObnove)) {
 		return errNeProduzuje
 	}
-	_, err := s.IzdajOvlast(ctx, o.DeviceID)
-	return err
+	nova, err := s.ovlastZaClana(ctx, o.DeviceID)
+	if err != nil {
+		return err
+	}
+	return s.upisiObnovljenuOvlast(ctx, nova, o)
 }
 
 // obradjen javlja je li ovo računalo već obradilo baš taj zahtjev (zadnji

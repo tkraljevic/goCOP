@@ -316,7 +316,10 @@ type Service struct {
 	// obnovaTece: obnova uz razmjenu ide u jednoj razmjeni odjednom, a
 	// javljenaObnova pamti zahtjeve čija je neuspjela obnova već u dnevniku
 	// (obnova.go)
-	obnovaTece     sync.Mutex
+	obnovaTece sync.Mutex
+	// opozivObnova: opoziv vlastitih obnova piše se jednom, i kad opoziv
+	// stigne u dvije razmjene odjednom (opozoviSvojeObnove)
+	opozivObnova   sync.Mutex
 	javljenaObnova sync.Map
 	// novaObavijest potakne slanje obavijesti kad nastane događaj s ključem
 	// mreže (kljuc_dogadjaj.go: KadNovaObavijest)
@@ -1391,6 +1394,11 @@ func (s *Service) primiUparenog(ctx context.Context, res *razmjena.PairResult, o
 		return ishodPrijema{razlog: razlog}, err
 	}
 	s.zapamtiUparivanje(ctx, id, res.PeerHost(), res.Peer.Meta["exchange_port"])
+	izdano := m.IssuedAt
+	if !novo {
+		izdano = time.Time{} // predano je članstvo koje već vrijedi
+	}
+	s.zapamtiPrimanje(ctx, m.DeviceKey, izdano, OpozivClanstva)
 	return ishodPrijema{clanstvo: &m, samoOvdje: samoOvdje}, nil
 }
 

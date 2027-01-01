@@ -49,6 +49,11 @@ const (
 	// računala (Imena) kojima je članstvo opozvao primatelj, a ovlast za
 	// primanje im još vrijedi
 	UpozorenjeOpozvaniPrimateljem VrstaUpozorenja = "opozvani_primateljem"
+	// računala kojima uz opoziv vrijedi i članstvo, ili samo ovlast za
+	// primanje, izdana ključem mreže, a ovdje nije potvrđena: najviše pet
+	// (Imena) od njih Broj (obnova_opozvanog.go)
+	UpozorenjeClanNakonOpoziva   VrstaUpozorenja = "clan_nakon_opoziva"
+	UpozorenjeOvlastNakonOpoziva VrstaUpozorenja = "ovlast_nakon_opoziva"
 	// sat računala (Racunalo) ili ovog računala odstupa više od
 	// ledger.NajviseUnaprijed
 	UpozorenjeSatOdstupa VrstaUpozorenja = "sat_odstupa"
