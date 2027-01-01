@@ -747,6 +747,7 @@ var lokalneTablice = map[string]string{
 	"istek_popravkom":        "dužnosti kojima je istek upisao popravak na ovom računalu",
 	"prava_vlastite":         "verzije računa i dužnosti koje je napisao ovaj čvor",
 	"popravljena_vremena":    "što je popravak nečitljivih vremena napravio na ovom čvoru",
+	"opozvane_duznosti":      "popis za administratora ovog čvora",
 	"vracene_izmjene_racuna": "popis za administratora ovog čvora",
 }
 

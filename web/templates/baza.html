@@ -182,6 +182,21 @@
 </section>
 {{end}}
 
+{{if and .Permissions.IsGlobalAdmin .Opozvane}}
+<section class="adm-kartica" id="opozvane-duznosti" aria-labelledby="baz-opozvane">
+  <h2 id="baz-opozvane">Opozvane dužnosti koje više ne vrijede <span class="rac-doseg" title="Vrijedi samo na ovom računalu i ne ide razmjenom.">R</span></h2>
+  <p class="form-help">Ove su dužnosti opozvane ranije, ali ih je vratila izmjena s drugog računala. Nakon nadogradnje više ne vrijede. Ako osobi dužnost ipak treba, dodijeli joj novu.</p>
+  <div class="table-responsive">
+  <table class="data-table">
+    <thead><tr><th scope="col">Osoba</th><th scope="col">Dužnost</th><th scope="col">Opozvana</th><th scope="col">Nova glavna dužnost</th></tr></thead>
+    <tbody>
+    {{range .Opozvane}}<tr><td>{{.Ime}}</td><td>{{.Duznost}}</td><td>{{datumDana .Opozvano}}</td><td>{{with .Glavna}}{{.}}{{else}}ista kao prije{{end}}</td></tr>
+    {{end}}</tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+
 <section class="adm-kartica" id="pohrana" aria-labelledby="baz-pohrana">
   <h2 id="baz-pohrana">Pohrana <span class="rac-doseg" title="Vrijedi na svim računalima u mreži; promjena ide razmjenom.">M</span></h2>
   <p class="form-help">Fotografije s terena program odmah smanji (najdulja stranica 1 000 px, JPEG) i pri objavi ugradi u potpisani PDF prijave, koji ostaje trajno i putuje među računalima. Izvorne smanjene slike ostaju na računalu onoliko dana koliko je zadano niže, za pregled na stranici, a zatim se brišu. Vrijedi na svim računalima, a promjena ostaje u povijesti izmjena.</p>

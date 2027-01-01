@@ -95,8 +95,12 @@ func obnovaPriPokretanju(ctx context.Context, baza *sql.DB, rec *ledger.Recorder
 	uskladiIstekle(ctx, baza, rec, potpis)
 	pocetak := time.Now()
 	n := 0
-	vracene, err := repository.ObnoviRacunePrviPut(ctx, baza, func() (err error) {
-		n, err = repository.ReplaySurface(ctx, baza, rec)
+	vracene, err := repository.ObnoviRacunePrviPut(ctx, baza, func() error {
+		opozvane, err := repository.ObnoviDuznostiPrviPut(ctx, baza, func() (err error) {
+			n, err = repository.ReplaySurface(ctx, baza, rec)
+			return err
+		})
+		javiOpozvaneDuznosti(opozvane)
 		return err
 	})
 	javiVraceneIzmjene(vracene)
