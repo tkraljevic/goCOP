@@ -689,7 +689,11 @@ func (h *JournalsHandler) ucitajListoveDnevnika(ctx context.Context, d *JournalP
 // sListovima i dvostruke brojeve listova) te grešku čitanja bilježi na vrh
 func (h *JournalsHandler) ucitajBrojeveDnevnika(ctx context.Context, d *JournalPageData, id string, sListovima bool) {
 	var err error
-	d.Gaps, err = h.journals.NumberGaps(ctx, id)
+	if sListovima {
+		d.Gaps, err = h.journals.NumberGaps(ctx, id)
+	} else {
+		d.Gaps, err = h.journals.NumberGapsOdPrvog(ctx, id)
+	}
 	if d.dodajNeprocitano("dnevnik, rupe brojeva", upisiDnevnikaNisuProcitani, err) {
 		d.UpisiNisuProcitani = true
 	}

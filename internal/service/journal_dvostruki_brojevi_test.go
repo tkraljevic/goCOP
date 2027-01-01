@@ -34,6 +34,10 @@ func TestDvostrukiBrojeviDnevnikaServis(t *testing.T) {
 	if err != nil || !slices.Equal(dup, []int{2}) {
 		t.Fatalf("DuplicateEntryNumbers: %v %v, želi [2]", dup, err)
 	}
+	rupe, err := s.NumberGapsOdPrvog(ctx, cop.ID)
+	if err != nil || !slices.Equal(rupe, []int{3}) {
+		t.Fatalf("NumberGapsOdPrvog: %v %v, želi [3]", rupe, err)
+	}
 
 	usluga := &models.Journal{Kind: models.JournalKindMaintenanceA02, AreaID: 1, Title: "Dnevnik usluge", Year: 2026}
 	if err := o.dnevnici.SaveJournal(ctx, usluga); err != nil {

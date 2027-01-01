@@ -1032,6 +1032,12 @@ func (s *JournalService) NumberGaps(ctx context.Context, journalID string) ([]in
 	return s.repo.NumberGaps(ctx, journalID)
 }
 
+// NumberGapsOdPrvog vraća rupe između prvog pozitivnog i zadnjeg rednog broja
+// u dnevniku (za dnevnik COP-a koji može nastaviti brojeve iz ranijeg uveza)
+func (s *JournalService) NumberGapsOdPrvog(ctx context.Context, journalID string) ([]int, error) {
+	return s.repo.NumberGapsOdPrvog(ctx, journalID)
+}
+
 // DuplicateEntryNumbers vraća ponovljene redne brojeve upisa u dnevniku
 func (s *JournalService) DuplicateEntryNumbers(ctx context.Context, journalID string) ([]int, error) {
 	return s.repo.DuplicateEntryNumbers(ctx, journalID)

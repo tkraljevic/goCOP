@@ -855,20 +855,37 @@ func (r *JournalRepository) PisaoUDnevnik(ctx context.Context, journalID, userID
 	return pisao, err
 }
 
-// NumberGaps vraća redne brojeve koji u dnevniku nedostaju — kontrola da
-// nijedan upis nije nestao
+// NumberGaps vraća redne brojeve koji u dnevniku nedostaju od 1 do zadnjeg
+// upisa — kontrola da nijedan upis nije nestao
 func (r *JournalRepository) NumberGaps(ctx context.Context, journalID string) ([]int, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT number FROM journal_entries WHERE journal_id = ? ORDER BY number`, journalID)
+	return r.rupeBrojeva(ctx, journalID, false)
+}
+
+// NumberGapsOdPrvog vraća redne brojeve koji nedostaju između prvog
+// pozitivnog i zadnjeg rednog broja u dnevniku (za dnevnik COP-a koji može
+// nastaviti brojeve iz ranijeg sveska ili uveza)
+func (r *JournalRepository) NumberGapsOdPrvog(ctx context.Context, journalID string) ([]int, error) {
+	return r.rupeBrojeva(ctx, journalID, true)
+}
+
+// rupeBrojeva čita pozitivne redne brojeve upisa u dnevniku i vraća brojeve
+// koji nedostaju; kad je odPrvog true, niz počinje od prvog pronađenog broja
+func (r *JournalRepository) rupeBrojeva(ctx context.Context, journalID string, odPrvog bool) ([]int, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT number FROM journal_entries WHERE journal_id = ? AND number > 0 ORDER BY number`, journalID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var gaps []int
 	expect := 1
+	prvi := odPrvog
 	for rows.Next() {
 		var n int
 		if err := rows.Scan(&n); err != nil {
 			return nil, err
+		}
+		if prvi {
+			expect, prvi = n, false
 		}
 		for expect < n {
 			gaps = append(gaps, expect)
