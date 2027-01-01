@@ -160,19 +160,22 @@ func TestGumbObnoviNijeNastavakPovuceneObnove(t *testing.T) {
 // Bez ključa mreže, i kad se potvrde ne daju pročitati, gumb obnavlja samo
 // kad se rok produlji
 func TestGumbObnoviBezCitanjaPotvrda(t *testing.T) {
-	for _, tablica := range []string{"", "obnove_kljucem", "ovlasti"} {
+	for _, tablica := range []string{"", "ovlasti"} {
 		pc := bezPovijesti(t)
 		m0 := pc.clanstvo(-200)
 		pc.stigne(m0)
 		m := pc.obnovi(-0.5, m0)
 		pc.opozovi(-1)
+		if got := pc.p.najmanjeUzGumb(ctxRub, m); got != 0 {
+			t.Errorf("uz upozorenje: razmak %v", got)
+		}
 		if tablica == "" {
 			pc.p.network = &razmjena.NetworkKey{Name: pc.p.network.Name, Public: pc.p.network.Public}
 		} else {
 			pokvariTablicu(t, pc.p, tablica)
 		}
-		if got := pc.p.potvrdiPovucenu(ctxRub, &m); got != razmakObnove || m.Signature == "" {
-			t.Errorf("bez %q: razmak %v, potpis %q", tablica, got, m.Signature)
+		if got := pc.p.najmanjeUzGumb(ctxRub, m); got != razmakObnove {
+			t.Errorf("bez %q: razmak %v", tablica, got)
 		}
 	}
 }
@@ -256,4 +259,25 @@ func TestPotvrdjenoGumbomOstaje(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Gumb Obnovi potvrđuje samo ono što se na p zna. Kad poslije stigne drugi
+// opoziv, napisan prije klika, a ponovno primanje prije njega, računalo ispada
+// iako mu je p u međuvremenu obnavljao članstvo.
+func TestGumbNePotvrdjujeNepoznatOpoziv(t *testing.T) {
+	pc := bezPovijesti(t)
+	m0 := pc.clanstvo(-300)
+	pc.stigne(m0)
+	prva := pc.obnovi(-200, m0)
+	druga := pc.obnovi(-50, prva)
+	pc.opozovi(-210)
+	if _, err := pc.p.ObnoviClana(ctxRub, pc.c.node.ID); err != nil {
+		t.Fatal(err)
+	}
+	pc.ostaje(true)
+	pc.opozovi(-150) // pokriva prvu obnovu, a drugu ne
+	if druga.IssuedAt.Before(odDanas(-150)) {
+		t.Fatal("druga obnova mora biti izdana poslije tog opoziva")
+	}
+	pc.ostaje(false)
 }
