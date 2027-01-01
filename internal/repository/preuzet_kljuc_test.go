@@ -275,3 +275,32 @@ func TestPreuzetKljucRacunSeNeMozeVratiti(t *testing.T) {
 		t.Errorf("preuzet ključ: %d, %v", n, err)
 	}
 }
+
+// Laptop preuzme ključ dok na Ivinu računu čeka lozinka iz ureda, a uprava joj je istekla.
+// Vlastite izmjene laptop ne potpiše, jer bi svi ostali bez uprave, ali ni tada lozinka iz
+// ureda ne prođe bez odluke: odbije se, i to se vidi među odlukama.
+func TestPreuzetKljucIsteklaUprava(t *testing.T) {
+	p := noveDvijeUprave(t)
+	g := gubitak{m: p.m, k: p.k, laptop: p.laptop, ured: p.ured, u: p.iva, d: upravaZa(p.iva.ID)}
+	nuzno(t, p.m.racuni(p.k).AddDuty(&g.d))
+	g.dajRok(t)
+	novaMilisekunda()
+	p.m.izmijeniNa(t, p.laptop, p.iva.ID, func(u *models.User) { u.Phone = telefon })
+	p.m.izmijeniNa(t, p.ured, p.iva.ID, func(u *models.User) { u.PasswordHash = "iz-ureda" })
+	nuzno(t, errors.Join(p.m.racuni(p.laptop).RevokeDuty(p.dAna.ID), p.m.racuni(p.k).RevokeDuty(p.dBor.ID)))
+	razmijeniKanalom(t, p.m.sva())
+	prije := lozinkaIUkljucen(t, p.laptop, p.iva)
+	pomakniSat(t, 2)
+	if _, err := p.m.preuzmiKljuc(p.laptop); !errors.Is(err, ErrZadnjiAdministrator) {
+		t.Errorf("preuzet ključ: %v, a vlastite izmjene trebaju čekati", err)
+	}
+	if ima := odbijeno(t, p.laptop, p.iva); !slices.Equal(ima, []string{opisLozinke}) {
+		t.Errorf("odbijeno %q, a treba samo lozinka", ima)
+	}
+	razmijeniKanalom(t, p.m.sva())
+	for _, c := range p.m.sva() {
+		if ima := lozinkaIUkljucen(t, c, p.iva); ima != prije {
+			t.Errorf("%s: račun %q, a treba %q", c.ime, ima, prije)
+		}
+	}
+}

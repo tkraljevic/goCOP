@@ -39,7 +39,7 @@ func potpisiBezGubitkaUprave(ctx context.Context, tx *sql.Tx, rec *ledger.Record
 		return n, err
 	}
 	n, err = akoOstajeUprava(ctx, tx, func() (int, error) {
-		if err := zadrziVlastite(ctx, tx, obnoviUzRacun); err != nil {
+		if err := zadrziVlastite(ctx, tx, obnoviOsimIsteklih); err != nil {
 			return 0, err
 		}
 		return sve()
@@ -51,6 +51,18 @@ func potpisiBezGubitkaUprave(ctx context.Context, tx *sql.Tx, rec *ledger.Record
 		err = errors.Join(vlastiteCekaju{}, err)
 	}
 	return n, err
+}
+
+// obnoviOsimIsteklih je obnoviUzRacun koji preskače račun kojem je uprava istekla, a još nije
+// usklađen. Uz njega bi promjena koja čeka prošla bez odluke; uskladiIstekle je poslije ovoga
+// najprije odbije, pa račun obnovi.
+func obnoviOsimIsteklih(ctx context.Context, tx *sql.Tx, entitet, id string) error {
+	if entitet == EntityUsers {
+		if p, err := procitajRacunPrije(ctx, tx, id); err != nil || p.istekla {
+			return err
+		}
+	}
+	return obnoviUzRacun(ctx, tx, entitet, id)
 }
 
 // akoOstajeUprava zove potpisi, a kad nakon toga stalne uprave nema na ovom računalu ili
