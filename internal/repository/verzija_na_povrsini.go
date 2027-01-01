@@ -68,10 +68,14 @@ func VerzijaNaPovrsiniTx(ctx context.Context, tx *sql.Tx, v ledger.Version) (boo
 }
 
 // ostalaVerzijaNaPovrsini provjerava prikazuju li se verzije izvornika prijave
-// po važećoj urudžbi, odnosno zadnja živa verzija za ostale entitete.
+// po važećoj urudžbi, verzija očitanja prema povijesti, odnosno zadnja živa
+// verzija za ostale entitete.
 func ostalaVerzijaNaPovrsini(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
-	if v.Entity == EntityPrijaveIzvornici {
+	switch v.Entity {
+	case EntityPrijaveIzvornici:
 		return izvornikPrijaveVerzijaNaPovrsini(ctx, tx, v)
+	case EntityReadings:
+		return ocitanjeVerzijaNaPovrsini(ctx, tx, v)
 	}
 	return zadnjaVerzijaNaPovrsini(ctx, tx, v)
 }
