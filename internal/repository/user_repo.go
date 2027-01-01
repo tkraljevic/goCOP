@@ -306,6 +306,41 @@ func (r *UserRepository) GetUserByID(id uuid.UUID) (*models.User, error) {
 	return &u, nil
 }
 
+// normalizirajIme svodi ime i prezime na mala slova s po jednim razmakom;
+// slova s kvačicama ostaju različita.
+func normalizirajIme(s string) string {
+	return strings.ToLower(strings.Join(strings.Fields(s), " "))
+}
+
+// RacuniPoPunomImenu vraća postojeće (aktivne i isključene, bez obrisanih)
+// račune čije se ime i prezime poklapa sa zadanim bez obzira na velika slova
+// i višestruke razmake; slova s kvačicama su različita.
+func (r *UserRepository) RacuniPoPunomImenu(fullName string) ([]models.User, error) {
+	cilj := normalizirajIme(fullName)
+	if cilj == "" {
+		return nil, nil
+	}
+	rows, err := r.db.Query(`SELECT id, username, full_name, is_active FROM users ORDER BY username COLLATE NOCASE`)
+	if err != nil {
+		return nil, fmt.Errorf("provjera imena korisnika: %w", err)
+	}
+	defer rows.Close()
+	var out []models.User
+	for rows.Next() {
+		var u models.User
+		var aktivan int
+		if err := rows.Scan(&u.ID, &u.Username, &u.FullName, &aktivan); err != nil {
+			return nil, fmt.Errorf("čitanje korisnika pri provjeri imena: %w", err)
+		}
+		if normalizirajIme(u.FullName) != cilj {
+			continue
+		}
+		u.IsActive = aktivan != 0
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
 // GetUserByUsername dohvaća korisnika po korisničkom imenu
 func (r *UserRepository) GetUserByUsername(username string) (*models.User, error) {
 	u, err := scanUser(r.db.QueryRow(

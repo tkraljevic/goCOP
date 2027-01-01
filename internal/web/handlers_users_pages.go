@@ -139,6 +139,12 @@ type UserPageData struct {
 	// PotvrdaAdrese: obrazac nudi okvir „adresa je provjerena” (globalni
 	// administrator svojim očima, tuđi ili novi račun)
 	PotvrdaAdrese bool
+	// PotvrdaAdreseOznacena čuva označenu kvačicu potvrde adrese pri vraćanju
+	// obrasca novog računa
+	PotvrdaAdreseOznacena bool
+	// PostojeciIstogImena su postojeći računi s istim imenom i prezimenom, za
+	// upozorenje i kvačicu „To je druga osoba” na vraćenom obrascu novog računa
+	PostojeciIstogImena []service.PostojeciRacun
 	// AdresaPIN kaže ide li PIN na adresu osobe; samo osobi i onome tko
 	// njome upravlja, nil inače ili kad drugi korak na čvoru nije spojen
 	AdresaPIN *service.StanjeAdresePIN

@@ -129,6 +129,10 @@ type CreateUserRequest struct {
 	// adrese, zastavica globalnog administratora i upravna dužnost tada se
 	// odbijaju (ErrTudjimOcima)
 	TudjimOcima bool
+	// ProvjeriIstoIme: provjerava postoji li već račun s istim imenom i
+	// prezimenom (postavlja obrazac novog računa dok kvačica „To je druga
+	// osoba” nije označena)
+	ProvjeriIstoIme bool
 	// Inicijalna funkcija / zaduženje
 	DutyTitle    string
 	Role         models.Role
@@ -197,14 +201,7 @@ func (s *UserService) CreateUser(actor *models.UserPermissions, req CreateUserRe
 		return nil, fmt.Errorf("%w: korisničko ime, ime i lozinka su obavezni", ErrInvalidUserData)
 	}
 
-	existing, err := s.userRepo.GetUserByUsername(req.Username)
-	if err != nil {
-		return nil, err
-	}
-	if existing != nil {
-		return nil, ErrUsernameExists
-	}
-	if err := s.provjeriZauzetuAdresu(req.Email, uuid.Nil, false); err != nil {
+	if err := s.provjeriNoviRacunJedinstven(req); err != nil {
 		return nil, err
 	}
 

@@ -15,6 +15,15 @@
 
 <form class="form-page ob-obrazac" method="POST" action="{{if .IsEdit}}/users/update{{else}}/users/create{{end}}" autocomplete="off" data-zadrzi-upisano>
   {{if .IsEdit}}<input type="hidden" name="id" value="{{.User.ID}}">{{end}}
+  {{if .PostojeciIstogImena}}
+  <div class="alert alert-warning" role="alert">
+    <p class="m-0"><b>Osoba s tim imenom i prezimenom već ima račun:</b> {{range $i, $r := .PostojeciIstogImena}}{{if $i}}, {{end}}<a href="/users/{{$r.ID}}">{{$r.FullName}}</a> (<code>{{$r.Username}}</code>{{if not $r.IsActive}}, isključen{{end}}){{end}}. Račun nije otvoren. Ako je to druga osoba, označi okvir ispod i ponovno upiši lozinku.</p>
+    <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.9rem; min-height:40px; margin-top:0.5rem;">
+      <input type="checkbox" id="druga_osoba" name="druga_osoba" value="1">
+      To je druga osoba
+    </label>
+  </div>
+  {{end}}
 
   <section class="os-kartica" aria-labelledby="ob-racun">
   <h2 id="ob-racun">Račun</h2>
@@ -104,7 +113,7 @@
     {{if .PotvrdaAdrese}}
     <input type="hidden" name="pin_adresa_obrazac" value="1">
     <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.9rem; min-height:40px; margin-top:0.25rem;">
-      <input type="checkbox" id="pin_adresa_potvrdena" name="pin_adresa_potvrdena" value="1" {{if .User.PotvrdaAdreseVrijedi}}checked data-potvrdena="{{.User.PINAdresaPotvrdena}}"{{end}}>
+      <input type="checkbox" id="pin_adresa_potvrdena" name="pin_adresa_potvrdena" value="1"{{if or .User.PotvrdaAdreseVrijedi .PotvrdaAdreseOznacena}} checked{{end}}{{if .User.PotvrdaAdreseVrijedi}} data-potvrdena="{{.User.PINAdresaPotvrdena}}"{{end}}>
       Adresa je provjerena: PIN smije ići na nju i izvan @{{.DomenaPIN}}
     </label>
     <div class="form-help" id="pin-adresa-pomoc">Treba samo za adresu izvan @{{.DomenaPIN}}, npr. djelatniku tvrtke izvođača: označi tek kad provjeriš da adresa pripada toj osobi. Potvrda vrijedi samo za upisanu adresu; promijeni li se adresa, prestaje.{{if .User.PotvrdaAdreseVrijedi}} Potvrdio {{.User.PINAdresuPotvrdio}}{{with .AdresaPIN}}{{if .PotvrdenoTekst}}, {{.PotvrdenoTekst}}{{else}}.{{end}}{{else}}.{{end}}{{end}}</div>
@@ -138,7 +147,7 @@
   <h2 id="ob-zaduzenje">Početno zaduženje</h2>
   <div class="form-group">
     <label class="form-label" for="duty_title">Naziv zaduženja</label>
-    <input type="text" id="duty_title" name="duty_title" class="form-control" placeholder="npr. Voditelj COP Osijek ili Rukovoditelj dionica A.19.1 – A.19.4">
+    <input type="text" id="duty_title" name="duty_title" class="form-control" value="{{if .Duty}}{{.Duty.Title}}{{end}}" placeholder="npr. Voditelj COP Osijek ili Rukovoditelj dionica A.19.1 – A.19.4">
   </div>
   <div class="form-group">
     {{/* Bez unaprijed odabrane uloge (Odluke (30. 10. 2026.), 15): račun bez
@@ -146,7 +155,7 @@
     <label class="form-label" for="role">Uloga{{if not .Permissions.IsGlobalAdmin}} *{{end}}</label>
     <select id="role" name="role" class="form-control"{{if not .Permissions.IsGlobalAdmin}} required{{end}}>
       <option value="">{{if .Permissions.IsGlobalAdmin}}— bez uloge —{{else}}— odaberi ulogu —{{end}}</option>
-      {{range .Roles}}<option value="{{.Value}}"{{if .Uprava}} data-uprava="1"{{end}} data-doseg="{{.Doseg}}">{{.Label}}</option>{{end}}
+      {{$uloga := ""}}{{if .Duty}}{{$uloga = print .Duty.Role}}{{end}}{{range .Roles}}<option value="{{.Value}}"{{if eq .Value $uloga}} selected{{end}}{{if .Uprava}} data-uprava="1"{{end}} data-doseg="{{.Doseg}}">{{.Label}}</option>{{end}}
     </select>
     {{if .Permissions.IsGlobalAdmin}}<div class="form-help">Bez uloge osoba se može prijaviti, ali samo gleda dok joj ulogu ne dodijeli.</div>{{end}}
   </div>
@@ -156,20 +165,20 @@
       <label class="form-label" for="sector_id">{{term "sektor"}}</label>
       <select id="sector_id" name="sector_id" class="form-control" onchange="filterAreas(this.value)">
         <option value="">— odaberi sektor —</option>
-        {{range .Sectors}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+        {{range .Sectors}}<option value="{{.ID}}"{{if eq .ID $.DutySector}} selected{{end}}>{{.Name}}</option>{{end}}
       </select>
     </div>
     <div class="form-group" data-doseg-polje="podrucje">
       <label class="form-label" for="area_id">{{term "podrucje"}}</label>
       <select id="area_id" name="area_id" class="form-control">
         <option value="">— odaberi područje —</option>
-        {{range .Areas}}<option value="{{.ID}}" data-sector="{{.SectorID}}">{{.ID}}: {{.Name}}</option>{{end}}
+        {{range .Areas}}<option value="{{.ID}}" data-sector="{{.SectorID}}"{{if eq .ID $.DutyArea}} selected{{end}}>{{.ID}}: {{.Name}}</option>{{end}}
       </select>
     </div>
   </div>
   <div class="form-group" data-doseg-polje="dionice">
     <label class="form-label" for="section_codes">Dionice</label>
-    <input type="text" id="section_codes" name="section_codes" class="form-control" placeholder="npr. A.19.1, A.19.2, A.19.3">
+    <input type="text" id="section_codes" name="section_codes" class="form-control" value="{{if .Duty}}{{.Duty.SectionCodes}}{{end}}" placeholder="npr. A.19.1, A.19.2, A.19.3">
     <div class="form-help">Za uloge dionice i terena: šifre odvojene zarezom. Bez dionica terenska uloga pokriva cijelo {{terml "podrucje"}}.</div>
   </div>
   </section>
@@ -243,6 +252,10 @@ function filterAreas(sector) {
     if (o.selected && !show) sel.value = '';
   }
 }
+(function () {
+  const s = document.getElementById('sector_id');
+  if (s && s.value) filterAreas(s.value);
+})();
 </script>
 {{end}}
 {{end}}
