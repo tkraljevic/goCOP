@@ -5,6 +5,7 @@ package peers
 // a obnova za koju ne zna da je njegova samo se javlja.
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -526,5 +527,18 @@ func TestObnoveKljucemNecitljivRedak(t *testing.T) {
 	}
 	if o, err := a.obnoveKljucem(ctxRub, a.network.Public); o != nil || err == nil {
 		t.Errorf("obnove: %+v, %v", o, err)
+	}
+}
+
+// Kad se opozivi ne daju pročitati ni iz tablice ni iz knjige, to je greška, a
+// ne računalo bez opoziva
+func TestStanjaBezIjednogOpozivaJeGreska(t *testing.T) {
+	sc := sKljucem(t)
+	stanja := stanjaPotvrda{}
+	stanja.za(OpozivClanstva, sc.c.node.PublicKey())
+	ctx, otkazi := context.WithCancel(ctxRub)
+	otkazi()
+	if err := sc.a.dodajOpozive(ctx, stanja); err == nil {
+		t.Error("greška baze je prešućena")
 	}
 }
