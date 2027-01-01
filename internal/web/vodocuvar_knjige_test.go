@@ -20,8 +20,8 @@ import (
 // isti kao u Mojoj knjizi. Osobe su izmišljene.
 func TestKnjigeVodocuvaraPoCrtezu(t *testing.T) {
 	o := novaOkolinaDnevnika(t)
-	danas := time.Now().In(models.Zagreb)
-	dan := time.Date(danas.Year(), danas.Month(), danas.Day(), 0, 0, 0, 0, models.Zagreb)
+	dan := time.Date(2026, time.June, 15, 0, 0, 0, 0, models.Zagreb)
+	o.vod.SetSat(func() time.Time { return dan.Add(10 * time.Hour) })
 	kad := dan.Add(-time.Hour)
 	spremi := func(pomak int, izmijeni func(l *models.VodocuvarskiList)) *models.VodocuvarskiList {
 		t.Helper()
@@ -44,7 +44,8 @@ func TestKnjigeVodocuvaraPoCrtezu(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := o.vod.ZadajZadatak(context.Background(), models.NewUserPermissions(*anica), anica, o.vodocuvar.ID.String(), "obiđi nasip", dan); err != nil {
+	zadatak, err := o.vod.ZadajZadatak(context.Background(), models.NewUserPermissions(*anica), anica, o.vodocuvar.ID.String(), "obiđi nasip", time.Time{})
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -61,7 +62,7 @@ func TestKnjigeVodocuvaraPoCrtezu(t *testing.T) {
 		"BP 1 · 3 lista, od toga 1 prenesen",
 		`<span class="oznaka-stanja pozor">1 čeka ovjeru</span>`, `<span class="oznaka-stanja">1 otvoren zadatak</span>`,
 		"/vodocuvar/kalendar?vodocuvar=" + o.vodocuvar.ID.String(), "/vodocuvar/knjiga.pdf?vodocuvar=" + o.vodocuvar.ID.String(),
-		"Otvoreni zadaci, pojavit će se na sljedećem listu:", "obiđi nasip (od: Ana Anić, " + danas.Format("2. 1. 2006.") + ")",
+		"Otvoreni zadaci, pojavit će se na sljedećem listu:", "obiđi nasip (od: Ana Anić, " + zadatak.ZadanoAt.In(models.Zagreb).Format("2. 1. 2006.") + ")",
 		`action="/vodocuvar/upis"`, "<span>Dan lista</span>", "<span>Upis u dnevnik</span>", `name="datum"`,
 		`<a class="moj-list ceka"`, `<a class="moj-list ovjeren"`, "List 41 · ", dan.AddDate(0, 0, -1).Format("2. 1.") + " · 8 h",
 		"ovjerio Ana Anić · paraf: Iva Ivić", "Preneseno · ", `<span class="oznaka-stanja pozor">ovjereno prijenosom</span>`,
