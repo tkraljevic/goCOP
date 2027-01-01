@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"gocop/internal/models"
 	"gocop/internal/peers"
 )
 
@@ -15,7 +16,7 @@ import (
 // i moraju ostati iste slovo po slovo, istim redom
 func TestRecenicePloce(t *testing.T) {
 	davno := time.Date(2026, 10, 13, 10, 0, 0, 0, time.UTC)
-	vrijeme := davno.Local().Format("02.01. 15:04")
+	vrijeme := davno.In(models.Zagreb).Format("02.01. 15:04")
 	st := &peers.Status{Upozorenja: []peers.Upozorenje{
 		{Vrsta: peers.UpozorenjeBezMreze},
 		{Vrsta: peers.UpozorenjeBezRacunala},

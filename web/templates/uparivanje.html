@@ -80,7 +80,7 @@
             <button type="button" class="btn btn-primary" id="sync-btn" onclick="sync()" {{if not .InNetwork}}disabled{{end}}>Razmijeni</button>
           </div>
           <p id="sync-result" class="muted" role="status"></p>
-          {{if .Peers}}<ul class="upar-popis">{{range .Peers}}<li class="peer"><span>{{if .Name}}{{.Name}}{{else}}{{.NodeID}}{{end}}</span><span class="muted">{{if .LastSync}}zadnja razmjena {{.LastSync.Format "02.01.2006 15:04"}}{{else}}još bez razmjene{{end}}</span></li>{{end}}</ul>{{end}}
+          {{if .Peers}}<ul class="upar-popis">{{range .Peers}}<li class="peer"><span>{{if .Name}}{{.Name}}{{else}}{{.NodeID}}{{end}}</span><span class="muted">{{if .LastSync}}zadnja razmjena {{formatDate (derefTime .LastSync)}}{{else}}još bez razmjene{{end}}</span></li>{{end}}</ul>{{end}}
         </div>
       </li>
     </ol>

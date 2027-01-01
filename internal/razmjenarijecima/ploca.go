@@ -53,7 +53,7 @@ func Upozorenje(u peers.Upozorenje) string {
 // upozorenja (računalo, vrijeme, broj, izdanje)
 var upozorenjaSPodacima = map[peers.VrstaUpozorenja]func(peers.Upozorenje) string{
 	peers.UpozorenjeDugoBezRazmjene: func(u peers.Upozorenje) string {
-		return fmt.Sprintf("Ni s kim nije bilo uspješne razmjene od %s; provjeri mrežu i adrese čvorova.", u.Kad.Local().Format("02.01. 15:04"))
+		return fmt.Sprintf("Ni s kim nije bilo uspješne razmjene od %s; provjeri mrežu i adrese čvorova.", u.Kad.In(models.Zagreb).Format("02.01. 15:04"))
 	},
 	peers.UpozorenjeNijeClan: func(u peers.Upozorenje) string {
 		return fmt.Sprintf("%s: %s — razmjena s njim nije dopuštena.", u.Racunalo, Nevazenje(u.Clanstvo))
@@ -101,7 +101,7 @@ func OdbijenoSeNeCita(err error) string {
 func upozorenjeNeOdgovara(u peers.Upozorenje) string {
 	since := "nikad nije odgovorio"
 	if !u.Kad.IsZero() {
-		since = "ne odgovara od " + u.Kad.Local().Format("02.01. 15:04")
+		since = "ne odgovara od " + u.Kad.In(models.Zagreb).Format("02.01. 15:04")
 	}
 	return fmt.Sprintf("%s: %s (%d %s zaredom).", u.Racunalo, since, u.Broj, models.UzBrojHR(u.Broj, "pokušaj", "pokušaja", "pokušaja"))
 }

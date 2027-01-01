@@ -55,14 +55,13 @@ func obavijestKljuca(obavijesti []peers.ObavijestRoka, racunalo string) (predmet
 	return "goCOP: kopija ključa mreže", t
 }
 
-// redakKljuca je jedan događaj s kopijom ključa riječima. Vrijeme ide u
-// lokalnoj zoni računala, kao i prije seljenja iz razmjene.
+// redakKljuca je jedan događaj s kopijom ključa riječima, po našem satu.
 func redakKljuca(o peers.ObavijestRoka) string {
 	d := o.Dogadjaj
 	if d == nil {
 		return ""
 	}
-	return fmt.Sprintf("Na računalu %s %s %s %s, s adrese %s.", o.Racunalo, d.Tko, d.Sto, d.Kad.Local().Format("02.01.2006. u 15:04"), d.Odakle)
+	return fmt.Sprintf("Na računalu %s %s %s %s, s adrese %s.", o.Racunalo, d.Tko, d.Sto, d.Kad.In(models.Zagreb).Format("02.01.2006. u 15:04"), d.Odakle)
 }
 
 // datumHR je datum kako ga pišemo: 2. 1. 2026.
