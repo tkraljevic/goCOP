@@ -15,7 +15,7 @@ package peers
 // već zna, ne nastavlja povučenu obnovu (potvrdiPovucenu).
 //
 // Tada, i za obnove od prije nego što ih je program pamtio, samo upozori
-// (upozorenjaNakonOpoziva). Upozorenje nestane kad se računalo opozove, ili
+// (upozorenja_opoziva.go). Upozorenje nestane kad se računalo opozove, ili
 // kad administrator na ovom računalu potvrdi da ga želi u mreži: ponovnim
 // primanjem ili gumbom Obnovi (svjesna_primanja).
 //
@@ -463,35 +463,4 @@ func (s *Service) svjesnaPrimanja(ctx context.Context) (map[vrstaIKljuc]time.Tim
 		out[k] = time.Unix(kad, 0)
 	}
 	return out, rows.Err()
-}
-
-// upozorenjaNakonOpoziva su, na računalu s ključem mreže, upozorenja o
-// računalima kojima uz opoziv članstva ili ovlasti vrijedi i potvrda
-// izdana ključem mreže, a administrator je ovdje nije potvrdio. Ovlast se
-// posebno javlja samo kad članstvo nije razlog. Na sebe ovo računalo ne
-// upozorava: samo sebe ne može ni opozvati ni potvrditi, to se radi na drugom
-// računalu s ključem mreže, koje ima isto upozorenje.
-func (s *Service) upozorenjaNakonOpoziva(ctx context.Context) []Upozorenje {
-	mreza := s.kljucMrezeOvdje()
-	if mreza == nil {
-		return nil
-	}
-	svjesna, err := s.svjesnaPrimanja(ctx)
-	if err != nil {
-		log.Printf("razmjena: ponovna primanja se ne daju pročitati: %v", err)
-	}
-	stanja, err := s.ucitajStanja(ctx, mreza.Public, nil)
-	if err != nil {
-		return nil // javlja upozorenjeClanstavaNecitljivih
-	}
-	kljucevi := slices.DeleteFunc(stanja.kljucevi(), func(k string) bool { return k == s.node.PublicKey() })
-	var clanstva, ovlasti []string
-	for _, k := range kljucevi {
-		if id := stanja.za(OpozivClanstva, k).vrijediNakonOpoziva(mreza.Public, svjesna[vrstaIKljuc{OpozivClanstva, k}]); id != "" {
-			clanstva = append(clanstva, id)
-		} else if id := stanja.za(OpozivOvlasti, k).vrijediNakonOpoziva(mreza.Public, svjesna[vrstaIKljuc{OpozivOvlasti, k}]); id != "" {
-			ovlasti = append(ovlasti, id)
-		}
-	}
-	return append(s.upozorenjeImena(ctx, UpozorenjeClanNakonOpoziva, clanstva), s.upozorenjeImena(ctx, UpozorenjeOvlastNakonOpoziva, ovlasti)...)
 }
