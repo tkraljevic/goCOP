@@ -858,7 +858,9 @@ pogoditi. Novi zahtjev poništava prethodni. Ništa drugo u datotekama nije
 tajno: članstvo vrijedi samo uz privatni ključ koji nikad ne napušta novo
 računalo. Potvrda nosi i čvorove s adresom (stalno izložene prvi), pa
 sinkronizacija kreće odmah; kad stignu djelatnici, *Postavljanje* samo vodi
-na prijavu.
+na prijavu. Te adrese služe samo za prvo spajanje. Ako se adresa promijenila
+dok potvrda nije bila učitana, nova stigne razmjenom, a stara se ostalima ne
+vraća.
 
 Sve što radi administrator stoji u modulu **Administracija**, u šest
 skupina: Ustroj i ljudi; Ovo računalo i mreža (s Održavanjem baze); Vodostaji,

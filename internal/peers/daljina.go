@@ -570,8 +570,10 @@ func (s *Service) spremiSvojuOvlast(ctx context.Context, mrezni ed25519.PublicKe
 }
 
 // upisiCvorIzPotvrde upisuje čvor iz potvrde i njegovo članstvo, ako mu
-// članstvo vrijedi i ime nije tuđe; adrese spoji s već poznatima. Javlja je
-// li čvor upisan; samoOvdje kao upisiCvorPrijema.
+// članstvo vrijedi i ime nije tuđe. Podaci o čvoru služe za prvo spajanje i
+// ostaju samo ovdje: potvrda može biti stara, a drugi mogu imati novije
+// (objava_cvora.go). Javlja je li čvor upisan; samoOvdje kao
+// upisiCvorPrijema.
 func (s *Service) upisiCvorIzPotvrde(ctx context.Context, mrezni ed25519.PublicKey, c CvorPotvrde) (upisan, samoOvdje bool, err error) {
 	if c.NodeID == s.node.ID || c.Clanstvo == nil || c.Clanstvo.DeviceID != c.NodeID {
 		return false, false, nil
@@ -585,7 +587,7 @@ func (s *Service) upisiCvorIzPotvrde(ctx context.Context, mrezni ed25519.PublicK
 	}
 	peer := c.Peer
 	peer.LastSeen, peer.LastSync, peer.LastSyncNote, peer.CreatedAt = nil, nil, "", time.Time{}
-	samoOvdje, err = s.upisiCvorPrijema(ctx, peer.NodeID, func(postojeci *Peer) (*Peer, error) {
+	samoOvdje, err = s.upisiCvorPrijema(ctx, peer.NodeID, false, func(postojeci *Peer) (*Peer, error) {
 		if postojeci != nil {
 			peer.Name = cmp.Or(peer.Name, postojeci.Name) // primatelj na starijem programu zna poslati prazan
 			peer.Addresses = dedupe(append(postojeci.Addresses, peer.Addresses...))

@@ -45,7 +45,9 @@ type kandidatIzvora struct {
 // adreseSIzvorom su adrese čvora redom kojim ih razmjena zove
 // (adreseZaSpajanje), svaka s izvorom s kojim je prvi put došla
 func (s *Service) adreseSIzvorom(ctx context.Context, peer *Peer) []kandidatIzvora {
-	izravne, tuneli := izravneITuneli(peer.Addresses, s.exchangePortOf(*peer))
+	port := s.exchangePortOf(*peer)
+	izravne, tuneli := izravneITuneli(peer.Addresses, port)
+	naucene, tuneliIzPrijema := izravneITuneli(s.naucene(ctx, peer.NodeID), port)
 	skupine := []struct {
 		izvor     IzvorAdrese
 		kandidati []kandidat
@@ -53,10 +55,10 @@ func (s *Service) adreseSIzvorom(ctx context.Context, peer *Peer) []kandidatIzvo
 		{IzvorLokalnaMreza, s.uLokalnojMrezi(ctx, peer.NodeID)},
 		{IzvorLokalnaMreza, s.tvrdnjePutem(peer.NodeID, razmjena.PutLAN)},
 		{IzvorZapis, uz(razmjena.PutAdresa, izravne)},
-		{IzvorNaucena, uz(razmjena.PutAdresa, s.naucene(ctx, peer.NodeID))},
+		{IzvorNaucena, uz(razmjena.PutAdresa, naucene)},
 		{IzvorDolazna, s.tvrdnjePutem(peer.NodeID, razmjena.PutAdresa)},
 		{IzvorTailscale, uz(razmjena.PutTailscale, s.tailscaleZaSpajanje(ctx, peer.NodeID))},
-		{IzvorTunel, uz(razmjena.PutKrozTunel, tuneli)},
+		{IzvorTunel, uz(razmjena.PutKrozTunel, append(tuneli, tuneliIzPrijema...))},
 	}
 	var sve []kandidatIzvora
 	for _, g := range skupine {

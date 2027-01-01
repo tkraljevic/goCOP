@@ -8,9 +8,9 @@ package peers
 // (ruta podmreže). Adresa druge strane mora biti u privatnoj mreži. Naučene
 // adrese ostaju na ovom računalu, u peer_sync.adrese, i nikad ne putuju:
 // zapis računala zbog razmjene ne dobiva novu verziju (Odluke
-// (14. 10. 2026.), 2). Iznimka je čvor čiji je zapis upisao noviji program:
-// adresa iz uparivanja ili potvrde ondje ne smije u zapis, pa se pamti ovdje,
-// kakva god bila (spremiSamoOvdje), iako razmjena na njoj još nije prošla.
+// (14. 10. 2026.), 2). Iznimka je adresa iz uparivanja ili potvrde primanja za
+// čvor koji knjiga već ima: u zapis ne ide, pa se pamti ovdje, kakva god bila,
+// i adresa tunela (spremiSamoOvdje), iako razmjena na njoj još nije prošla.
 //
 // Sve drugo je tvrdnja i ostaje samo u memoriji: adresa na kojoj se računalo
 // javilo u lokalnoj mreži (Discover) i adresa s koje je stigla dolazna
