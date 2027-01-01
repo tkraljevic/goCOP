@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"log"
 	"os"
 	"path/filepath"
@@ -21,7 +22,8 @@ import (
 )
 
 // bazaSOzivjelom je baza kakvu je ostavio raniji program: Ani je dužnost opozvana, a
-// izmjena s drugog računala vratila ju je na površinu. Ime je izmišljeno.
+// izmjena s drugog računala vratila ju je na površinu. Boris ima trajna prava globalnog
+// administratora. Imena su izmišljena.
 func bazaSOzivjelom(t *testing.T) string {
 	t.Helper()
 	provjeri := func(err error) {
@@ -39,6 +41,9 @@ func bazaSOzivjelom(t *testing.T) string {
 	u := models.User{Username: "aanic", FullName: "Ana Anić", PasswordHash: "x", IsActive: true, OrgType: models.OrgHrvatskeVode}
 	d := models.Duty{ID: uuid.New(), Title: "Vodočuvar", Role: models.RoleWaterGuard, ScopeType: models.ScopeAll}
 	provjeri(racuni.CreateUser(&u, &d))
+	uprava := u
+	uprava.ID, uprava.Username, uprava.FullName, uprava.IsGlobalAdmin = uuid.New(), "bboric", "Boris Borić", true
+	provjeri(racuni.CreateUser(&uprava, nil))
 	var staro string
 	provjeri(baza.QueryRow(`SELECT payload FROM record_versions WHERE entity_id = ?`, d.ID.String()).Scan(&staro))
 	provjeri(racuni.RevokeDuty(d.ID))
@@ -113,8 +118,27 @@ func TestPregledOpozivaGreske(t *testing.T) {
 	if izlaz := pregledOpoziva(nema, &b); izlaz != 1 || b.Len() != 0 || strings.Count(zapis.String(), "Pregled opoziva:") != 2 {
 		t.Errorf("datoteka koja nije baza: %d, %q, dnevnik %q", izlaz, b.String(), zapis.String())
 	}
-	ispisiPregledOpoziva(&b, nil, 2)
+	nalazOpoziva{vracene: 2}.ispisi(&b)
 	if !strings.Contains(b.String(), "UPOZORENJE: opozvanih dužnosti koje bi opet vrijedile ima 2.") {
 		t.Errorf("ispis bez upozorenja: %q", b.String())
+	}
+}
+
+// Kad nakon nadogradnje trajna prava globalnog administratora ne bi imao nitko, pregled
+// to kaže prije nje
+func TestPregledOpozivaZadnjaUprava(t *testing.T) {
+	put := bazaSOzivjelom(t)
+	baza, err := db.OpenDB(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = baza.Exec(`UPDATE users SET is_global_admin = 0`)
+	if err := errors.Join(err, baza.Close()); err != nil {
+		t.Fatal(err)
+	}
+	const upozorenje = "UPOZORENJE: nakon nadogradnje nitko ne bi imao trajna prava globalnog administratora."
+	var b bytes.Buffer
+	if izlaz := pregledOpoziva(put, &b); izlaz != 0 || !strings.Contains(b.String(), "(ukupno 1)") || !strings.Contains(b.String(), upozorenje) {
+		t.Errorf("zadnja trajna uprava: %d, %q", izlaz, b.String())
 	}
 }

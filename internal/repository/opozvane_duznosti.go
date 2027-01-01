@@ -78,6 +78,21 @@ func DuznostiZaOpoziv(ctx context.Context, db *sql.DB) ([]OpozvanaDuznost, error
 	return out, err
 }
 
+// NitkoNakonOpoziva: kad prestanu vrijediti dužnosti s popisa, trajna prava globalnog
+// administratora nema više nitko. Bazu samo čita.
+func NitkoNakonOpoziva(ctx context.Context, db *sql.DB, popis []OpozvanaDuznost) (bool, error) {
+	bez := map[string]bool{}
+	for _, d := range popis {
+		bez[d.ID] = true
+	}
+	ima := false
+	err := uCitanju(ctx, db, func(tx *sql.Tx) (err error) {
+		ima, err = imaAdministratoraBez(ctx, tx, bez)
+		return err
+	})
+	return err == nil && !ima, err
+}
+
 // BrojVracenihDuznosti je koliko bi dužnosti koje su sada opozvane, a rok im nije
 // prošao, po knjizi opet vrijedilo. Treba biti nula: pravilo o opozivu nikome ne daje
 // dužnost. Bazu samo čita.

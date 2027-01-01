@@ -891,7 +891,9 @@ tog računala ili iz lokalne mreže. Na istoj stranici stoje i pregledi
 sata na drugom računalu) te *Računi s vraćenim izmjenama* i *Opozvane
 dužnosti koje više ne vrijede* nakon nadogradnje. Popis tih dužnosti može se
 vidjeti i prije nadogradnje, novim programom na kopiji baze:
-`gocop -pregled-opoziva <putanja kopije>`. Kopija se pritom samo čita.
+`gocop -pregled-opoziva <putanja kopije>`. Kopija se pritom samo čita. Kad nakon
+nadogradnje nitko ne bi imao trajna prava globalnog administratora, ispis na to
+upozori; tada ih prije nadogradnje dodijeli još nekome.
 Kad u povijesti izmjena ima zapisa koje razmjena
 ne prima, npr. s vremenom više od jednog dana u budućnosti, stranica to
 kaže i nudi gumb *Obriši neispravne zapise*; briše samo globalni

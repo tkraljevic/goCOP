@@ -14,6 +14,7 @@ import (
 
 	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/razmjena"
 )
 
 // ozivjela dodaje osobi dužnost kakvu je ostavio raniji program: opozvanu, a izmjena s
@@ -151,6 +152,52 @@ func TestBrojVracenihDuznosti(t *testing.T) {
 	}
 }
 
+// Jedinoj osobi s trajnom upravom dužnost je uz ključ mreže opozvana, a raniji program
+// je novijom potpisanom izmjenom vratio. Prvo pokretanje je ugasi, pa se unaprijed mora
+// reći da trajnu upravu tada neće imati nitko. Kad je ima još netko, nije tako.
+func TestNitkoNakonOpoziva(t *testing.T) {
+	m := novaMreza(t, laptopMreze)
+	k := m.kljucem
+	u := noviRacun("iva.ivic")
+	d := upravaZa(u.ID)
+	nuzno(t, m.racuni(k).CreateUser(&u, nil))
+	nuzno(t, m.racuni(k).AddDuty(&d))
+	uzDrugogAdministratora(t, k)
+	novaMilisekunda()
+	nuzno(t, m.racuni(k).RevokeDuty(d.ID))
+	novaSekunda()
+	v := verzijaZa(t, EntityDuties, d.ID.String(), noviVid(t), d)
+	_, err := k.rec.Apply(ctxRaz, []ledger.Version{v})
+	nuzno(t, err)
+	tx, err := k.db.BeginTx(ctxRaz, nil)
+	nuzno(t, err)
+	nuzno(t, potpisiSPravima(ctxRaz, tx, k.rec, m.potpis, v, pravaDuznosti(d), razmjena.OdlukaPotvrdeno, razmjena.NacinIzmjena, ""))
+	nuzno(t, tx.Commit())
+	uBazi(t, k, `UPDATE duties SET is_active = 1 WHERE id = ?`, d.ID.String())
+
+	popis, err := DuznostiZaOpoziv(ctxRaz, k.db)
+	nuzno(t, err)
+	if len(popis) != 1 || popis[0].ID != d.ID.String() {
+		t.Fatalf("na popisu %+v, a treba opozvana uprava", popis)
+	}
+	for _, drugi := range []bool{true, false} {
+		if !drugi {
+			uBazi(t, k, `UPDATE users SET is_global_admin = 0`)
+		}
+		if nitko, err := NitkoNakonOpoziva(ctxRaz, k.db, popis); err != nil || nitko == drugi {
+			t.Errorf("uz drugog administratora %v: nitko %v, %v", drugi, nitko, err)
+		}
+	}
+	if nema, err := NemaStalneUprave(ctxRaz, k.db); err != nil || nema {
+		t.Errorf("prije prvog pokretanja uprava na površini još vrijedi: %v, %v", nema, err)
+	}
+	_, err = obnoviDuznostiPrviPut(k)
+	nuzno(t, err)
+	if nema, err := NemaStalneUprave(ctxRaz, k.db); err != nil || !nema {
+		t.Errorf("poslije prvog pokretanja: %v, %v", nema, err)
+	}
+}
+
 // Kad obnova javi grešku, popis se upiše, a pri sljedećem pokretanju dopuni. Greška
 // baze se vrati, a obnova se svejedno zove.
 func TestPopisOpozvanihGreske(t *testing.T) {
@@ -194,8 +241,9 @@ func TestPopisOpozvanihGreske(t *testing.T) {
 	_, err2 := DuznostiZaOpoziv(ctxRaz, c.db)
 	_, err3 := BrojVracenihDuznosti(ctxRaz, c.db)
 	_, err4 := OpozvaneDuznosti(ctxRaz, c.db)
-	if err1 == nil || err2 == nil || err3 == nil || err4 == nil {
-		t.Errorf("zatvorena baza bez greške: %v, %v, %v, %v", err1, err2, err3, err4)
+	nitko, err5 := NitkoNakonOpoziva(ctxRaz, c.db, nil)
+	if err1 == nil || err2 == nil || err3 == nil || err4 == nil || err5 == nil || nitko {
+		t.Errorf("zatvorena baza bez greške: %v, %v, %v, %v, %v, %v", err1, err2, err3, err4, err5, nitko)
 	}
 }
 
