@@ -24,8 +24,8 @@ const (
 	NevaziBezClanstva ZastoNevazi = "bez_clanstva"
 	// NevaziBezPotvrde: za računalo nema potvrde članstva
 	NevaziBezPotvrde ZastoNevazi = "bez_potvrde"
-	// NevaziClanstvoNecitljivo: popis članstava se nije dao pročitati, pa se
-	// ne zna ima li računalo važeće članstvo
+	// NevaziClanstvoNecitljivo: popis članstava, ili baš članstvo tog
+	// računala, nije se dalo pročitati, pa se ne zna ima li važeće članstvo
 	NevaziClanstvoNecitljivo ZastoNevazi = "clanstvo_necitljivo"
 	// NevaziOvlastPrije: ovlast vrijedi tek od Do
 	NevaziOvlastPrije ZastoNevazi = "ovlast_prije"

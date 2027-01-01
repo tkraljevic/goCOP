@@ -5637,11 +5637,18 @@
       opozvati i članstvo koje je ovdje isteklo, jer ga je drugo računalo možda obnovilo.</p>
     <p>Opozvano računalo može se odmah ponovno primiti, ali samo na računalu s ključem mreže.
       Članstvo koje mu izda računalo s ovlašću za primanje ne vrijedi.</p>
+    <p>Računalo s ključem mreže možda je članstvo obnovilo prije nego što je do njega stigao opoziv.
+      Kad opoziv stigne, samo opozove i tu obnovu. Ako ne zna je li računalo ponovno primljeno,
+      Stanje razmjene na to upozori: opozovi ga, ili klikni <em>Obnovi</em> uz njega ako ostaje u
+      mreži.</p>
     <p><strong>Primatelj s opozvanim članstvom.</strong> Kad primatelj opozove članstvo računala
       koje ima ovlast za primanje, ovlast mu i dalje oduzima samo računalo s ključem mreže. Ono na
       to upozorava dok se ovlast ne oduzme.</p>
     <p>Računalo s ovlašću za primanje vidi se u popisu članova i kad na ovom računalu nema
       njegovog valjanog članstva. Zato mu se ovlast može oduzeti.</p>
+    <p><strong>Članstvo koje se ne da pročitati.</strong> Računalo čiji je zapis članstva pokvaren
+      ostaje na popisu članova, ali zapis mu ne daje pristup. Ostala računala rade kao i prije.
+      Ako se to računalo ne može spojiti, ponovno ga primi u mrežu.</p>
 
     <h4 id="admin-clanstvo">Članstvo i kopija ključa mreže</h4>
     <p>Uz članstvo računala u mreži, na stranici Ovo računalo i mreža, piše do kad vrijedi.
@@ -5935,6 +5942,9 @@
     <p>Stupac <em>Zaostaje</em> kaže koliko verzija s ovog računala drugo računalo još nema, prema
       zadnjoj razmjeni. Verzija je jedna izmjena nekog zapisa. <em>Ništa</em> znači da ima sve što
       prati. Dok razmjena s tim računalom nijednom nije uspjela, stoji crtica.</p>
+    <p><strong>Upisi koji ne stižu.</strong> Ako sat ovog računala kasni, novi upisi mogu ostati samo
+      na njemu, a stupac <em>Zaostaje</em> ih ne broji. Stanje razmjene tada upozori na koja računala
+      ne stižu. Provjeri sat, a kad upozorenje nestane, ponovno spremi ono što je dotad upisano.</p>
     <p>Broje se samo podaci koje drugo računalo prati, i to
       najviše 5000 verzija po računalu na kojem su nastale,
       za svaku vrstu podataka, područje i godinu. Računalu koje dugo zaostaje, npr. novom, broj zato

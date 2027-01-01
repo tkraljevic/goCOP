@@ -11,6 +11,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"gocop/internal/razmjena"
 )
 
 const lozinkaKopije = "zelena-letva-na-dravi"
@@ -225,7 +227,7 @@ func TestUpozorenjaKljucaMreze(t *testing.T) {
 // neuspjela obnova ide u dnevnik.
 func TestIzdajVlastituOvlastRubovi(t *testing.T) {
 	dnevnik := dnevnikTesta(t)
-	if err := rubniCvor(t, "samotnjak").izdajVlastituOvlast(ctxRub); err == nil {
+	if err := rubniCvor(t, "samotnjak").izdajVlastituOvlast(ctxRub, razmjena.Ovlast{}); err == nil {
 		t.Error("vlastita ovlast izvan mreže")
 	}
 	a := rubnaMreza(t, "cop-osijek")

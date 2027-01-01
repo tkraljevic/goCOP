@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"html/template"
+	"log"
 	"mime"
 	"net/http"
 	"net/url"
@@ -51,13 +52,15 @@ type SettingsPageData struct {
 	RokClanstva, RokOvlasti *peers.Rok
 	// KopijaKljuca je kad je ovo računalo spremilo kopiju ključa mreže (G9b);
 	// nula kad nije nikad
-	KopijaKljuca   time.Time
-	Members        []peers.Member
-	Uloge          ulogecvora.Uloge
-	Postavke       *PostavkeStranice // postavke ovog čvora iz gocop.toml; nil za ne-administratora
-	SuccessMessage string
-	ErrorMessage   string
-	ActiveNav      string
+	KopijaKljuca time.Time
+	Members      []peers.Member
+	// ClanoviNecitljivi: popis članova se nije dao pročitati
+	ClanoviNecitljivi bool
+	Uloge             ulogecvora.Uloge
+	Postavke          *PostavkeStranice // postavke ovog čvora iz gocop.toml; nil za ne-administratora
+	SuccessMessage    string
+	ErrorMessage      string
+	ActiveNav         string
 	// Izvana: stranica je otvorena kroz tunel ili s javne adrese, pa obrasci
 	// članstva traže lozinku računa (Odluke (30. 10. 2026.), 1)
 	Izvana bool
@@ -131,14 +134,23 @@ func (h *SettingsHandler) ShowSettings(w http.ResponseWriter, r *http.Request) {
 	data.Network = h.peers.NetworkInfo()
 	data.RokClanstva, data.RokOvlasti = h.peers.VlastitiRokovi(ctx)
 	data.KopijaKljuca = mjesnoVrijeme(h.peers.KopijaKljucaKad(ctx))
-	if members, err := h.peers.ListMembers(ctx); err == nil {
-		razmjenarijecima.Clanovi(members)
-		data.Members = members
-	}
+	data.Members, data.ClanoviNecitljivi = h.clanoviZaPostavke(ctx)
 
 	if err := h.tmpl.ExecuteTemplate(w, "settings.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// clanoviZaPostavke je popis članova mreže za stranicu. Kad se ne da
+// pročitati, greška ide u dnevnik programa, a stranica to kaže (necitljivi).
+func (h *SettingsHandler) clanoviZaPostavke(ctx context.Context) (clanovi []peers.Member, necitljivi bool) {
+	clanovi, err := h.peers.ListMembers(ctx)
+	if err != nil {
+		log.Printf("postavke: popis članova mreže se ne da pročitati: %v", err)
+		return nil, true
+	}
+	razmjenarijecima.Clanovi(clanovi)
+	return clanovi, false
 }
 
 // --- uparivanje ---

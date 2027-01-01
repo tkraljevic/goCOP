@@ -858,7 +858,9 @@ pogoditi. Novi zahtjev poništava prethodni. Ništa drugo u datotekama nije
 tajno: članstvo vrijedi samo uz privatni ključ koji nikad ne napušta novo
 računalo. Potvrda nosi i čvorove s adresom (stalno izložene prvi), pa
 sinkronizacija kreće odmah; kad stignu djelatnici, *Postavljanje* samo vodi
-na prijavu.
+na prijavu. Te adrese služe samo za prvo spajanje. Ako se adresa promijenila
+dok potvrda nije bila učitana, nova stigne razmjenom, a stara se ostalima ne
+vraća.
 
 Sve što radi administrator stoji u modulu **Administracija**, u šest
 skupina: Ustroj i ljudi; Ovo računalo i mreža (s Održavanjem baze); Vodostaji,
@@ -1461,11 +1463,11 @@ Računalu na 0.0.38-alfa zato slati .cop paket, a ne staru .db arhivu.
 Paketi arhive vodostaja nisu se promijenili.
 
 Ako nakon nadogradnje dnevnik programa javi da pod nekim imenom valjano
-članstvo imaju dva računala, razmjena ide s onim čije je članstvo prvo
-izdano. Opoziv tog imena ukida članstvo obaju računala. Zato poslije opoziva
-ponovno primiti računalo koje zadržava to ime, a drugo pod drugim imenom.
-Opoziv može napraviti računalo s ključem mreže, a ovlašteni primatelj samo
-kad je oba članstva izdao on.
+članstvo imaju dva računala, ime zadržava ono koje je primljeno ključem
+mreže, a inače ono čije je članstvo prvo izdano. Opoziv tog imena ukida
+članstvo obaju računala. Zato poslije opoziva ponovno primiti računalo koje
+zadržava to ime, a drugo pod drugim imenom. Opoziv može napraviti računalo s
+ključem mreže, a ovlašteni primatelj samo kad je oba članstva izdao on.
 
 Na računalu koje gradi arhivu ili izdaje pakete nakon nadogradnje pogledati u
 dnevniku programa retke „Stablo arhive: …” i „Mapa paketa: …”. Kad relativne

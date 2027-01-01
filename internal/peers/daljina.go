@@ -298,6 +298,7 @@ func (s *Service) PrimiZahtjev(ctx context.Context, raw []byte, kod string, sOvl
 	if err := s.upisiPrimljenog(ctx, m, ovlast); err != nil {
 		return nil, err
 	}
+	s.zapamtiPrimljenog(ctx, m, ovlast)
 	p := Potvrda{
 		V: verzijaPotvrde, Mreza: network.Name, KljucMreze: razmjena.PublicKeyString(network.Public),
 		Clanstvo: m, Ovlast: ovlast, Izdao: s.node.ID, Izdano: time.Now().UTC().Truncate(time.Second),
@@ -345,6 +346,14 @@ func (s *Service) ovlastAkoJeTrazena(ctx context.Context, network razmjena.Netwo
 		return nil, err
 	}
 	return &o, nil
+}
+
+// zapamtiPrimljenog zapamti svjesno primanje na daljinu, i ovlast ako je dana
+func (s *Service) zapamtiPrimljenog(ctx context.Context, m razmjena.Membership, o *razmjena.Ovlast) {
+	s.zapamtiPrimanje(ctx, m.DeviceKey, m.IssuedAt, OpozivClanstva)
+	if o != nil {
+		s.zapamtiPrimanje(ctx, o.DeviceKey, o.IssuedAt, OpozivOvlasti)
+	}
 }
 
 // upisiPrimljenog upisuje članstvo primljenog čvora i, ako je dana, ovlast,
@@ -561,8 +570,10 @@ func (s *Service) spremiSvojuOvlast(ctx context.Context, mrezni ed25519.PublicKe
 }
 
 // upisiCvorIzPotvrde upisuje čvor iz potvrde i njegovo članstvo, ako mu
-// članstvo vrijedi i ime nije tuđe; adrese spoji s već poznatima. Javlja je
-// li čvor upisan; samoOvdje kao upisiCvorPrijema.
+// članstvo vrijedi i ime nije tuđe. Podaci o čvoru služe za prvo spajanje i
+// ostaju samo ovdje: potvrda može biti stara, a drugi mogu imati novije
+// (objava_cvora.go). Javlja je li čvor upisan; samoOvdje kao
+// upisiCvorPrijema.
 func (s *Service) upisiCvorIzPotvrde(ctx context.Context, mrezni ed25519.PublicKey, c CvorPotvrde) (upisan, samoOvdje bool, err error) {
 	if c.NodeID == s.node.ID || c.Clanstvo == nil || c.Clanstvo.DeviceID != c.NodeID {
 		return false, false, nil
@@ -576,7 +587,7 @@ func (s *Service) upisiCvorIzPotvrde(ctx context.Context, mrezni ed25519.PublicK
 	}
 	peer := c.Peer
 	peer.LastSeen, peer.LastSync, peer.LastSyncNote, peer.CreatedAt = nil, nil, "", time.Time{}
-	samoOvdje, err = s.upisiCvorPrijema(ctx, peer.NodeID, func(postojeci *Peer) (*Peer, error) {
+	samoOvdje, err = s.upisiCvorPrijema(ctx, peer.NodeID, false, func(postojeci *Peer) (*Peer, error) {
 		if postojeci != nil {
 			peer.Name = cmp.Or(peer.Name, postojeci.Name) // primatelj na starijem programu zna poslati prazan
 			peer.Addresses = dedupe(append(postojeci.Addresses, peer.Addresses...))

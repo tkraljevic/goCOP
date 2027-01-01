@@ -21,6 +21,12 @@ const (
 	UpozorenjeProgramBezIzdanja  VrstaUpozorenja = "program_bez_izdanja" // Racunalo, Nas
 	UpozorenjeBezJavneAdrese     VrstaUpozorenja = "bez_javne_adrese"    // nijedno računalo nema javnu adresu
 	UpozorenjeNeispravniZapisi   VrstaUpozorenja = "neispravni_zapisi"   // Broj zapisa koje razmjena ne šalje
+	// potvrde koje se ne daju pročitati: najviše pet računala (Imena) od njih
+	// Broj. Članstvo ili ovlast ne vrijedi; opoziv iz knjige ne opoziva ništa;
+	// opoziv iz tablice ovdje zatvara pristup (necitljive_potvrde.go)
+	UpozorenjePotvrdaNecitljiva VrstaUpozorenja = "potvrda_necitljiva"
+	UpozorenjeOpozivNeVrijedi   VrstaUpozorenja = "opoziv_ne_vrijedi"
+	UpozorenjeOpozivZatvara     VrstaUpozorenja = "opoziv_zatvara"
 	// rokovi članstva i ovlasti ovog računala, Do je rok
 	UpozorenjeClanstvoIstjece        VrstaUpozorenja = "clanstvo_istjece"
 	UpozorenjeClanstvoUPricuvi       VrstaUpozorenja = "clanstvo_u_pricuvi"
@@ -43,6 +49,11 @@ const (
 	// računala (Imena) kojima je članstvo opozvao primatelj, a ovlast za
 	// primanje im još vrijedi
 	UpozorenjeOpozvaniPrimateljem VrstaUpozorenja = "opozvani_primateljem"
+	// računala kojima uz opoziv vrijedi i članstvo, ili samo ovlast za
+	// primanje, izdana ključem mreže, a ovdje nije potvrđena: najviše pet
+	// (Imena) od njih Broj (obnova_opozvanog.go)
+	UpozorenjeClanNakonOpoziva   VrstaUpozorenja = "clan_nakon_opoziva"
+	UpozorenjeOvlastNakonOpoziva VrstaUpozorenja = "ovlast_nakon_opoziva"
 	// sat računala (Racunalo) ili ovog računala odstupa više od
 	// ledger.NajviseUnaprijed
 	UpozorenjeSatOdstupa VrstaUpozorenja = "sat_odstupa"
@@ -52,6 +63,10 @@ const (
 	// satovi se slažu, a program na računalu Racunalo (prazno: na ovom) još
 	// piše po vremenu prije ispravka sata: treba ga ponovno pokrenuti
 	UpozorenjeStariSat VrstaUpozorenja = "stari_sat"
+	// računala koja već imaju zapise ovog računala s vremenom do Do, znatno
+	// ispred njegova sata, pa nove upise neće zatražiti: najviše pet (Imena)
+	// od njih Broj (upisi_ispod_granice.go)
+	UpozorenjeUpisiNeStizu VrstaUpozorenja = "upisi_ne_stizu"
 	// kvarovi razmjene koji se sami ne poprave (KvaroviRazmjene): poznato
 	// računalo (Racunalo) zove ovo, a ovdje nije član mreže; promjene s
 	// krivim potpisom autora od računala (Racunalo; prazno: uvezena

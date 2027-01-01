@@ -2,6 +2,7 @@ package razmjenarijecima
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"gocop/internal/models"
@@ -79,6 +80,40 @@ var upozorenjaSPodacima = map[peers.VrstaUpozorenja]func(peers.Upozorenje) strin
 		return u.Racunalo + " zove ovo računalo, ali ovdje nije član mreže (članstvo je isteklo ili je opozvano), pa razmjena s njim ne ide. Javi administratoru."
 	},
 	peers.UpozorenjeKrivPotpis: upozorenjeKrivPotpis,
+	peers.UpozorenjeClanNakonOpoziva: func(u peers.Upozorenje) string {
+		return "Računalo je opozvano, a ima i novo članstvo izdano ključem mreže: " + popisImena(u) +
+			". Ako ga nisi ponovno primio u mrežu, opozovi ga. Ako jesi, klikni Obnovi uz njega i upozorenje će nestati."
+	},
+	peers.UpozorenjeOvlastNakonOpoziva: func(u peers.Upozorenje) string {
+		return "Ovlast za primanje je oduzeta, a računalo ima i novu: " + popisImena(u) +
+			". Ako mu je nisi ponovno dao, oduzmi je. Ako jesi, klikni Obnovi uz njega i upozorenje će nestati."
+	},
+	peers.UpozorenjeUpisiNeStizu: func(u peers.Upozorenje) string {
+		return "Novi upisi s ovog računala ne stižu na: " + popisImena(u) + ". Ondje su već zapisi ovog računala s kasnijim vremenom, do " +
+			u.Do.In(models.Zagreb).Format("2. 1. 2006. u 15:04") + ". Provjeri sat ovog računala, a kad ovo upozorenje nestane, ponovno spremi što je dotad ovdje upisano."
+	},
+	peers.UpozorenjePotvrdaNecitljiva: func(u peers.Upozorenje) string {
+		return "Zapis o članstvu ili ovlasti za primanje ne da se pročitati za: " + popisImena(u) +
+			". Takav zapis ne daje pristup. Računalo koje se zbog toga ne može spojiti ponovno primi u mrežu."
+	},
+	peers.UpozorenjeOpozivNeVrijedi: func(u peers.Upozorenje) string {
+		return "Stigao je opoziv članstva ili ovlasti koji se ne da pročitati, pa ne vrijedi, za: " + popisImena(u) +
+			". Ako to računalo ne smije u mrežu, opozovi ga ponovno. Ako smije, obnovi mu članstvo."
+	},
+	peers.UpozorenjeOpozivZatvara: func(u peers.Upozorenje) string {
+		return "Opoziv se u bazi ovog računala ne da pročitati za: " + popisImena(u) +
+			". Zato ga ovo računalo ne pušta. Ponovno pokreni goCOP, a ako se upozorenje vrati, javi administratoru."
+	},
+}
+
+// popisImena su imena računala iz upozorenja; kad ih je više nego što ih
+// upozorenje nosi, kaže koliko ih još ima
+func popisImena(u peers.Upozorenje) string {
+	popis := strings.Join(u.Imena, ", ")
+	if jos := u.Broj - len(u.Imena); jos > 0 {
+		popis += fmt.Sprintf(" i još %d", jos)
+	}
+	return popis
 }
 
 // upozorenjeKrivPotpis je rečenica o promjenama s krivim potpisom autora,

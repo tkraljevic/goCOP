@@ -133,29 +133,6 @@ func TestOpozivINovoUparivanje(t *testing.T) {
 	sc.opozvanVani(t)
 }
 
-// Drugo računalo s kopijom ključa mreže, koje opoziv još nema, obnovi c-a
-// ključem mreže. To članstvo vrijedi i kad opoziv stigne: ponovni prijem
-// ključem mreže mora raditi, a ovaj put je prihvaćen rizik (Odluke (26. 11.
-// 2026.)). Test čuva da je tako, da se promjena ne dogodi nehotice.
-func TestOpozivIKopijaKljuca(t *testing.T) {
-	brziScrypt(t)
-	sc := novaScenaOpoziva(t)
-	raw, _, err := sc.a.KopijaKljucaMreze(ctxRub, lozinkaKopije)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := sc.p.UcitajKopijuKljuca(ctxRub, raw, lozinkaKopije); err != nil {
-		t.Fatal(err)
-	}
-	sc.opozovi(t, sc.a)
-	if _, err := sc.p.ObnoviClana(ctxRub, sc.c.node.ID); err != nil {
-		t.Fatal(err)
-	}
-	sc.opozivStigne(t)
-	moraRazmijeniti(t, sc.c, sc.d)
-	moraRazmijeniti(t, sc.c, sc.a)
-}
-
 // Opoziv koji potpiše primatelj q (c-a je primio q) ne pokriva članstvo
 // koje c-u poslije izda primatelj p, a q ne smije opozvati člana kojeg je
 // primio p. Takvog člana isključuje samo ključ mreže. To je ograničenje

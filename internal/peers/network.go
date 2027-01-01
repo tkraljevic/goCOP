@@ -245,7 +245,7 @@ const stupciClanstva = `node_id, public_key, network, issued_by, issued_at, expi
 
 // scanMembership čita redak članstva; primatelj je ovlast potpisnika (JSON)
 // kad članstvo nije potpisao ključ mreže
-func scanMembership(sc interface{ Scan(...any) error }) (razmjena.Membership, error) {
+func scanMembership(sc skener) (razmjena.Membership, error) {
 	var m razmjena.Membership
 	var primatelj string
 	izdano, istice := ledger.VrijemeIzBaze{T: &m.IssuedAt}, ledger.VrijemeIzBaze{T: &m.ExpiresAt}
@@ -482,17 +482,12 @@ func (s *Service) opozoviClanstvaTx(ctx context.Context, tx *sql.Tx, nodeID stri
 	return nil
 }
 
-// upisanoClanstvo je redak članstva računala, ili ništa kad ga nema. Redak s
-// vremenom koje se ne da pročitati vrati bez tog vremena, da se može obrisati.
+// upisanoClanstvo je redak članstva računala, ili ništa kad ga nema. Redak
+// koji se ne da pročitati vrati s onim što je iz njega pročitano, da se može
+// obrisati.
 func (s *Service) upisanoClanstvo(ctx context.Context, tx *sql.Tx, nodeID string) ([]razmjena.Membership, error) {
-	red, err := scanMembership(tx.QueryRowContext(ctx, `SELECT `+stupciClanstva+` FROM memberships WHERE node_id = ?`, nodeID))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if s.javiNecitljiv(err) {
-		err = nil
-	}
-	return []razmjena.Membership{red}, err
+	red, necitljiv, err := tablicaClanstava.redovi(ctx, s, tx, `WHERE node_id = ?`, nodeID)
+	return append(red, necitljiv...), err
 }
 
 // makniClanstva briše red članstva računala nodeID s površine i arhivira ga
@@ -540,10 +535,15 @@ type Member struct {
 
 // ListMembers vraća za svako poznato računalo članstvo koje za njega
 // vrijedi (clanstvaZaPrikaz, tablica i knjiga), a kad takvog nema, red
-// tablice s razlogom zbog kojeg ne vrijedi. Uz svako ide zadnja ovlast za
-// primanje tog imena, i kad glasi na drugi ključ.
+// tablice s razlogom zbog kojeg ne vrijedi. Računalo čiji se zapis članstva
+// ne da pročitati je na popisu, a ne vrijedi kao član. Uz svako ide zadnja
+// ovlast za primanje tog imena, i kad glasi na drugi ključ.
 func (s *Service) ListMembers(ctx context.Context) ([]Member, error) {
 	clanstva, err := s.clanstvaZaPrikaz(ctx)
+	if err != nil {
+		return nil, err
+	}
+	necitljiva, err := s.clanstvaKojihNemaNaPopisu(ctx, clanstva)
 	if err != nil {
 		return nil, err
 	}
@@ -560,16 +560,22 @@ func (s *Service) ListMembers(ctx context.Context) ([]Member, error) {
 
 	out := make([]Member, 0, len(clanstva))
 	for _, m := range clanstva {
-		member := Member{Membership: m, IsSelf: m.DeviceID == s.node.ID}
-		if o := ovlasti[m.DeviceID]; o != nil {
-			member.OvlastZaPrimanje, member.OvlastDrugomKljucu = o, o.DeviceKey != m.DeviceKey
-		}
-		member.Nevazenje = s.nevazenjeClanstva(ctx, network, m)
-		member.Valid = member.ZastoNevazi == ""
-		member.Rok = rokZa(m.ExpiresAt, time.Now(), true)
-		out = append(out, member)
+		out = append(out, s.clanZaPrikaz(m, ovlasti, s.nevazenjeClanstva(ctx, network, m)))
 	}
-	return append(out, s.clanoviSamoSOvlascu(clanstva, svi)...), nil
+	for _, m := range necitljiva {
+		out = append(out, s.clanZaPrikaz(m, ovlasti, Nevazenje{ZastoNevazi: NevaziClanstvoNecitljivo}))
+	}
+	return append(out, s.clanoviSamoSOvlascu(append(clanstva, necitljiva...), svi)...), nil
+}
+
+// clanZaPrikaz je član za prikaz s članstvom m i ovlašću tog imena
+func (s *Service) clanZaPrikaz(m razmjena.Membership, ovlasti map[string]*Primatelj, zasto Nevazenje) Member {
+	member := Member{Membership: m, IsSelf: m.DeviceID == s.node.ID, Nevazenje: zasto, Valid: zasto.ZastoNevazi == ""}
+	if o := ovlasti[m.DeviceID]; o != nil {
+		member.OvlastZaPrimanje, member.OvlastDrugomKljucu = o, m.DeviceKey != "" && o.DeviceKey != m.DeviceKey
+	}
+	member.Rok = rokZa(m.ExpiresAt, time.Now(), true)
+	return member
 }
 
 // clanstvaZaPrikaz su po imenu računala članstvo koje za njega vrijedi
@@ -629,27 +635,12 @@ func (s *Service) clanoviSamoSOvlascu(clanstva []razmjena.Membership, ovlasti []
 	return out
 }
 
-// svaClanstva su sva poznata članstva, najstarija prva; čitaju se do kraja
-// prije ocjene, jer ocjena čita opozive iz iste baze. Redak s vremenom koje
-// se ne da pročitati preskoči i jednom zapiše u dnevnik (javiNecitljiv).
+// svaClanstva su sva članstva iz tablice, najstarija prva; čitaju se do kraja
+// prije ocjene, jer ocjena čita opozive iz iste baze. Redak koji se ne da
+// pročitati preskoči se (tablicaPotvrda).
 func (s *Service) svaClanstva(ctx context.Context) ([]razmjena.Membership, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+stupciClanstva+` FROM memberships ORDER BY issued_at`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var clanstva []razmjena.Membership
-	for rows.Next() {
-		m, err := scanMembership(rows)
-		if s.javiNecitljiv(err) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		clanstva = append(clanstva, m)
-	}
-	return clanstva, rows.Err()
+	clanstva, _, err := tablicaClanstava.redovi(ctx, s, s.db, `ORDER BY issued_at`)
+	return clanstva, err
 }
 
 // nevazenjeClanstva je zašto članstvo ne vrijedi za našu mrežu; prazno

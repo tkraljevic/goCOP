@@ -1280,6 +1280,27 @@ func InitSchema(database *sql.DB) error {
 			kad DATETIME NOT NULL
 		);`,
 
+		// Članstva i ovlasti za primanje koje je ovo računalo obnovilo
+		// ključem mreže, i što je obnovljeno (JSON potvrde). Kad stigne
+		// opoziv obnovljenoga, opoziva se i obnova (peers/obnova_opozvanog.go).
+		// Lokalno: ne ide u knjigu ni u razmjenu.
+		`CREATE TABLE IF NOT EXISTS obnove_kljucem (
+			potpis TEXT PRIMARY KEY,
+			vrsta TEXT NOT NULL,
+			obnova TEXT NOT NULL,
+			osnova TEXT NOT NULL
+		);`,
+
+		// Računala koja je administrator ovdje svjesno primio ključem mreže
+		// ili im potvrdio članstvo ili ovlast nakon opoziva: na opozive do
+		// tog trenutka (Unix sekunde) ploča više ne upozorava. Lokalno.
+		`CREATE TABLE IF NOT EXISTS svjesna_primanja (
+			vrsta TEXT NOT NULL,
+			public_key TEXT NOT NULL,
+			do_trenutka INTEGER NOT NULL,
+			PRIMARY KEY (vrsta, public_key)
+		);`,
+
 		// Poznati čvorovi. Identitet čvora je njegov javni ključ; adresa je
 		// promjenjiva. Popis se sinkronizira kao i sve drugo.
 		`CREATE TABLE IF NOT EXISTS peers (
