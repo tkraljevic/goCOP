@@ -422,10 +422,14 @@ func TestNepotpunaKopijaKojaSeNeDaObrisati(t *testing.T) {
 		}
 	}
 
-	nova, err := kopirajBazu(baza, imeKopijeBaze, "0.0.92-alfa", "0.0.94-alfa", sada)
-	if err != nil || nova == "" {
-		t.Fatalf("nepotpuna kopija vrijedi kao svježa: %q %v", nova, err)
+	if err := os.WriteFile(filepath.Join(filepath.Dir(baza), izdanjeBazeDatoteka), []byte("0.0.92-alfa\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
+	kopije, err := kopijaPrijeNadogradnje(baza, "0.0.94-alfa", sada)
+	if err != nil || len(kopije) != 1 {
+		t.Fatalf("nepotpuna kopija vrijedi kao svježa: %q %v", kopije, err)
+	}
+	nova := kopije[0]
 	zelim := []string{dobre[1], dobre[2], nepotpuna, nepotpuna + "-wal.dio", filepath.Base(nova)}
 	slices.Sort(zelim)
 	if imena := imenaU(t, mapa); !slices.Equal(imena, zelim) {
@@ -556,10 +560,14 @@ func TestNovaKopijaOstajeUzKopijeIzBuducnosti(t *testing.T) {
 				ostaju = append(ostaju, ime)
 			}
 		}
-		kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.93-alfa", "0.0.94-alfa", sada)
-		if err != nil || kopija == "" {
-			t.Fatalf("uz %d ranijih: kopija %q, %v", ranijih, kopija, err)
+		if err := os.WriteFile(filepath.Join(filepath.Dir(baza), izdanjeBazeDatoteka), []byte("0.0.93-alfa\n"), 0o600); err != nil {
+			t.Fatal(err)
 		}
+		kopije, err := kopijaPrijeNadogradnje(baza, "0.0.94-alfa", sada)
+		if err != nil || len(kopije) != 1 {
+			t.Fatalf("uz %d ranijih: kopije %q, %v", ranijih, kopije, err)
+		}
+		kopija := kopije[0]
 		ostaju = append(ostaju, filepath.Base(kopija))
 		slices.Sort(ostaju)
 		var imena []string

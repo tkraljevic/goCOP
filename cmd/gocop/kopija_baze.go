@@ -84,13 +84,16 @@ func izdanjePrograma() string {
 	return izdanje
 }
 
+type novaKopija struct{ ime, put string }
+
 // kopijaPrijeNadogradnje kopira bazu na putu baza i bazu sadržaja uz nju
 // prije nego ih otvori izdanje izdanje, kad ih je zadnje otvorilo drugo
 // izdanje (ili se ne zna koje). Za novu bazu samo zapamti izdanje. Vraća
 // putove napravljenih kopija. Greška znači da kopije nema, pa čvor ne smije
 // krenuti: novo izdanje može promijeniti bazu tako da je prethodno više ne
-// otvara.
-func kopijaPrijeNadogradnje(baza, izdanje string, sada time.Time) (kopije []string, err error) {
+// otvara. Starije kopije briše tek kad sve potrebne nove kopije i oznaka
+// izdanja uspiju; pri neuspjehu briše samo kopije nastale u tom pokušaju.
+func kopijaPrijeNadogradnje(baza, izdanje string, sada time.Time) ([]string, error) {
 	oznaka := filepath.Join(filepath.Dir(baza), izdanjeBazeDatoteka)
 	staro, err := procitajIzdanjeBaze(oznaka)
 	if err != nil {
@@ -99,17 +102,54 @@ func kopijaPrijeNadogradnje(baza, izdanje string, sada time.Time) (kopije []stri
 	if staro == izdanje {
 		return nil, nil
 	}
+	nove, err := kopirajBazePrijeNadogradnje(baza, staro, izdanje, sada)
+	if err != nil {
+		return nil, err
+	}
+	if err := trajno.Zapisi(oznaka, []byte(izdanje+"\n"), 0o600); err != nil {
+		makniNoveKopije(nove)
+		return nil, err
+	}
+	return zavrsiKopije(filepath.Join(filepath.Dir(baza), mapaKopija), nove), nil
+}
+
+// kopirajBazePrijeNadogradnje kopira postojeće baze za nadogradnju; kad bilo
+// koja ne uspije, briše kopije nastale u ovom pokušaju da starije ne nestanu.
+func kopirajBazePrijeNadogradnje(baza, staro, izdanje string, sada time.Time) ([]novaKopija, error) {
 	za := []struct{ put, ime string }{{baza, imeKopijeBaze}, {putSadrzaja(baza), imeKopijeSadrzaja}}
+	var nove []novaKopija
 	for _, b := range za {
 		kopija, err := kopirajAkoPostoji(b.put, b.ime, staro, izdanje, sada)
 		if err != nil {
+			makniNoveKopije(nove)
 			return nil, fmt.Errorf("kopija baze prije prvog pokretanja izdanja %s nije spremljena: %w", izdanje, err)
 		}
 		if kopija != "" {
-			kopije = append(kopije, kopija)
+			nove = append(nove, novaKopija{ime: b.ime, put: kopija})
 		}
 	}
-	return kopije, trajno.Zapisi(oznaka, []byte(izdanje+"\n"), 0o600)
+	return nove, nil
+}
+
+// makniNoveKopije briše kopije nastale u neuspjelom pokušaju i njihove
+// pomoćne datoteke; ranije kopije u mapi ne dira.
+func makniNoveKopije(nove []novaKopija) {
+	for _, n := range nove {
+		makniRadnu(n.put)
+	}
+}
+
+// zavrsiKopije briše starije kopije za svaku bazu koja je upravo kopirana
+// i vraća putove novih kopija.
+func zavrsiKopije(mapa string, nove []novaKopija) []string {
+	var kopije []string
+	for _, n := range nove {
+		if err := ostaviNajnovije(mapa, n.ime, n.put); err != nil {
+			log.Printf("Čišćenje starijih kopija baze %s nije uspjelo: %v", n.ime, err)
+		}
+		kopije = append(kopije, n.put)
+	}
+	return kopije
 }
 
 // kopirajAkoPostoji kopira bazu koja postoji; za bazu koje još nema nema
@@ -133,9 +173,9 @@ func procitajIzdanjeBaze(oznaka string) (string, error) {
 }
 
 // kopirajBazu sprema bazu, koju je zadnje otvorilo izdanje staro, a sad je
-// otvara novo, u mapu kopije uz nju, pod imenom koje počinje s ime, i ostavlja
-// tri najnovije takve; vraća put kopije, ili "" kad je svježa i potpuna kopija
-// već tu.
+// otvara novo, u mapu kopije uz nju, pod imenom koje počinje s ime; vraća put
+// kopije, ili "" kad je svježa i potpuna kopija već tu. Starije kopije briše
+// pozivatelj (ostaviNajnovije) tek kad sve potrebne baze uspiju.
 func kopirajBazu(baza, ime, staro, novo string, sada time.Time) (string, error) {
 	mapa := filepath.Join(filepath.Dir(baza), mapaKopija)
 	if err := os.MkdirAll(mapa, 0o700); err != nil {
@@ -156,7 +196,7 @@ func kopirajBazu(baza, ime, staro, novo string, sada time.Time) (string, error) 
 	if err := sloziKopiju(baza, put); err != nil {
 		return "", err
 	}
-	return put, ostaviNajnovije(mapa, ime, put)
+	return put, nil
 }
 
 // jeSvjeza javlja je li kopija nastala upravo prije sada
