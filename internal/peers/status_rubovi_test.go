@@ -172,11 +172,39 @@ func TestPlocaRedoslijedIDostupnost(t *testing.T) {
 	if st.Online != 1 || st.Total != 5 || st.LastOK == nil || !st.Peers[0].SamoDolazi || st.Peers[1].SamoDolazi {
 		t.Errorf("ploča: online %d, ukupno %d, zadnje %v, samo dolazi %v/%v", st.Online, st.Total, st.LastOK, st.Peers[0].SamoDolazi, st.Peers[1].SamoDolazi)
 	}
-	if !st.Peers[0].Member || st.Peers[1].Member || st.Peers[1].Clanstvo.ZastoNevazi != NevaziBezPotvrde {
+	if !st.Peers[0].Member || st.Peers[0].ClanstvoNepoznato || st.Peers[1].Member || st.Peers[1].ClanstvoNepoznato || st.Peers[1].Clanstvo.ZastoNevazi != NevaziBezPotvrde {
 		t.Errorf("članstvo: %+v %+v", st.Peers[0], st.Peers[1])
 	}
 	if st.LanDiscovered != nil {
 		t.Error("čvor bez pronalaženja pitao je lokalnu mrežu")
+	}
+	s.ports.Discovery = 4712
+	s.pronadji = func(string, time.Duration, int) ([]razmjena.Found, error) {
+		return []razmjena.Found{{DeviceID: "teren-novi"}}, nil
+	}
+	st, err = s.Status(ctxRub, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.LanDiscovered) != 1 || st.LanDiscovered[0].DeviceID != "teren-novi" {
+		t.Errorf("pronalaženje u lokalnoj mreži: %+v", st.LanDiscovered)
+	}
+}
+
+// Kad se popis članstava ne da pročitati, ploča ipak nastaje i za svako
+// računalo označava da mu se članstvo ne zna
+func TestPlocaKadSeClanstvaNeCitaju(t *testing.T) {
+	s := rubnaMreza(t, "cop-osijek")
+	if err := s.SavePeer(ctxRub, Peer{NodeID: "ured-vukovar", Name: "Ured Vukovar", PublicKey: javniKljuc(t)}); err != nil {
+		t.Fatal(err)
+	}
+	pokvariTablicu(t, s, "memberships")
+	st, err := s.Status(ctxRub, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Peers) != 1 || st.Peers[0].Member || !st.Peers[0].ClanstvoNepoznato {
+		t.Errorf("nečitljiva članstva: %+v", st.Peers)
 	}
 }
 

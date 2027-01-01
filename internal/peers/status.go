@@ -330,6 +330,9 @@ type PeerStatus struct {
 	// Clanstvo je zašto članstvo ne vrijedi; MemberProblem iz njega piše
 	// aplikacija
 	Clanstvo Nevazenje `json:"-"`
+	// ClanstvoNepoznato: popis članstava se nije dao pročitati, pa se ne zna
+	// ima li ovo računalo važeće članstvo
+	ClanstvoNepoznato bool `json:"-"`
 	// RokClanstva je rok članstva tog računala, kad ga ovaj čvor zna
 	RokClanstva  *Rok   `json:"rok_clanstva,omitempty"`
 	Backlog      int    `json:"backlog"`      // naših verzija koje taj čvor još nema (po zadnjoj granici)
@@ -434,8 +437,8 @@ func (s *Service) Status(ctx context.Context, lan bool) (*Status, error) {
 		return nil, err
 	}
 	members := map[string]Member{}
-	clanovi, err := s.ListMembers(ctx)
-	if err == nil {
+	clanovi, errClanovi := s.ListMembers(ctx)
+	if errClanovi == nil {
 		for _, m := range clanovi {
 			members[m.DeviceID] = m
 		}
@@ -448,11 +451,7 @@ func (s *Service) Status(ctx context.Context, lan bool) (*Status, error) {
 		ps := PeerStatus{Peer: p, State: states[p.NodeID], SamoClanstvo: i >= poznatih, tailscaleOvdje: tailscaleOvdje}
 		ps.Program, ps.Gradnja = ps.State.Program, ps.State.Gradnja
 		ps.RazlicitProgram = razlicitProgram(st.Program, ps.State)
-		if m, ok := members[p.NodeID]; ok {
-			ps.Member, ps.Clanstvo, ps.RokClanstva = m.Valid, m.Nevazenje, &m.Rok
-		} else {
-			ps.Clanstvo = Nevazenje{ZastoNevazi: NevaziBezPotvrde}
-		}
+		popuniClanstvo(&ps, members, errClanovi != nil)
 		switch {
 		case ps.State.LastOK == nil:
 			ps.Reachability = "never"
@@ -498,6 +497,21 @@ func (s *Service) Status(ctx context.Context, lan bool) (*Status, error) {
 	st.Upozorenja = append(st.Upozorenja, s.upozorenjaKljucaMreze(ctx)...)
 	st.Upozorenja = append(st.Upozorenja, s.upozorenjaOpozivaPrimatelja(ctx)...)
 	return st, nil
+}
+
+// popuniClanstvo postavlja podatke članstva za jedno računalo na ploči; kad
+// se popis članstava nije dao pročitati, označava da se članstvo ne zna
+func popuniClanstvo(ps *PeerStatus, members map[string]Member, nepoznato bool) {
+	if nepoznato {
+		ps.ClanstvoNepoznato = true
+		ps.Clanstvo = Nevazenje{ZastoNevazi: NevaziBezPotvrde}
+		return
+	}
+	if m, ok := members[ps.NodeID]; ok {
+		ps.Member, ps.Clanstvo, ps.RokClanstva = m.Valid, m.Nevazenje, &m.Rok
+		return
+	}
+	ps.Clanstvo = Nevazenje{ZastoNevazi: NevaziBezPotvrde}
 }
 
 // alerts su upozorenja o samoj razmjeni: mreža, računala, adrese i program
