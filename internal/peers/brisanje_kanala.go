@@ -95,7 +95,11 @@ func (s *Service) koraciZaKanal(ctx context.Context, kanal string) (KoraciKanala
 	if err != nil {
 		return KoraciKanala{}, err
 	}
-	if s.pratiKanal(ctx, wants)(kanal) {
+	prati, err := s.pratiKanal(ctx, wants)
+	if err != nil {
+		return KoraciKanala{}, fmt.Errorf("Ništa nije obrisano: ne može se pročitati što ovo računalo prati: %w", err)
+	}
+	if prati(kanal) {
 		return KoraciKanala{}, fmt.Errorf("Ništa nije obrisano: ovo računalo to još prati. Najprije makni pretplatu, a zatim obriši.")
 	}
 	koraci, brise := s.prijavaBrisanja().Za(kanal)

@@ -66,7 +66,10 @@ func (s *Service) Channels(ctx context.Context) ([]ChannelStat, error) {
 	if err != nil {
 		return nil, err
 	}
-	prati := s.pratiKanal(ctx, wants)
+	prati, err := s.pratiKanal(ctx, wants)
+	if err != nil {
+		return nil, err
+	}
 	var out []ChannelStat
 	for ch, n := range counts {
 		if ch == "" {
