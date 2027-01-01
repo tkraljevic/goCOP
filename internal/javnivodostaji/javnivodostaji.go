@@ -627,6 +627,12 @@ type Uvoznik struct {
 	// ispravak po ručnom očitanju; nil znači da vrijede samo ručne oznake.
 	Kvarovi func(ctx context.Context, sifra string, od, do time.Time) (models.RazdobljaKvara, error)
 
+	// ImaArhivu javlja ima li ovo računalo arhivu vodostaja iz koje može
+	// provjeriti kvar mjernog uređaja; nil znači da se ne ograničava.
+	// Računalo bez arhive svježa očitanja i dalje upisuje, ali već upisane
+	// sate ne prepravlja, da ne prepiše točan ispravak računala koje kvar vidi.
+	ImaArhivu func() bool
+
 	// Krivulje daje naše krivulje protoka letve iz arhive. Kad izvor da
 	// vodostaj bez protoka, protok se izračuna njima (protokIzKrivulje); nil
 	// znači da se ne računa.

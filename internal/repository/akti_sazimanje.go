@@ -41,11 +41,13 @@ import (
 // ključem izda novog pod istim imenom, a provjera potpisa čita i stare iz
 // knjige (IzdavateljiIzKnjige).
 //
-// Prijava s terena zadržava svaku verziju: urudžba i rješenje s dva računala
-// spajaju se usporedbom verzije s onom koju je zamijenila (apply_prijave.go).
-// Zato pravilo nema ključa: dva računala koja imaju istu spojenu prijavu prije
-// svoje izmjene upišu jednak zapis spajanja, a svaka se izmjena oslanja na
-// svoj. Prijava ima malo verzija, pa ne zauzimaju mjesto.
+// Prijava s terena i njezin izvornik zadržavaju svaku verziju: urudžba i
+// rješenje s dva računala spajaju se usporedbom verzije s onom koju je
+// zamijenila (apply_prijave.go), a izvornik prijave bira se uz važeću urudžbu
+// (izvornikPrijaveNaPovrsini). Zato pravila nemaju ključa: dva računala koja
+// imaju istu spojenu prijavu prije svoje izmjene upišu jednak zapis spajanja,
+// a svaka se izmjena oslanja na svoj. Prijava ima malo verzija, pa ne zauzimaju
+// mjesto.
 var pravilaSazimanja = []ledger.ZadrziPo{
 	{Entity: EntityAkti, Kljuc: "$.ovjera_kod"},
 	{Entity: EntityAkti, Kljuc: "$.storno"},
@@ -63,6 +65,7 @@ var pravilaSazimanja = []ledger.ZadrziPo{
 	{Entity: EntityPropisi, Kljuc: "$.otisak"},
 	{Entity: EntityPropisiIzmjene, Kljuc: "$.otisak"},
 	{Entity: EntityPrijave},
+	{Entity: EntityPrijaveIzvornici},
 }
 
 // ZaSazimanje broji verzije koje bi SazmiKnjigu obrisala, za pregled prije

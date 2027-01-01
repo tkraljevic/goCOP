@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"time"
 
 	"gocop/internal/ledger"
 	"gocop/internal/models"
@@ -97,7 +99,7 @@ func primijeniZadatak(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 }
 
 // primijeniPrijavu stavlja primljenu prijavu s terena na površinu, a njezine
-// slike u spremište
+// slike u spremište; već upisani izvornik usklađuje s važećom urudžbom.
 func primijeniPrijavu(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 	var p models.PrijavaSTerena
 	if err := json.Unmarshal(v.Payload, &p); err != nil {
@@ -107,7 +109,50 @@ func primijeniPrijavu(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 		return err
 	}
 	primiSlikePrijave(ctx, tx, &p, v.Channel)
-	return nil
+	return uskladiIzvornikPrijave(ctx, tx, p.ID)
+}
+
+// uskladiIzvornikPrijave osvježava već upisani izvornik prijave prema važećoj
+// urudžbi kad verzija prijave stigne nakon verzija izvornika.
+func uskladiIzvornikPrijave(ctx context.Context, tx *sql.Tx, id string) error {
+	var otisak, sazetak string
+	var kad time.Time
+	err := tx.QueryRowContext(ctx, `SELECT otisak, sazetak, updated_at FROM prijave_izvornici WHERE prijava_id = ?`, id).Scan(&otisak, &sazetak, &kad)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	izvornici, prijave, err := povijestIzvornikaPrijaveTx(ctx, tx, id)
+	if err != nil || len(izvornici) == 0 {
+		return err
+	}
+	iz := izvornikPrijaveNaPovrsini(izvornici, prijave)
+	if istiIzvornikNaPovrsini(iz, otisak, sazetak, kad) {
+		return nil
+	}
+	return primijeniIzvornikPrijave(ctx, tx, iz)
+}
+
+// povijestIzvornikaPrijaveTx čita povijest izvornika i same prijave u istoj
+// transakciji, samo verzije s oznakom zapisa, od najnovije.
+func povijestIzvornikaPrijaveTx(ctx context.Context, tx *sql.Tx, id string) (izvornici, prijave []ledger.Version, err error) {
+	izvornici, err = povijestTx(ctx, tx, EntityPrijaveIzvornici, id)
+	if err == nil && len(izvornici) > 0 {
+		prijave, err = povijestTx(ctx, tx, EntityPrijave, id)
+	}
+	return izvornici, prijave, err
+}
+
+// istiIzvornikNaPovrsini javlja je li izabrani izvornik već na površini ili se
+// pri usklađivanju preskače (brisanje ili nečitljiv sadržaj).
+func istiIzvornikNaPovrsini(v ledger.Version, otisak, sazetak string, kad time.Time) bool {
+	var iz models.IzvornikLista
+	if v.Archived || json.Unmarshal(v.Payload, &iz) != nil {
+		return true
+	}
+	return iz.Otisak == otisak && iz.Sazetak == sazetak && iz.UpdatedAt.Equal(kad)
 }
 
 // primijeniIzvornikPrijave stavlja primljeni izvornik prijave na površinu, a

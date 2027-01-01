@@ -111,11 +111,16 @@ func ocitanjaZaStranice(dbPath string) *sql.DB {
 func kvaroviMjerila(dbPath, arhivaPut string, pragovi *skok.Pragovi) *plato.Procjenitelj {
 	arhiva, _ := sql.Open("sqlite", db.SamoZaCitanje(arhivaPut)) // upravljač postoji, pa ne pada; bez arhive zadane vrijednosti
 	p := plato.Novi(ocitanjaZaStranice(dbPath), arhiva, pragovi, prognoza.SusjediKvara())
-	p.PostaviArhivu(func() bool {
+	p.PostaviArhivu(imaDatotekuArhive(arhivaPut))
+	return p
+}
+
+// imaDatotekuArhive javlja postoji li datoteka arhive vodostaja na disku.
+func imaDatotekuArhive(arhivaPut string) func() bool {
+	return func() bool {
 		_, err := os.Stat(arhivaPut)
 		return !errors.Is(err, fs.ErrNotExist)
-	})
-	return p
+	}
 }
 
 // sitoPrognoze daje stranici Prognoze ista pravila kojima lanac izbacuje

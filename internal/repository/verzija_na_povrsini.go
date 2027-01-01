@@ -64,7 +64,27 @@ func VerzijaNaPovrsiniTx(ctx context.Context, tx *sql.Tx, v ledger.Version) (boo
 	case EntityVodocuvarski:
 		return vodocuvarskiVerzijaNaPovrsini(ctx, tx, v)
 	}
+	return ostalaVerzijaNaPovrsini(ctx, tx, v)
+}
+
+// ostalaVerzijaNaPovrsini provjerava prikazuju li se verzije izvornika prijave
+// po važećoj urudžbi, odnosno zadnja živa verzija za ostale entitete.
+func ostalaVerzijaNaPovrsini(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
+	if v.Entity == EntityPrijaveIzvornici {
+		return izvornikPrijaveVerzijaNaPovrsini(ctx, tx, v)
+	}
 	return zadnjaVerzijaNaPovrsini(ctx, tx, v)
+}
+
+// izvornikPrijaveVerzijaNaPovrsini javlja prikazuje li se verzija izvornika
+// prijave na površini po istom pravilu kao izvornikPrijaveNaPovrsini.
+func izvornikPrijaveVerzijaNaPovrsini(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
+	izvornici, prijave, err := povijestIzvornikaPrijaveTx(ctx, tx, v.EntityID)
+	if err != nil || len(izvornici) == 0 {
+		return false, err
+	}
+	iz := izvornikPrijaveNaPovrsini(izvornici, prijave)
+	return !iz.Archived && iz.VersionID == v.VersionID, nil
 }
 
 func aktVerzijaNaPovrsini(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
