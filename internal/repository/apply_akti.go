@@ -33,7 +33,8 @@ var primjeneAkata = map[string]primjena{
 // (aktNaPovrsini), dnevnik (dnevnikNaPovrsini), upis, list i dežurstvo
 // ovjerenog dnevnika (dijeteDnevnikaZaPovrsinu), list dnevnika složen iz
 // svih svojih verzija (listDnevnikaZaPovrsinu), prijava s terena
-// (prijavaNaPovrsini) i opoziv (opozivZaPovrsinu). Verzija koja u sadržaju
+// (prijavaNaPovrsini), njezin izvornik (izvornikPrijaveZaPovrsinu) i opoziv
+// (opozivZaPovrsinu). Verzija koja u sadržaju
 // nosi drugu oznaku zapisa ne broji se (istaOznaka).
 func verzijaZaPovrsinu(ctx context.Context, rec *ledger.Recorder, v ledger.Version) (ledger.Version, bool, error) {
 	switch v.Entity {
@@ -50,7 +51,29 @@ func verzijaZaPovrsinu(ctx context.Context, rec *ledger.Recorder, v ledger.Versi
 	case entitetOpozivi:
 		return opozivZaPovrsinu(ctx, rec, v)
 	}
+	return ostaloZaPovrsinu(ctx, rec, v)
+}
+
+// ostaloZaPovrsinu bira verziju izvornika prijave prema važećoj urudžbi, a za
+// ostale entitete primjenjuje pravilo zadnje verzije.
+func ostaloZaPovrsinu(ctx context.Context, rec *ledger.Recorder, v ledger.Version) (ledger.Version, bool, error) {
+	if v.Entity == EntityPrijaveIzvornici {
+		return izvornikPrijaveZaPovrsinu(ctx, rec, v)
+	}
 	return zadnjaZaPovrsinu(ctx, rec, v)
+}
+
+// izvornikPrijaveZaPovrsinu bira verziju izvornika prijave za površinu iz
+// povijesti izvornika i same prijave, pa i kad stigne starija verzija.
+func izvornikPrijaveZaPovrsinu(ctx context.Context, rec *ledger.Recorder, v ledger.Version) (ledger.Version, bool, error) {
+	prijave, err := rec.History(ctx, EntityPrijave, v.EntityID)
+	if err != nil {
+		return v, false, err
+	}
+	p := sIstomOznakom(prijave)
+	return izPovijesti(ctx, rec, v, func(izvornici []ledger.Version) ledger.Version {
+		return izvornikPrijaveNaPovrsini(izvornici, p)
+	})
 }
 
 // zadnjaZaPovrsinu je pravilo zadnje verzije: na površinu ide v kad je
