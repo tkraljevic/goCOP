@@ -559,6 +559,38 @@ func TestTrazeniSatPrelazakVremena(t *testing.T) {
 	}
 }
 
+// Dok traje prvi jesenski sat 02:00–02:59 (ljetno vrijeme), upit za 02:00
+// bez ljetno=1 bira ljetni sat jer zimski još nije došao; prije 02:00 oba
+// se odbijaju, a čim dođe zimski 02:00, zadano je zimski.
+func TestTrazeniSatTijekomPonovljenogSata(t *testing.T) {
+	ljetni := time.Date(2028, time.October, 29, 0, 0, 0, 0, time.UTC)
+	zimski := time.Date(2028, time.October, 29, 1, 0, 0, 0, time.UTC)
+	q := url.Values{"dan": {"2028-10-29"}, "sat": {"2"}}
+	qLjetno := url.Values{"dan": {"2028-10-29"}, "sat": {"2"}, "ljetno": {"1"}}
+
+	if got, err := trazeniSat(q, ljetni.Add(30*time.Minute)); err != nil || !got.Equal(ljetni) {
+		t.Errorf("tijekom ljetnog 02:30 bez ljetno=1: %v (%v), želim %v", got.UTC(), err, ljetni)
+	}
+	if got, err := trazeniSat(q, zimski.Add(30*time.Minute)); err != nil || !got.Equal(zimski) {
+		t.Errorf("tijekom zimskog 02:30 bez ljetno=1: %v (%v), želim %v", got.UTC(), err, zimski)
+	}
+	if got, err := trazeniSat(qLjetno, zimski.Add(30*time.Minute)); err != nil || !got.Equal(ljetni) {
+		t.Errorf("tijekom zimskog 02:30 s ljetno=1: %v (%v), želim %v", got.UTC(), err, ljetni)
+	}
+	if got, err := trazeniSat(q, ljetni.Add(-30*time.Minute)); err == nil || !strings.Contains(err.Error(), "još nije došao") {
+		t.Errorf("prije ljetnog 02:00: %v (%v)", got.UTC(), err)
+	}
+	if d := drugiSat(ljetni, ljetni.Add(30*time.Minute)); d.URL != "" {
+		t.Errorf("poveznica na zimski sat prije nego što je došao: %+v", d)
+	}
+	if d := drugiSat(zimski, zimski.Add(30*time.Minute)); !strings.Contains(d.URL, "ljetno=1") {
+		t.Errorf("u zimskom satu nema poveznice na ljetni: %+v", d)
+	}
+	if d := drugiSat(ljetni, zimski.Add(30*time.Minute)); d.URL == "" || strings.Contains(d.URL, "ljetno=1") {
+		t.Errorf("s ljetnog u zimskom satu nema poveznice na zimski: %+v", d)
+	}
+}
+
 // Jesenski dan s izdanjima u oba sata 02:00: zadano se izvozi kasniji, uz
 // poveznicu na raniji, a ljetno=1 izvozi raniji. Bez kasnijeg je raniji
 // najbliže ranije izdanje, imenovan svojim vremenom.
