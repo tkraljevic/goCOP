@@ -219,6 +219,33 @@ func TestRanijaOznakaIKraj(t *testing.T) {
 		t.Error("raniji kraj")
 	}
 }
+
+// Kad greška baze zaustavi izmjenu ili opoziv dužnosti, ne mijenja se ništa
+func TestIzmjenaDuznostiGreskeBaze(t *testing.T) {
+	c := noviCvor(t, "ured-proba")
+	racuni := NewUserRepository(c.db, c.rec)
+	u := noviRacun("iva.ivic")
+	glavna, druga := obicnaZa(u.ID), obicnaZa(u.ID)
+	glavna.IsPrimary = true
+	nuzno(t, racuni.CreateUser(&u, nil))
+	nuzno(t, racuni.AddDuty(&glavna))
+	nuzno(t, racuni.AddDuty(&druga))
+	uBazi(t, c, `CREATE TRIGGER kvar BEFORE UPDATE OF is_primary ON duties WHEN NEW.is_primary = 0 BEGIN SELECT RAISE(ABORT, 'kvar'); END`)
+	druga.IsPrimary = true
+	if err := racuni.UpdateDuty(&druga); err == nil || !strings.Contains(err.Error(), "kvar") {
+		t.Errorf("nova glavna uz grešku baze: %v", err)
+	}
+	if ima, err := racuni.GetDuty(druga.ID); err != nil || ima.IsPrimary {
+		t.Errorf("nakon greške: %+v, %v", ima, err)
+	}
+	tx, err := c.db.BeginTx(ctxRaz, nil)
+	nuzno(t, err)
+	nuzno(t, tx.Rollback())
+	if err := obnoviOpozvane(ctxRaz, tx, []string{glavna.ID.String()}); err == nil {
+		t.Error("obnova u završenoj transakciji prošla je bez greške")
+	}
+}
+
 // Opoziv jedne dužnosti traži se samo među verzijama i promjenama te dužnosti: upit se
 // pri pokretanju zove za svaku, pa ne smije svaki put čitati sve dužnosti iz knjige
 func TestUpitOpozivaCitaJednuDuznost(t *testing.T) {

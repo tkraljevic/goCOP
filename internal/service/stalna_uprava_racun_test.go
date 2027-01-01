@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"gocop/internal/models"
 	"gocop/internal/service"
 )
@@ -33,6 +35,15 @@ func TestRacunStalneUprave(t *testing.T) {
 
 	if err := users.DeleteUser(pero, iva.User.ID); !errors.Is(err, service.ErrUnauthorized) || !strings.Contains(err.Error(), "briše samo stalna uprava organizacije") {
 		t.Errorf("privremena uprava briše račun stalne: %v", err)
+	}
+	if err := users.DeleteUser(&models.UserPermissions{User: pero.User}, iva.User.ID); !errors.Is(err, service.ErrUnauthorized) {
+		t.Errorf("račun briše osoba bez ikakvih prava: %v", err)
+	}
+	if err := users.DeleteUser(ana, uuid.New()); !errors.Is(err, service.ErrUserNotFound) {
+		t.Errorf("brisanje računa kojeg nema: %v", err)
+	}
+	if err := users.DeleteUser(ana, ana.User.ID); err == nil || !strings.Contains(err.Error(), "vlastiti") {
+		t.Errorf("brisanje vlastitog računa: %v", err)
 	}
 	if err := users.DeleteUser(ana, iva.User.ID); err != nil {
 		t.Errorf("stalna uprava briše račun: %v", err)

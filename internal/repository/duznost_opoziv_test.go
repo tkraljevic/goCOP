@@ -381,4 +381,8 @@ func TestPovijestZaduzenjaNakonOpoziva(t *testing.T) {
 	if _, err := m.racuni(k).PovijestZaduzenja(u.ID); err == nil {
 		t.Error("povijest bez odluka o opozivu prošla je bez greške")
 	}
+	// na profilu dužnost ostaje i kad se dan opoziva ne da pročitati
+	if prijasnje, err := m.racuni(k).GetPastDutiesForUser(u.ID); err != nil || len(prijasnje) != 1 || prijasnje[0].OpozvanoAt != nil {
+		t.Errorf("prijašnje dužnosti bez dana opoziva: %+v, %v", prijasnje, err)
+	}
 }
