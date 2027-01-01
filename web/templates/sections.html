@@ -30,6 +30,19 @@
   </div>
 </details>
 
+{{if .SukobiNecitljivi}}
+<div class="alert alert-warning" role="status">{{icon "triangle-alert"}} Program trenutačno nije mogao provjeriti postoje li dvostruko upisane nove dionice.</div>
+{{else if .SukobiDionica}}
+<div class="alert alert-warning" role="alert">
+  {{icon "triangle-alert"}}
+  {{if eq (len .SukobiDionica) 1}}
+    {{$c := index .SukobiDionica 0}}Dionica <a href="/sections/{{$c}}">{{$c}}</a> upisana je nezavisno na više računala prije razmjene, pa je ostala samo novija. Provjeri je i po potrebi upiši stariju pod drugim brojem.
+  {{else}}
+    Više dionica upisano je nezavisno na više računala prije razmjene, pa je za svaku ostala samo novija: {{range $i, $c := .SukobiDionica}}{{if $i}}, {{end}}<a href="/sections/{{$c}}">{{$c}}</a>{{end}}. Provjeri ih i po potrebi upiši starije pod drugim brojem.
+  {{end}}
+</div>
+{{end}}
+
 <form method="GET" action="/sections" class="akti-filtri-obrazac">
   {{with .SelectedSector}}<input type="hidden" name="sector" value="{{.}}">{{end}}
   {{with .SelectedArea}}<input type="hidden" name="area" value="{{.}}">{{end}}

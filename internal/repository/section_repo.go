@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
@@ -545,4 +546,105 @@ func spojiDuznosti(officers []models.SectionOfficer) []models.SectionOfficer {
 		out = append(out, o)
 	}
 	return out
+}
+
+// SukobiNovihDionica vraća šifre dionica koje u knjizi verzija imaju prvu
+// verziju (bez prethodnice) s dva ili više različitih računala.
+func (r *SectionRepository) SukobiNovihDionica(ctx context.Context) ([]string, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT entity_id
+		FROM record_versions
+		WHERE entity = ? AND archived = 0 AND supersedes = '' AND node_id <> ''
+		GROUP BY entity_id
+		HAVING MIN(node_id) <> MAX(node_id)
+		ORDER BY entity_id
+	`, EntitySections)
+	if err != nil {
+		return nil, err
+	}
+	kandidati, err := kandidatiSukobaDionica(rows)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, code := range kandidati {
+		s, err := r.SukobNoveDionice(ctx, code)
+		if err != nil {
+			return nil, err
+		}
+		if s != nil {
+			out = append(out, code)
+		}
+	}
+	return out, nil
+}
+
+// kandidatiSukobaDionica čita šifre kandidata iz rezultata grupiranog upita.
+func kandidatiSukobaDionica(rows *sql.Rows) ([]string, error) {
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		out = append(out, code)
+	}
+	return out, rows.Err()
+}
+
+// SukobNoveDionice vraća nezavisne prve verzije dionice zadane šifre s dva
+// ili više različitih računala, ili nil kad takvog sukoba nema.
+func (r *SectionRepository) SukobNoveDionice(ctx context.Context, code string) (*models.SukobNoveDionice, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT node_id, payload, created_at
+		FROM record_versions
+		WHERE entity = ? AND entity_id = ? AND archived = 0 AND supersedes = '' AND node_id <> ''
+		ORDER BY version_id ASC
+	`, EntitySections, code)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	upisi, err := procitajPrveUpiseDionice(rows, code)
+	if err != nil || len(upisi) < 2 {
+		return nil, err
+	}
+	return &models.SukobNoveDionice{Code: code, PrviUpisi: upisi}, nil
+}
+
+// procitajPrveUpiseDionice skuplja po jedan valjani prvi upis dionice za
+// svako računalo, redom nastanka.
+func procitajPrveUpiseDionice(rows *sql.Rows, code string) ([]models.PrviUpisDionice, error) {
+	vidjeni := map[string]bool{}
+	var out []models.PrviUpisDionice
+	for rows.Next() {
+		var nodeID, payload string
+		var kad time.Time
+		if err := rows.Scan(&nodeID, &payload, &kad); err != nil {
+			return nil, err
+		}
+		if vidjeni[nodeID] {
+			continue
+		}
+		if u, ok := prviUpisIzSadrzaja(code, nodeID, payload, kad); ok {
+			vidjeni[nodeID] = true
+			out = append(out, u)
+		}
+	}
+	return out, rows.Err()
+}
+
+// prviUpisIzSadrzaja čita dionicu iz JSON-a prve verzije i odbacuje verziju
+// čiji sadržaj ne nosi istu šifru.
+func prviUpisIzSadrzaja(code, nodeID, payload string, kad time.Time) (models.PrviUpisDionice, bool) {
+	var sec models.Section
+	if json.Unmarshal([]byte(payload), &sec) != nil || sec.Code != code {
+		return models.PrviUpisDionice{}, false
+	}
+	return models.PrviUpisDionice{
+		NodeID:      nodeID,
+		Description: sec.EffectiveDescription(),
+		CreatedAt:   kad,
+	}, true
 }

@@ -9,6 +9,7 @@
 <div class="list-stranica list-stranica-ploca dio-stranica">
 <a href="/sections" class="povratna-poveznica">← Dionice</a>
 {{with .Section.Necitljivo}}<div class="alert alert-danger">{{.Objasnjenje "ove dionice"}}</div>{{end}}
+{{if .SukobNecitljiv}}<div class="alert alert-warning" role="status">{{icon "triangle-alert"}} Program trenutačno nije mogao provjeriti je li ova dionica upisana nezavisno na više računala.</div>{{else}}{{with .SukobNoveDionice}}<div class="alert alert-warning" role="alert">{{icon "triangle-alert"}} Ova je dionica upisana nezavisno na više računala prije razmjene, pa je ostala novija verzija. Raniji upis: {{range $i, $u := .RanijiUpisi}}{{if $i}}; {{end}}računalo <span class="mono">{{$u.NodeID}}</span> ({{vrijemeHR $u.CreatedAt}}){{if $u.Description}} — „{{$u.Description}}”{{end}}{{end}}. Po potrebi ga ponovno upiši pod drugim brojem.</div>{{end}}{{end}}
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice="Dionica {{.Section.Code}}">{{.Section.Code}}</h1>
