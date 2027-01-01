@@ -19,12 +19,23 @@ import (
 
 // KorakBrisanja je jedna tablica površine u kanalu. UKanalu je SQL uvjet za
 // retke kanala, a Ostaje uvjet za one od njih koji ostaju jer su nastali
-// ovdje (obično UvjetVlastito). Uvjeti smiju koristiti imenovane parametre
-// @kanal i @cvor, koje daje razmjena, i one iz KoraciKanala.Argumenti.
+// ovdje (obično UvjetVlastito). StupacID je stupac oznake zapisa u tablici
+// (prazno znači "id"). Uvjeti smiju koristiti imenovane parametre @kanal i
+// @cvor, koje daje razmjena, i one iz KoraciKanala.Argumenti.
 type KorakBrisanja struct {
-	Tablica string
-	UKanalu string
-	Ostaje  string
+	Tablica  string
+	UKanalu  string
+	Ostaje   string
+	StupacID string
+}
+
+// stupacOznake je ime stupca koji u tablici koraka nosi oznaku zapisa iz
+// knjige; kad nije zadan, to je "id".
+func (k KorakBrisanja) stupacOznake() string {
+	if k.StupacID != "" {
+		return k.StupacID
+	}
+	return "id"
 }
 
 // UpitiKoraka su upiti kojima brisanje kanala radi s jednom tablicom:
