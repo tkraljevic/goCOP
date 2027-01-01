@@ -641,6 +641,55 @@ func TestPocistiMapuKarata(t *testing.T) {
 	d.pocisti(k.Otisak, true)
 }
 
+// Prekinuto učitavanje karte ili paketa ostavlja privremenu datoteku
+// (ucitavanje-*.pmtiles, paket-*.cop). Pri pokretanju i pospremanju mape
+// karata brišu se samo takve datoteke starije od jednog dana; svježe,
+// mape i datoteke s drugim imenom ostaju.
+func TestPocistiStarePrivremeneKarte(t *testing.T) {
+	mapa := t.TempDir()
+	staro := time.Now().Add(-48 * time.Hour)
+	svjeze := time.Now().Add(-2 * time.Hour)
+
+	zapisi := func(ime string, kad time.Time) string {
+		t.Helper()
+		put := filepath.Join(mapa, ime)
+		if err := os.WriteFile(put, []byte("privremena karta"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(put, kad, kad); err != nil {
+			t.Fatal(err)
+		}
+		return put
+	}
+
+	staraKarta := zapisi("ucitavanje-12345.pmtiles", staro)
+	stariPaket := zapisi("paket-67890.cop", staro)
+	svjezaKarta := zapisi("ucitavanje-999.pmtiles", svjeze)
+	svjeziPaket := zapisi("paket-888.cop", svjeze)
+	drugoIme := zapisi("paket-moje.cop", staro)
+	mapaImena := filepath.Join(mapa, "ucitavanje-777.pmtiles")
+	if err := os.Mkdir(mapaImena, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(mapaImena, staro, staro); err != nil {
+		t.Fatal(err)
+	}
+
+	// Pokretanje prijenosa (Novi) i bez zadane karte posprema stare privremene.
+	_ = Novi(mapa, func() *models.VektorskaKarta { return nil }, nil)
+
+	for _, obrisano := range []string{staraKarta, stariPaket} {
+		if naDisku(obrisano) {
+			t.Errorf("stara privremena datoteka ostala nakon pokretanja: %s", filepath.Base(obrisano))
+		}
+	}
+	for _, ostaje := range []string{svjezaKarta, svjeziPaket, drugoIme, mapaImena} {
+		if !naDisku(ostaje) {
+			t.Errorf("datoteka ili mapa koja mora ostati je obrisana: %s", filepath.Base(ostaje))
+		}
+	}
+}
+
 // Kad pri pokretanju čitanje opisa karte iz baze ne uspije, prijenos karte ne
 // smije pospremiti dotad stigle dijelove dok se ne sazna koja je karta zadana.
 func TestNepoznataKartaNePospremaMapu(t *testing.T) {

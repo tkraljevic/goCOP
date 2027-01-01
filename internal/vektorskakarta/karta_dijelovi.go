@@ -92,11 +92,17 @@ var (
 	obrisiKartu    = os.Remove
 )
 
+// rokPrivremeneKarte: privremena datoteka učitavanja karte ili paketa
+// starija od toga ostala je iza prekinutog učitavanja i smije se obrisati
+const rokPrivremeneKarte = 24 * time.Hour
+
 // imeKarte su imena datoteka koje prijenos karte smije brisati (pocisti),
-// a imeOdbacenog oznake odbačenih opisa (kljucOpisa)
+// imePrivremeneKarte privremene datoteke prekinutog učitavanja karte ili
+// paketa, a imeOdbacenog oznake odbačenih opisa (kljucOpisa)
 var (
-	imeKarte     = regexp.MustCompile(`^[0-9a-f]{64}\.pmtiles(\.djelomicno)?$`)
-	imeOdbacenog = regexp.MustCompile(`^([0-9a-f]{64})\.odbacen$`)
+	imeKarte           = regexp.MustCompile(`^[0-9a-f]{64}\.pmtiles(\.djelomicno)?$`)
+	imePrivremeneKarte = regexp.MustCompile(`^(ucitavanje-[0-9]+\.pmtiles|paket-[0-9]+\.cop)$`)
+	imeOdbacenog       = regexp.MustCompile(`^([0-9a-f]{64})\.odbacen$`)
 )
 
 // errKartaPromijenjena: dok je dio čekao upis, opis se promijenio ili je
@@ -765,8 +771,9 @@ func (d *dijeloviKarte) odbaci(k *models.VektorskaKarta) {
 }
 
 // pocisti miče iz mape karata datoteke koje nisu trenutna karta otisak
-// (prazan otisak: karte nema): djelomične odmah, a složene tek kad je
-// trenutna složena. Datoteka koju drži drugi program (Windows) ostaje do
+// (prazan otisak: karte nema): djelomične odmah, složene tek kad je trenutna
+// složena, a privremene datoteke prekinutog učitavanja kad su starije od
+// jednog dana. Datoteka koju drži drugi program (Windows) ostaje do
 // sljedećeg pokretanja.
 func (d *dijeloviKarte) pocisti(otisak string, slozena bool) {
 	datoteke, err := os.ReadDir(d.mapa)
@@ -774,10 +781,25 @@ func (d *dijeloviKarte) pocisti(otisak string, slozena bool) {
 		return
 	}
 	for _, f := range datoteke {
-		if d.zaBrisanje(f, otisak, slozena) {
+		if d.trebaObrisati(f, otisak, slozena) {
 			_ = obrisiKartu(filepath.Join(d.mapa, f.Name())) // ne uspije li, ponovi se sljedeći put
 		}
 	}
+}
+
+// trebaObrisati javlja treba li pospremanje obrisati datoteku f u mapi karata.
+func (d *dijeloviKarte) trebaObrisati(f fs.DirEntry, otisak string, slozena bool) bool {
+	return d.zaBrisanje(f, otisak, slozena) || staraPrivremenaKarta(f)
+}
+
+// staraPrivremenaKarta javlja je li stavka mape ostatak prekinutog učitavanja
+// karte (ucitavanje-*.pmtiles) ili paketa (paket-*.cop) stariji od jednog dana.
+func staraPrivremenaKarta(f fs.DirEntry) bool {
+	if f.IsDir() || !imePrivremeneKarte.MatchString(f.Name()) {
+		return false
+	}
+	fi, err := f.Info()
+	return err == nil && time.Since(fi.ModTime()) > rokPrivremeneKarte
 }
 
 // zaBrisanje: djelomična datoteka druge karte, i vlastita kad je karta
