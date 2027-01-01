@@ -47,14 +47,25 @@ type KoraciKanala struct {
 	Argumenti []any
 }
 
+// VezaRoditelja opisuje vezu zapisa djeteta (JSON polje Stupac u sadržaju)
+// na roditelja u istom kanalu. Roditelj je ujedno ime tablice površine s
+// ključem id. Kad drugi čvor obriše roditelja, a ovaj čvor ima živo
+// vlastito dijete u istom kanalu, brisanje kanala čuva spomenik roditelja
+// da se dijete nakon brisanja i ponovnog pokretanja ne vrati bez roditelja.
+type VezaRoditelja struct {
+	Dijete, Stupac, Roditelj string
+}
+
 // PrijavaBrisanja je ono što aplikacija daje brisanju kanala. Za vraća
 // korake kanala, a false za kanal koji se s računala ne briše (npr. vrsta
 // koju aplikacija ne zna). UvijekObnovi su entiteti čiji se vlastiti zapisi
 // u kanalu nakon brisanja uvijek vrate iz knjige, jer se na površini slažu
-// iz cijele povijesti zapisa.
+// iz cijele povijesti zapisa. VezeRoditelja navode djecu čijim obrisanim
+// roditeljima brisanje kanala čuva spomenik.
 type PrijavaBrisanja struct {
-	Za           func(kanal string) (KoraciKanala, bool)
-	UvijekObnovi []string
+	Za            func(kanal string) (KoraciKanala, bool)
+	UvijekObnovi  []string
+	VezeRoditelja []VezaRoditelja
 }
 
 // ErrBrisanjePrijavljeno: brisanje kanala na ovom čvoru je već prijavljeno

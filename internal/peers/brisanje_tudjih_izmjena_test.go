@@ -521,3 +521,194 @@ func TestBrisanjeKanalaNeVracaObrisanPaPonovnoPisanNacrt(t *testing.T) {
 		}
 	})
 }
+
+// Dežurstvo upisano na laptopu u dnevnik koji je ured obrisao ne smije se
+// vratiti nakon brisanja kanala i ponovnog pokretanja; ako je siroto
+// dežurstvo ostalo na površini, pregled i brisanje ga broje i uklanjaju.
+// Dežurstvo uz živ (ili ovjeren) dnevnik ostaje na laptopu.
+func TestBrisanjeKanalaNeVracaDezurstvoObrisanogDnevnika(t *testing.T) {
+	pripremi := func(t *testing.T, ctx context.Context) (ured, laptop *node, pravilo pretplate.Subscription, kanal string) {
+		t.Helper()
+		ured, laptop, _, _, _ = laptopIUred(t, ctx)
+		org := repository.NewOrgRepository(ured.db, ured.rec)
+		if err := org.SaveSector(ctx, &models.Sector{ID: "B", Name: "Sektor B", VgoName: "VGO B", CenterCop: "COP B", Level: 2}); err != nil {
+			t.Fatal(err)
+		}
+		if err := org.SaveArea(ctx, &models.Area{ID: 16, SectorID: "B", Name: "Područje 16", VgiName: "VGI 16"}); err != nil {
+			t.Fatal(err)
+		}
+		pravilo, err := pretplateNa(laptop).AddSubscription(ctx, pretplate.Subscription{Kind: ledger.ChannelJournals, AreaID: 16, Razina: pretplate.RazinaSve})
+		if err != nil {
+			t.Fatal(err)
+		}
+		razmijeni(t, ctx, laptop, ured)
+		return ured, laptop, pravilo, ledger.ChannelFor(ledger.ChannelJournals, 16, 2026)
+	}
+	brojDezur := func(t *testing.T, n *node, journalID string) int {
+		t.Helper()
+		var cnt int
+		if err := n.db.QueryRow(`SELECT count(*) FROM dezurstva WHERE journal_id = ?`, journalID).Scan(&cnt); err != nil {
+			t.Fatal(err)
+		}
+		return cnt
+	}
+	dan := time.Date(2026, time.May, 10, 7, 0, 0, 0, time.UTC)
+
+	t.Run("ured obriše dnevnik dok laptop upiše dežurstvo", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancel()
+		ured, laptop, pravilo, kanal := pripremi(t, ctx)
+		ru := repository.NewJournalRepository(ured.db, ured.rec)
+		rl := repository.NewJournalRepository(laptop.db, laptop.rec)
+
+		j := models.Journal{AreaID: 16, Kind: models.JournalKindDefense, Title: "Dnevnik obrane BP 16", Year: 2026}
+		if err := ru.SaveJournal(ctx, &j); err != nil {
+			t.Fatal(err)
+		}
+		razmijeni(t, ctx, laptop, ured)
+
+		dez := models.Dezurstvo{JournalID: j.ID, UserID: vodocuvarBP16, UserName: "Ivo Ivić", Od: dan, Do: dan.Add(12 * time.Hour)}
+		if err := rl.SaveDezurstvo(ctx, &dez); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ru.ArhivirajDnevnik(ctx, &j); err != nil {
+			t.Fatal(err)
+		}
+		razmijeni(t, ctx, laptop, ured)
+
+		obrisiKanalNaLaptopu(t, ctx, laptop, pravilo, kanal)
+		ponovnoPokretanje(t, ctx, laptop)
+		if n := brojDezur(t, laptop, j.ID); n != 0 {
+			t.Fatalf("dežurstvo obrisanog dnevnika vratilo se u plan na laptopu (%d)", n)
+		}
+		// Razmjena nakon brisanja ne smije vratiti ni dežurstvo ni dnevnik
+		razmijeni(t, ctx, laptop, ured)
+		if n := brojDezur(t, ured, j.ID); n != 0 {
+			t.Fatalf("dežurstvo se vratilo u ured (%d)", n)
+		}
+		// Ponovna pretplata, razmjena pa opet brisanje ne umnožava spomenike
+		pravilo2, err := pretplateNa(laptop).AddSubscription(ctx, pretplate.Subscription{Kind: ledger.ChannelJournals, AreaID: 16, Razina: pretplate.RazinaSve})
+		if err != nil {
+			t.Fatal(err)
+		}
+		razmijeni(t, ctx, laptop, ured)
+		vlastitihPrije := verzijaAutora(t, laptop, kanal, laptop.id)
+		b2 := obrisiKanalNaLaptopu(t, ctx, laptop, pravilo2, kanal)
+		if b2.OstajeVerzija != vlastitihPrije {
+			t.Errorf("drugo brisanje dodalo je suvišan spomenik: prije %d, ostaje %d", vlastitihPrije, b2.OstajeVerzija)
+		}
+		ponovnoPokretanje(t, ctx, laptop)
+		if n := brojDezur(t, laptop, j.ID); n != 0 {
+			t.Fatalf("nakon drugog brisanja dežurstvo se vratilo (%d)", n)
+		}
+	})
+
+	t.Run("siroto dežurstvo na površini pregled broji i brisanje uklanja", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancel()
+		ured, laptop, pravilo, kanal := pripremi(t, ctx)
+		ru := repository.NewJournalRepository(ured.db, ured.rec)
+		rl := repository.NewJournalRepository(laptop.db, laptop.rec)
+
+		j := models.Journal{AreaID: 16, Kind: models.JournalKindDefense, Title: "Dnevnik obrane BP 16", Year: 2026}
+		if err := ru.SaveJournal(ctx, &j); err != nil {
+			t.Fatal(err)
+		}
+		razmijeni(t, ctx, laptop, ured)
+
+		dez := models.Dezurstvo{JournalID: j.ID, UserID: vodocuvarBP16, UserName: "Ivo Ivić", Od: dan, Do: dan.Add(12 * time.Hour)}
+		if err := rl.SaveDezurstvo(ctx, &dez); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ru.ArhivirajDnevnik(ctx, &j); err != nil {
+			t.Fatal(err)
+		}
+		razmijeni(t, ctx, laptop, ured)
+
+		// Simulacija baze nastale prije popravka primjene: dnevnik je obrisan,
+		// ali je redak dežurstva ostao na površini bez svog dnevnika.
+		if _, err := laptop.db.Exec(`INSERT OR IGNORE INTO dezurstva (id, journal_id, user_id, user_name, od, do_, created_at, updated_at)
+			VALUES (?, ?, ?, 'Ivo Ivić', ?, ?, ?, ?)`, dez.ID, j.ID, vodocuvarBP16, dan, dan.Add(12*time.Hour), dan, dan); err != nil {
+			t.Fatal(err)
+		}
+
+		b := obrisiKanalNaLaptopu(t, ctx, laptop, pravilo, kanal)
+		if b.Zapisa != 1 || b.OstajeZapisa != 0 {
+			t.Errorf("pregled/brisanje sirotog dežurstva: %+v, očekivano Zapisa=1 OstajeZapisa=0", b)
+		}
+		if n := brojDezur(t, laptop, j.ID); n != 0 {
+			t.Fatalf("siroto dežurstvo ostalo je na površini (%d)", n)
+		}
+		ponovnoPokretanje(t, ctx, laptop)
+		if n := brojDezur(t, laptop, j.ID); n != 0 {
+			t.Fatalf("siroto dežurstvo vratilo se nakon ponovnog pokretanja (%d)", n)
+		}
+	})
+
+	t.Run("živi dnevnik s vlastitim dežurstvom ostaje", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancel()
+		ured, laptop, pravilo, kanal := pripremi(t, ctx)
+		ru := repository.NewJournalRepository(ured.db, ured.rec)
+		rl := repository.NewJournalRepository(laptop.db, laptop.rec)
+
+		j := models.Journal{AreaID: 16, Kind: models.JournalKindDefense, Title: "Živi dnevnik BP 16", Year: 2026}
+		if err := ru.SaveJournal(ctx, &j); err != nil {
+			t.Fatal(err)
+		}
+		razmijeni(t, ctx, laptop, ured)
+
+		dez := models.Dezurstvo{JournalID: j.ID, UserID: vodocuvarBP16, UserName: "Ivo Ivić", Od: dan, Do: dan.Add(12 * time.Hour)}
+		if err := rl.SaveDezurstvo(ctx, &dez); err != nil {
+			t.Fatal(err)
+		}
+
+		b := obrisiKanalNaLaptopu(t, ctx, laptop, pravilo, kanal)
+		if b.Zapisa != 0 || b.OstajeZapisa != 2 {
+			t.Errorf("živi dnevnik s vlastitim dežurstvom: %+v, očekivano Zapisa=0 OstajeZapisa=2", b)
+		}
+		ponovnoPokretanje(t, ctx, laptop)
+		if n := brojDezur(t, laptop, j.ID); n != 1 {
+			t.Fatalf("vlastito dežurstvo živog dnevnika nestalo je (%d)", n)
+		}
+	})
+
+	t.Run("ovjeren dnevnik s tuđim brisanjem bez ovjere ostaje", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancel()
+		ured, laptop, pravilo, kanal := pripremi(t, ctx)
+		ru := repository.NewJournalRepository(ured.db, ured.rec)
+		rl := repository.NewJournalRepository(laptop.db, laptop.rec)
+
+		ovjera := dan.Add(24 * time.Hour)
+		j := models.Journal{AreaID: 16, Kind: models.JournalKindDefense, Title: "Ovjeren dnevnik BP 16", Year: 2026}
+		if err := ru.SaveJournal(ctx, &j); err != nil {
+			t.Fatal(err)
+		}
+		j.ZakljucioID, j.Zakljucio, j.ZakljucenoAt = "r-1", "Ana Anić", &ovjera
+		if err := ru.SaveJournal(ctx, &j); err != nil {
+			t.Fatal(err)
+		}
+		razmijeni(t, ctx, laptop, ured)
+
+		dez := models.Dezurstvo{JournalID: j.ID, UserID: vodocuvarBP16, UserName: "Ivo Ivić", Od: dan, Do: dan.Add(12 * time.Hour)}
+		if err := rl.SaveDezurstvo(ctx, &dez); err != nil {
+			t.Fatal(err)
+		}
+		// Treći čvor bez ovjere šalje brisanje neovjerenog dnevnika
+		neovjeren := j
+		neovjeren.ZakljucioID, neovjeren.Zakljucio, neovjeren.ZakljucenoAt = "", "", nil
+		if _, err := ledger.New(laptop.db, "stari-laptop").ArchiveIn(ctx, laptop.db, kanal, repository.EntityJournals, j.ID, neovjeren); err != nil {
+			t.Fatal(err)
+		}
+
+		b := obrisiKanalNaLaptopu(t, ctx, laptop, pravilo, kanal)
+		if b.Zapisa != 0 || b.OstajeZapisa != 2 {
+			t.Errorf("ovjeren dnevnik: %+v, očekivano Zapisa=0 OstajeZapisa=2", b)
+		}
+		ponovnoPokretanje(t, ctx, laptop)
+		if n := brojDezur(t, laptop, j.ID); n != 1 {
+			t.Fatalf("dežurstvo ovjerenog dnevnika nestalo je (%d)", n)
+		}
+	})
+}

@@ -159,3 +159,43 @@ func TestBrisanjeDnevnikaNeUspije(t *testing.T) {
 		})
 	}
 }
+
+// Ured obriše dnevnik dok teren u isto vrijeme upiše dežurstvo u taj
+// dnevnik. Brisanje dnevnika ima prednost: nakon razmjene ni na jednom čvoru
+// nema ni dnevnika ni dežurstva, ništa ne čeka, a ponovno pokretanje ga ne
+// vraća.
+func TestDezurstvoObrisanogDnevnikaNeIdeNaPovrsinu(t *testing.T) {
+	sNedovrsenima(t)
+	ured, teren := noviCvor(t, "ured"), noviCvor(t, "teren")
+	repoU := NewJournalRepository(ured.db, ured.rec)
+	repoT := NewJournalRepository(teren.db, teren.rec)
+	j := models.Journal{AreaID: 16, Kind: models.JournalKindDefense, Title: "Dnevnik za brisanje", Year: 2026}
+	nuzno(t, repoU.SaveJournal(ctxRaz, &j))
+	posalji(t, ured, teren)
+
+	dez := models.Dezurstvo{JournalID: j.ID, UserID: osnovaKorisnik.String(), UserName: "Proba Probić",
+		Od: danDnevnika.Add(7 * time.Hour), Do: danDnevnika.Add(19 * time.Hour)}
+	nuzno(t, repoT.SaveDezurstvo(ctxRaz, &dez))
+	if _, err := repoU.ArhivirajDnevnik(ctxRaz, &j); err != nil {
+		t.Fatal(err)
+	}
+	razmijeni(t, teren, ured)
+	razmijeni(t, ured, teren)
+	for _, c := range []*cvor{ured, teren} {
+		if n := brojUDnevniku(t, c, "dezurstva", j.ID); n != 0 {
+			t.Errorf("%s: dežurstvo obrisanog dnevnika ostalo je na površini (%d)", c.ime, n)
+		}
+		if _, err := ReplaySurface(ctxRaz, c.db, c.rec); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ObnoviPovrsinu(ctxRaz, c.db, c.rec); err != nil {
+			t.Fatal(err)
+		}
+		if n := brojUDnevniku(t, c, "dezurstva", j.ID); n != 0 {
+			t.Errorf("%s: dežurstvo obrisanog dnevnika vratilo se nakon obnove površine (%d)", c.ime, n)
+		}
+	}
+	if nedovrsen(EntityDezurstva + "|" + dez.ID) {
+		t.Error("dežurstvo obrisanog dnevnika čeka među nedovršenima")
+	}
+}

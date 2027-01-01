@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
 
 	"gocop/internal/ledger"
 )
@@ -174,7 +176,7 @@ const tudjiSpomeniciVlastitih = `SELECT z.entity, z.entity_id, z.payload, z.vers
 func (s *Service) vlastitoUKnjizi(ctx context.Context, tx *sql.Tx, kanal string, obrisi bool) (neupisanih int, obnova []zapisKnjige, err error) {
 	args := []any{sql.Named("kanal", kanal), sql.Named("cvor", s.rec.Cvor())}
 	oblik, najvisa := ledger.OznakeGranice(ledger.Sada())
-	spomenici, err := citajZapise(ctx, tx, tudjiSpomeniciVlastitih, append(args, sql.Named("oblik", oblik), sql.Named("najvisa", najvisa)), true)
+	spomenici, err := s.spomeniciZaCuvanje(ctx, tx, kanal, oblik, najvisa)
 	if err != nil || !obrisi {
 		return len(spomenici), nil, err
 	}
@@ -188,6 +190,169 @@ func (s *Service) vlastitoUKnjizi(ctx context.Context, tx *sql.Tx, kanal string,
 		obnova = append(obnova, z.zapisKnjige)
 	}
 	return 0, obnova, err
+}
+
+// spomeniciZaCuvanje skuplja tuđe spomenike u kanalu koje brisanje mora
+// ponoviti vlastitim spomenicima: spomenike nad vlastitim verzijama i
+// spomenike obrisanih roditelja uz živa vlastita djeca (VezeRoditelja).
+func (s *Service) spomeniciZaCuvanje(ctx context.Context, tx *sql.Tx, kanal, oblik, najvisa string) ([]zapisSadrzajem, error) {
+	args := []any{
+		sql.Named("kanal", kanal), sql.Named("cvor", s.rec.Cvor()),
+		sql.Named("oblik", oblik), sql.Named("najvisa", najvisa),
+	}
+	spomenici, err := citajZapise(ctx, tx, tudjiSpomeniciVlastitih, args, true)
+	if err != nil {
+		return nil, err
+	}
+	roditelji, err := s.tudjiSpomeniciRoditelja(ctx, tx, kanal, oblik, najvisa, spomenici)
+	if err != nil {
+		return nil, err
+	}
+	return append(spomenici, roditelji...), nil
+}
+
+// tudjiSpomeniciRoditelja nalazi tuđe spomenike obrisanih roditelja u kanalu
+// kojima na ovom računalu pripada živo vlastito dijete iz VezeRoditelja.
+func (s *Service) tudjiSpomeniciRoditelja(ctx context.Context, tx *sql.Tx, kanal, oblik, najvisa string, vec []zapisSadrzajem) ([]zapisSadrzajem, error) {
+	veze := s.prijavaBrisanja().VezeRoditelja
+	if len(veze) == 0 {
+		return nil, nil
+	}
+	kandidati, err := s.roditeljiVlastiteDjece(ctx, tx, kanal, oblik, najvisa, veze)
+	if err != nil || len(kandidati) == 0 {
+		return nil, err
+	}
+	imaVec := skupZapisa(vec)
+	var out []zapisSadrzajem
+	for _, r := range kandidati {
+		if imaVec[r] {
+			continue
+		}
+		z, ok, err := s.tudjiSpomenikRoditelja(ctx, tx, kanal, oblik, najvisa, r)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, z)
+		}
+	}
+	return out, nil
+}
+
+// skupZapisa slaže skup već izabranih zapisa knjige da se isti roditelj ne
+// obradi dvaput.
+func skupZapisa(vec []zapisSadrzajem) map[zapisKnjige]bool {
+	out := make(map[zapisKnjige]bool, len(vec))
+	for _, z := range vec {
+		out[z.zapisKnjige] = true
+	}
+	return out
+}
+
+// roditeljiVlastiteDjece vraća jedinstvene roditelje živih vlastitih zapisa
+// djece u kanalu prema zadanim vezama, poredane po entitetu i oznaci.
+func (s *Service) roditeljiVlastiteDjece(ctx context.Context, tx *sql.Tx, kanal, oblik, najvisa string, veze []VezaRoditelja) ([]zapisKnjige, error) {
+	poDjetetu := map[string][]VezaRoditelja{}
+	var entiteti []string
+	for _, v := range veze {
+		if len(poDjetetu[v.Dijete]) == 0 {
+			entiteti = append(entiteti, "'"+strings.ReplaceAll(v.Dijete, "'", "''")+"'")
+		}
+		poDjetetu[v.Dijete] = append(poDjetetu[v.Dijete], v)
+	}
+	upit := `SELECT r.entity, r.payload FROM record_versions r
+		WHERE r.node_id = @cvor AND r.channel = @kanal AND r.archived = 0
+		  AND r.entity IN (` + strings.Join(entiteti, ", ") + `)
+		  AND NOT EXISTS (SELECT 1 FROM record_versions a
+		                  WHERE a.entity = r.entity AND a.entity_id = r.entity_id
+		                    AND a.archived = 1 AND a.version_id > r.version_id
+		                    AND a.version_id GLOB @oblik AND a.version_id <= @najvisa)`
+	rows, err := tx.QueryContext(ctx, upit,
+		sql.Named("cvor", s.rec.Cvor()), sql.Named("kanal", kanal),
+		sql.Named("oblik", oblik), sql.Named("najvisa", najvisa))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return procitajRoditeljeDjece(rows, poDjetetu)
+}
+
+// procitajRoditeljeDjece iz redaka živih vlastitih verzija djece izdvaja
+// jedinstvene roditelje (entitet i oznaku), poredane radi stalnog redoslijeda.
+func procitajRoditeljeDjece(rows *sql.Rows, poDjetetu map[string][]VezaRoditelja) ([]zapisKnjige, error) {
+	vidjeni := map[zapisKnjige]bool{}
+	var out []zapisKnjige
+	for rows.Next() {
+		var entitet, sadrzaj string
+		if err := rows.Scan(&entitet, &sadrzaj); err != nil {
+			return nil, err
+		}
+		for _, r := range roditeljiIzSadrzaja(sadrzaj, poDjetetu[entitet]) {
+			if !vidjeni[r] {
+				vidjeni[r] = true
+				out = append(out, r)
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].entitet != out[j].entitet {
+			return out[i].entitet < out[j].entitet
+		}
+		return out[i].id < out[j].id
+	})
+	return out, rows.Err()
+}
+
+// roditeljiIzSadrzaja čita oznake roditelja iz JSON sadržaja verzije djeteta.
+func roditeljiIzSadrzaja(sadrzaj string, veze []VezaRoditelja) []zapisKnjige {
+	var polja map[string]json.RawMessage
+	if json.Unmarshal([]byte(sadrzaj), &polja) != nil {
+		return nil
+	}
+	var out []zapisKnjige
+	for _, v := range veze {
+		var id string
+		if json.Unmarshal(polja[v.Stupac], &id) == nil && id != "" {
+			out = append(out, zapisKnjige{entitet: v.Roditelj, id: id})
+		}
+	}
+	return out
+}
+
+// roditeljNaPovrsini javlja postoji li roditelj r još uvijek na površini.
+func roditeljNaPovrsini(ctx context.Context, tx *sql.Tx, r zapisKnjige) (bool, error) {
+	var ziv bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM `+r.entitet+` WHERE id = ?)`, r.id).Scan(&ziv)
+	return ziv, err
+}
+
+// tudjiSpomenikRoditelja vraća najnoviji valjani tuđi spomenik roditelja u
+// kanalu kad roditelja više nema na površini; inače false.
+func (s *Service) tudjiSpomenikRoditelja(ctx context.Context, tx *sql.Tx, kanal, oblik, najvisa string, r zapisKnjige) (zapisSadrzajem, bool, error) {
+	if ziv, err := roditeljNaPovrsini(ctx, tx, r); err != nil || ziv {
+		return zapisSadrzajem{}, false, err
+	}
+	var ch, nodeID string
+	var arhiviran bool
+	z := zapisSadrzajem{zapisKnjige: r}
+	err := tx.QueryRowContext(ctx, `SELECT z.channel, z.node_id, z.archived, z.payload, z.version_id,
+		COALESCE((SELECT MIN(n.version_id) FROM record_versions n
+		          WHERE n.entity = z.entity AND n.entity_id = z.entity_id
+		            AND n.version_id > z.version_id
+		            AND n.version_id GLOB @oblik AND n.version_id <= @najvisa), '')
+		FROM record_versions z
+		WHERE z.entity = @entitet AND z.entity_id = @id
+		  AND z.version_id GLOB @oblik AND z.version_id <= @najvisa
+		ORDER BY z.version_id DESC LIMIT 1`,
+		sql.Named("entitet", r.entitet), sql.Named("id", r.id),
+		sql.Named("oblik", oblik), sql.Named("najvisa", najvisa)).Scan(&ch, &nodeID, &arhiviran, &z.sadrzaj, &z.verzija, &z.sljedeca)
+	if errors.Is(err, sql.ErrNoRows) {
+		return zapisSadrzajem{}, false, nil
+	}
+	if err != nil {
+		return zapisSadrzajem{}, false, err
+	}
+	return z, arhiviran && ch == kanal && nodeID != s.rec.Cvor(), nil
 }
 
 // zapisSadrzajem je zapis knjige s pročitanim sadržajem, oznakom verzije i
