@@ -235,3 +235,42 @@ func TestPonovljenaPredaja(t *testing.T) {
 		t.Errorf("predani list je promijenjen: %+v %v", poslije, err)
 	}
 }
+
+// Na dan prijelaza iz starog programa vodočuvar na „Današnji list” vidi da je
+// list za taj dan prenesen iz starog programa, pa se ovdje ne mijenja, i kome
+// se javiti. Ako pošalje ranije otvoreni obrazac, upisano ostaje na stranici
+// uz istu poruku, a preneseni list ostaje netaknut.
+func TestPreneseniListDanISpremanje(t *testing.T) {
+	dan := time.Date(2025, 6, 12, 0, 0, 0, 0, models.Zagreb)
+	o := novaOkolinaDnevnika(t)
+	o.vod.SetSat(func() time.Time { return dan.Add(10 * time.Hour) })
+	prenesen := &models.VodocuvarskiList{UserID: o.vodocuvar.ID.String(), Ime: o.vodocuvar.FullName, Sektor: "P", AreaID: 1,
+		Datum: dan, Opis: "obilazak iz starog programa", Rekonstrukcija: true, Izvor: "probni-zapis-2"}
+	if err := o.repo.Save(t.Context(), prenesen); err != nil {
+		t.Fatal(err)
+	}
+
+	wDan := o.zovi(t, o.vodocuvar, http.MethodGet, "/vodocuvar/dan?datum="+dan.Format("2006-01-02"), nil)
+	if wDan.Code != http.StatusOK {
+		t.Fatalf("otvaranje dana: status %d", wDan.Code)
+	}
+	stranica := strings.Join(strings.Fields(wDan.Body.String()), " ")
+	const porukaStranice = "Ovjereno prijenosom, bez potpisa vodočuvara. List za ovaj dan prenesen je iz starog programa, pa se ovdje ne mijenja. Ako taj dan trebaš voditi u goCOP-u, javi se rukovoditelju ili administratoru."
+	if !strings.Contains(stranica, porukaStranice) {
+		t.Errorf("na stranici dana nema poruke %q", porukaStranice)
+	}
+	if strings.Contains(stranica, `action="/vodocuvar/spremi"`) {
+		t.Error("preneseni list nudi obrazac za spremanje")
+	}
+
+	zadatak := o.zadatakPeri(t, dan)
+	forma := upisanList(dan, zadatak)
+	forma.Set("radnja", "spremi")
+	const porukaSpremanja = "List nije spremljen: list za 12.06.2025. prenesen je iz starog programa, pa se ovdje ne mijenja. Ako taj dan trebaš voditi u goCOP-u, javi se rukovoditelju ili administratoru. Upisano je ostalo na stranici."
+	w := o.zovi(t, o.vodocuvar, http.MethodPost, "/vodocuvar/spremi", forma)
+	provjeriVraceno(t, w, forma, porukaSpremanja)
+	poslije, err := o.repo.ZaDan(t.Context(), o.vodocuvar.ID.String(), dan)
+	if err != nil || poslije == nil || !poslije.Rekonstrukcija || poslije.Opis != "obilazak iz starog programa" || poslije.Predan() {
+		t.Errorf("preneseni list je promijenjen: %+v %v", poslije, err)
+	}
+}

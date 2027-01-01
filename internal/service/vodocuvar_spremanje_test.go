@@ -394,11 +394,17 @@ func TestZakljucenListSeNeMijenja(t *testing.T) {
 	if err := o.repo.Save(ctx, prenesen); err != nil {
 		t.Fatal(err)
 	}
-	_, err = o.vs.Spremi(ctx, u, vdDan(time.March, 11), vdUnos("novi opis"), false)
-	vdGreska(t, err, "prenesen je iz ranije evidencije i ne uređuje se")
+	o.naDan(vdDan(time.March, 11))
+	const porukaPrenesen = "list za 11.03."
+	for _, predaj := range []bool{false, true} {
+		_, err = o.vs.Spremi(ctx, u, vdDan(time.March, 11), vdUnos("novi opis"), predaj)
+		vdGreska(t, err, porukaPrenesen)
+		vdGreska(t, err, "prenesen je iz starog programa, pa se ovdje ne mijenja. Ako taj dan trebaš voditi u goCOP-u, javi se rukovoditelju ili administratoru")
+	}
 	if l := o.vdListIzBaze(t, u, vdDan(time.March, 11)); l.Opis != "obilazak iz stare evidencije" || l.Predan() {
 		t.Errorf("prenesen list promijenjen: %+v", l)
 	}
+	o.naDan(dan)
 
 	// List za dan koji je prošao više se ne otvara (Odluke (8. 10. 2026.),
 	// pitanje 6), pa arhivirana knjiga ima listove koji već postoje: nacrt
