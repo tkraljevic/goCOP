@@ -208,48 +208,8 @@ func SeedInitialData(database *sql.DB) ([]PocetnaLozinka, error) {
 	}
 
 	// 6. Početne relacije dionica i teritorijalnih jedinica
-	var secTerrCount int
-	if err := database.QueryRow("SELECT COUNT(*) FROM section_territories").Scan(&secTerrCount); err == nil && secTerrCount == 0 {
-		var rawSecTerrs []struct {
-			ID             string `json:"id"`
-			SectionCode    string `json:"section_code"`
-			CountyID       int    `json:"county_id"`
-			MunicipalityID int    `json:"municipality_id"`
-			SettlementID   *int   `json:"settlement_id"`
-			CreatedAt      string `json:"created_at"`
-		}
-		raw, err := readDataFile("section_territories.json")
-		if err != nil && !errors.Is(err, ErrNoDataFile) {
-			return nil, err
-		}
-		if err := json.Unmarshal(raw, &rawSecTerrs); err == nil && len(rawSecTerrs) > 0 {
-			tx, err := database.Begin()
-			if err != nil {
-				return nil, err
-			}
-			defer tx.Rollback()
-
-			stmt, err := tx.Prepare(`
-				INSERT INTO section_territories (id, section_code, county_id, municipality_id, settlement_id, created_at)
-				VALUES (?, ?, ?, ?, ?, ?)
-			`)
-			if err != nil {
-				return nil, err
-			}
-			defer stmt.Close()
-
-			now := time.Now()
-			for _, st := range rawSecTerrs {
-				_, err := stmt.Exec(st.ID, st.SectionCode, st.CountyID, st.MunicipalityID, st.SettlementID, now)
-				if err != nil {
-					return nil, fmt.Errorf("greška pri unosu veze dionice %s: %w", st.SectionCode, err)
-				}
-			}
-
-			if err := tx.Commit(); err != nil {
-				return nil, err
-			}
-		}
+	if err := seedSectionTerritories(database); err != nil {
+		return nil, err
 	}
 
 	// 7. Registar vodomjernih postaja izveden iz vodomjera navedenih na dionicama
@@ -286,6 +246,65 @@ func SeedInitialData(database *sql.DB) ([]PocetnaLozinka, error) {
 	}
 
 	return lozinke, nil
+}
+
+type seedSectionTerritory struct {
+	ID             string `json:"id"`
+	SectionCode    string `json:"section_code"`
+	CountyID       int    `json:"county_id"`
+	MunicipalityID int    `json:"municipality_id"`
+	SettlementID   *int   `json:"settlement_id"`
+	CreatedAt      string `json:"created_at"`
+}
+
+// seedSectionTerritories puni početne veze dionica i ugroženih naselja iz
+// section_territories.json kad je tablica prazna; neispravna datoteka vraća grešku.
+func seedSectionTerritories(database *sql.DB) error {
+	var secTerrCount int
+	if err := database.QueryRow("SELECT COUNT(*) FROM section_territories").Scan(&secTerrCount); err != nil || secTerrCount > 0 {
+		return nil
+	}
+	raw, err := readDataFile("section_territories.json")
+	if errors.Is(err, ErrNoDataFile) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var rawSecTerrs []seedSectionTerritory
+	if err := json.Unmarshal(raw, &rawSecTerrs); err != nil {
+		return fmt.Errorf("greška pri čitanju section_territories.json: %w", err)
+	}
+	if len(rawSecTerrs) == 0 {
+		return nil
+	}
+	return upisiVezeTeritorija(database, rawSecTerrs)
+}
+
+// upisiVezeTeritorija upisuje početne veze dionica i naselja u jednoj transakciji.
+func upisiVezeTeritorija(database *sql.DB, veze []seedSectionTerritory) error {
+	tx, err := database.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	stmt, err := tx.Prepare(`
+		INSERT INTO section_territories (id, section_code, county_id, municipality_id, settlement_id, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+	`)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+
+	now := time.Now()
+	for _, st := range veze {
+		if _, err := stmt.Exec(st.ID, st.SectionCode, st.CountyID, st.MunicipalityID, st.SettlementID, now); err != nil {
+			return fmt.Errorf("greška pri unosu veze dionice %s: %w", st.SectionCode, err)
+		}
+	}
+	return tx.Commit()
 }
 
 // uskladiDionice veže dionice na registre samo pri prvom punjenju. Poslije
