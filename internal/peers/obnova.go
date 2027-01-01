@@ -240,7 +240,8 @@ func (s *Service) upisiObnovljenuOvlast(ctx context.Context, nova, osnova razmje
 // ObnoviClana je gumb Obnovi uz člana na računalu koje prima: novo članstvo
 // s istim imenom i ključem, ako članstvo još vrijedi ili je u pričuvi. Na
 // računalu s ključem mreže administrator time i potvrđuje da računalo želi
-// u mreži unatoč opozivima koji su ovdje poznati (zapamtiPrimanje).
+// u mreži unatoč opozivima koji su ovdje poznati (zapamtiPrimanje), pa to
+// nije nastavak obnove koju je opoziv povukao (potvrdiPovucenu).
 func (s *Service) ObnoviClana(ctx context.Context, nodeID string) (razmjena.Membership, error) {
 	m, err := s.obnoviPoImenu(ctx, nodeID)
 	if !neuspjelaObnova(err) {
@@ -260,7 +261,7 @@ func (s *Service) obnoviPoImenu(ctx context.Context, nodeID string) (razmjena.Me
 	if err != nil {
 		return razmjena.Membership{}, fmt.Errorf("članstvo računala %s ne vrijedi ni u pričuvi (isteklo je prije više od 30 dana ili je opozvano), pa ga treba ponovno primiti u mrežu", nodeID)
 	}
-	return s.obnovi(ctx, *m)
+	return s.obnovi(ctx, *m, s.potvrdiPovucenu(ctx, m))
 }
 
 // errNeProduzuje: novo članstvo ne bi produljilo rok barem za dan (obnovljeno
@@ -268,14 +269,14 @@ func (s *Service) obnoviPoImenu(ctx context.Context, nodeID string) (razmjena.Me
 var errNeProduzuje = errors.New("obnova ne bi produljila članstvo")
 
 // obnovi izda novo članstvo s imenom i ključem iz m i upiše ga, kad
-// produljuje rok barem za dan. Kad ga ne bi produljilo, uz grešku vrati m.
-func (s *Service) obnovi(ctx context.Context, m razmjena.Membership) (razmjena.Membership, error) {
+// produljuje rok barem za najmanje. Kad ga ne bi produljilo, uz grešku vrati m.
+func (s *Service) obnovi(ctx context.Context, m razmjena.Membership, najmanje time.Duration) (razmjena.Membership, error) {
 	kljuc, _ := razmjena.ParsePublicKey(m.DeviceKey) // m je izabrano, pa se ključ da pročitati
 	novo, err := s.izdajClanstvo(ctx, m.DeviceID, kljuc)
 	if err != nil {
 		return razmjena.Membership{}, err
 	}
-	if !novo.ExpiresAt.After(m.ExpiresAt.Add(razmakObnove)) {
+	if novo.ExpiresAt.Before(m.ExpiresAt.Add(najmanje)) {
 		return m, &NeProduzujeError{Racunalo: m.DeviceID, Do: m.ExpiresAt, NovoDo: novo.ExpiresAt}
 	}
 	return novo, s.upisiObnovljeno(ctx, novo, m)
@@ -424,7 +425,7 @@ func (s *Service) obnoviNaZahtjev(ctx context.Context, z ZahtjevObnove, kljucMre
 // obnoviIzZahtjeva obnovi članstvo m i, uz ključ mreže i kad zahtjev to
 // traži, ovlast; javlja je li prošlo (i kad obnova roka ne bi produljila)
 func (s *Service) obnoviIzZahtjeva(ctx context.Context, z ZahtjevObnove, m razmjena.Membership, kljucMreze bool) bool {
-	if _, err := s.obnovi(ctx, m); neuspjelaObnova(err) {
+	if _, err := s.obnovi(ctx, m, razmakObnove); neuspjelaObnova(err) {
 		s.javiObnovu(z, "članstva", err)
 		return false
 	}

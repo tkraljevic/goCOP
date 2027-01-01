@@ -10,6 +10,9 @@ package peers
 // dira računalo koje je poslije toga ponovno primljeno, i opoziva i članstvo
 // i ovlast. Ne piše ga kad uz obnovu vrijedi i nešto što ovo računalo nije
 // obnovilo: to može biti novo primanje ključem mreže, na bilo kojem računalu.
+// Obnova izdana dok je takvo primanje vrijedilo nastavak je tog primanja, pa je
+// opoziv ne povlači ni kad mu rok prođe. Ni gumb Obnovi, kad se za opoziv ovdje
+// već zna, ne nastavlja povučenu obnovu (potvrdiPovucenu).
 //
 // Tada, i za obnove od prije nego što ih je program pamtio, samo upozori
 // (upozorenjaNakonOpoziva). Upozorenje nestane kad se računalo opozove, ili
@@ -37,25 +40,28 @@ type izdanaPotvrda struct {
 	vrsta, cvor, kljuc, potpis string
 	izdano                     time.Time
 	mrezna                     bool                // potpisao ju je ključ mreže
-	uRoku                      bool                // rok joj nije prošao
+	kraj                       time.Time           // do kad traje, s pričuvom; nula: bez kraja
 	pokrivenaOd                time.Time           // opoziv od tog trenutka nadalje je opoziva
 	opozivatelji               []ed25519.PublicKey // čiji je opoziv opoziva
 }
 
 func potvrdaClanstva(mreza ed25519.PublicKey, m razmjena.Membership) izdanaPotvrda {
 	return izdanaPotvrda{vrsta: OpozivClanstva, cvor: m.DeviceID, kljuc: m.DeviceKey, potpis: m.Signature, izdano: m.IssuedAt,
-		mrezna: m.Primatelj == nil, uRoku: rokZa(m.ExpiresAt, time.Now(), true).Stanje != RokIsteklo,
+		mrezna: m.Primatelj == nil, kraj: m.ExpiresAt.Add(PricuvniRok),
 		pokrivenaOd: pokrivenoOd(m), opozivatelji: opozivateljiClanstva(mreza, m)}
 }
 
 func potvrdaOvlasti(mreza ed25519.PublicKey, o razmjena.Ovlast) izdanaPotvrda {
 	return izdanaPotvrda{vrsta: OpozivOvlasti, cvor: o.DeviceID, kljuc: o.DeviceKey, potpis: o.Signature, izdano: o.IssuedAt,
-		mrezna: true, uRoku: true, pokrivenaOd: o.IssuedAt, opozivatelji: []ed25519.PublicKey{mreza}}
+		mrezna: true, pokrivenaOd: o.IssuedAt, opozivatelji: []ed25519.PublicKey{mreza}}
 }
 
 func (p izdanaPotvrda) opozvana(opozivi []Opoziv) bool {
 	return pokrivaju(opozivi, p.pokrivenaOd, p.opozivatelji...)
 }
+
+// traje javlja da potvrdi u trenutku kad rok nije prošao
+func (p izdanaPotvrda) traje(kad time.Time) bool { return p.kraj.IsZero() || kad.Before(p.kraj) }
 
 // obnovaKljucem je obnova koju je izdalo ovo računalo ključem mreže, i
 // potvrda koju je obnovilo
@@ -70,23 +76,34 @@ type stanjePotvrda struct {
 	obnove  []obnovaKljucem
 }
 
-// obnovljenoIPovuceno su potpisi obnova s ovog računala kojima je opozvano
-// ono što su obnovile, izravno ili preko ranije takve obnove
+// obnovljenoIPovuceno su potpisi povučenih obnova s ovog računala: opozvano je
+// ono što su obnovile, izravno ili preko ranije takve obnove, a kad su izdane
+// nije vrijedilo ništa drugo (vrijediloDrugo)
 func (st *stanjePotvrda) obnovljenoIPovuceno() map[string]bool {
 	out := map[string]bool{}
 	for _, o := range st.obnove {
-		out[o.obnova.potpis] = o.osnova.opozvana(st.opozivi) || out[o.osnova.potpis]
+		out[o.obnova.potpis] = (o.osnova.opozvana(st.opozivi) || out[o.osnova.potpis]) && !st.vrijediloDrugo(o.obnova, out)
 	}
 	return out
+}
+
+// vrijediloDrugo: kad je obnova izdana, računalo je imalo i drugu potvrdu,
+// izdanu prije nje, koja ni danas nije opozvana ni povučena. Računalo je dakle
+// nakon opoziva ponovno primljeno, pa je obnova nastavak tog primanja i ostaje
+// i kad mu rok prođe, makar ovo računalo za njega tada nije znalo.
+func (st *stanjePotvrda) vrijediloDrugo(obnova izdanaPotvrda, povucene map[string]bool) bool {
+	return slices.ContainsFunc(st.potvrde, func(p izdanaPotvrda) bool {
+		return !povucene[p.potpis] && p.izdano.Before(obnova.izdano) && p.traje(obnova.izdano) && !p.opozvana(st.opozivi)
+	})
 }
 
 // zaOpoziv je zadnja obnova s ovog računala koju još treba opozvati. Nil kad
 // takve nema, i kad za taj ključ vrijedi i nešto drugo.
 func (st *stanjePotvrda) zaOpoziv() *izdanaPotvrda {
-	povucene := st.obnovljenoIPovuceno()
+	povucene, sada := st.obnovljenoIPovuceno(), time.Now()
 	var zadnja *izdanaPotvrda
 	for _, p := range st.potvrde {
-		if !p.uRoku || p.opozvana(st.opozivi) {
+		if !p.traje(sada) || p.opozvana(st.opozivi) {
 			continue
 		}
 		if !povucene[p.potpis] {
@@ -134,7 +151,7 @@ func (st *stanjePotvrda) vrijediNakonOpoziva(mreza ed25519.PublicKey, svjesno ti
 		return ""
 	}
 	for _, p := range st.potvrde {
-		if p.mrezna && p.uRoku && !p.opozvana(st.opozivi) {
+		if p.mrezna && p.traje(time.Now()) && !p.opozvana(st.opozivi) {
 			return p.cvor
 		}
 	}
@@ -312,6 +329,27 @@ func (s *Service) makniOvlastKljuca(ctx context.Context, tx *sql.Tx, cvor, kljuc
 		return err
 	}
 	return s.makniOvlast(ctx, tx, cvor, []razmjena.Ovlast{*red})
+}
+
+// potvrdiPovucenu: administrator gumbom obnavlja članstvo m. Kad je m povučena
+// obnova s ovog računala, nova počinje novi lanac: osnova se zapamti bez
+// potpisa, pa je povuče samo opoziv koji pokrije baš m. Vraća za koliko obnova
+// mora produljiti rok; uz povučenu ni za koliko, da potvrda vrijedi odmah.
+func (s *Service) potvrdiPovucenu(ctx context.Context, m *razmjena.Membership) time.Duration {
+	mreza := s.kljucMrezeOvdje()
+	if mreza == nil {
+		return razmakObnove
+	}
+	obnove, err := s.obnoveKljucem(ctx, mreza.Public)
+	if err != nil || len(obnove) == 0 {
+		return razmakObnove
+	}
+	stanja, err := s.ucitajStanja(ctx, mreza.Public, obnove)
+	if err != nil || !stanja.za(OpozivClanstva, m.DeviceKey).obnovljenoIPovuceno()[m.Signature] {
+		return razmakObnove
+	}
+	m.Signature = ""
+	return 0
 }
 
 // upisiObnovuClanstva zapamti, u transakciji obnove, da je ovo računalo
