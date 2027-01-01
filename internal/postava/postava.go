@@ -205,13 +205,57 @@ func (p *Postava) izdanjeDatotekeZakljucano() string {
 	return p.izdDatoteke
 }
 
-// Prati osvježava stanje čvora svakih nekoliko sekundi i traži izdanja
-// pri pokretanju i svakih šest sati, dok ctx traje
+const (
+	razmakZdravlja        = 3 * time.Second
+	prvaProvjeraIzdanja   = 10 * time.Second
+	razmakProvjereIzdanja = 6 * time.Hour
+	pocetniPonovniPokusaj = 5 * time.Minute
+	najduziPonovniPokusaj = time.Hour
+)
+
+// razmaciPracenja zadaju ritam osvježavanja zdravlja i provjera novog izdanja.
+type razmaciPracenja struct {
+	zdravlje time.Duration
+	prva     time.Duration
+	uspjeh   time.Duration
+	ponovno  time.Duration
+	najduze  time.Duration
+}
+
+// sljedeciRazmak određuje koliko čekati do iduće provjere izdanja: nakon
+// uspjeha puni razmak, a nakon greške kraći razmak koji pri uzastopnim
+// greškama raste do najdužeg dopuštenog.
+func (r razmaciPracenja) sljedeciRazmak(uspjelo bool, prosliNeuspjeh time.Duration) (cekaj, noviNeuspjeh time.Duration) {
+	if uspjelo {
+		return r.uspjeh, 0
+	}
+	if prosliNeuspjeh <= 0 {
+		return r.ponovno, r.ponovno
+	}
+	sljedeci := min(prosliNeuspjeh*2, r.najduze)
+	return sljedeci, sljedeci
+}
+
+// Prati osvježava stanje čvora svakih nekoliko sekundi i traži izdanja pri
+// pokretanju, nakon greške ponovno za nekoliko minuta, a nakon uspjeha
+// svakih šest sati, dok ctx traje.
 func (p *Postava) Prati(ctx context.Context) {
-	zdravlje := time.NewTicker(3 * time.Second)
+	p.prati(ctx, razmaciPracenja{
+		zdravlje: razmakZdravlja,
+		prva:     prvaProvjeraIzdanja,
+		uspjeh:   razmakProvjereIzdanja,
+		ponovno:  pocetniPonovniPokusaj,
+		najduze:  najduziPonovniPokusaj,
+	})
+}
+
+// prati izvršava petlju praćenja čvora i provjere izdanja prema zadanim razmacima.
+func (p *Postava) prati(ctx context.Context, r razmaciPracenja) {
+	zdravlje := time.NewTicker(r.zdravlje)
 	defer zdravlje.Stop()
-	izdanja := time.NewTimer(10 * time.Second)
+	izdanja := time.NewTimer(r.prva)
 	defer izdanja.Stop()
+	var neuspjeh time.Duration
 	for {
 		select {
 		case <-ctx.Done():
@@ -219,10 +263,13 @@ func (p *Postava) Prati(ctx context.Context) {
 		case <-zdravlje.C:
 			p.osvjeziZdravlje(ctx)
 		case <-izdanja.C:
-			if err := p.Provjeri(ctx); err != nil {
+			err := p.Provjeri(ctx)
+			if err != nil {
 				p.Pisi("Provjera izdanja: %v", err)
 			}
-			izdanja.Reset(6 * time.Hour)
+			var cekaj time.Duration
+			cekaj, neuspjeh = r.sljedeciRazmak(err == nil, neuspjeh)
+			izdanja.Reset(cekaj)
 		}
 	}
 }
