@@ -578,6 +578,12 @@ type sadrzajUKanalu struct {
 	bajtova int64
 }
 
+// TrebaLiZapisu javlja drži li sadržaj barem jedna njegova veza za koju treba
+// vrati true, bez uplitanja spremišta u značenje zapisa
+func (s *Spremiste) TrebaLiZapisu(ctx context.Context, otisak string, treba TrebaZapisu) (bool, error) {
+	return s.trebaZapisu(ctx, otisak, treba)
+}
+
 // trebaZapisu javlja treba li sadržaj barem jednom zapisu uz koji je vezan,
 // a koji nakon brisanja kanala ostaje na računalu
 func (s *Spremiste) trebaZapisu(ctx context.Context, otisak string, treba TrebaZapisu) (bool, error) {

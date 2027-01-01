@@ -114,6 +114,26 @@ func popuniOpis(otisak *string, bajtova *int, vrsta *string, b []byte) {
 	}
 }
 
+// ZadrziSadrzajNacrtaPrijave vraća provjeru za otpuštanje starog primljenog
+// sadržaja: čuva sadržaj vezan uz prijavu s terena koja još nije objavljena
+// (nacrt), dok se fotografije objavljenih i obrisanih prijava smiju otpustiti
+func ZadrziSadrzajNacrtaPrijave(db *sql.DB) sadrzaj.TrebaZapisu {
+	return func(ctx context.Context, _, entitet, id string) (bool, error) {
+		if entitet != EntityPrijave || id == "" {
+			return false, nil
+		}
+		var objavljeno sql.NullTime
+		err := db.QueryRowContext(ctx, `SELECT objavljeno_at FROM prijave WHERE id = ?`, id).Scan(&objavljeno)
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		return !objavljeno.Valid, nil
+	}
+}
+
 // ---- fotografije prijava ----
 
 // primiSlikePrijave veže fotografije primljene prijave uz njihov sadržaj i

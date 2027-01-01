@@ -61,6 +61,22 @@ func (s *Service) spremisteSadrzaja() *sadrzaj.Spremiste {
 	return s.spremiste
 }
 
+// PostaviZadrzavanjeSadrzaja prijavljuje provjeru aplikacije koju OtpustiStare
+// pita prije otpuštanja starog primljenog sadržaja; ako provjera za neku vezu
+// vrati true ili grešku, sadržaj ostaje na računalu
+func (s *Service) PostaviZadrzavanjeSadrzaja(f sadrzaj.TrebaZapisu) {
+	s.mu.Lock()
+	s.zadrziSadrzaj = f
+	s.mu.Unlock()
+}
+
+// zadrzavanjeSadrzaja vraća prijavljenu provjeru zadržavanja sadržaja
+func (s *Service) zadrzavanjeSadrzaja() sadrzaj.TrebaZapisu {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.zadrziSadrzaj
+}
+
 // zeljeniOtisci slaže što ovaj čvor traži od drugoga: željeni sadržaji koje
 // pretplata pokriva na svojoj razini, do ograde po razmjeni. Želje koje
 // pretplata ne pokriva preskaču se prije ograde od 200 stavki: ostaju na
@@ -214,11 +230,11 @@ func (s *Service) OtpustiStare(ctx context.Context) (int, int64, error) {
 	if err != nil {
 		return 0, 0, err
 	}
+	zadrzi := s.zadrzavanjeSadrzaja()
 	var n int
 	var bajtova int64
 	for _, p := range primljeni {
-		dana := rokZa(p.Kanal)
-		if dana == 0 || p.Primljeno.After(sad.AddDate(0, 0, -dana)) {
+		if !smijeOtpustiti(ctx, sp, p, sad, rokZa, zadrzi) {
 			continue
 		}
 		if err := sp.Otpusti(ctx, p.Otisak); err != nil {
@@ -228,4 +244,23 @@ func (s *Service) OtpustiStare(ctx context.Context) (int, int64, error) {
 		bajtova += int64(p.Bajtova)
 	}
 	return n, bajtova, nil
+}
+
+// smijeOtpustiti javlja je li primljenom sadržaju istekao rok i ne drži li ga
+// nijedan zapis za koji je aplikacija prijavila zadržavanje; kad provjera ne
+// uspije, sadržaj ostaje na računalu
+func smijeOtpustiti(ctx context.Context, sp *sadrzaj.Spremiste, p sadrzaj.Primljen, sad time.Time, rokZa func(string) int, zadrzi sadrzaj.TrebaZapisu) bool {
+	dana := rokZa(p.Kanal)
+	if dana == 0 || p.Primljeno.After(sad.AddDate(0, 0, -dana)) {
+		return false
+	}
+	if zadrzi == nil {
+		return true
+	}
+	cuvaj, err := sp.TrebaLiZapisu(ctx, p.Otisak, zadrzi)
+	if err != nil {
+		log.Printf("sinkronizacija: provjera zadržavanja sadržaja %.12s nije uspjela, ostaje na računalu: %v", p.Otisak, err)
+		return false
+	}
+	return !cuvaj
 }

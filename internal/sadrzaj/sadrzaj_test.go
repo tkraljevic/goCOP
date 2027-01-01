@@ -3,6 +3,7 @@ package sadrzaj
 import (
 	"bytes"
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -125,5 +126,39 @@ func TestDijelovi(t *testing.T) {
 	}
 	if Dijelovi(nil) != nil {
 		t.Error("prazan sadržaj ima dijelove")
+	}
+}
+
+// TrebaLiZapisu provjerava veze sadržaja preko predane funkcije i prosljeđuje
+// njezin ishod i grešku
+func TestTrebaLiZapisu(t *testing.T) {
+	ctx := context.Background()
+	s, err := Otvori("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Zatvori() //nolint:errcheck // memorijsko spremište testa
+
+	o, err := s.Upisi(ctx, "image/jpeg", []byte("slika nacrta"), "cvor:teren", Veza{Entitet: "prijave", EntitetID: "p-1", Uloga: "slika:1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if da, err := s.TrebaLiZapisu(ctx, o, nil); da || err != nil {
+		t.Errorf("bez provjere: %v %v", da, err)
+	}
+	if da, err := s.TrebaLiZapisu(ctx, o, func(_ context.Context, _, entitet, id string) (bool, error) {
+		return entitet == "prijave" && id == "p-1", nil
+	}); !da || err != nil {
+		t.Errorf("veza postoji: %v %v", da, err)
+	}
+	if da, err := s.TrebaLiZapisu(ctx, o, func(context.Context, string, string, string) (bool, error) {
+		return false, nil
+	}); da || err != nil {
+		t.Errorf("veza ne drži: %v %v", da, err)
+	}
+	if _, err := s.TrebaLiZapisu(ctx, o, func(context.Context, string, string, string) (bool, error) {
+		return false, errors.New("kvar baze")
+	}); err == nil {
+		t.Error("greška provjere nije vraćena")
 	}
 }

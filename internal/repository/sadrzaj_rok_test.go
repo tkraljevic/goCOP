@@ -258,3 +258,47 @@ func TestSlikeOdmahNeTraziFotografijeObjavljenePrijave(t *testing.T) {
 	primiSlikePrijave(ctx, tx3, &models.PrijavaSTerena{ID: "p-zatvoreno-odmah", ObjavljenoAt: &sad,
 		Slike: []models.SlikaPrijave{{ID: "s5", Bajtova: 10, Sadrzaj: otNova}}}, "kanal")
 }
+
+// ZadrziSadrzajNacrtaPrijave čuva sadržaj samo za neobjavljene prijave
+// (nacrte), dok za objavljene, obrisane i druge entitete dopušta otpuštanje,
+// a pri kvaru baze vraća grešku
+func TestZadrziSadrzajNacrtaPrijave(t *testing.T) {
+	ctx := context.Background()
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "gocop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+
+	sad := time.Now().UTC()
+	if _, err := baza.Exec(`INSERT INTO prijave (id, user_id, ime, sektor, area_id, naslov, opis, datum, status, podaci, objavljeno_at, created_at, updated_at)
+		VALUES ('p-nacrt', 'u-1', 'Ana Anić', 'E', 16, 'Nacrt', 'Opis', '2026-02-01', ?, '{}', NULL, ?, ?),
+		       ('p-objavljena', 'u-1', 'Ana Anić', 'E', 16, 'Objavljena', 'Opis', '2026-02-01', ?, '{}', ?, ?, ?)`,
+		models.PrijavaNacrt, sad, sad, models.PrijavaObjavljena, sad, sad, sad); err != nil {
+		t.Fatal(err)
+	}
+
+	zadrzi := ZadrziSadrzajNacrtaPrijave(baza)
+	for _, c := range []struct {
+		ime, entitet, id string
+		cuvaj            bool
+	}{
+		{"neobjavljen nacrt", EntityPrijave, "p-nacrt", true},
+		{"objavljena prijava", EntityPrijave, "p-objavljena", false},
+		{"obrisana ili nepoznata prijava", EntityPrijave, "p-nema", false},
+		{"prazan id", EntityPrijave, "", false},
+		{"drugi entitet", EntityAkti, "p-nacrt", false},
+	} {
+		got, err := zadrzi(ctx, "otisak", c.entitet, c.id)
+		if err != nil || got != c.cuvaj {
+			t.Errorf("%s: (%v, %v), očekivano (%v, nil)", c.ime, got, err, c.cuvaj)
+		}
+	}
+
+	if _, err := baza.Exec(`DROP TABLE prijave`); err != nil {
+		t.Fatal(err)
+	}
+	if cuvaj, err := zadrzi(ctx, "otisak", EntityPrijave, "p-nacrt"); err == nil || cuvaj {
+		t.Errorf("nakon kvara baze: (%v, %v), očekivana greška", cuvaj, err)
+	}
+}

@@ -5,7 +5,9 @@ package peers
 // primljenog upiše i opis za dnevnik razmjene.
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"testing"
@@ -228,5 +230,40 @@ func TestOtpustanjeKojeNeProdeOstavljaSadrzaj(t *testing.T) {
 	}
 	if !sp.Ima(ctxRub, star) {
 		t.Error("sadržaj koji se nije dao otpustiti nestao je")
+	}
+}
+
+// Prijavljena provjera zadržavanja čuva stari sadržaj dok ga zapis još drži
+// ili kad provjera vrati grešku, a otpušta onaj koji zapisu više ne treba
+func TestOtpustanjeZadrzavaPrijavljeniSadrzaj(t *testing.T) {
+	s := rubniCvor(t, "laptop-baranja")
+	sp, veza := spremisteNaDisku(t)
+	s.SetSpremiste(sp)
+
+	zadrzan := primljenPrije(t, sp, veza, "cvor:ured", "prijave/16/2026", "zadrzan-zapis", 100)
+	greska := primljenPrije(t, sp, veza, "cvor:ured", "prijave/16/2026", "necitljiv-zapis", 100)
+	otpustiv := primljenPrije(t, sp, veza, "cvor:ured", "prijave/16/2026", "gotov-zapis", 100)
+
+	if _, err := pretplateNa(s).AddSubscription(ctxRub, pretplate.Subscription{Kind: "prijave", AreaID: 16, DrziDana: 30}); err != nil {
+		t.Fatal(err)
+	}
+	s.PostaviZadrzavanjeSadrzaja(func(_ context.Context, _, _, id string) (bool, error) {
+		switch id {
+		case "zadrzan-zapis":
+			return true, nil
+		case "necitljiv-zapis":
+			return false, errors.New("baza zauzeta")
+		default:
+			return false, nil
+		}
+	})
+
+	n, _, err := s.OtpustiStare(ctxRub)
+	if err != nil || n != 1 {
+		t.Fatalf("otpušteno %d, err=%v (očekivano 1, nil)", n, err)
+	}
+	if !sp.Ima(ctxRub, zadrzan) || !sp.Ima(ctxRub, greska) || sp.Ima(ctxRub, otpustiv) {
+		t.Errorf("stanje nakon otpuštanja: zadrzan=%v, greska=%v, otpustiv=%v",
+			sp.Ima(ctxRub, zadrzan), sp.Ima(ctxRub, greska), sp.Ima(ctxRub, otpustiv))
 	}
 }

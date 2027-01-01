@@ -181,6 +181,9 @@ type Service struct {
 	// spremiste sadržaja: PDF-ovi i slike koje razmjena prenosi po otisku,
 	// nakon verzija, prema razini pretplate
 	spremiste *sadrzaj.Spremiste
+	// zadrziSadrzaj je provjera aplikacije koju OtpustiStare pita smije li
+	// otpustiti stari primljeni sadržaj; razmjena ne zna vrste zapisa
+	zadrziSadrzaj sadrzaj.TrebaZapisu
 
 	// tunel prima razmjenu kroz web sučelje (WebSocket), za čvorove koji
 	// izvana smiju samo na web

@@ -746,7 +746,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		log.Printf("Uloge čvora nisu pročitane: %v", ulogeErr)
 	}
 	postaviRazmjenu(peersService, cfg)
-	peersService.SetSpremiste(spremiste)
+	spojiSpremisteRazmjene(peersService, spremiste, database)
 	var razmjenaArh *razmjenaArhive // arhiva razmjenom; postavlja se kad je poznato gdje arhiva stoji
 	peersService.OnApplied(func(ctx context.Context, versions []ledger.Version) error {
 		return primljeno(ctx, database, recorder, razmjenaArh, versions)
