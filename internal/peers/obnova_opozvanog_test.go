@@ -485,3 +485,43 @@ func TestNecitljivOpozivNeZaustavljaOstale(t *testing.T) {
 		})
 	}
 }
+
+// Obnova koja se ne da zapamtiti nije ni izdana: inače je opoziv ne bi povukao
+func TestObnovaKojaSeNeZapamtiNijeIzdana(t *testing.T) {
+	pc := bezPovijesti(t)
+	m0 := pc.clanstvo(-200)
+	pc.stigne(m0)
+	for _, tablica := range []string{"obnove_kljucem", "memberships"} {
+		kvarUpisa(t, pc.p, "INSERT", tablica, "")
+		if err := pc.p.upisiObnovljeno(ctxRub, pc.clanstvo(-1), m0); err == nil {
+			t.Errorf("kvar tablice %s nije greška", tablica)
+		}
+		if n := verzijaZapisa(t, pc.p, EntityMemberships, pc.c.node.ID); n != 1 {
+			t.Errorf("uz kvar tablice %s upisano je članstava %d", tablica, n)
+		}
+	}
+}
+
+// Ovlast se ne obnavlja računalu koje više nije član
+func TestOvlastBezClanstvaSeNeObnavlja(t *testing.T) {
+	pc := bezPovijesti(t)
+	o := potpisanaOvlast(t, pc.a.network.Private(), pc.c.node.ID, pc.c.javni(), odDanas(-700), odDanas(30))
+	if err := pc.p.obnoviOvlast(ctxRub, o); !neuspjelaObnova(err) {
+		t.Errorf("obnova ovlasti računala koje nije član: %v", err)
+	}
+	if got, err := pc.p.getOvlast(ctxRub, pc.c.node.ID); got != nil || err != nil {
+		t.Errorf("ovlast: %+v, %v", got, err)
+	}
+}
+
+// Redak tablice obnova koji nije tekst je greška, pa se ništa ne opoziva
+func TestObnoveKljucemNecitljivRedak(t *testing.T) {
+	a := rubnaMreza(t, "cop-osijek")
+	if _, err := a.db.Exec(`DROP TABLE obnove_kljucem; CREATE TABLE obnove_kljucem (potpis TEXT, vrsta TEXT, obnova TEXT, osnova TEXT);
+		INSERT INTO obnove_kljucem VALUES ('1', 'clanstvo', NULL, '{}')`); err != nil {
+		t.Fatal(err)
+	}
+	if o, err := a.obnoveKljucem(ctxRub, a.network.Public); o != nil || err == nil {
+		t.Errorf("obnove: %+v, %v", o, err)
+	}
+}
