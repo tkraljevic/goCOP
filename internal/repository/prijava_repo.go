@@ -661,25 +661,34 @@ func (r *PrijavaRepository) Slika(ctx context.Context, id string) ([]byte, error
 	return ucitajSadrzaj(ctx, otisak), nil
 }
 
-// DeleteSlika miče jednu fotografiju prijave s ovog računala; veza iste
-// fotografije uz drugu prijavu ostaje
-func (r *PrijavaRepository) DeleteSlika(ctx context.Context, prijavaID, id string) error {
+// ukloniSlikuPrijave skida vezu jedne fotografije uz prijavu i briše njezinu
+// datoteku ako je nijedan drugi zapis ne drži; javlja je li datoteka stvarno
+// uklonjena s diska.
+func (r *PrijavaRepository) ukloniSlikuPrijave(ctx context.Context, prijavaID, id string) (bool, error) {
 	if spremiste == nil {
-		return nil
+		return false, nil
 	}
 	otisak := spremiste.OtisakZapisaPoUlozi(ctx, EntityPrijave, prijavaID, ulogaSlike(id))
 	if otisak == "" {
-		return nil
+		return false, nil
 	}
+	bilaNaDisku := spremiste.Ima(ctx, otisak)
 	if err := spremiste.OdveziUlogu(ctx, EntityPrijave, prijavaID, ulogaSlike(id)); err != nil {
-		return err
+		return false, err
 	}
-	_ = spremiste.Ukloni(ctx, otisak) // drži li je još koja prijava, ostaje
-	return nil
+	uklonjeno := spremiste.Ukloni(ctx, otisak) == nil // drži li je još koja prijava, ostaje
+	return bilaNaDisku && uklonjeno, nil
+}
+
+// DeleteSlika miče jednu fotografiju prijave s ovog računala; veza iste
+// fotografije uz drugu prijavu ostaje
+func (r *PrijavaRepository) DeleteSlika(ctx context.Context, prijavaID, id string) error {
+	_, err := r.ukloniSlikuPrijave(ctx, prijavaID, id)
+	return err
 }
 
 // ObrisiStareSlike miče fotografije objavljenih prijava starijih od roka;
-// PDF ih nosi dalje. Vraća koliko ih je maknuto.
+// PDF ih nosi dalje. Vraća koliko je fotografija stvarno uklonjeno s diska.
 func (r *PrijavaRepository) ObrisiStareSlike(ctx context.Context, prije time.Time) (int64, error) {
 	if spremiste == nil {
 		return 0, nil
@@ -708,13 +717,13 @@ func (r *PrijavaRepository) ObrisiStareSlike(ctx context.Context, prije time.Tim
 	var n int64
 	for _, sp := range svi {
 		for _, sl := range sp.slike {
-			if spremiste.OtisakZapisaPoUlozi(ctx, EntityPrijave, sp.id, ulogaSlike(sl.ID)) == "" {
-				continue
-			}
-			if err := r.DeleteSlika(ctx, sp.id, sl.ID); err != nil {
+			obrisano, err := r.ukloniSlikuPrijave(ctx, sp.id, sl.ID)
+			if err != nil {
 				return n, err
 			}
-			n++
+			if obrisano {
+				n++
+			}
 		}
 	}
 	return n, nil
