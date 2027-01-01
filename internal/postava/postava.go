@@ -607,12 +607,43 @@ func Zaustavi(m Mjesta) error {
 	if err := ZaustaviPostavu(m, 40*time.Second); err != nil {
 		return err
 	}
-	if pid, err := citajPID(m.PIDCvora()); err == nil {
-		if !CekajIzlazak(pid, 40*time.Second) {
-			return fmt.Errorf("čvor (pid %d) se nije ugasio", pid)
-		}
+	return cekajCvorZaustavljanja(m.PIDCvora(), 40*time.Second, cekajIzlazakCvora)
+}
+
+// cekajCvorZaustavljanja čita cvor.pid i čeka da čvor završi; kad proces više
+// ne radi ili nije goCOP, briše zaostalu datoteku i nastavlja bez greške
+func cekajCvorZaustavljanja(pidDatoteka string, rok time.Duration, cekaj func(int, time.Duration) bool) error {
+	pid, err := citajPID(pidDatoteka)
+	if err != nil {
+		return nil
+	}
+	if !cekaj(pid, rok) {
+		return fmt.Errorf("čvor (pid %d) se nije ugasio", pid)
+	}
+	if err := os.Remove(pidDatoteka); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
 	return nil
+}
+
+// jeProgramPutanje javlja završava li putanja izvršne datoteke zadanim imenom
+// programa, bez obzira na velika slova i znak razdvajanja mape
+func jeProgramPutanje(putanja, ime string) bool {
+	p := strings.TrimSpace(putanja)
+	if i := strings.LastIndexAny(p, `\/`); i >= 0 {
+		p = p[i+1:]
+	}
+	return p != "" && strings.EqualFold(p, ime)
+}
+
+// cekajIzlazakPrograma provjerava pripada li proces programu ime i samo tada
+// čeka njegov izlazak; kad putanja nije pročitana ili pripada drugom programu,
+// ne čeka nego odmah javlja da traženi program ne radi
+func cekajIzlazakPrograma(ime, putanja string, err error, cekaj func() bool) bool {
+	if err != nil || !jeProgramPutanje(putanja, ime) {
+		return true
+	}
+	return cekaj()
 }
 
 func citajPID(put string) (int, error) {

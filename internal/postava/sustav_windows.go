@@ -271,7 +271,7 @@ func ZaustaviPostavu(m Mjesta, rok time.Duration) error {
 	return nil
 }
 
-// CekajIzlazak čeka da proces završi (čvor nakon gašenja Postave)
+// CekajIzlazak čeka da proces završi
 func CekajIzlazak(pid int, rok time.Duration) bool {
 	h, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
 	if err != nil {
@@ -282,13 +282,35 @@ func CekajIzlazak(pid int, rok time.Duration) bool {
 	return r == windows.WAIT_OBJECT_0
 }
 
-func jeNasProgram(h windows.Handle, ime string) bool {
+// cekajIzlazakCvora čeka da proces čvora završi; ako proces s tim brojem više
+// ne radi ili nije gocop.exe, ne čeka nego odmah javlja da čvor ne radi
+func cekajIzlazakCvora(pid int, rok time.Duration) bool {
+	h, err := windows.OpenProcess(windows.SYNCHRONIZE|windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	if err != nil {
+		return true
+	}
+	defer windows.CloseHandle(h)
+	putanja, err := putanjaProcesa(h)
+	return cekajIzlazakPrograma("gocop.exe", putanja, err, func() bool {
+		r, _ := windows.WaitForSingleObject(h, uint32(rok.Milliseconds()))
+		return r == windows.WAIT_OBJECT_0
+	})
+}
+
+// putanjaProcesa vraća punu putanju izvršne datoteke otvorenog procesa
+func putanjaProcesa(h windows.Handle) (string, error) {
 	buf := make([]uint16, windows.MAX_LONG_PATH)
 	n := uint32(len(buf))
 	if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &n); err != nil {
-		return false
+		return "", err
 	}
-	return strings.EqualFold(filepath.Base(windows.UTF16ToString(buf[:n])), ime)
+	return windows.UTF16ToString(buf[:n]), nil
+}
+
+// jeNasProgram provjerava pripada li otvoreni proces traženoj izvršnoj datoteci
+func jeNasProgram(h windows.Handle, ime string) bool {
+	putanja, err := putanjaProcesa(h)
+	return err == nil && jeProgramPutanje(putanja, ime)
 }
 
 // kljucDeinstalacije je unos koji Inno Setup piše za AppId iz build/postava.iss

@@ -377,6 +377,9 @@ func TestZaustaviPostavuKojaRadi(t *testing.T) {
 	if err := ZaustaviPostavu(m, time.Second); err == nil || !strings.Contains(err.Error(), "neispravan PID") {
 		t.Errorf("neispravan PID: %v", err)
 	}
+	if err := Zaustavi(m); err == nil || !strings.Contains(err.Error(), "neispravan PID") {
+		t.Errorf("Zaustavi uz neispravan PID Postave: %v", err)
+	}
 	// proces kojeg više nema: signal ne prolazi, nema se što čekati
 	zapisi(t, m.PIDPostave(), fmt.Sprint(nepostojeciPID))
 	if err := ZaustaviPostavu(m, time.Second); err != nil {
