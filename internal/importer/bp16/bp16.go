@@ -561,15 +561,9 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 	csLookup := redovi[lookupRow](zbirke, "crpne_stanice")
 	ustavaLookup := redovi[lookupRow](zbirke, "ustave")
 	gaugeLookup := redovi[lookupRow](zbirke, "vodomjerna_letva")
-	csMap, err := resolveStructure("crpna stanica", models.StructureKindPumpingStation, csLookup)
-	if err != nil {
-		return rep, err
-	}
-	ustavaMap, err := resolveStructure("ustava", models.StructureKindSluice, ustavaLookup)
-	if err != nil {
-		return rep, err
-	}
 
+	// Nove letve nastaju prije povezivanja objekata, kako bi ustave (npr.
+	// Ustava Zmajevac) odmah dobile vezu i na novonastalu nizvodnu letvu.
 	gaugeMap, nazivi := map[int]string{}, map[string]string{}
 	for _, g := range gaugeLookup {
 		spec, ok := gaugeStations[strings.TrimSpace(g.Naziv)]
@@ -588,10 +582,22 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 			if st == nil {
 				continue
 			}
+			letve = append(letve, *st)
 			opisi[st.ID.String()] = opisLetve(*st) + ", NOVA"
+			letvaPoImenu[strings.ToLower(strings.TrimSpace(st.Name))] = st.ID.String()
+			kote[st.ID.String()] = st.KotaNM
 		}
 		gaugeMap[g.ID] = st.ID.String()
 		nazivi[st.ID.String()] = g.Naziv
+	}
+
+	csMap, err := resolveStructure("crpna stanica", models.StructureKindPumpingStation, csLookup)
+	if err != nil {
+		return rep, err
+	}
+	ustavaMap, err := resolveStructure("ustava", models.StructureKindSluice, ustavaLookup)
+	if err != nil {
+		return rep, err
 	}
 
 	u := &uvozOcitanja{ctx: ctx, deps: deps, rep: &rep, kote: kote, objekti: objekti, letve: opisi, nazivi: nazivi, zauzeto: map[trenutakLetve][]models.Reading{}, odbaceno: map[string]map[int64]bool{}}

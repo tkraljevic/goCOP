@@ -358,7 +358,7 @@ func TestUvozBP16NeVracaObrisanuLetvuIObjekt(t *testing.T) {
 		t.Fatal(err)
 	}
 	rep := dvaputUvezi(t, src, deps)
-	if len(rep.NewStations) != 0 || len(rep.NoviObjekti) != 0 || !slices.Equal(rep.ObrisanoIzRegistra, []string{"crpna stanica CS Sama", "letva Budapest (HU)"}) {
+	if len(rep.NewStations) != 0 || len(rep.NoviObjekti) != 0 || !slices.Equal(rep.ObrisanoIzRegistra, []string{"letva Budapest (HU)", "crpna stanica CS Sama"}) {
 		t.Errorf("poslije brisanja: %s, %q", rep.Summary(), rep.ObrisanoIzRegistra)
 	}
 	if !strings.Contains(rep.Ispis(), "Obrisano u goCOP-u, ne vraća se: letva Budapest (HU)\n") {
