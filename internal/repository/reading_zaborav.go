@@ -28,6 +28,7 @@ import (
 	"strings"
 	"time"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -38,6 +39,7 @@ type IshodZaborava struct {
 	Biljeska  int   // ostala jer nose bilješku, tvrdnju ili vodostaj koji je upisao čovjek, ili nisu izmjerena
 	Kvar      int   // ostala jer je arhiva taj sat izdvojila u niz kvarova
 	BezArhive int   // ostala jer ih arhiva nema ili pokazuje drugi vodostaj
+	Ispravak  int   // ostala jer imaju ispravak koji se ne vidi, a nitko ga nije pregledao
 	Greske    int   // letvi (s podrijetlom) preskočenih zbog greške
 
 	PoPodrijetlu map[string]int // obrisanih po živom podrijetlu
@@ -50,6 +52,8 @@ type kandidatZaborava struct {
 	razina *int
 	trag   bool // bilješka, tvrdnja, kakvoća različita od izmjerenog ili vodostaj koji je upisao čovjek
 	brisi  bool
+
+	ispravak bool // ima ispravak koji se ne vidi, a nitko ga nije pregledao
 }
 
 // ZaboraviJavna briše javna očitanja živih izvora izmjerena prije granice
@@ -188,10 +192,14 @@ func (r *ReadingRepository) zaboraviKljuc(ctx context.Context, arh *ArhivaReposi
 // kandidatiZaborava su javna očitanja letve i podrijetla prije granice, po
 // vremenu.
 func (r *ReadingRepository) kandidatiZaborava(ctx context.Context, k letvaZaborava, granica time.Time) ([]kandidatZaborava, error) {
+	nepregledana, err := ledger.NepregledaniZapisi(ctx, r.db, EntityReadings)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := r.db.QueryContext(ctx, `SELECT id, measured_at, level_cm,
-			note <> '' OR vrsta_biljeske <> '' OR quality NOT IN ('', ?) OR `+models.UvjetZamijenjenog("readings")+`
+			`+tragCovjekaSQL+` OR `+models.UvjetZamijenjenog("readings")+`
 		FROM readings WHERE station_id = ? AND source = ? AND origin = ? AND measured_at < ?
-		ORDER BY measured_at`, models.QualityMeasured, k.stationID, models.ReadingSourceImport, k.origin, granica.UTC())
+		ORDER BY measured_at`, k.stationID, models.ReadingSourceImport, k.origin, granica.UTC())
 	var out []kandidatZaborava
 	err = zaRedove(rows, err, func() error {
 		var c kandidatZaborava
@@ -201,6 +209,7 @@ func (r *ReadingRepository) kandidatiZaborava(ctx context.Context, k letvaZabora
 			cm := int(razina.Int64)
 			c.razina = &cm
 		}
+		c.ispravak = nepregledana[c.id]
 		out = append(out, c)
 		return err
 	})
@@ -230,6 +239,8 @@ func odluci(kandidati []kandidatZaborava, arhiva map[int64]JavnaVrijednost, kvar
 	for i := range kandidati {
 		c := &kandidati[i]
 		switch {
+		case c.ispravak:
+			iz.Ispravak++
 		case c.trag:
 			iz.Biljeska++
 		case kvar[c.kad.Truncate(time.Hour).Unix()] || kvar[c.kad.Unix()]:

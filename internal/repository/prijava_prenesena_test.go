@@ -112,8 +112,8 @@ func TestSpremiPrenesenuGreske(t *testing.T) {
 	for _, s := range []struct{ ime, okidac, poruka string }{
 		{"prijava", `BEFORE INSERT ON prijave`, "upis prijave: "},
 		{"izvornik", `BEFORE INSERT ON prijave_izvornici`, "upis izvornika: "},
-		{"verzija prijave", `BEFORE INSERT ON record_versions WHEN NEW.entity = 'prijave'`, "greška pri upisu verzije prijave/"},
-		{"verzija izvornika", `BEFORE INSERT ON record_versions WHEN NEW.entity = 'prijave_izvornici'`, "greška pri upisu verzije prijave_izvornici/"},
+		{"verzija prijave", `BEFORE INSERT ON record_versions WHEN NEW.entity = 'prijave'`, `greška pri upisu verzije "prijave"/`},
+		{"verzija izvornika", `BEFORE INSERT ON record_versions WHEN NEW.entity = 'prijave_izvornici'`, `greška pri upisu verzije "prijave_izvornici"/`},
 	} {
 		baza, repo := bazaPrenesenih(t)
 		if _, err := baza.Exec(`CREATE TRIGGER pun_disk ` + s.okidac + ` BEGIN SELECT RAISE(ABORT, 'disk pun'); END`); err != nil {

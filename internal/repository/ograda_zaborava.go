@@ -102,6 +102,9 @@ func tragCovjeka(rd models.Reading) bool {
 	return rd.Note != "" || rd.VrstaBiljeske != "" || !rd.IsMeasured()
 }
 
+// tragCovjekaSQL je tragCovjeka kao izraz nad retkom očitanja
+var tragCovjekaSQL = `(note <> '' OR vrsta_biljeske <> '' OR quality NOT IN (` + popisSQL(models.PouzdaneKvalitete) + `))`
+
 // presijeciZaborav makne trenutak očitanja vraćenog na površinu iz
 // razdoblja zaborava, u bazi u istoj transakciji i u ogradi u memoriji.
 // Tako prolaze i sljedeće verzije tog očitanja, i one bez bilješke.

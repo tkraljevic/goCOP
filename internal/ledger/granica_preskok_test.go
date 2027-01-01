@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"slices"
 	"testing"
 	"time"
 )
@@ -74,6 +75,12 @@ func TestGranicaPreskakanjemIstaKaoGrupiranjem(t *testing.T) {
 	ocekivano := granicaGrupiranjem(t, p)
 	if len(ocekivano) < 10 || !maps.Equal(granica, ocekivano) {
 		t.Errorf("granica preskakanjem\n%v\nGROUP BY\n%v", granica, ocekivano)
+	}
+
+	for _, kljuc := range []string{FrontierKey("cop-osijek|ocitanja/16/2026", ""), FrontierKey("ured", "ocitanja|16")} {
+		if v, ima := granica[kljuc]; ima && !slices.ContainsFunc(ispravne, func(i Version) bool { return i.VersionID == v }) {
+			t.Errorf("granica nosi verziju s | u autoru ili kanalu: %q", kljuc)
+		}
 	}
 
 	prazna, err := New(openTestDB(t), "novi").Frontier(ctx)

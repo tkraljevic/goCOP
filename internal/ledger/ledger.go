@@ -14,14 +14,17 @@
 package ledger
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/big"
+	"log"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -39,10 +42,10 @@ type Version struct {
 	Entity        string          `json:"entity"`     // naziv tablice: stations, sections…
 	EntityID      string          `json:"entity_id"`  // identifikator zapisa
 	NodeID        string          `json:"node_id"`    // čvor na kojem je verzija nastala
-	Supersedes    string          `json:"supersedes"` // verzija koja je bila na površini kad je ova nastala
+	Supersedes    string          `json:"supersedes"` // verzija koja je o zapisu odlučivala kad je ova nastala
 	Archived      bool            `json:"archived"`   // zapis je uklonjen s površine
 	Payload       json.RawMessage `json:"payload"`    // cijeli zapis kako ga vidi aplikacija
-	CreatedAt     time.Time       `json:"created_at"` // zidni sat čvora — informativno, ne za redoslijed
+	CreatedAt     time.Time       `json:"created_at"` // zidni sat čvora, ne za redoslijed
 	SchemaVersion int             `json:"schema_version"`
 	Channel       string          `json:"channel,omitempty"` // kanal: prazan drže svi, inače vrsta/područje/godina
 	// Potpis i KljucAutora su potpis autora nad verzijom i njegov javni
@@ -120,6 +123,7 @@ func SplitFrontierKey(key string) (nodeID, channel string) {
 type Execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
 // Recorder upisuje verzije u ime jednog čvora
@@ -132,6 +136,9 @@ type Recorder struct {
 	potpisnik atomic.Pointer[Potpisnik]
 	// ime je ime aplikacije u porukama „nadogradi …” (PostaviImeAplikacije)
 	ime atomic.Pointer[string]
+	// javljenaNecitljiva: u dnevnik je zapisano da knjiga ima verziju s
+	// nečitljivim vremenom (query)
+	javljenaNecitljiva sync.Once
 }
 
 // PostaviImeAplikacije zadaje ime aplikacije koje stoji u porukama o
@@ -169,7 +176,7 @@ func (r *Recorder) potpisi(v Version) (potpis, kljuc string, err error) {
 	}
 	potpis, kljuc, err = (*p)(v)
 	if err != nil {
-		return "", "", fmt.Errorf("potpis verzije %s/%s: %w", v.Entity, v.EntityID, err)
+		return "", "", fmt.Errorf("potpis verzije %.80q/%.80q: %w", v.Entity, v.EntityID, err)
 	}
 	return potpis, kljuc, nil
 }
@@ -192,60 +199,55 @@ var ErrNoVersion = errors.New("zapis nema nijednu verziju")
 // Record upisuje novu verziju zapisa u zajednički kanal i vraća njezin
 // identifikator. Poziva se unutar transakcije u kojoj se mijenja i površina.
 func (r *Recorder) Record(ctx context.Context, tx Execer, entity, entityID string, payload any) (string, error) {
-	return r.write(ctx, tx, "", entity, entityID, payload, false, "", "")
+	return r.write(ctx, tx, "", entity, entityID, payload, false, "")
 }
 
 // RecordIn upisuje novu verziju u zadani kanal
 func (r *Recorder) RecordIn(ctx context.Context, tx Execer, channel, entity, entityID string, payload any) (string, error) {
-	return r.write(ctx, tx, channel, entity, entityID, payload, false, "", "")
+	return r.write(ctx, tx, channel, entity, entityID, payload, false, "")
 }
 
 // Archive upisuje verziju koja zapis uklanja s površine. Sadržaj se čuva —
 // arhivirani zapis se može vratiti kao i svaka starija verzija.
 func (r *Recorder) Archive(ctx context.Context, tx Execer, entity, entityID string, payload any) (string, error) {
-	return r.write(ctx, tx, "", entity, entityID, payload, true, "", "")
+	return r.write(ctx, tx, "", entity, entityID, payload, true, "")
 }
 
 // ArchiveIn uklanja zapis s površine, u zadanom kanalu
 func (r *Recorder) ArchiveIn(ctx context.Context, tx Execer, channel, entity, entityID string, payload any) (string, error) {
-	return r.write(ctx, tx, channel, entity, entityID, payload, true, "", "")
+	return r.write(ctx, tx, channel, entity, entityID, payload, true, "")
+}
+
+// RecordPotpisan je Record za zapis koji vrijedi po vlastitom potpisu, a ne
+// po tome koja je verzija zadnja (opoziv, članstvo, ovlast, odluka potpisana
+// ključem mreže). Upiše ga i kad pod istom oznakom stoji verzija novije
+// sheme: ona ostaje u knjizi, a potpis kaže što vrijedi. Za svaki drugi zapis
+// vrijedi Record, koji noviju shemu ne prepisuje (NovijaShemaError).
+func (r *Recorder) RecordPotpisan(ctx context.Context, tx Execer, entity, entityID string, payload any) (string, error) {
+	return r.upisi(ctx, tx, "", entity, entityID, payload, false, "", true)
+}
+
+// ArchivePotpisan je Archive za zapis iz RecordPotpisan
+func (r *Recorder) ArchivePotpisan(ctx context.Context, tx Execer, entity, entityID string, payload any) (string, error) {
+	return r.upisi(ctx, tx, "", entity, entityID, payload, true, "", true)
 }
 
 // ArchiveNakon uklanja zapis s površine verzijom koja u poretku stoji odmah
-// iza zadane verzije, ne s današnjim vremenom. Za brisanje koje ponavlja
-// tuđe brisanje (brisanje kanala, Odluke (13. 10. 2026.)): verzija s
-// današnjim vremenom bila bi novija od svega što je drugi čvor u
-// međuvremenu napisao, a ovaj čvor nije primio, pa bi razmjenom obrisala i
-// to. Ovako ima prednost samo pred onim pred čim je prednost imalo i
-// brisanje koje ponavlja.
+// iza zadane verzije, ne s današnjim vremenom. Za brisanje kanala, koje
+// zapis obrisan na drugom čvoru ostavlja obrisanim (Odluke (13. 10.
+// 2026.)): verzija s današnjim vremenom bila bi novija od svega što je
+// drugi čvor u međuvremenu napisao, a ovaj čvor nije primio, pa bi
+// razmjenom obrisala i to. Ovako ima prednost samo pred verzijom iza koje
+// stoji i onima prije nje.
 func (r *Recorder) ArchiveNakon(ctx context.Context, tx Execer, channel, entity, entityID string, payload any, nakon string) (string, error) {
 	if nakon == "" {
 		return "", fmt.Errorf("brisanje %s/%s: nije zadana verzija iza koje se upisuje", entity, entityID)
 	}
-	return r.write(ctx, tx, channel, entity, entityID, payload, true, nakon, "")
-}
-
-// ArchiveIzmedu je ArchiveNakon koji, kad iza zadane verzije već postoji
-// novija verzija prije, upisuje spomenik strogo između nakon i prije da ne
-// prestigne tu noviju verziju ni kad su nastale u istoj milisekundi.
-func (r *Recorder) ArchiveIzmedu(ctx context.Context, tx Execer, channel, entity, entityID string, payload any, nakon, prije string) (string, error) {
-	if nakon == "" {
-		return "", fmt.Errorf("brisanje %s/%s: nije zadana verzija iza koje se upisuje", entity, entityID)
-	}
-	return r.write(ctx, tx, channel, entity, entityID, payload, true, nakon, prije)
+	return r.write(ctx, tx, channel, entity, entityID, payload, true, nakon)
 }
 
 // najvecaMs je najveće vrijeme koje stane u oznaku (48 bita)
 const najvecaMs = 1<<48 - 1
-
-// parsirajV7 provjerava da je oznaka kanonski UUIDv7 i vraća je parsiranu.
-func parsirajV7(id string) (uuid.UUID, error) {
-	u, err := uuid.Parse(id)
-	if err != nil || u.Version() != 7 {
-		return uuid.UUID{}, fmt.Errorf("verzija %s ne nosi vrijeme nastanka, pa se iza nje ne može upisati nova", id)
-	}
-	return u, nil
-}
 
 // oznakaVerzije je oznaka nove verzije: UUIDv7 s današnjim vremenom, a kad
 // je zadana verzija nakon, UUIDv7 s vremenom milisekundu iza nje. Ostatak
@@ -257,9 +259,9 @@ func oznakaVerzije(nakon string) (string, error) {
 		zapamtiOznaku(id, err)
 		return id.String(), err
 	}
-	prije, err := parsirajV7(nakon)
-	if err != nil {
-		return "", err
+	prije, err := uuid.Parse(nakon)
+	if err != nil || prije.Version() != 7 {
+		return "", fmt.Errorf("verzija %s ne nosi vrijeme nastanka, pa se iza nje ne može upisati nova", nakon)
 	}
 	// Vrijeme je 48 bita: iza najvećeg nema mjesta, a zbrajanje bi ga
 	// vratilo na 1970. i nova bi verzija stala ispred svih
@@ -273,99 +275,13 @@ func oznakaVerzije(nakon string) (string, error) {
 	return id.String(), nil
 }
 
-// oznakaIzmedu daje oznaku iza nakon, a kad je zadana verzija prije, strogo
-// između nakon i prije, najviše jednu milisekundu iza nakon.
-func oznakaIzmedu(nakon, prije string) (string, error) {
-	if prije == "" {
-		return oznakaVerzije(nakon)
-	}
-	a, err := parsirajV7(nakon)
-	if err != nil {
-		return "", err
-	}
-	b, err := parsirajV7(prije)
-	if err != nil {
-		return "", err
-	}
-	if msOznake(b) >= msOznake(a)+2 {
-		return oznakaVerzije(nakon)
-	}
-	return slucajnaIzmedu(a, b)
+func (r *Recorder) write(ctx context.Context, tx Execer, channel, entity, entityID string, payload any, archived bool, nakon string) (string, error) {
+	return r.upisi(ctx, tx, channel, entity, entityID, payload, archived, nakon, false)
 }
 
-// slucajnaIzmedu bira slučajni kanonski UUIDv7 strogo između a i b.
-func slucajnaIzmedu(a, b uuid.UUID) (string, error) {
-	va, vb := uuid7Broj(a), uuid7Broj(b)
-	raspon := new(big.Int).Sub(vb, va)
-	raspon.Sub(raspon, big.NewInt(1))
-	if raspon.Sign() <= 0 {
-		return "", fmt.Errorf("između verzija %s i %s nema mjesta za novu oznaku", a, b)
-	}
-	slucajni, err := uuid.NewV7()
-	if err != nil {
-		return "", err
-	}
-	pomak := new(big.Int).Mod(uuid7Broj(slucajni), raspon)
-	mid := new(big.Int).Add(va, big.NewInt(1))
-	mid.Add(mid, pomak)
-	return brojUuid7(mid).String(), nil
-}
-
-// uuid7Broj izvlači 122 promjenjiva bita iz UUIDv7 u redoslijedu usporedbe
-// oznaka (48 bita vremena, 12 bita rand_a, 62 bita rand_b).
-func uuid7Broj(u uuid.UUID) *big.Int {
-	hi := msOznake(u)<<12 | uint64(u[6]&0x0f)<<8 | uint64(u[7])
-	lo := uint64(u[8]&0x3f) << 56
-	for i := 9; i < 16; i++ {
-		lo |= uint64(u[i]) << (8 * (15 - i))
-	}
-	n := new(big.Int).SetUint64(hi)
-	n.Lsh(n, 62)
-	return n.Or(n, new(big.Int).SetUint64(lo))
-}
-
-// brojUuid7 slaže kanonski UUIDv7 iz 122 promjenjiva bita (obrnuto od uuid7Broj).
-func brojUuid7(n *big.Int) uuid.UUID {
-	var u uuid.UUID
-	hi := new(big.Int).Rsh(n, 62).Uint64()
-	lo := n.Uint64() & ((1 << 62) - 1)
-	var b [8]byte
-	binary.BigEndian.PutUint64(b[:], hi>>12)
-	copy(u[:6], b[2:])
-	u[6] = 0x70 | byte((hi>>8)&0x0f)
-	u[7] = byte(hi & 0xff)
-	u[8] = 0x80 | byte((lo>>56)&0x3f)
-	for i := 9; i < 16; i++ {
-		u[i] = byte(lo >> (8 * (15 - i)))
-	}
-	return u
-}
-
-// prethodnaVerzija traži prethodnicu novog upisa: za običan upis najnoviju
-// verziju zapisa, a za upis iza zadane verzije najnoviju do nje uključivo.
-func prethodnaVerzija(ctx context.Context, tx Execer, entity, entityID, do string) (supersedes, prethodna string, shema int, err error) {
-	var row *sql.Row
-	if do != "" {
-		row = tx.QueryRowContext(ctx, `
-			SELECT version_id, payload, schema_version FROM record_versions
-			WHERE entity = ? AND entity_id = ? AND version_id <= ?
-			ORDER BY version_id DESC LIMIT 1
-		`, entity, entityID, do)
-	} else {
-		row = tx.QueryRowContext(ctx, `
-			SELECT version_id, payload, schema_version FROM record_versions
-			WHERE entity = ? AND entity_id = ?
-			ORDER BY version_id DESC LIMIT 1
-		`, entity, entityID)
-	}
-	err = row.Scan(&supersedes, &prethodna, &shema)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", "", 0, nil
-	}
-	return supersedes, prethodna, shema, err
-}
-
-func (r *Recorder) write(ctx context.Context, tx Execer, channel, entity, entityID string, payload any, archived bool, nakon, prije string) (string, error) {
+// upisi je write koji uz potpisan zapis ne gleda shemu prethodne verzije
+// (RecordPotpisan)
+func (r *Recorder) upisi(ctx context.Context, tx Execer, channel, entity, entityID string, payload any, archived bool, nakon string, potpisan bool) (string, error) {
 	if strings.TrimSpace(entity) == "" || strings.TrimSpace(entityID) == "" {
 		return "", fmt.Errorf("verzija bez entiteta ili identifikatora")
 	}
@@ -375,39 +291,89 @@ func (r *Recorder) write(ctx context.Context, tx Execer, channel, entity, entity
 		return "", fmt.Errorf("sadržaj verzije se ne može zapisati: %w", err)
 	}
 
-	id, err := oznakaIzmedu(nakon, prije)
+	prethodna, err := r.prethodnica(ctx, tx, entity, entityID, potpisan)
+	if err != nil {
+		return "", err
+	}
+	body = spojiNepoznata(entity, prethodna.Payload, body, payload)
+
+	id, err := r.novaOznaka(ctx, tx, channel, entity, entityID, nakon)
 	if err != nil {
 		return "", err
 	}
 
-	// Verzija koja je bila na površini — bilo čijeg čvora — postaje
-	// prethodnica. Iz nje se prepisuju polja koja ovaj program ne poznaje, a
-	// zapis koji je zadnji izmijenio noviji program ovaj ne smije prepisati.
-	supersedes, prethodna, prethodnaShema, err := prethodnaVerzija(ctx, tx, entity, entityID, nakon)
-	if err != nil {
-		return "", fmt.Errorf("greška pri traženju prethodne verzije: %w", err)
-	}
-	shema := ShemaEntiteta(entity)
-	if prethodnaShema > shema {
-		return "", &NovijaShemaError{Entity: entity, EntityID: entityID, Shema: prethodnaShema, Lokalna: shema, Program: r.ImeAplikacije()}
-	}
-	body = spojiNepoznata(entity, []byte(prethodna), body, payload)
-
-	v := Version{VersionID: id, Entity: entity, EntityID: entityID, NodeID: r.nodeID, Supersedes: supersedes,
-		Archived: archived, Payload: body, CreatedAt: time.Now().UTC(), SchemaVersion: shema, Channel: channel}
+	v := Version{VersionID: id, Entity: entity, EntityID: entityID, NodeID: r.nodeID, Supersedes: prethodna.VersionID,
+		Archived: archived, Payload: body, CreatedAt: time.Now().UTC(), SchemaVersion: ShemaEntiteta(entity), Channel: channel}
 	if err := r.upisiVlastitu(ctx, tx, v); err != nil {
 		return "", err
 	}
 	return id, nil
 }
 
+// prethodnica je verzija iza koje se upisuje nova (prethodnaVerzija): nova je
+// zamjenjuje i iz nje prepisuje polja koja ovaj program ne poznaje. Zapis
+// koji je zadnji izmijenio noviji program ovaj ne smije prepisati, pa je to
+// NovijaShemaError, osim uz potpisan (smijeIza).
+func (r *Recorder) prethodnica(ctx context.Context, tx Execer, entity, entityID string, potpisan bool) (Version, error) {
+	v, err := r.prethodnaVerzija(ctx, tx, entity, entityID)
+	if err != nil {
+		return Version{}, fmt.Errorf("greška pri traženju prethodne verzije: %w", err)
+	}
+	if lokalna := ShemaEntiteta(entity); !smijeIza(v.SchemaVersion, lokalna, potpisan) {
+		return Version{}, &NovijaShemaError{Entity: entity, EntityID: entityID, Shema: v.SchemaVersion, Lokalna: lokalna, Program: r.ImeAplikacije()}
+	}
+	return v, nil
+}
+
+// SmijePisati vraća grešku zbog koje bi upis nove verzije zapisa pao na
+// prethodnoj: ErrNovijaShema kad ju je napisao noviji program
+func (r *Recorder) SmijePisati(ctx context.Context, tx Execer, entity, entityID string) error {
+	_, err := r.prethodnica(ctx, tx, entity, entityID, false)
+	return err
+}
+
+// prethodnaVerzija je zadnja verzija zapisa, bilo čijeg čvora, a uz
+// PostaviPrethodnu ona koju pravilo izabere (kad ne izabere nijednu, opet
+// zadnja). Prazna je kad zapisa u knjizi nema. Verzija čije se vrijeme
+// nastanka ne da pročitati ne broji se (UvjetVremena).
+func (r *Recorder) prethodnaVerzija(ctx context.Context, tx Execer, entity, entityID string) (Version, error) {
+	izbor, granica := izborPrethodne(entity), ""
+	if izbor == nil {
+		granica = " LIMIT 1"
+	}
+	verzije, err := r.citajVerzije(ctx, tx, `SELECT `+columns+` FROM record_versions
+		WHERE entity = ? AND entity_id = ? AND NOT `+izvanGodina+` ORDER BY version_id DESC`+granica, entity, entityID)
+	if err != nil || len(verzije) == 0 {
+		return Version{}, err
+	}
+	if izbor != nil {
+		if v := izbor(verzije); v.VersionID != "" {
+			return v, nil
+		}
+	}
+	return verzije[0], nil
+}
+
+// smijeIza javlja smije li ovaj program svoju verziju (shema) upisati iza
+// prethodne: iza verzije novije sheme samo zapis koji vrijedi po vlastitom
+// potpisu
+func smijeIza(prethodna, shema int, potpisan bool) bool { return potpisan || prethodna <= shema }
+
 // upisiVlastitu potpiše verziju ovog računala i upiše je u knjigu.
-// Potpisuje se točno ono što ide u knjigu, i vrijeme koje se upisuje;
-// vlastita verzija je primljena kad je nastala.
+// Potpisuje se točno ono što ide u knjigu, i vrijeme koje se upisuje.
+// Potpisana verzija je primljena kad je nastala. Bez potpisa ostaje bez
+// vremena primanja, pa je PotpisiVlastiteStare poslije može potpisati.
 func (r *Recorder) upisiVlastitu(ctx context.Context, tx Execer, v Version) error {
+	if !IspravnoVrijeme(v.CreatedAt) {
+		return fmt.Errorf("verzija %s/%s: %w", v.Entity, v.EntityID, ErrVrijemeIzvan)
+	}
 	potpis, kljuc, err := r.potpisi(v)
 	if err != nil {
 		return err
+	}
+	var primljeno any
+	if potpis != "" {
+		primljeno = v.CreatedAt
 	}
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO record_versions (
@@ -415,9 +381,9 @@ func (r *Recorder) upisiVlastitu(ctx context.Context, tx Execer, v Version) erro
 			potpis, kljuc_autora, primljeno
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, v.VersionID, v.Entity, v.EntityID, v.NodeID, v.Supersedes, boolInt(v.Archived), string(v.Payload), v.CreatedAt,
-		v.SchemaVersion, v.Channel, potpis, kljuc, v.CreatedAt)
+		v.SchemaVersion, v.Channel, potpis, kljuc, primljeno)
 	if err != nil {
-		return fmt.Errorf("greška pri upisu verzije %s/%s: %w", v.Entity, v.EntityID, err)
+		return fmt.Errorf("greška pri upisu verzije %.80q/%.80q: %w", v.Entity, v.EntityID, err)
 	}
 	return nil
 }
@@ -426,7 +392,7 @@ func (r *Recorder) upisiVlastitu(ctx context.Context, tx Execer, v Version) erro
 func (r *Recorder) Latest(ctx context.Context, entity, entityID string) (*Version, error) {
 	versions, err := r.query(ctx, `
 		SELECT `+columns+` FROM record_versions
-		WHERE entity = ? AND entity_id = ?
+		WHERE entity = ? AND entity_id = ? AND NOT `+izvanGodina+`
 		ORDER BY version_id DESC LIMIT 1
 	`, entity, entityID)
 	if err != nil {
@@ -442,7 +408,7 @@ func (r *Recorder) Latest(ctx context.Context, entity, entityID string) (*Versio
 // nastanka; s praznim popisom vraća zadnje verzije svih entiteta
 func (r *Recorder) LatestOf(ctx context.Context, entities []string) ([]Version, error) {
 	q := `SELECT ` + columns + ` FROM record_versions v
-		WHERE version_id = (SELECT MAX(version_id) FROM record_versions w WHERE w.entity = v.entity AND w.entity_id = v.entity_id)`
+		WHERE version_id = ` + zadnjaZapisa("v")
 	var args []any
 	if len(entities) > 0 {
 		q += ` AND entity IN (?` + strings.Repeat(",?", len(entities)-1) + `)`
@@ -467,7 +433,7 @@ func (r *Recorder) ZadnjeZapisa(ctx context.Context, entity string, entityIDs []
 		}
 		verzije, err := r.query(ctx, `SELECT `+columns+` FROM record_versions v
 			WHERE entity = ? AND entity_id IN (?`+strings.Repeat(",?", len(dio)-1)+`)
-			AND version_id = (SELECT MAX(version_id) FROM record_versions w WHERE w.entity = v.entity AND w.entity_id = v.entity_id)`, args...)
+			AND version_id = `+zadnjaZapisa("v"), args...)
 		if err != nil {
 			return nil, err
 		}
@@ -653,8 +619,53 @@ func (r *Recorder) Count(ctx context.Context) (map[string]int, error) {
 
 const columns = `version_id, entity, entity_id, node_id, supersedes, archived, payload, created_at, schema_version, channel, potpis, kljuc_autora`
 
+// izvanGodina je uvjet za retke čije je vrijeme nastanka izvan godina od 1.
+// do 9999. (IspravnoVrijeme), isto što i jeIzvanGodina
+const izvanGodina = `(created_at GLOB '-[0-9]*' OR created_at GLOB '0000-*' OR created_at GLOB '[0-9][0-9][0-9][0-9][0-9]*')`
+
+// UvjetVremena je uvjet za retke knjige čije se vrijeme nastanka
+// (stupac created_at, po potrebi s nadimkom tablice) da pročitati i u
+// godinama je od 1. do 9999. (IspravnoVrijeme). Redak koji ga ne ispunjava
+// mogao je ući prije nego što je knjiga vrijeme provjeravala. Ostaje u
+// knjizi kakav jest, a svuda se ponaša kao verzija koju razmjena odbije: ne
+// šalje se, ne pomiče granicu i ne odlučuje koja je verzija zapisa zadnja.
+// Upit koji sam traži zadnju verziju mora ga imati. Ne treba ga upit koji
+// čita sadržaj potpisan sam za sebe (članstvo, ovlast, opoziv): on vrijedi i
+// iz verzije koja ne ulazi u knjigu.
+func UvjetVremena(stupac string) string {
+	return `NOT ` + strings.ReplaceAll(izvanGodina, "created_at", stupac)
+}
+
+// zadnjaZapisa je podupit s oznakom zadnje verzije zapisa iz retka tablice s
+// nadimkom t (UvjetVremena)
+func zadnjaZapisa(t string) string {
+	return `(SELECT MAX(z.version_id) FROM record_versions z WHERE z.entity = ` + t + `.entity AND z.entity_id = ` + t + `.entity_id
+		AND ` + UvjetVremena("z.created_at") + `)`
+}
+
+// jeIzvanGodina: tekst je vrijeme koje je upisao program, ali godine prije
+// 1. ili nakon 9999.
+func jeIzvanGodina(tekst string) bool {
+	godina := strings.TrimPrefix(tekst, "-")
+	znamenaka := len(godina) - len(strings.TrimLeft(godina, "0123456789"))
+	return znamenaka > 4 || znamenaka > 0 && godina != tekst || strings.HasPrefix(tekst, "0000-")
+}
+
+// errNecitljivoVrijeme: redak knjige ima vrijeme nastanka izvan godina od 1.
+// do 9999. Takav je mogao ući prije nego što je knjiga vrijeme
+// provjeravala (IspravnoVrijeme).
+var errNecitljivoVrijeme = errors.New("vrijeme nastanka verzije ne da se pročitati")
+
+// query su verzije iz upita sa stupcima columns. Verziju s nečitljivim
+// vremenom preskoči i to jednom zapiše u dnevnik: zbog nje se inače ne bi
+// dala pročitati nijedna druga. Svaka druga greška čitanja ide pozivatelju.
 func (r *Recorder) query(ctx context.Context, query string, args ...any) ([]Version, error) {
-	rows, err := r.db.QueryContext(ctx, query, args...)
+	return r.citajVerzije(ctx, r.db, query, args...)
+}
+
+// citajVerzije čita verzije upita sa stupcima columns
+func (r *Recorder) citajVerzije(ctx context.Context, q Execer, query string, args ...any) ([]Version, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("greška pri čitanju verzija: %w", err)
 	}
@@ -663,6 +674,12 @@ func (r *Recorder) query(ctx context.Context, query string, args ...any) ([]Vers
 	var out []Version
 	for rows.Next() {
 		v, err := procitajVerziju(rows)
+		if errors.Is(err, errNecitljivoVrijeme) {
+			r.javljenaNecitljiva.Do(func() {
+				log.Printf("knjiga: verzija %.80q (entitet %.80q, autor %.80q) ima vrijeme koje se ne da pročitati; takve se verzije preskaču", v.VersionID, v.Entity, v.NodeID)
+			})
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -671,19 +688,103 @@ func (r *Recorder) query(ctx context.Context, query string, args ...any) ([]Vers
 	return out, rows.Err()
 }
 
-// procitajVerziju čita jedan redak upita sa stupcima columns; stupci iza
-// njih idu u dodatni
+// Vlastita je verzija pod imenom ovog računala. BezPrimanja kaže da nema
+// vremena primanja: upisana je ovdje bez potpisa ili je iz izdanja prije
+// 0.0.70, pa se ne vidi tko ju je napisao.
+type Vlastita struct {
+	Version
+	BezPrimanja bool
+}
+
+// VlastiteZapisa vraća verzije zapisa pod imenom ovog računala, od
+// najnovije, unutar transakcije pozivatelja. Ime samo ne znači da su
+// napisane ovdje; to provjerava pozivatelj. Vlastita verzija čije se vrijeme
+// nastanka ne da pročitati je greška: ne zna se što je ovdje napisano.
+func (r *Recorder) VlastiteZapisa(ctx context.Context, tx *sql.Tx, entity, entityID string) ([]Vlastita, error) {
+	// plus ispred node_id drži upit na indeksu po zapisu
+	rows, err := tx.QueryContext(ctx, `SELECT `+columns+`, primljeno IS NULL FROM record_versions
+		WHERE entity = ? AND entity_id = ? AND +node_id = ? ORDER BY version_id DESC`, entity, entityID, r.nodeID)
+	if err != nil {
+		return nil, fmt.Errorf("greška pri čitanju vlastitih verzija: %w", err)
+	}
+	defer rows.Close()
+	var out []Vlastita
+	for rows.Next() {
+		var bezPrimanja bool
+		v, err := procitajVerziju(rows, &bezPrimanja)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, Vlastita{Version: v, BezPrimanja: bezPrimanja})
+	}
+	return out, rows.Err()
+}
+
+// VerzijaU čita jednu verziju unutar transakcije pozivatelja. Za verziju čije
+// se vrijeme nastanka ne da pročitati ponaša se kao da je nema (UvjetVremena).
+func (r *Recorder) VerzijaU(ctx context.Context, tx *sql.Tx, versionID string) (Version, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT `+columns+` FROM record_versions WHERE version_id = ? AND NOT `+izvanGodina, versionID)
+	if err != nil {
+		return Version{}, fmt.Errorf("greška pri čitanju verzije %.80q: %w", versionID, err)
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		return Version{}, errors.Join(fmt.Errorf("verzije %.80q nema u knjizi", versionID), rows.Err())
+	}
+	return procitajVerziju(rows)
+}
+
+// procitajVerziju čita jedan redak upita sa stupcima columns; dodatni su
+// odredišta stupaca koje upit ima iza njih. Uz errNecitljivoVrijeme verzija
+// je pročitana, samo nema vremena.
 func procitajVerziju(rows *sql.Rows, dodatni ...any) (Version, error) {
 	var v Version
 	var archived int
 	var payload string
+	nastala := VrijemeIzBaze{T: &v.CreatedAt}
 	if err := rows.Scan(append([]any{&v.VersionID, &v.Entity, &v.EntityID, &v.NodeID, &v.Supersedes,
-		&archived, &payload, &v.CreatedAt, &v.SchemaVersion, &v.Channel, &v.Potpis, &v.KljucAutora}, dodatni...)...); err != nil {
+		&archived, &payload, &nastala, &v.SchemaVersion, &v.Channel, &v.Potpis, &v.KljucAutora}, dodatni...)...); err != nil {
 		return Version{}, err
 	}
 	v.Archived = archived != 0
 	v.Payload = json.RawMessage(payload)
+	switch {
+	case nastala.IzvanGodina():
+		return v, errNecitljivoVrijeme
+	case nastala.Necitljivo != "":
+		return Version{}, fmt.Errorf("verzija %s ima vrijeme nastanka %q", v.VersionID, nastala.Necitljivo)
+	}
 	return v, nil
+}
+
+// VrijemeIzBaze čita stupac vremena u T. Kad u stupcu stoji tekst koji
+// nije vrijeme, ili vrijeme izvan godina IspravnoVrijeme, Scan ne vrati
+// grešku, nego taj tekst stavi u Necitljivo, a T ne dira: pozivatelj tada
+// odluči o tom jednom retku. NULL i druge vrste su i dalje greška.
+type VrijemeIzBaze struct {
+	T          *time.Time
+	Necitljivo string
+}
+
+// IzvanGodina: vrijeme je nečitljivo zato što mu je godina prije 1. ili
+// nakon 9999., a ne zato što u stupcu stoji nešto drugo
+func (v VrijemeIzBaze) IzvanGodina() bool { return jeIzvanGodina(v.Necitljivo) }
+
+// Scan je sql.Scanner
+func (v *VrijemeIzBaze) Scan(vrijednost any) error {
+	switch x := vrijednost.(type) {
+	case time.Time:
+		if !IspravnoVrijeme(x) { // godinu 0 baza zna pročitati
+			v.Necitljivo = x.UTC().String()
+			return nil
+		}
+		*v.T, v.Necitljivo = x, ""
+	case string:
+		v.Necitljivo = cmp.Or(x, "prazno")
+	default:
+		return fmt.Errorf("stupac vremena ima vrijednost vrste %T", vrijednost)
+	}
+	return nil
 }
 
 func boolInt(b bool) int {
@@ -701,30 +802,19 @@ func boolInt(b bool) int {
 // prati u granici nema, pa ga ni ne dobiva, a ne ostavlja ni rupu.
 //
 // Granica se slaže samo od verzija koje bi razmjena danas primila
-// (uvjetGranice): verzija s oznakom krivog oblika, iz budućnosti ili sa
-// znakom | u imenu autora, primljena prije te provjere, ne pomiče je.
+// (uvjetGranice): verzija s oznakom krivog oblika, iz budućnosti, sa
+// znakom | u imenu autora ili s nečitljivim vremenom nastanka, primljena
+// prije te provjere, ne pomiče je.
 //
 // GROUP BY nad cijelom knjigom prolazi svaku verziju (stotine tisuća, oko
 // sekunde), a stranice i razmjena granicu traže često. Zato se autori i
 // kanali preskaču kroz indekse (rekurzivni min(x) > prethodni), a za svaki
 // par se najveća verzija čita izravno iz indeksa (node_id, channel,
-// version_id): isti uvjet, isti ishod, nekoliko milisekundi.
+// version_id), i samo se njoj čita vrijeme iz retka: isti uvjet, isti
+// ishod, nekoliko milisekundi (najviseGranice).
 func (r *Recorder) Frontier(ctx context.Context) (map[string]string, error) {
 	uvjet, args := uvjetGranice(Sada())
-	rows, err := r.db.QueryContext(ctx, `WITH RECURSIVE
-		autori(n) AS (
-			SELECT min(node_id) FROM record_versions
-			UNION ALL
-			SELECT (SELECT min(node_id) FROM record_versions WHERE node_id > autori.n) FROM autori WHERE autori.n IS NOT NULL),
-		parovi(n, c) AS (
-			SELECT n, (SELECT min(channel) FROM record_versions WHERE node_id = autori.n) FROM autori WHERE n IS NOT NULL
-			UNION ALL
-			SELECT n, (SELECT min(channel) FROM record_versions WHERE node_id = parovi.n AND channel > parovi.c) FROM parovi WHERE parovi.c IS NOT NULL)
-		SELECT n, c, najvisa FROM (
-			SELECT n, c, (SELECT MAX(version_id) FROM record_versions
-				WHERE node_id = parovi.n AND channel = parovi.c AND `+uvjet+`) AS najvisa
-			FROM parovi WHERE c IS NOT NULL)
-		WHERE najvisa IS NOT NULL`, args...)
+	rows, err := r.db.QueryContext(ctx, najviseGranice("n, c, najvisa", uvjet), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -739,6 +829,25 @@ func (r *Recorder) Frontier(ctx context.Context) (map[string]string, error) {
 		out[FrontierKey(node, channel)] = max
 	}
 	return out, rows.Err()
+}
+
+// najviseGranice je upit koji za svaki par autora (n) i kanala (c) iz knjige
+// nađe najveću verziju po uvjetu (najvisa) i vrati zadane stupce
+func najviseGranice(stupci, uvjet string) string {
+	return `WITH RECURSIVE
+		autori(n) AS (
+			SELECT min(node_id) FROM record_versions
+			UNION ALL
+			SELECT (SELECT min(node_id) FROM record_versions WHERE node_id > autori.n) FROM autori WHERE autori.n IS NOT NULL),
+		parovi(n, c) AS (
+			SELECT n, (SELECT min(channel) FROM record_versions WHERE node_id = autori.n) FROM autori WHERE n IS NOT NULL
+			UNION ALL
+			SELECT n, (SELECT min(channel) FROM record_versions WHERE node_id = parovi.n AND channel > parovi.c) FROM parovi WHERE parovi.c IS NOT NULL)
+		SELECT ` + stupci + ` FROM (
+			SELECT n, c, (SELECT MAX(version_id) FROM record_versions
+				WHERE node_id = parovi.n AND channel = parovi.c AND ` + uvjet + `) AS najvisa
+			FROM parovi WHERE c IS NOT NULL)
+		WHERE najvisa IS NOT NULL`
 }
 
 // CountByChannel vraća broj verzija po kanalu — za nadzornu ploču i
@@ -807,19 +916,21 @@ func (r *Recorder) Since(ctx context.Context, afterVersionID string, limit int) 
 	}
 	return r.query(ctx, `
 		SELECT `+columns+` FROM record_versions
-		WHERE version_id > ?
+		WHERE version_id > ? AND NOT `+izvanGodina+`
 		ORDER BY version_id ASC LIMIT ?
 	`, afterVersionID, limit)
 }
 
-// SinceByNode vraća verzije jednog autora u jednom kanalu novije od zadane, redom nastanka
+// SinceByNode vraća verzije jednog autora u jednom kanalu novije od zadane,
+// redom nastanka. One s nečitljivim vremenom izostavi već upit, da ne
+// troše limit: inače bi iza mnogo takvih ostatak ključa ostao neposlan.
 func (r *Recorder) SinceByNode(ctx context.Context, nodeID, channel, afterVersionID string, limit int) ([]Version, error) {
 	if limit <= 0 {
 		limit = 1000
 	}
 	return r.query(ctx, `
 		SELECT `+columns+` FROM record_versions
-		WHERE node_id = ? AND channel = ? AND version_id > ?
+		WHERE node_id = ? AND channel = ? AND version_id > ? AND NOT `+izvanGodina+`
 		ORDER BY version_id ASC LIMIT ?
 	`, nodeID, channel, afterVersionID, limit)
 }
@@ -860,7 +971,11 @@ func (r *Recorder) Delta(ctx context.Context, theirs map[string]string, wants fu
 // verzija ostaje čak i kad je zapis poslije izmijenio netko drugi — inače
 // bi granica pala i drugi čvorovi bi je slali natrag svaku razmjenu). Čvor
 // koji je dugo šutio može staru verziju poslati natrag; ona uđe u knjigu
-// kao povijest, ne dira površinu, i nestane pri sljedećem sažimanju.
+// kao povijest, ne dira površinu, i nestane pri sljedećem sažimanju. Verziju
+// s nečitljivim vremenom nastanka (UvjetVremena) nijedno sažimanje ni
+// prorjeđivanje ne briše, a zadnjom verzijom zapisa je ne smatra. Ne briše
+// se ni nestao ispravak dok ga administrator ne pregleda
+// (OznaciPregledanim).
 func (r *Recorder) Compact(ctx context.Context, olderThan time.Time, zadrzi ...ZadrziPo) (int64, error) {
 	return r.CompactOsim(ctx, olderThan, nil, zadrzi...)
 }
@@ -870,7 +985,10 @@ func (r *Recorder) Compact(ctx context.Context, olderThan time.Time, zadrzi ...Z
 // koji drži dva potpisa. Pravila zadrzi čuvaju i druge verzije entiteta
 // (ZadrziPo).
 func (r *Recorder) CompactOsim(ctx context.Context, olderThan time.Time, cuvaj []string, zadrzi ...ZadrziPo) (int64, error) {
-	uvjet, args := sazimljive(olderThan, cuvaj, zadrzi)
+	uvjet, args, err := sazimljive(ctx, r.db, olderThan, cuvaj, zadrzi)
+	if err != nil {
+		return 0, fmt.Errorf("sažimanje knjige: %w", err)
+	}
 	res, err := r.db.ExecContext(ctx, `DELETE FROM record_versions WHERE `+uvjet, args...)
 	if err != nil {
 		return 0, fmt.Errorf("sažimanje knjige: %w", err)
@@ -881,19 +999,35 @@ func (r *Recorder) CompactOsim(ctx context.Context, olderThan time.Time, cuvaj [
 
 // Compactable broji verzije koje bi Compact obrisao, za pregled prije radnje
 func (r *Recorder) Compactable(ctx context.Context, olderThan time.Time, zadrzi ...ZadrziPo) (int, error) {
+	return r.CompactableIn(ctx, r.db, olderThan, nil, zadrzi...)
+}
+
+// CompactableIn broji verzije koje bi uz isti popis cuvaj obrisao
+// CompactOsim, po stanju u transakciji pozivatelja
+func (r *Recorder) CompactableIn(ctx context.Context, tx Execer, olderThan time.Time, cuvaj []string, zadrzi ...ZadrziPo) (int, error) {
 	var n int
-	uvjet, args := sazimljive(olderThan, nil, zadrzi)
-	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM record_versions WHERE `+uvjet, args...).Scan(&n)
+	uvjet, args, err := sazimljive(ctx, tx, olderThan, cuvaj, zadrzi)
+	if err != nil {
+		return 0, err
+	}
+	err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM record_versions WHERE `+uvjet, args...).Scan(&n)
 	return n, err
 }
 
 // ZadrziPo je pravilo sažimanja za entitet kojem površina ne ovisi samo o
 // zadnjoj verziji: osim zadnje verzije zapisa ostaje i zadnja živa i zadnja
 // arhivirana verzija svake vrijednosti JSON puta Kljuc u sadržaju (npr.
-// svake ovjere akta, "$.ovjera_kod"). Sadržaj koji SQLite ne može pročitati
-// kao JSON (npr. dublji od njegove granice) pada u jednu skupinu.
+// svake ovjere akta, "$.ovjera_kod"), i to u svakom kanalu: verzija u kanalu
+// koji ne prate svi ne zamjenjuje onu koja ide svima. Uz put "$", i kad
+// SQLite sadržaj ne može pročitati kao JSON (npr. dublji je od njegove
+// granice), uspoređuje se zapisani tekst sadržaja: ostaje po jedna verzija
+// svakoga različitog, da takva verzija ne zamijeni drugu.
 //
-// Bez ključa ostaje svaka verzija entiteta, i kad više njih ima isti sadržaj.
+// Bez puta (Kljuc prazan) entitet se uopće ne sažima: ostaje svaka verzija, i
+// kad više njih ima isti sadržaj. To treba entitetu čija se površina slaže i
+// po tome koju je verziju koja zamijenila (Supersedes): dvije verzije istog
+// sadržaja tada nisu iste.
+//
 // Uz SPrethodnicima ostaje i svaka verzija na koju se druga verzija entiteta
 // nastavlja (supersedes), pa ni jednaki zapisi spajanja s dva računala ne
 // nestanu sažimanjem, dok nevezane istovjetne starije verzije odlaze.
@@ -903,48 +1037,59 @@ type ZadrziPo struct {
 	SPrethodnicima bool
 }
 
-// uvjet su verzije koje sažimanje po ovom pravilu smije obrisati, s argumentima
-func (z ZadrziPo) uvjet() (string, []any) {
-	if z.Kljuc == "" {
-		return `
-		  AND entity <> ?`, []any{z.Entity}
-	}
-	u := `
-		  AND version_id NOT IN (SELECT MAX(version_id) FROM record_versions WHERE entity = ?
-		                         GROUP BY entity_id, archived, CASE WHEN json_valid(payload) THEN json_extract(payload, ?) END)`
-	args := []any{z.Entity, z.Kljuc}
-	if z.SPrethodnicima {
-		u += `
-		  AND version_id NOT IN (SELECT supersedes FROM record_versions WHERE entity = ? AND supersedes <> '')`
-		args = append(args, z.Entity)
-	}
-	return u, args
-}
-
 // sazimljive je uvjet za verzije koje sažimanje briše, s argumentima: starije
-// od roka, nisu zadnja verzija zapisa ni zadnja verzija autora u kanalu (ni
+// od roka, nisu zadnja verzija zapisa (ni zadnja koju bi razmjena danas
+// primila, zadnjaPrimljiva) ni zadnja verzija autora u kanalu (ni
 // zadnja od koje se slaže granica, najveceUGranici), nisu
 // verzije zapisa koje se čuvaju cijele (cuvaj), ni zadnja verzija koju čuva
-// neko od pravila zadrzi
-func sazimljive(olderThan time.Time, cuvaj []string, zadrzi []ZadrziPo) (string, []any) {
-	uvjet := `created_at < ?
-		  AND version_id <> (SELECT MAX(v.version_id) FROM record_versions v
-		                     WHERE v.entity = record_versions.entity AND v.entity_id = record_versions.entity_id)
+// neko od pravila zadrzi (opet i zadnja koju bi razmjena danas primila), ni
+// nestao ispravak koji nitko nije pregledao
+func sazimljive(ctx context.Context, tx Execer, olderThan time.Time, cuvaj []string, zadrzi []ZadrziPo) (string, []any, error) {
+	ceka, err := nepregledan(ctx, tx, "record_versions")
+	if err != nil {
+		return "", nil, err
+	}
+	primljiva, argsPrimljive := zadnjaPrimljiva("record_versions")
+	granica, argsGranice := najveceUGranici()
+	uvjet := `created_at < ? AND NOT ` + izvanGodina + `
+		  AND version_id <> ` + zadnjaZapisa("record_versions") + `
+		  AND version_id IS NOT ` + primljiva + `
 		  AND version_id NOT IN (SELECT MAX(version_id) FROM record_versions GROUP BY node_id, channel)
-		  AND version_id NOT IN `
-	granica, args := najveceUGranici()
-	uvjet += granica
-	args = append([]any{olderThan.UTC()}, args...)
+		  AND version_id NOT IN ` + granica
+	args := slices.Concat([]any{olderThan.UTC()}, argsPrimljive, argsGranice)
+	uvjet += ` AND NOT (` + ceka + `)`
 	if len(cuvaj) > 0 {
-		uvjet += ` AND entity_id NOT IN (?` + strings.Repeat(",?", len(cuvaj)-1) + `)`
-		for _, id := range cuvaj {
-			args = append(args, id)
-		}
+		// jedan parametar: broj parametara upita je ograničen, a zapisa nije
+		popis, _ := json.Marshal(cuvaj) // popis tekstova uvijek je JSON
+		uvjet += ` AND entity_id NOT IN (SELECT value FROM json_each(?))`
+		args = append(args, string(popis))
 	}
 	for _, z := range zadrzi {
-		ostaje, a := z.uvjet()
-		uvjet += ostaje
-		args = append(args, a...)
+		cuva, argsCuva := z.uvjet()
+		uvjet += cuva
+		args = append(args, argsCuva...)
+	}
+	return uvjet, args, nil
+}
+
+// uvjet izostavlja iz sažimanja zadnje verzije pravila: zadnju među svima i
+// zadnju među onima koje bi razmjena danas primila (kao zadnjaPrimljiva). Bez
+// puta izostavlja cijeli entitet.
+func (z ZadrziPo) uvjet() (string, []any) {
+	if z.Kljuc == "" {
+		return ` AND entity <> ?`, []any{z.Entity}
+	}
+	const poKljucu = ` GROUP BY entity_id, archived, channel, json_valid(payload),
+		CASE WHEN json_valid(payload) AND ? <> '$' THEN json_extract(payload, ?) ELSE payload END)`
+	danas, args := uvjetGranice(time.Now())
+	uvjet := `
+		  AND version_id NOT IN (SELECT MAX(version_id) FROM record_versions WHERE entity = ? AND NOT ` + izvanGodina + poKljucu + `
+		  AND version_id NOT IN (SELECT MAX(version_id) FROM record_versions WHERE entity = ? AND ` + danas + poKljucu
+	args = slices.Concat([]any{z.Entity, z.Kljuc, z.Kljuc, z.Entity}, args, []any{z.Kljuc, z.Kljuc})
+	if z.SPrethodnicima {
+		uvjet += `
+		  AND version_id NOT IN (SELECT supersedes FROM record_versions WHERE entity = ? AND supersedes <> '')`
+		args = append(args, z.Entity)
 	}
 	return uvjet, args
 }
@@ -978,12 +1123,12 @@ func (r *Recorder) Stats(ctx context.Context) (Stats, error) {
 		return st, err
 	}
 	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM record_versions a WHERE archived = 1
-		AND version_id = (SELECT MAX(version_id) FROM record_versions b WHERE b.entity = a.entity AND b.entity_id = a.entity_id)`).Scan(&st.Tombstones); err != nil {
+		AND version_id = `+zadnjaZapisa("a")).Scan(&st.Tombstones); err != nil {
 		return st, err
 	}
 	// MIN() vraća tekst, ne DATETIME, pa se datum čita kao niz i tumači
 	var oldest sql.NullString
-	if err := r.db.QueryRowContext(ctx, `SELECT MIN(created_at) FROM record_versions`).Scan(&oldest); err == nil && oldest.Valid {
+	if err := r.db.QueryRowContext(ctx, `SELECT MIN(created_at) FROM record_versions WHERE NOT `+izvanGodina).Scan(&oldest); err == nil && oldest.Valid {
 		for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05.999999999 -0700 MST", "2006-01-02 15:04:05.999999999-07:00", "2006-01-02 15:04:05"} {
 			if t, err := time.Parse(layout, oldest.String); err == nil {
 				t = t.UTC()
@@ -1008,7 +1153,7 @@ func (r *Recorder) Recent(ctx context.Context, entities []string, prije string, 
 		return nil, nil
 	}
 	q := `SELECT ` + columns + `
-		FROM record_versions WHERE entity IN (?` + strings.Repeat(",?", len(entities)-1) + `)`
+		FROM record_versions WHERE NOT ` + izvanGodina + ` AND entity IN (?` + strings.Repeat(",?", len(entities)-1) + `)`
 	args := make([]any, 0, len(entities)+4)
 	for _, e := range entities {
 		args = append(args, e)
@@ -1063,7 +1208,7 @@ func (r *Recorder) SpomeniciZaBrisanje(ctx context.Context) (int, error) {
 // da granica ne padne.
 func spomeniciZaBrisanje() (string, []any) {
 	granica, args := najveceUGranici()
-	return `archived = 1
+	return `archived = 1 AND NOT ` + izvanGodina + `
 		  AND NOT EXISTS (SELECT 1 FROM record_versions z WHERE z.entity = record_versions.entity
 		                  AND z.entity_id = record_versions.entity_id AND z.archived = 0)
 		  AND version_id NOT IN (SELECT MAX(version_id) FROM record_versions GROUP BY node_id, channel)
@@ -1092,17 +1237,29 @@ var ErrZadnjiUpisCvora = errors.New("zapis nije obrisan: to je zadnje što je je
 // nema vrstu, područje ni godinu
 var ErrZadnjiZajednickiUpisCvora = errors.New("zapis nije obrisan: to je zadnje što je jedno računalo upisalo u zajedničke podatke, npr. ustroj ili registre, pa bi ga razmjena vratila. Obrisati se može kad to računalo upiše bilo što novije u zajedničke podatke")
 
-// stanjeZaBrisanje čita verziju i javlja je li zadnja verzija svog zapisa te
-// zadnja verzija svog autora u svom kanalu (granica razmjene)
-const stanjeZaBrisanje = `SELECT v.entity, v.entity_id, v.node_id, v.archived, v.payload, v.channel, v.schema_version,
-	NOT EXISTS (SELECT 1 FROM record_versions z WHERE z.entity = v.entity AND z.entity_id = v.entity_id AND z.version_id > v.version_id),
-	NOT EXISTS (SELECT 1 FROM record_versions g WHERE g.node_id = v.node_id AND g.channel = v.channel AND g.version_id > v.version_id)
-	FROM record_versions v WHERE v.version_id = ?`
+// stanjeZaBrisanje je upit s argumentima za DeleteVersion: verzija, je li
+// zadnja verzija svog zapisa i zadnja verzija svog autora u svom kanalu;
+// novija verzija s nečitljivim vremenom ne broji se (UvjetVremena). Zadnja
+// autora je i ona na kojoj stoji granica razmjene (uvjetGranice), i kad je iza
+// nje neispravna, npr. iz budućnosti.
+func stanjeZaBrisanje(versionID string) (string, []any) {
+	uvjet, args := uvjetGranice(Sada())
+	primljiva, argsZapisa := zadnjaPrimljiva("v")
+	return `SELECT v.entity, v.entity_id, v.node_id, v.archived, v.payload, v.channel, v.schema_version,
+	NOT EXISTS (SELECT 1 FROM record_versions z WHERE z.entity = v.entity AND z.entity_id = v.entity_id AND z.version_id > v.version_id AND ` + UvjetVremena("z.created_at") + `)
+		OR v.version_id IS ` + primljiva + `,
+	NOT EXISTS (SELECT 1 FROM record_versions g WHERE g.node_id = v.node_id AND g.channel = v.channel AND g.version_id > v.version_id AND ` + UvjetVremena("g.created_at") + `)
+		OR (` + uvjet + ` AND NOT EXISTS (SELECT 1 FROM record_versions g WHERE g.node_id = v.node_id AND g.channel = v.channel AND g.version_id > v.version_id AND ` + uvjet + `))
+	FROM record_versions v WHERE v.version_id = ?`, slices.Concat(argsZapisa, args, args, []any{versionID})
+}
 
 // DeleteVersion briše jednu verziju iz knjige, npr. zapis s oglasne ploče.
 // Zadnja verzija zapisa ne briše se: kod živog zapisa površina i knjiga bi
-// ostale neusklađene, a bez spomenika bi se obrisani zapis vratio. Ne briše
-// se ni zadnji upis autora u kanalu, jer bi ga razmjena vratila.
+// ostale neusklađene, a bez spomenika bi se obrisani zapis vratio. Kad je
+// zadnja iz budućnosti, ne briše se ni zadnja koju bi razmjena danas primila
+// (zadnjaPrimljiva), jer se zapis poslije ima vratiti na nju. Ne briše
+// se ni zadnji upis autora u kanalu, jer bi ga razmjena vratila, ni nestao
+// ispravak koji nitko nije pregledao.
 func (r *Recorder) DeleteVersion(ctx context.Context, versionID string) error {
 	return r.DeleteVersionUz(ctx, versionID, nil)
 }
@@ -1120,6 +1277,13 @@ func (r *Recorder) DeleteVersionUz(ctx context.Context, versionID string, provje
 	if err != nil {
 		return err
 	}
+	ceka, err := r.jeNepregledan(ctx, tx, versionID)
+	if err != nil {
+		return fmt.Errorf("čitanje verzije za brisanje: %w", err)
+	}
+	if ceka {
+		return ErrNepregledanIspravak
+	}
 	if err := provjeriBrisanjeVerzije(tx, v, zadnjaZapisa, zadnjaAutora, provjera); err != nil {
 		return err
 	}
@@ -1132,7 +1296,8 @@ func (r *Recorder) DeleteVersionUz(ctx context.Context, versionID string, provje
 func citajStanjeBrisanja(ctx context.Context, tx *sql.Tx, versionID string) (v Version, zadnjaZapisa, zadnjaAutora bool, err error) {
 	v.VersionID = versionID
 	var payload string
-	err = tx.QueryRowContext(ctx, stanjeZaBrisanje, versionID).Scan(
+	upit, args := stanjeZaBrisanje(versionID)
+	err = tx.QueryRowContext(ctx, upit, args...).Scan(
 		&v.Entity, &v.EntityID, &v.NodeID, &v.Archived, &payload, &v.Channel, &v.SchemaVersion, &zadnjaZapisa, &zadnjaAutora)
 	if err == sql.ErrNoRows {
 		return Version{}, false, false, errors.New("zapis više ne postoji")
@@ -1186,7 +1351,7 @@ func (r *Recorder) Prorijedi(ctx context.Context, entity string, olderThan time.
 	granica, args := najveceUGranici()
 	res, err := r.db.ExecContext(ctx, `
 		DELETE FROM record_versions
-		WHERE entity = ? AND created_at < ?
+		WHERE entity = ? AND created_at < ? AND NOT `+izvanGodina+`
 		  AND version_id NOT IN (SELECT MAX(version_id) FROM record_versions GROUP BY node_id, channel)
 		  AND version_id NOT IN `+granica, append([]any{entity, olderThan.UTC()}, args...)...)
 	if err != nil {
@@ -1197,18 +1362,20 @@ func (r *Recorder) Prorijedi(ctx context.Context, entity string, olderThan time.
 }
 
 // ProrijediZamijenjene briše zamijenjene verzije zapisa jednog entiteta, bez
-// obzira na starost: zadnja verzija svakog zapisa ostaje. Za entitete kojima
+// obzira na starost: zadnja verzija svakog zapisa ostaje, i zadnja koju bi
+// razmjena danas primila (zadnjaPrimljiva). Za entitete kojima
 // povijest ne treba (kazalo arhive: vrijedi samo zadnje izdanje letve). Zadnja
 // verzija svakog autora u svakom kanalu ostaje, pa se granica ne pomiče.
 func (r *Recorder) ProrijediZamijenjene(ctx context.Context, entity string) (int64, error) {
-	granica, args := najveceUGranici()
+	primljiva, argsPrimljive := zadnjaPrimljiva("record_versions")
+	granica, argsGranice := najveceUGranici()
 	res, err := r.db.ExecContext(ctx, `
 		DELETE FROM record_versions
-		WHERE entity = ?
-		  AND version_id <> (SELECT MAX(v.version_id) FROM record_versions v
-		                     WHERE v.entity = record_versions.entity AND v.entity_id = record_versions.entity_id)
+		WHERE entity = ? AND NOT `+izvanGodina+`
+		  AND version_id <> `+zadnjaZapisa("record_versions")+`
+		  AND version_id IS NOT `+primljiva+`
 		  AND version_id NOT IN (SELECT MAX(version_id) FROM record_versions GROUP BY node_id, channel)
-		  AND version_id NOT IN `+granica, append([]any{entity}, args...)...)
+		  AND version_id NOT IN `+granica, slices.Concat([]any{entity}, argsPrimljive, argsGranice)...)
 	if err != nil {
 		return 0, fmt.Errorf("prorjeđivanje zamijenjenih (%s): %w", entity, err)
 	}

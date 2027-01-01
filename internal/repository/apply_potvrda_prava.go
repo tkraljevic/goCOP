@@ -36,6 +36,7 @@ import (
 	"fmt"
 	"log"
 	"sync"
+	"time"
 
 	"gocop/internal/ledger"
 	"gocop/internal/razmjena"
@@ -67,6 +68,9 @@ func NacinOdlukePrava(ctx context.Context, baza *sql.DB, potpis PotpisMreze) (st
 	return nacinOdluke(ctx, baza, potpis)
 }
 
+// drziKljuc: ovo računalo potpisuje ključem mreže
+func drziKljuc(potpis PotpisMreze) bool { return potpis != nil && potpis.DrziKljucMreze() }
+
 func nacinOdluke(ctx context.Context, q rowQuerier, potpis PotpisMreze) (string, error) {
 	kljuc, err := kljucMreze(ctx, q)
 	switch {
@@ -74,7 +78,7 @@ func nacinOdluke(ctx context.Context, q rowQuerier, potpis PotpisMreze) (string,
 		return "", err
 	case kljuc == nil:
 		return OdlukaOvdje, nil
-	case potpis != nil && potpis.DrziKljucMreze():
+	case drziKljuc(potpis):
 		return OdlukaKljucem, nil
 	}
 	return OdlukaDrugdje, nil
@@ -100,6 +104,8 @@ func kljucMreze(ctx context.Context, q rowQuerier) (ed25519.PublicKey, error) {
 // oznaci verzije
 type odlukeZapisa struct {
 	potvrde, odbijanja map[string]razmjena.PotvrdaPrava
+	upisane            map[string]string // oznaka verzije kojom je odluka upisana u knjigu, po potpisu
+	uzUpravu           bool              // račun se računa kao da ima upravu, i kad joj je rok prošao (vlastitaBezUprave)
 }
 
 func (o odlukeZapisa) prazne() bool { return len(o.potvrde)+len(o.odbijanja) == 0 }
@@ -137,7 +143,7 @@ func (o *odlukeZapisa) dodaj(p razmjena.PotvrdaPrava) {
 // valjaneOdluke su odluke o zapisu entitet/zapis iz knjige, iz svih verzija
 // zapisa potvrda, koje je potpisao ključ mreže
 func valjaneOdluke(ctx context.Context, tx *sql.Tx, kljuc ed25519.PublicKey, entitet, zapis string) (odlukeZapisa, error) {
-	o := odlukeZapisa{potvrde: map[string]razmjena.PotvrdaPrava{}, odbijanja: map[string]razmjena.PotvrdaPrava{}}
+	o := odlukeZapisa{potvrde: map[string]razmjena.PotvrdaPrava{}, odbijanja: map[string]razmjena.PotvrdaPrava{}, upisane: map[string]string{}}
 	od := razmjena.PrefiksPotvrda(entitet, zapis)
 	do := od[:len(od)-1] + ";" // prvi niz iza svih koji počinju s od
 	err := citajRedove(ctx, tx, `SELECT version_id, payload FROM record_versions WHERE entity = ? AND entity_id >= ? AND entity_id < ?`,
@@ -146,6 +152,9 @@ func valjaneOdluke(ctx context.Context, tx *sql.Tx, kljuc ed25519.PublicKey, ent
 			err := rows.Scan(&id, &sadrzaj)
 			if p, ok := procitajOdluku(id, sadrzaj, kljuc); err == nil && ok && p.Entitet == entitet && p.Zapis == zapis {
 				o.dodaj(p)
+				if prva, ima := o.upisane[p.Potpis]; !ima || id < prva {
+					o.upisane[p.Potpis] = id
+				}
 			}
 			return err
 		})
@@ -159,6 +168,52 @@ func procitajOdluku(versionID, sadrzaj string, kljuc ed25519.PublicKey) (razmjen
 		return p, false
 	}
 	return p, provjerenPotpis(versionID, sadrzaj, kljuc, p)
+}
+
+// ProvjeraPotvrde je provjera potvrde prava za razmjenu
+// (peers.PrijaviSamostalne): vrijedi samo potvrda pod svojom oznakom koju je
+// potpisao ključ mreže ovog računala. Tko je napisao verziju koja je nosi,
+// svejedno je, i spomenik je i dalje nosi (valjaneOdluke). Potvrda potpisana
+// dok je sat išao naprijed (odlukaIzBuducnosti) ne vrijedi dok joj ne dođe
+// vrijeme, kao ni verzija. Vraća je u obliku u kojem je piše računalo s
+// ključem. Izvan mreže ne vrijedi nijedna.
+func ProvjeraPotvrde(baza *sql.DB) func(context.Context, ledger.Version) (json.RawMessage, bool) {
+	return func(ctx context.Context, v ledger.Version) (json.RawMessage, bool) {
+		var p razmjena.PotvrdaPrava
+		if json.Unmarshal(v.Payload, &p) != nil || p.ID != v.EntityID {
+			return nil, false
+		}
+		kljuc, err := kljucMreze(ctx, baza)
+		if err != nil {
+			log.Printf("razmjena: potvrda prava %.80q nije provjerena: %v", v.EntityID, err)
+		}
+		if kljuc == nil || !p.Vrijedi(kljuc) || odlukaIzBuducnosti(p) {
+			return nil, false
+		}
+		b, err := json.Marshal(p.UIzdanomObliku())
+		return b, err == nil
+	}
+}
+
+// Vrijeme odluke razmjena gleda i u verziji koju je napisalo drugo računalo:
+// starije ju je izdanje programa moglo preuzeti bez te provjere.
+func init() { ledger.PostaviVrijemeZapisa(EntityPotvrdePrava, vrijemePotvrde) }
+
+// vrijemePotvrde je vrijeme odluke koju verzija nosi; nulto kad se ne da
+// pročitati
+func vrijemePotvrde(v ledger.Version) time.Time {
+	var p razmjena.PotvrdaPrava
+	if json.Unmarshal(v.Payload, &p) != nil {
+		return time.Time{}
+	}
+	return p.Kad
+}
+
+// odlukaIzBuducnosti: vrijeme odluke je dalje ispred sata nego što se prima i
+// vrijeme verzije. Kad bi takva odluka ušla u knjigu, računalo s ključem ne bi
+// moglo potpisati novu o istom zapisu ni kad mu se sat popravi (ErrSatOdluke).
+func odlukaIzBuducnosti(p razmjena.PotvrdaPrava) bool {
+	return p.Kad.After(ledger.Sada().Add(ledger.NajviseUnaprijed))
 }
 
 // najviseProvjera je koliko se ishoda provjere potpisa pamti; preko toga
@@ -219,7 +274,7 @@ func potpisiPrijelaz(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potp
 	if !ok {
 		return razmjena.ErrBezKljucaMreze
 	}
-	_, err := rec.Record(ctx, tx, EntityPotvrdePrava, p.ID, p)
+	_, err := rec.RecordPotpisan(ctx, tx, EntityPotvrdePrava, p.ID, p)
 	return err
 }
 
@@ -233,13 +288,34 @@ func stanjeIzKnjige(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id 
 	odluke, mjerodavno, err := odlukeZaStanje(ctx, tx, entitet, id)
 	var vlastite map[string]bool
 	if err == nil && mjerodavno {
-		vlastite, err = vlastiteVerzije(ctx, tx, entitet, id)
+		vlastite, err = vlastiteBezKljuca(ctx, tx, entitet, id)
 	}
 	if err != nil || !mjerodavno {
 		return stanjePrava{}, false, err
 	}
-	s, err := izracunajStanje(ctx, tx, o, entitet, id, odluke, vlastite)
+	s, err := izracunajStanje(ctx, tx, o, entitet, id, odluke, vlastite, nil)
+	if err == nil {
+		s, err = uzVlastituKljucem(ctx, tx, o, entitet, id, odluke, vlastite, s)
+	}
 	return s, err == nil, err
+}
+
+// uzVlastituKljucem: na računalu s ključem mreže vlastita verzija koja čeka
+// potpis vrijedi već prije njega, s pravima kakva će potpis nositi; promjene
+// s drugih računala koje čekaju ostaju na popisu
+func uzVlastituKljucem(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id string, odluke odlukeZapisa, vlastite map[string]bool, s stanjePrava) (stanjePrava, error) {
+	sve, err := vlastiteVerzije(ctx, tx, entitet, id)
+	for v := range vlastite {
+		delete(sve, v)
+	}
+	var z vlastitaPrava
+	if err == nil && s.vlastitaZaPotpis(sve) != nil {
+		z, err = zaPotpis(ctx, tx, entitet, id, odluke, sve)
+	}
+	if err != nil || z.v == nil {
+		return s, err
+	}
+	return izracunajStanje(ctx, tx, o, entitet, id, odluke, vlastite, &z)
 }
 
 // odlukeZaStanje su valjane odluke o zapisu i javlja odlučuju li one: u
@@ -257,15 +333,21 @@ func odlukeZaStanje(ctx context.Context, tx *sql.Tx, entitet, id string) (odluke
 	return odluke, mjerodavno, err
 }
 
+// stanjeZaStranicu je stanjeIzKnjige koje izračun usput upiše za stranicu
+func stanjeZaStranicu(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id string) (stanjePrava, bool, error) {
+	s, mjerodavno, err := stanjeIzKnjige(ctx, tx, o, entitet, id)
+	if err == nil && mjerodavno {
+		err = zapisiIshode(ctx, tx, entitet, id, s)
+	}
+	return s, mjerodavno, err
+}
+
 // poOdlukama je verzija zapisa koja ide na površinu po stanju iz knjige, i
 // ide li (spomenik kad zapis treba maknuti); treći ishod javlja odlučuju li
 // o zapisu potpisane odluke. Izračun se upisuje i za stranicu.
 func poOdlukama(ctx context.Context, tx *sql.Tx, entitet, id string) (ledger.Version, bool, bool, error) {
 	o := ogradePrava[entitet]
-	s, mjerodavno, err := stanjeIzKnjige(ctx, tx, o, entitet, id)
-	if err == nil && mjerodavno {
-		err = zapisiIshode(ctx, tx, entitet, id, s)
-	}
+	s, mjerodavno, err := stanjeZaStranicu(ctx, tx, o, entitet, id)
 	if err != nil || !mjerodavno {
 		return ledger.Version{}, false, mjerodavno, err
 	}
@@ -276,18 +358,52 @@ func poOdlukama(ctx context.Context, tx *sql.Tx, entitet, id string) (ledger.Ver
 // naPovrsiniPoStanju je verzija koja po stanju ide na površinu, ili
 // spomenik kad zapis s površine treba maknuti
 func naPovrsiniPoStanju(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id string, s stanjePrava) (ledger.Version, bool, error) {
-	v, ide, err := s.naPovrsini(o)
+	v, ide, err := s.uzTragIsteka(ctx, tx, o)
 	switch {
 	case err != nil:
 		// prava iz potvrde ne daju se upisati u verziju; površina ostaje
 		log.Printf("razmjena: stanje prava za %.80q/%.80q ne da se složiti: %v", entitet, id, err)
 		return v, false, nil
+	case !ide && s.zadnja == nil && zivaPrava(s.prava):
+		// prava su potvrđena, a nema verzije po kojoj bi se zapis složio
+		// (npr. obrisana je kao neispravna): ono što je na površini ostaje
+		return v, false, nil
 	case !ide:
-		makni, err := naPovrsiniJe(ctx, tx, o, id)
+		makni, err := trebaMaknuti(ctx, tx, o, entitet, id, s)
 		return ledger.Version{Entity: entitet, EntityID: id, Archived: true}, makni, err
 	}
 	ceka, err := o.cekaRoditelja(ctx, tx, v)
 	return v, !ceka && err == nil, err
+}
+
+// uzTragIsteka je verzija za površinu (naPovrsini), u kojoj dužnost koju je
+// popravak zatekao s nečitljivim istekom ostaje istekla dok o njoj ne odluče
+// novija verzija ili potpisana odluka o verziji s tim istekom
+// (uzIstekPopravkom)
+func (s stanjePrava) uzTragIsteka(ctx context.Context, tx *sql.Tx, o ogradaPrava) (ledger.Version, bool, error) {
+	v, ide, err := s.naPovrsini(o)
+	if err != nil || !ide || v.Entity != EntityDuties {
+		return v, ide, err
+	}
+	trag, err := tragIsteka(ctx, tx, v.EntityID)
+	if err == nil && !s.odluceno(trag) {
+		v, err = uzIstekPopravkom(ctx, tx, v, s.izvor)
+	}
+	return v, true, err
+}
+
+// trebaMaknuti: zapis je na površini, a po stanju iz knjige ga nema. Dok
+// knjiga o zapisu ima samo verzije s nečitljivim vremenom, ostaje s pravima
+// koja ima, osim kad je brisanje potpisano ili je zadnja živa verzija
+// potpisano odbijena.
+func trebaMaknuti(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id string, s stanjePrava) (bool, error) {
+	ima, err := naPovrsiniJe(ctx, tx, o, id)
+	odbijena := s.zadnja != nil && s.odluke.odbijena(s.zadnja.VersionID)
+	if err != nil || !ima || odbijena || s.prava == pravaObrisanog {
+		return ima, err
+	}
+	necitljive, err := samoNecitljiveTx(ctx, tx, entitet, id)
+	return !necitljive, err
 }
 
 // naPovrsiniJe: zapis je na površini
@@ -311,19 +427,25 @@ func obnoviZapis(ctx context.Context, tx *sql.Tx, entitet, id string) error {
 
 // primijeniPotpisane: primljena potvrda stavlja na površinu stanje svog
 // zapisa, bez nove verzije, s djecom koja su ga čekala. Kad stanje ne prođe
-// na površinu (npr. drugi oslonac još nije stigao), zapis ide među
-// nedovršene, a primjena ostalog ide dalje.
+// na površinu, primjena ostalog ide dalje (obnoviUSavepointu).
 func primijeniPotpisane(ctx context.Context, tx *sql.Tx, verzije []ledger.Version) error {
 	var err error
 	for _, v := range verzije {
 		if p, ok := potvrdaZapisa(v); ok && err == nil {
-			err = uSavepointu(ctx, tx, func() error { return obnoviZapis(ctx, tx, p.Entitet, p.Zapis) }, func(e error) {
-				log.Printf("razmjena: stanje prava za %.80q/%.80q nije stavljeno na površinu: %v", p.Entitet, p.Zapis, e)
-				cekaOslonac(ledger.Version{Entity: p.Entitet, EntityID: p.Zapis})
-			})
+			err = obnoviUSavepointu(ctx, tx, p.Entitet, p.Zapis)
 		}
 	}
 	return err
+}
+
+// obnoviUSavepointu je obnoviZapis koji ne zaustavlja ostalo: kad stanje ne
+// prođe na površinu (npr. drugi oslonac još nije stigao), zapis ide među
+// nedovršene. Javlja samo greške samog savepointa.
+func obnoviUSavepointu(ctx context.Context, tx *sql.Tx, entitet, id string) error {
+	return uSavepointu(ctx, tx, func() error { return obnoviZapis(ctx, tx, entitet, id) }, func(e error) {
+		log.Printf("razmjena: stanje prava za %.80q/%.80q nije stavljeno na površinu: %v", entitet, id, e)
+		cekaOslonac(ledger.Version{Entity: entitet, EntityID: id})
+	})
 }
 
 // potvrdaZapisa je potvrda iz verzije, kad je to potvrda računa ili dužnosti
@@ -357,26 +479,42 @@ func uSavepointu(ctx context.Context, tx *sql.Tx, f func() error, neuspjeh func(
 // odluciKljucem potpisuje odluku o promjeni koja čeka i stavlja na površinu
 // stanje koje iz nje slijedi. Zapis o kojem još nema potpisane odluke
 // najprije dobiva potvrdu stanja koje ovo računalo ima (potpisiPolaziste),
-// da se promjena drugdje uspoređuje s istim prava kao ovdje.
+// da se promjena drugdje uspoređuje s istim prava kao ovdje. Uz odluku se
+// potpisuje i kasnija verzija ovog računala (potpisiVlastitu), inače bi
+// drugdje čekala kao nova promjena i poništila odluku. Potvrda zakašnjelog
+// oduzimanja provodi ga novom izmjenom (provediOduzimanje).
 func odluciKljucem(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, versionID, tko, stanje string) error {
-	var entitet, zapis string
-	err := tx.QueryRowContext(ctx, `SELECT entity, entity_id FROM prava_na_potvrdi WHERE version_id = ? AND stanje = ?`,
-		versionID, PravaCeka).Scan(&entitet, &zapis)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNemaPromjenePrava
+	p, err := promjenaZaOdluku(ctx, tx, rec, potpis, versionID)
+	if err != nil {
+		return err
 	}
-	if err == nil {
-		_, err = potpisiPolaziste(ctx, tx, rec, potpis, entitet, zapis)
+	if p.Kasna && stanje == PravaPotvrdeno {
+		return provediOduzimanje(ctx, tx, rec, potpis, p, tko)
 	}
+	return potpisiOdlukuOPromjeni(ctx, tx, rec, potpis, p, tko, stanje)
+}
+
+// potpisiOdlukuOPromjeni potpisuje odluku o promjeni p i sve što uz nju mora
+// biti potpisano (odluciKljucem), pa upisuje novo stanje zapisa
+func potpisiOdlukuOPromjeni(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, p PromjenaPrava, tko, stanje string) error {
+	entitet, zapis := p.Entitet, p.Zapis
+	_, err := potpisiPolaziste(ctx, tx, rec, potpis, entitet, zapis)
 	var v ledger.Version
 	if err == nil {
-		v, err = verzijaTx(ctx, tx, versionID)
+		v, err = verzijaTx(ctx, tx, p.VersionID)
 	}
+	prije := racuniPrijeOdluke(ctx, tx, potpis, v)
 	if err == nil {
 		err = potpisiOdluku(ctx, tx, rec, potpis, v, stanje, razmjena.NacinOdluka, tko)
 	}
 	if err == nil {
-		err = obnoviZapis(ctx, tx, entitet, zapis)
+		_, err = potpisiVlastitu(ctx, tx, rec, potpis, entitet, zapis)
+	}
+	if err == nil {
+		err = uskladiRacune(ctx, tx, rec, potpis, zapis, prije)
+	}
+	if err == nil {
+		err = potvrdaBezRacuna(ctx, tx, v, obnoviZapis(ctx, tx, entitet, zapis))
 	}
 	return err
 }
@@ -392,43 +530,59 @@ func potpisiOdluku(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis
 }
 
 // potpisiSPravima zapisuje odluku o verziji v s pravima koja vrijede nakon
-// nje
+// nje. Kad sat ne odgovara povijesti zapisa, ne potpisuje (ErrSatOdluke).
 func potpisiSPravima(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, v ledger.Version, prava, odluka, nacin, tko string) error {
-	p, ok := potpis.PotpisiPotvrdu(razmjena.PotvrdaPrava{Odluka: odluka, VersionID: v.VersionID, Entitet: v.Entity, Zapis: v.EntityID,
-		Otisak: razmjena.OtisakVerzije(v.Archived, v.Payload), Prava: prava, Nacin: nacin, Potvrdio: tko})
+	sada := satOdluke()
+	if err := provjeriSatOdluke(ctx, tx, v.Entity, v.EntityID, sada); err != nil {
+		return err
+	}
+	return zapisiPotpis(ctx, tx, rec, potpis, v, razmjena.PotvrdaPrava{Prava: prava, Odluka: odluka, Nacin: nacin, Potvrdio: tko, Kad: sada})
+}
+
+// zapisiPotpis potpisuje odluku p o verziji v ključem mreže i zapisuje je
+func zapisiPotpis(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, v ledger.Version, p razmjena.PotvrdaPrava) error {
+	p.VersionID, p.Entitet, p.Zapis, p.Otisak = v.VersionID, v.Entity, v.EntityID, razmjena.OtisakVerzije(v.Archived, v.Payload)
+	p, ok := potpis.PotpisiPotvrdu(p)
 	if !ok {
 		return razmjena.ErrBezKljucaMreze
 	}
-	_, err := rec.Record(ctx, tx, EntityPotvrdePrava, p.ID, p)
+	_, err := rec.RecordPotpisan(ctx, tx, EntityPotvrdePrava, p.ID, p)
 	return err
 }
 
 // potvrdiIzmjenu: na računalu s ključem mreže upravo upisana verzija
 // (oznaka) dobiva potvrdu potpisanu ključem mreže, kad bi drugdje čekala.
 // Verzija koja ne mijenja prava (npr. prijava) potvrdu ne treba. Zove se
-// nakon lokalne izmjene, u njezinoj transakciji.
-func potvrdiIzmjenu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, oznaka string) error {
-	if potpis == nil || !potpis.DrziKljucMreze() {
+// nakon lokalne izmjene, u njezinoj transakciji. Izmjena prava koja zbog
+// krivog sata ne bi vrijedila ne prolazi (provjeriMjestoIzmjene). Potpisana
+// izmjena odmah je i na popisu zadnjih odluka, kao na ostalim računalima. tko je osoba
+// koja je izmjenu provela s popisa promjena; inače prazno.
+func potvrdiIzmjenu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, oznaka, tko string) error {
+	if !drziKljuc(potpis) {
 		return nil
 	}
 	v, err := verzijaTx(ctx, tx, oznaka)
-	treba := false
+	var drugdje stanjePrava
 	if err == nil {
-		treba, err = drugdjeCeka(ctx, tx, v)
+		drugdje, err = stanjeDrugdje(ctx, tx, ogradePrava[v.Entity], v.Entity, v.EntityID)
+	}
+	treba := drugdje.ceka(v.VersionID)
+	if err == nil {
+		err = provjeriMjestoIzmjene(ctx, tx, v, drugdje)
 	}
 	if err == nil && treba {
-		err = potpisiOdluku(ctx, tx, rec, potpis, v, razmjena.OdlukaPotvrdeno, razmjena.NacinIzmjena, "")
+		err = potpisiOdluku(ctx, tx, rec, potpis, v, razmjena.OdlukaPotvrdeno, razmjena.NacinIzmjena, tko)
+		if err == nil {
+			_, _, err = stanjeZaStranicu(ctx, tx, ogradePrava[v.Entity], v.Entity, v.EntityID)
+		}
 	}
 	return err
 }
 
-// drugdjeCeka: verzija bi na računalu koje je nije napisalo čekala ili bila
-// odbijena, po odlukama iz knjige, bez vlastitih verzija ovog računala
-func drugdjeCeka(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
-	o := ogradePrava[v.Entity]
-	drugdje, err := stanjeDrugdje(ctx, tx, o, v.Entity, v.EntityID)
-	i, ima := drugdje.ishod(v.VersionID)
-	return ima && i.stanje != "" && i.stanje != PravaPotvrdeno, err
+// ceka: verzija po ovom stanju čeka ili je odbijena
+func (s stanjePrava) ceka(versionID string) bool {
+	i, ima := s.ishod(versionID)
+	return ima && i.stanje != "" && i.stanje != PravaPotvrdeno
 }
 
 // stanjeDrugdje je stanje zapisa kakvo računa računalo koje nema vlastitih
@@ -437,7 +591,7 @@ func stanjeDrugdje(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id s
 	odluke, _, err := odlukeZaStanje(ctx, tx, entitet, id)
 	var s stanjePrava
 	if err == nil {
-		s, err = izracunajStanje(ctx, tx, o, entitet, id, odluke, nil)
+		s, err = izracunajStanje(ctx, tx, o, entitet, id, odluke, nil, nil)
 	}
 	return s, err
 }
@@ -450,9 +604,11 @@ func stanjeDrugdje(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id s
 // prije nego što je dobilo ključ ili oporavkom lozinke dok program nije
 // radio (potpisiVlastitu). Verzija s imenom ovog računala koja je stigla
 // razmjenom nije vlastita i ne potpisuje se. Zove se pri pokretanju i kad
-// računalo dobije ključ mreže. Vraća koliko je potvrda zapisa potpisano.
+// računalo dobije ključ mreže. Vraća koliko je potvrda zapisa potpisano. Uz
+// ErrSatOdluke ostalo je potpisano, a zapisi kojima vrijeme ne odgovara satu i
+// prijelaz čekaju sljedeće pokretanje.
 func PotpisiStanjePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis PotpisMreze) (int, error) {
-	if potpis == nil || !potpis.DrziKljucMreze() {
+	if !drziKljuc(potpis) {
 		return 0, nil
 	}
 	tx, err := baza.BeginTx(ctx, nil)
@@ -461,27 +617,40 @@ func PotpisiStanjePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder,
 		defer tx.Rollback()
 		n, err = potpisiSve(ctx, tx, rec, potpis)
 	}
-	if err == nil {
-		err = tx.Commit()
+	satKriv := errors.Is(err, ErrSatOdluke)
+	if err == nil || satKriv {
+		err = errors.Join(err, tx.Commit())
 	}
-	if err != nil {
+	if err != nil && !satKriv {
 		return 0, err
 	}
-	return n, nil
+	return n, err
 }
 
 // potpisiSve potpisuje polazno stanje i vlastite izmjene svih računa i
 // dužnosti, pa prijelaz kad ga još nema; vraća koliko je potvrda zapisa
-// potpisano
+// potpisano. Prije toga odbija ono što je čekalo na računima kojima je uprava
+// istekla (uskladiIstekle). Zapis kojem vrijeme ne odgovara satu preskače, a
+// prijelaz tada čeka: poslije njega bi taj zapis bez potpisa promijenio prava.
 func potpisiSve(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) (int, error) {
 	zapisi, err := zapisiPrava(ctx, tx)
+	if err == nil {
+		err = uskladiIstekle(ctx, tx, rec, potpis)
+	}
 	n := 0
+	var sat error
 	for _, z := range zapisi {
 		if err == nil {
 			var k int
 			k, err = potpisiZapis(ctx, tx, rec, potpis, z[0], z[1])
 			n += k
 		}
+		if errors.Is(err, ErrSatOdluke) {
+			sat, err = uZapisu(z, err), nil
+		}
+	}
+	if err == nil {
+		err = sat
 	}
 	if err == nil {
 		err = dovrsiPrijelaz(ctx, tx, rec, potpis, zapisi)
@@ -490,7 +659,7 @@ func potpisiSve(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis Po
 }
 
 // dovrsiPrijelaz potpisuje prijelaz kad ga još nema i stavlja na površinu
-// stanje svih računa i dužnosti iz knjige
+// stanje svih računa i dužnosti iz knjige, osim dužnosti bez računa
 func dovrsiPrijelaz(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, zapisi [][2]string) error {
 	kljuc, err := kljucMreze(ctx, tx)
 	gotov := false
@@ -503,7 +672,7 @@ func dovrsiPrijelaz(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpi
 	err = potpisiPrijelaz(ctx, tx, rec, potpis, kljuc)
 	for _, z := range zapisi {
 		if err == nil {
-			err = uZapisu(z, obnoviZapis(ctx, tx, z[0], z[1]))
+			err = uZapisu(z, obnoviUzRacun(ctx, tx, z[0], z[1]))
 		}
 	}
 	return err
@@ -531,15 +700,20 @@ func zapisiPrava(ctx context.Context, tx *sql.Tx) ([][2]string, error) {
 }
 
 // potpisiZapis potpisuje polazno stanje i vlastitu izmjenu jednog zapisa,
-// kad treba, i upisuje novo stanje; vraća koliko je potvrda potpisano
+// kad treba, i upisuje novo stanje; vraća koliko je potvrda potpisano.
+// Vlastite verzije nakon toga vrijede samo koliko i drugdje.
 func potpisiZapis(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, entitet, id string) (int, error) {
 	polaziste, err := potpisiPolaziste(ctx, tx, rec, potpis, entitet, id)
 	vlastita := false
 	if err == nil {
 		vlastita, err = potpisiVlastitu(ctx, tx, rec, potpis, entitet, id)
 	}
-	if err == nil && (polaziste || vlastita) {
-		err = obnoviZapis(ctx, tx, entitet, id)
+	promijenjeno := false
+	if err == nil {
+		promijenjeno, err = odluceneKljucem(ctx, tx, entitet, id)
+	}
+	if err == nil && (polaziste || vlastita || promijenjeno) {
+		err = obnoviUzRacun(ctx, tx, entitet, id)
 	}
 	return boolToInt(polaziste) + boolToInt(vlastita), uZapisu([2]string{entitet, id}, err)
 }
@@ -549,18 +723,20 @@ func potpisiZapis(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis 
 // računala, dobiva potvrdu stanja s površine (NacinStanje). Potvrda ide uz
 // zadnju verziju s tim pravima prije prve promjene koja ovdje čeka (inače
 // uz zadnju prije nje), pa promjena koja čeka i dalje čeka. Zapis kojeg na
-// površini nema ne dobiva ništa.
+// površini nema ne dobiva ništa. Istek koji je dužnosti upisao popravak ne
+// potpisuje se: potvrdu dobiva stanje prije njega (polazistePrijeIsteka).
 func potpisiPolaziste(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, entitet, id string) (bool, error) {
 	o := ogradePrava[entitet]
 	povrsina, drugdje, err := pravaZaPolaziste(ctx, tx, o, entitet, id)
 	var v *ledger.Version
 	if err == nil && povrsina != "" {
-		v, err = polaziste(ctx, tx, o, entitet, id, povrsina, drugdje)
+		v, povrsina, err = polaziste(ctx, tx, o, entitet, id, povrsina, drugdje)
 	}
 	if err != nil || v == nil {
 		return false, err
 	}
-	return true, potpisiSPravima(ctx, tx, rec, potpis, *v, povrsina, razmjena.OdlukaPotvrdeno, razmjena.NacinStanje, "")
+	err = potpisiSPravima(ctx, tx, rec, potpis, *v, povrsina, razmjena.OdlukaPotvrdeno, razmjena.NacinStanje, "")
+	return err == nil, err
 }
 
 // pravaZaPolaziste su prava s površine kad zapis treba potvrdu stanja, uz
@@ -573,7 +749,7 @@ func pravaZaPolaziste(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, i
 	povrsina, ima, err := o.pravaPovrsine(ctx, tx, id)
 	var drugdje stanjePrava
 	if err == nil && ima {
-		drugdje, err = izracunajStanje(ctx, tx, o, entitet, id, odlukeZapisa{}, nil)
+		drugdje, err = izracunajStanje(ctx, tx, o, entitet, id, odlukeZapisa{}, nil, nil)
 	}
 	if !ima || drugdje.prava == povrsina {
 		povrsina = ""
@@ -581,65 +757,55 @@ func pravaZaPolaziste(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, i
 	return povrsina, drugdje, err
 }
 
-// polaziste je verzija uz koju ide potvrda stanja s površine (povrsina):
-// zadnja s tim pravima prije prve promjene istog zapisa koja ovdje čeka ili
-// je zamijenjena, a kad takve nema, zadnja prije te promjene; nil kad ni
-// nje nema. Verzija s drugim pravima koja je prošla mimo popisa (npr.
-// dužnost računa koji čeka) tako ostaje iza potvrde i čeka.
-func polaziste(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id, povrsina string, s stanjePrava) (*ledger.Version, error) {
+// polaziste je verzija uz koju ide potvrda stanja, i prava koja se
+// potvrđuju: s površine, a za dužnost kojoj je istek upisao popravak ona
+// prije njega. Verzija je zadnja s tim pravima prije prve promjene istog
+// zapisa koja ovdje čeka ili je zamijenjena, a kad takve nema, zadnja prije
+// te promjene; nil kad ni nje nema. Verzija s drugim pravima koja je prošla
+// mimo popisa (npr. dužnost računa koji čeka) tako ostaje iza potvrde i čeka.
+func polaziste(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id, povrsina string, s stanjePrava) (*ledger.Version, string, error) {
 	var prvaCeka sql.NullString
 	err := tx.QueryRowContext(ctx, `SELECT MIN(version_id) FROM prava_na_potvrdi WHERE entity = ? AND entity_id = ? AND stanje IN (?, ?)`,
 		entitet, id, PravaCeka, PravaZamijenjeno).Scan(&prvaCeka)
-	var ista, zadnja *ledger.Version
-	for j := range s.verzije {
-		v := &s.verzije[j].v
-		if prvaCeka.Valid && v.VersionID >= prvaCeka.String {
+	trag := ""
+	if err == nil && entitet == EntityDuties {
+		trag, err = tragIsteka(ctx, tx, id)
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	prije := s.prije(prvaCeka)
+	if istekaoPoTragu(povrsina, trag) {
+		v, prava := polazistePrijeIsteka(prije, trag)
+		return v, prava, nil
+	}
+	return zadnjaSPravima(o, prije, povrsina), povrsina, nil
+}
+
+// prije su verzije prije one s oznakom prva; sve kad je nema
+func (s stanjePrava) prije(prva sql.NullString) []ledger.Version {
+	var out []ledger.Version
+	for _, i := range s.verzije {
+		if prva.Valid && i.v.VersionID >= prva.String {
 			break
 		}
-		if prava, _ := o.prava(*v); prava == povrsina {
-			ista = v
-		}
-		zadnja = v
+		out = append(out, i.v)
 	}
-	if ista != nil {
-		return ista, err
-	}
-	return zadnja, err
+	return out
 }
 
-// potpisiVlastitu: zadnja vlastita verzija zapisa poslije zadnje potvrde,
-// koja bi drugdje čekala ili bila odbijena, dobiva potvrdu (NacinIzmjena)
-func potpisiVlastitu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, entitet, id string) (bool, error) {
-	vlastite, err := vlastiteVerzije(ctx, tx, entitet, id)
-	var drugdje stanjePrava
-	if err == nil && len(vlastite) > 0 {
-		drugdje, err = stanjeDrugdje(ctx, tx, ogradePrava[entitet], entitet, id)
-	}
-	v := drugdje.vlastitaZaPotpis(vlastite)
-	if err != nil || v == nil {
-		return false, err
-	}
-	return true, potpisiOdluku(ctx, tx, rec, potpis, *v, razmjena.OdlukaPotvrdeno, razmjena.NacinIzmjena, "")
-}
-
-// vlastitaZaPotpis je zadnja vlastita verzija poslije zadnje točke, kad bi
-// bez potpisa čekala ili bila odbijena; nil kad je nema ili ne treba potpis
-func (s stanjePrava) vlastitaZaPotpis(vlastite map[string]bool) *ledger.Version {
-	for j := len(s.verzije) - 1; j >= 0 && s.verzije[j].v.VersionID > s.tocka; j-- {
-		if vlastite[s.verzije[j].v.VersionID] {
-			return s.verzije[j].bezOdluke()
+// zadnjaSPravima je zadnja verzija s tim pravima, a bez takve zadnja; nil kad
+// verzija nema
+func zadnjaSPravima(o ogradaPrava, verzije []ledger.Version, prava string) *ledger.Version {
+	for j := len(verzije) - 1; j >= 0; j-- {
+		if p, _ := o.prava(verzije[j]); p == prava {
+			return &verzije[j]
 		}
 	}
-	return nil
-}
-
-// bezOdluke je verzija koja čeka ili je odbijena bez potpisane odluke o
-// njoj; nil inače
-func (i ishodVerzije) bezOdluke() *ledger.Version {
-	if i.odluka != nil || i.stanje == "" {
+	if len(verzije) == 0 {
 		return nil
 	}
-	return &i.v
+	return &verzije[len(verzije)-1]
 }
 
 // verzijaTx je verzija s oznakom versionID iz knjige, u transakciji

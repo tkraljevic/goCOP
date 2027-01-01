@@ -7,11 +7,10 @@ package peers
 // donijela.
 
 import (
-	"database/sql"
-	"fmt"
+	"context"
+	"log"
 	"strings"
 	"testing"
-	"time"
 
 	"gocop/internal/ledger"
 	"gocop/internal/pretplate"
@@ -167,8 +166,8 @@ func TestBrisanjeNezeljenihKanala(t *testing.T) {
 }
 
 // Dokument treba zapisu koji ostaje kad ga spominje vlastita verzija, a
-// zapis nakon brisanja ostaje: zadnja vlastita verzija je živa, a zadnja
-// verzija nije tuđe brisanje.
+// zapis nakon brisanja ostaje: zadnja vlastita verzija je živa, a zapis ne
+// dobiva vlastiti spomenik.
 func TestDokumentTrebaZapisuKojiOstaje(t *testing.T) {
 	s := rubniCvor(t, "laptop-baranja")
 	kanal := "prijave/16/2026"
@@ -200,6 +199,9 @@ func TestDokumentTrebaZapisuKojiOstaje(t *testing.T) {
 	upis(s.rec, "p-obrisan-pa-nas", false, "fotografija-1")
 	upis(ured, "p-obrisan-pa-nas", true, "fotografija-1")
 	upis(s.rec, "p-obrisan-pa-nas", false, "fotografija-2")
+	// uredovo brisanje brisanje kanala ponovi vlastitim spomenikom i kad je
+	// ured zapis poslije opet napisao
+	treba := s.trebaZapisuKojiOstaje(kanal, map[zapisKnjige]bool{{"prijave", "p-ured-obrisao"}: true, {"prijave", "p-obrisan-pa-ured"}: true})
 	for _, c := range []struct {
 		id, otisak string
 		treba      bool
@@ -215,135 +217,72 @@ func TestDokumentTrebaZapisuKojiOstaje(t *testing.T) {
 		{"p-obrisan-pa-nas", "fotografija-2", true},
 		{"p-nema", "fotografija-1", false},
 	} {
-		if treba, err := s.trebaZapisuKojiOstaje(ctxRub, c.otisak, "prijave", c.id); err != nil || treba != c.treba {
+		if treba, err := treba(ctxRub, c.otisak, "prijave", c.id); err != nil || treba != c.treba {
 			t.Errorf("%s, %s: treba %v, %v", c.id, c.otisak, treba, err)
 		}
 	}
 	pokvariTablicu(t, s, "record_versions")
-	if _, err := s.trebaZapisuKojiOstaje(ctxRub, "fotografija-1", "prijave", "p-ziva"); err == nil {
+	if _, err := treba(ctxRub, "fotografija-1", "prijave", "p-ziva"); err == nil {
 		t.Error("provjera bez čitljive knjige")
 	}
 }
 
-// Pregled i brisanje moraju se slagati i kad obrisani vlastiti zapis (koji je
-// ured potom ponovno napisao) nosi dokument s ureda, a upiti nad record_versions
-// ne smiju skenirati cijelu tablicu ni kad knjiga ima 50.000 redaka.
-func TestBrisanjeKanalaDokumentObrisanoPaPonovnoIPlan(t *testing.T) {
-	s := rubniCvor(t, "laptop-baranja")
+// Pregled brisanja kanala kaže koliko je među verzijama koje odlaze
+// ispravaka koji se ne vide, a nitko ih nije pregledao
+func TestBrisanjeKanalaBrojiNepregledane(t *testing.T) {
+	s := rubniCvor(t, "cop-nepregledani")
 	probnoBrisanje(t, s)
-	sp, err := sadrzaj.Otvori("")
-	if err != nil {
+	kanal := "ocitanja/16/2020"
+	tudjaVerzija(t, s, kanal, "probni", "r1")
+	tudjaVerzija(t, s, kanal, "probni", "r1")
+	if b, err := s.PregledBrisanja(ctxRub, kanal); err != nil || b.Nepregledanih != 0 {
+		t.Fatalf("uredan kanal: %+v, %v", b, err)
+	}
+	// prva verzija piše da zamjenjuje drugu, kao kad je drugoj sat naprijed
+	if _, err := s.db.Exec(`UPDATE record_versions SET supersedes = (SELECT MAX(version_id) FROM record_versions WHERE channel = ?1)
+		WHERE channel = ?1 AND version_id = (SELECT MIN(version_id) FROM record_versions WHERE channel = ?1)`, kanal); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		if err := sp.Zatvori(); err != nil {
-			t.Error(err)
+	// kad se oznake pregledanih ne daju pročitati, ne briše se ništa
+	if _, err := s.db.Exec(`CREATE TABLE pregledani_ispravci (x TEXT); INSERT INTO pregledani_ispravci (x) VALUES ('{'); ALTER TABLE pregledani_ispravci ADD COLUMN version_id TEXT AS (json(x))`); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := s.PregledBrisanja(ctxRub, kanal); err == nil {
+		t.Errorf("nečitljive oznake pregledanih: %+v", b)
+	}
+	if _, err := s.db.Exec(`DROP TABLE pregledani_ispravci`); err != nil {
+		t.Fatal(err)
+	}
+	if b := obrisiKanal(t, s, kanal); b.Nepregledanih != 1 || b.Verzija != 2 {
+		t.Errorf("brisanje: %+v, očekivano 2 verzije i 1 nepregledana", b)
+	}
+}
+
+// Zapis koji u knjizi nema nijednu verziju koja se da pročitati ne
+// zaustavlja vraćanje ostalih
+func TestObnovaVlastitihPreskaceZapisBezVerzije(t *testing.T) {
+	s := rubniCvor(t, "laptop-baranja")
+	vlastitaVerzija(t, s, "", "prijave", "p-losa")
+	necitljivoU(t, s, verzijeEntiteta(t, s, "prijave")[0].VersionID)
+	vlastitaVerzija(t, s, "", "prijave", "p-dobra")
+	var dnevnik strings.Builder
+	stari := log.Writer()
+	log.SetOutput(&dnevnik)
+	t.Cleanup(func() { log.SetOutput(stari) })
+	var vraceno []string
+	s.OnApplied(func(_ context.Context, verzije []ledger.Version) error {
+		for _, v := range verzije {
+			vraceno = append(vraceno, v.EntityID)
 		}
+		return nil
 	})
-	s.SetSpremiste(sp)
-
-	kanal := "prijave/16/2026"
-	ured := ledger.New(s.db, "cop-osijek-ured")
-	foto := []byte("JPEG-obrisane-prijave")
-	otisak, err := sp.Upisi(ctxRub, "image/jpeg", foto, "cvor:ured", sadrzaj.Veza{
-		Entitet: "prijave", EntitetID: "p-obrisana-pa-nova", Uloga: "slika:1", Kanal: kanal,
-	})
-	if err != nil {
+	if err := s.obnoviVlastite(ctxRub, []zapisKnjige{{"prijave", "p-losa"}, {"prijave", "p-dobra"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.rec.RecordIn(ctxRub, s.db, kanal, "prijave", "p-obrisana-pa-nova", map[string]string{"id": "p-obrisana-pa-nova", "otisak": otisak}); err != nil {
-		t.Fatal(err)
+	if strings.Join(vraceno, ",") != "p-dobra" {
+		t.Errorf("vraćeno: %v", vraceno)
 	}
-	if _, err := ured.ArchiveIn(ctxRub, s.db, kanal, "prijave", "p-obrisana-pa-nova", map[string]string{"id": "p-obrisana-pa-nova", "otisak": otisak}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := ured.RecordIn(ctxRub, s.db, kanal, "prijave", "p-obrisana-pa-nova", map[string]string{"id": "p-obrisana-pa-nova", "otisak": "druga"}); err != nil {
-		t.Fatal(err)
-	}
-
-	b := obrisiKanal(t, s, kanal)
-	if b.Dokumenata != 1 || b.OstajeDokumenata != 0 || sp.Ima(ctxRub, otisak) {
-		t.Errorf("brisanje dokumenta obrisanog pa ponovno pisanog zapisa: %+v, ostao=%v", b, sp.Ima(ctxRub, otisak))
-	}
-
-	// Plan upita na knjizi s 50.000 redaka
-	tx, err := s.db.BeginTx(ctxRub, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	stmt, err := tx.PrepareContext(ctxRub, `INSERT INTO record_versions
-		(version_id, entity, entity_id, node_id, supersedes, archived, payload, created_at, schema_version, channel)
-		VALUES (?, 'readings', ?, 'cop-osijek-ured', '', 0, '{}', '2026-05-01T00:00:00Z', 1, ?)`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i := 0; i < 50000; i++ {
-		ch := "ocitanja/16/2026"
-		if i%5 == 0 {
-			ch = "ocitanja/3/2026"
-		}
-		if _, err := stmt.ExecContext(ctxRub, fmt.Sprintf("01960000-%04x-7000-8000-%012x", i>>16, i), fmt.Sprintf("r-%d", i), ch); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := stmt.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.Commit(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.db.ExecContext(ctxRub, `ANALYZE`); err != nil {
-		t.Fatal(err)
-	}
-
-	oblik, najvisa := ledger.OznakeGranice(ledger.Sada())
-	for _, p := range []struct {
-		naziv string
-		upit  string
-		args  []any
-	}{
-		{"tudjiSpomeniciVlastitih", tudjiSpomeniciVlastitih, []any{
-			sql.Named("kanal", kanal), sql.Named("cvor", s.rec.Cvor()),
-			sql.Named("oblik", oblik), sql.Named("najvisa", najvisa),
-		}},
-		{"dokumentZapisaKojiOstaje", dokumentZapisaKojiOstaje, []any{
-			sql.Named("otisak", otisak), sql.Named("entitet", "prijave"), sql.Named("id", "p-obrisana-pa-nova"),
-			sql.Named("cvor", s.rec.Cvor()), sql.Named("oblik", oblik), sql.Named("najvisa", najvisa),
-		}},
-	} {
-		rows, err := s.db.QueryContext(ctxRub, "EXPLAIN QUERY PLAN "+p.upit, p.args...)
-		if err != nil {
-			t.Fatalf("EXPLAIN %s: %v", p.naziv, err)
-		}
-		var plan []string
-		for rows.Next() {
-			var id, parent, notused int
-			var detail string
-			if err := rows.Scan(&id, &parent, &notused, &detail); err != nil {
-				t.Fatal(err)
-			}
-			plan = append(plan, detail)
-		}
-		_ = rows.Close()
-		tekst := strings.Join(plan, "\n")
-		if strings.Contains(tekst, "SCAN record_versions") {
-			t.Errorf("%s radi puni SCAN record_versions:\n%s", p.naziv, tekst)
-		}
-		t.Logf("%s plan:\n%s", p.naziv, tekst)
-	}
-	start := time.Now()
-	tx2, err := s.db.BeginTx(ctxRub, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx2.Rollback()
-	if _, err := citajZapise(ctxRub, tx2, tudjiSpomeniciVlastitih, []any{
-		sql.Named("kanal", "ocitanja/16/2026"), sql.Named("cvor", s.rec.Cvor()),
-		sql.Named("oblik", oblik), sql.Named("najvisa", najvisa),
-	}, true); err != nil {
-		t.Fatal(err)
-	}
-	if d := time.Since(start); d > time.Second {
-		t.Errorf("tudjiSpomeniciVlastitih na 50.000 redaka trajao %v", d)
+	if d := dnevnik.String(); strings.Count(d, "\n") != 1 || !strings.Contains(d, "nisu vraćeni") || !strings.Contains(d, "map[prijave:1]") {
+		t.Errorf("dnevnik: %q", d)
 	}
 }

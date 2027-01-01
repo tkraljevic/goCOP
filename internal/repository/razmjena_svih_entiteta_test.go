@@ -72,6 +72,23 @@ type cvor struct {
 	ime string
 	db  *sql.DB
 	rec *ledger.Recorder
+	// potpis je ključ mreže, na računalu koje ga drži (novaMreza)
+	potpis PotpisMreze
+}
+
+// istekle radi što i program prije svake primjene i obnove (cmd/gocop): usklađuje
+// račune kojima je uprava istekla
+func (c *cvor) istekle(t *testing.T) {
+	t.Helper()
+	nuzno(t, UskladiIstekleUprave(ctxRaz, c.db, c.rec, c.potpis))
+}
+
+// prijePrimjene radi što i program kad paket stigne u knjigu, a još nije primijenjen
+// (cmd/gocop, primljeno)
+func (c *cvor) prijePrimjene(t *testing.T, paket []ledger.Version) {
+	t.Helper()
+	c.istekle(t)
+	nuzno(t, OdbijZastarjele(ctxRaz, c.db, c.rec, c.potpis, paket))
 }
 
 var (
@@ -1784,6 +1801,7 @@ func primi(t *testing.T, b *cvor, verzije []ledger.Version) {
 	if _, err := b.rec.Apply(ctxRaz, verzije); err != nil {
 		t.Fatalf("knjiga primatelja: %v", err)
 	}
+	b.prijePrimjene(t, verzije)
 	if err := ApplyVersions(ctxRaz, b.db, b.rec, verzije); err != nil {
 		t.Fatalf("površina primatelja: %v", err)
 	}

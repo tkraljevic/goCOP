@@ -131,11 +131,12 @@ var pravilaRuta = map[string]pravilo{
 	"POST /akti/{id}/posalji":                        {dugo: true},
 
 	// održavanje baze
-	"POST /administracija/baza/sazmi":     {dugo: true},
-	"POST /administracija/baza/vacuum":    {dugo: true},
-	"POST /administracija/baza/obnovi":    {dugo: true},
-	"POST /administracija/baza/spomenici": {dugo: true},
-	"GET /administracija/baza/izvoz":      {dugo: true},
+	"POST /administracija/baza/sazmi":         {dugo: true},
+	"POST /administracija/baza/vacuum":        {dugo: true},
+	"POST /administracija/baza/obnovi":        {dugo: true},
+	"POST /administracija/baza/spomenici":     {dugo: true},
+	"POST /administracija/baza/ocisti-knjigu": {dugo: true},
+	"GET /administracija/baza/izvoz":          {dugo: true},
 
 	// prognoze
 	"POST /prognoze/generiraj":      {dugo: true},
@@ -310,4 +311,11 @@ func opisVelicine(n int64) string {
 	default:
 		return fmt.Sprintf("%d kB", n>>10)
 	}
+}
+
+// kontekstRazmjene je rok razmjene koju je pokrenuo korisnik: isti kao rok
+// njezinih ruta (dugo), jer velika razmjena sporom vezom traje minutama, a
+// istek roka usred nje odbacio bi sve što je dotad stiglo
+func kontekstRazmjene(r *http.Request) (context.Context, context.CancelFunc) {
+	return contextWithTimeout(r, rokDugogPosla)
 }

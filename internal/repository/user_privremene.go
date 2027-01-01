@@ -73,6 +73,7 @@ func (r *UserRepository) PostaviIstek(id uuid.UUID, istek *time.Time) error {
 	if err := cekaPotvrdu(ctx, tx, EntityDuties, id.String()); err != nil {
 		return err
 	}
+	prije := procitajPrijeDuznosti(ctx, tx, r.potpis, id.String())
 	if _, err := tx.ExecContext(ctx, `UPDATE duties SET expires_at = ? WHERE id = ?`, nullTime(istek), id.String()); err != nil {
 		return err
 	}
@@ -80,7 +81,11 @@ func (r *UserRepository) PostaviIstek(id uuid.UUID, istek *time.Time) error {
 	if err != nil {
 		return err
 	}
-	if _, err := r.zapisi(ctx, tx, EntityDuties, id.String(), d); err != nil {
+	_, err = r.zapisi(ctx, tx, EntityDuties, id.String(), d)
+	if err == nil {
+		err = uskladiRacune(ctx, tx, r.rec, r.potpis, id.String(), prije)
+	}
+	if err != nil {
 		return err
 	}
 	return tx.Commit()

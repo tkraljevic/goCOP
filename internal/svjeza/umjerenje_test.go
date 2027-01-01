@@ -259,11 +259,16 @@ func TestUmjerenjeGreske(t *testing.T) {
 	if p, err := u.umjerenjeLetve("", sadasnje); err != nil || p.za(zg(2026, 11, 24, 9)) != sadasnje {
 		t.Errorf("prazan stationID: p=%+v err=%v", p, err)
 	}
-	// Nečitljiv created_at (NULL) puca pri Scan-u u ucitajPromjenuUmjerenja.
+	// Verzija bez vremena nastanka vrijedi kao odbijena, pa ostaje sadašnje
+	// umjerenje; redak bez sadržaja ne da se pročitati i vraća grešku.
 	losDB := praznaBaza(t, `CREATE TABLE record_versions (version_id TEXT, entity TEXT, entity_id TEXT, archived INTEGER, payload TEXT, created_at DATETIME)`,
-		`INSERT INTO record_versions VALUES ('v1', 'stations', 'st-proba', 0, '{}', NULL)`)
-	if _, err := (&Ulagac{Baza: losDB}).umjerenjeLetve("st-proba", sadasnje); err == nil {
-		t.Error("NULL created_at morao je vratiti grešku")
+		`INSERT INTO record_versions VALUES ('v1', 'stations', 'st-proba', 0, '{}', NULL)`,
+		`INSERT INTO record_versions VALUES ('v2', 'stations', 'st-prazna', 0, NULL, '2026-11-24 09:00:00+00:00')`)
+	if p, err := (&Ulagac{Baza: losDB}).umjerenjeLetve("st-proba", sadasnje); err != nil || p.za(zg(2026, 11, 24, 9)) != sadasnje {
+		t.Errorf("verzija bez vremena nastanka: p=%+v err=%v", p, err)
+	}
+	if _, err := (&Ulagac{Baza: losDB}).umjerenjeLetve("st-prazna", sadasnje); err == nil {
+		t.Error("verzija bez sadržaja morala je vratiti grešku")
 	}
 
 	// Oštećena tablica record_versions javlja grešku kroz ocitanja i uPovijesti.

@@ -37,9 +37,14 @@ func brisanjeZnaTekst(w, v verzijaLista) bool {
 }
 
 // tekstNijeNoviji javlja da vodočuvarov tekst verzije v nije noviji od onoga
-// u kasnijoj verziji w. Brisanje koje nosi nemoguće vrijeme upisa (godina 1
-// ili ranije) ne kaže što je vidjelo, pa se gleda sam tekst: obrisan je onaj
-// koji brisanje ima, a drukčiji, možda napisan na drugom računalu, ostaje.
+// u kasnijoj verziji w. Uspoređuju se vremena vodočuvarova upisa, osim kad
+// brisanje nosi vrijeme iz godine 1 (nulto vrijeme) ili ranije. Od njega je
+// noviji svaki tekst, pa ne kaže što je vidjelo. Zato takvo brisanje miče samo
+// nacrt koji je upisan isto kao njegov (istiTekst). Drukčiji, možda napisan na
+// drugom računalu, ostaje dok ga netko ponovno ne obriše.
+//
+// Vrijeme iz godine 9999 ili kasnije nije iznimka. Od njega nije noviji
+// nijedan tekst, pa takvo brisanje miče svaki nacrt prije sebe, i drukčiji.
 func tekstNijeNoviji(v, w verzijaLista) bool {
 	if zastarjeliRazlikuje(v, w) {
 		return v.tekstZastario

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"gocop/internal/hydro"
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -171,7 +172,7 @@ func (v vezaNaRegistar) upisi(ctx context.Context, tx Execer, dionica string, id
 func zivURegistru(registar string) string {
 	return `(EXISTS (SELECT 1 FROM ` + registar + ` WHERE id = ?)
 		OR COALESCE((SELECT archived FROM record_versions WHERE entity = '` + registar + `' AND entity_id = ?
-			ORDER BY version_id DESC LIMIT 1), 0) = 0)`
+			AND ` + ledger.UvjetVremena("created_at") + ` ORDER BY version_id DESC LIMIT 1), 0) = 0)`
 }
 
 // obrisanURegistru javlja je li veza pala jer je zapis registra obrisan

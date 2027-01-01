@@ -139,12 +139,15 @@ func (s *Server) stanjaSektoraNaslovne(ctx context.Context, sektor string) (map[
 	return stanja, dionice, err
 }
 
-// razmjenaNaslovne je stanje razmjene; false dok čvor nema razmjenu
+// razmjenaNaslovne je stanje razmjene s brojem ispravaka koji se ne vide,
+// za karticu Sustav; false dok čvor nema razmjenu
 func (s *Server) razmjenaNaslovne(ctx context.Context) (RazmjenaStanje, bool) {
 	if s.razmjena == nil {
 		return RazmjenaStanje{}, false
 	}
-	return s.stanjeRazmjene(ctx), true
+	st := s.stanjeRazmjene(ctx)
+	st.NevidljivihIspravaka = brojIspravaka(ctx, s.db, s.recorder)
+	return st, true
 }
 
 // vrijemeNaslovne je vrijeme za mjesto osobe; prazno dok ploča vremena
@@ -190,7 +193,7 @@ func (s *Server) pravaNaslovne(ctx context.Context) (int, string, error) {
 	if err != nil {
 		return 0, "", err
 	}
-	ceka, _, err := repository.PromjenePrava(ctx, p.baza(), p.rec, 0)
+	ceka, _, err := repository.PromjenePrava(ctx, p.baza(), p.rec, p.potpis, 0)
 	return len(ceka), nacin, err
 }
 

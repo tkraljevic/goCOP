@@ -1,11 +1,14 @@
 package service
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/repository"
 )
@@ -49,5 +52,54 @@ func TestZidBriseSamoZapiseSPloce(t *testing.T) {
 	}
 	if err := z.zid.ObrisiDogadjaj(z.ctx, ana, "nema-takve"); err == nil {
 		t.Error("brisanje verzije koje nema prošlo je")
+	}
+}
+
+// Zadnja verzija prijave koju program pokazuje ne briše se s ploče ni kad je
+// iza nje u knjizi verzija s nemogućim vremenom, koju ne pokazuje; ista je
+// poruka kao za svaku zadnju verziju. Starija se i dalje briše.
+func TestZidNeBriseZadnjuPrikazanuVerziju(t *testing.T) {
+	z := noviZidPrijava(t)
+	ana := &models.UserPermissions{IsGlobalAdmin: true, User: models.User{ID: uuid.New(), FullName: "Ana Anić", IsGlobalAdmin: true}}
+	for _, obrisana := range []bool{false, true} {
+		pr := z.nova(t, models.PrijavaPrijava, "Procjeđivanje na nasipu", 42)
+		if obrisana {
+			if _, err := z.rec.Archive(z.ctx, z.baza, repository.EntityPrijave, pr.ID, pr); err != nil {
+				t.Fatal(err)
+			}
+		}
+		prije, err := z.rec.History(z.ctx, repository.EntityPrijave, pr.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		kriva := *pr
+		kriva.Naslov = "s nemogućim vremenom"
+		sadrzaj, err := json.Marshal(kriva)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var polja map[string]any
+		if err := json.Unmarshal(sadrzaj, &polja); err != nil {
+			t.Fatal(err)
+		}
+		polja["datum"] = "9999-12-31T23:30:00-05:00"
+		if sadrzaj, err = json.Marshal(polja); err != nil {
+			t.Fatal(err)
+		}
+		v := prije[0]
+		v.VersionID, v.NodeID, v.Supersedes, v.Archived, v.Payload, v.CreatedAt = uuid.Must(uuid.NewV7()).String(), "drugo", "", false, sadrzaj, time.Now()
+		if n, err := z.rec.Apply(z.ctx, []ledger.Version{v}); err != nil || n != 1 {
+			t.Fatalf("upis u knjigu: %d (%v)", n, err)
+		}
+		zelim := ledger.ErrVazecaVerzija
+		if obrisana {
+			zelim = ledger.ErrZapisOBrisanju
+		}
+		if err := z.zid.ObrisiDogadjaj(z.ctx, ana, prije[0].VersionID); !errors.Is(err, zelim) {
+			t.Errorf("obrisana %v: brisanje zadnje prikazane verzije: %v", obrisana, err)
+		}
+		if err := z.zid.ObrisiDogadjaj(z.ctx, ana, prije[len(prije)-1].VersionID); err != nil {
+			t.Errorf("obrisana %v: brisanje starije verzije: %v", obrisana, err)
+		}
 	}
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"html/template"
 	"net/http"
-	"time"
 
 	"gocop/internal/models"
 	"gocop/internal/peers"
@@ -37,6 +36,9 @@ type SyncHandler struct {
 	// znanjeKarte je karta bez interneta ovog računala za ključ karta u
 	// stanju (prijenos karte, Znanje); nil: ključa nema
 	znanjeKarte func() *vektorskakarta.ZnanjeKarte
+	// ispravaka je koliko ispravaka čeka pregled (nestali_ispravci.go); nil:
+	// ne javlja se
+	ispravaka func(context.Context) int
 }
 
 func NewSyncHandler(peersSvc *peers.Service, tmpl *template.Template) *SyncHandler {
@@ -64,6 +66,9 @@ type SyncPageData struct {
 	// Prava su primljene promjene prava koje čekaju potvrdu, samo za
 	// globalnog administratora (Odluke (30. 10. 2026.), 1)
 	Prava *PravaPrikaz
+	// Ispravci je upozorenje na ispravke koji se ne vide, samo za globalnog
+	// administratora; prazno kad ih nema
+	Ispravci string
 	ViewAsBanner
 }
 
@@ -86,8 +91,19 @@ func (h *SyncHandler) ShowDashboard(w http.ResponseWriter, r *http.Request) {
 	h.dodajDohvatljivost(r, &data)
 	h.dodajProvjeruRacunala(r, &data)
 	h.dodajPrava(r, &data)
+	h.dodajIspravke(ctx, &data)
 	if err := h.tmpl.ExecuteTemplate(w, "sinkronizacija.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// dodajIspravke upozori globalnog administratora na ispravke koji se ne vide
+func (h *SyncHandler) dodajIspravke(ctx context.Context, data *SyncPageData) {
+	if data.Permissions == nil || !data.Permissions.IsGlobalAdmin || h.ispravaka == nil {
+		return
+	}
+	if n := h.ispravaka(ctx); n > 0 {
+		data.Ispravci = glavnoIspravaka(n)
 	}
 }
 
@@ -164,7 +180,7 @@ func (h *SyncHandler) HandleSyncAll(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusForbidden)
 		return
 	}
-	ctx, cancel := contextWithTimeout(r, 120*time.Second)
+	ctx, cancel := kontekstRazmjene(r)
 	defer cancel()
 	results := razmjenarijecima.IshodiRazmjene(h.peers.SyncAll(ctx))
 	st, _ := h.peers.Status(r.Context(), false)

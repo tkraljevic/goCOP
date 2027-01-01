@@ -343,3 +343,25 @@ func TestObrasciDjelatnikaIzvanaPoljeLozinke(t *testing.T) {
 		}
 	}
 }
+
+// Račun otvoren i spremljen bez ijedne promjene ipak dobije novu izmjenu, na
+// koju se oslanja uputa da se vraćeni račun potvrdi spremanjem
+func TestSpremanjeRacunaBezPromjeneJeIzmjena(t *testing.T) {
+	o := novaOkolinaRacuna(t)
+	u := o.osoba("iivic", false)
+	izmjene := func() (n int, zadnja string) {
+		t.Helper()
+		if err := o.baza.QueryRow(`SELECT COUNT(*), MAX(json_extract(payload, '$.updated_at')) FROM record_versions WHERE entity_id = ?`, u.ID.String()).Scan(&n, &zadnja); err != nil {
+			t.Fatal(err)
+		}
+		return n, zadnja
+	}
+	prije, kadPrije := izmjene()
+	time.Sleep(2 * time.Millisecond)
+	if g := greska(t, o.salji(izravno, "/users/update", izmjena(u, false, "", ""))); g != "" {
+		t.Fatal(g)
+	}
+	if poslije, kad := izmjene(); poslije != prije+1 || kad <= kadPrije {
+		t.Errorf("izmjena %d (%s), prije %d (%s)", poslije, kad, prije, kadPrije)
+	}
+}

@@ -423,6 +423,7 @@ func (h *StationsHandler) ShowStations(w http.ResponseWriter, r *http.Request) {
 	izgledPopisaLetava(&data, r.URL.Query())
 	sektori, podrucja := h.sektoriIPodrucja()
 	data.Jutarnji = obrazacJutra(perms, sektori, podrucja, time.Now())
+	data.Jutarnji.Otvoren = r.URL.Query().Get("jutarnji") == "1" && data.Pager.Page == 1
 	if err := h.tmpl.ExecuteTemplate(w, "stations.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}

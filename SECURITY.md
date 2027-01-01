@@ -21,7 +21,7 @@ Prijavu vide samo prijavitelj i održavatelji repozitorija, a za nju treba
 račun na GitHubu. Ne prijavljujte ranjivost javnim zahtjevom (issue),
 raspravom ni pull requestom, jer bi tako bila vidljiva svima prije ispravka.
 
-> **Rok potvrde primitka i objave:** `[UPIŠITE ROKOVE]`
+> Dok je program u alfi, čvrstog roka za odgovor i objavu ispravka nema.
 
 U prijavi navedite:
 
@@ -42,7 +42,9 @@ su dovoljni izmišljeni podaci (npr. korisnik `pperic`, čvor `pperic-thinkpad`)
 | sva starija izdanja | ne |
 
 Ispravak izlazi samo kao novo izdanje; starija se ne krpaju. Čvorove treba
-držati na zadnjem izdanju, stalni čvor prvi (redoslijed je u
+držati na zadnjem izdanju, redoslijedom iz popisa izmjena (za 0.0.101-alfa
+prvo računalo s ključem mreže, ostala isti dan, a dotad ne mijenjati
+djelatnike i dužnosti; vidi [CHANGELOG.md](CHANGELOG.md) i
 [INSTALACIJA.md](docs/INSTALACIJA.md)).
 
 ## Model povjerenja
@@ -222,8 +224,13 @@ nepouzdano.
 - U mreži se odlučuje jednom, na čvoru koji drži `network-key`, na
   stranici Stanje razmjene. Potvrda ili odbijanje potpisuje se ključem
   mreže i putuje razmjenom kao i svaki zapis; svaki čvor je provjeri
-  javnim ključem mreže iz svoje baze, pa je svejedno stigne li prije ili
-  poslije same promjene. Ostali čvorovi popis samo pokazuju.
+  javnim ključem mreže iz svoje baze, pa odluka vrijedi jednako na svim
+  čvorovima bez obzira na red kojim promjene stignu. Promjena nakon koje
+  mreža ne bi imala nijednog trajnog globalnog administratora ne može se
+  potvrditi (dužnost s rokom ne broji se). Ostali čvorovi popis samo
+  pokazuju.
+- Prijava na drugom računalu mijenja samo vrijeme zadnje prijave, pa
+  isključen račun i nova lozinka ostaju kako su upisani.
 - Izmjena prava napravljena na čvoru s ključem mreže odmah dobiva potvrdu
   potpisanu tim ključem i ne čeka ni na jednom čvoru.
 - Čvor koji još nije u mreži odlučuje samo za sebe, jer nema ključa mreže
@@ -251,9 +258,9 @@ lozinku:
 - oba gumba za provjeru veze na stranici Stanje razmjene (STUN i veza s
   drugim računalom);
 - dopuštenje da Postava postavi starije izdanje;
-- brisanje neispravnih zapisa iz knjige na stranici Održavanje baze. To su
-  zapisi koje razmjena danas ne bi primila, npr. s vremenom iz budućnosti.
-  Dnevnik programa zapiše tko ih je obrisao i s koje adrese.
+- brisanje neispravnih zapisa iz povijesti izmjena na stranici Održavanje
+  baze. To su zapisi koje razmjena danas ne bi primila, npr. s vremenom iz
+  budućnosti. Dnevnik programa zapiše tko ih je obrisao i s koje adrese.
 
 Lokalno je ovo računalo i privatna adresa, uz izravnu vezu bez
 posrednika, i Tailscale adresa ovog računala dok je `[web]
@@ -486,18 +493,16 @@ tailscale_lokalno` uključen.
 
 ## Što nije zaštićeno
 
-- **Primljeni član mreže može sve što se usklađuje.** Zapisi u knjizi
-  verzija nisu potpisani po autoru i čvor ne provjerava tko smije mijenjati
-  koji zapis. Kompromitiran ili zlonamjeran član može izmijeniti ili
-  obrisati bilo koji usklađeni podatak na svim čvorovima, uključujući
-  korisničke račune i ovlasti, zajedničke postavke (npr. PIN izvana),
-  popis čvorova i izdavatelje potpisnih certifikata. Iznimka su promjene
-  prava globalnog administratora i uprave organizacije, koje čekaju
-  potvrdu ključem mreže. Članstva, ovlasti i
+- **Primljeni član mreže može sve što se usklađuje.** Čvor ne provjerava
+  tko smije mijenjati koji zapis. Kompromitiran ili zlonamjeran član može izmijeniti ili obrisati bilo koji usklađeni podatak
+  na svim čvorovima, uključujući korisničke račune i ovlasti, zajedničke
+  postavke (npr. PIN izvana), popis čvorova i izdavatelje potpisnih
+  certifikata. Iznimka su promjene prava globalnog administratora i uprave
+  organizacije, koje čekaju potvrdu ključem mreže. Članstva, ovlasti i
   opozivi provjeravaju se potpisom pri uporabi, pa ih član ne može
-  krivotvoriti, a opoziv ne može poništiti. Svaki član
-  smije objaviti prognozu i arhivu. Potpisani zapisi i uloge izdavanja su
-  u [planu razvoja](docs/plan-razvoja.md).
+  krivotvoriti, a opoziv ne može poništiti. Svaki član smije objaviti
+  prognozu i arhivu. Poništavanje zapisa po računalu i vremenu te uloge
+  izdavanja su u [planu razvoja](docs/plan-razvoja.md).
 - **Opoziv nije trenutan.** Čvor prihvaća opozvanu potvrdu dok mu opoziv ne
   stigne razmjenom; drugog puta za opoziv nema.
 - **Ključ ovlaštenog primatelja** vrijedi koliko i ključ mreže za primanje:

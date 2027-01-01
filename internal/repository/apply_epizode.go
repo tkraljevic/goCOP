@@ -1,9 +1,12 @@
 package repository
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
+	"strings"
 
 	"gocop/internal/ledger"
 	"gocop/internal/models"
@@ -19,15 +22,46 @@ import (
 // (vratiDjecu, apply_roditelji.go). Dionica koja još nije stigla nije
 // obrisana: epizoda pada na stranom ključu i čeka je među nedovršenima.
 func dionicaObrisana(ctx context.Context, tx *sql.Tx, code, versionID string) (bool, error) {
-	var obrisana bool
-	err := tx.QueryRowContext(ctx, `SELECT
-		EXISTS (SELECT 1 FROM record_versions
-			WHERE entity = ? AND entity_id = ? AND archived = 1 AND version_id > ?)
-		OR (NOT EXISTS (SELECT 1 FROM sections WHERE code = ?)
-			AND COALESCE((SELECT archived FROM record_versions WHERE entity = ? AND entity_id = ?
-				ORDER BY version_id DESC LIMIT 1), 0) = 1)`,
-		EntitySections, code, versionID, code, EntitySections, code).Scan(&obrisana)
+	obrisana, err := dionicaObrisanaNakon(ctx, tx, code, versionID)
+	if err != nil || obrisana {
+		return obrisana, err
+	}
+	err = tx.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT 1 FROM sections WHERE code = ?)
+			AND COALESCE((SELECT archived FROM record_versions WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+`
+				ORDER BY version_id DESC LIMIT 1), 0) = 1`,
+		code, EntitySections, code).Scan(&obrisana)
 	return obrisana, err
+}
+
+// dionicaObrisanaNakon javlja ima li dionica spomenik napisan nakon verzije
+// versionID (kadJeNapisana), a u istoj milisekundi po redu oznaka. Sama
+// oznaka nije dovoljna: spomenik može stajati ispred sata iza dionice s
+// računala kojem je sat bio naprijed, pa bi pokrio i kasnije epizode.
+func dionicaObrisanaNakon(ctx context.Context, tx *sql.Tx, code, versionID string) (bool, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT version_id, created_at FROM record_versions
+		WHERE (version_id = ? OR (entity = ? AND entity_id = ? AND archived = 1)) AND `+ledger.UvjetVremena("created_at"),
+		versionID, EntitySections, code)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = rows.Close() }() // samo čitanje
+	epizoda := ledger.Version{VersionID: versionID}
+	var spomenici []ledger.Version
+	for err == nil && rows.Next() {
+		var v ledger.Version
+		err = rows.Scan(&v.VersionID, &ledger.VrijemeIzBaze{T: &v.CreatedAt})
+		if v.VersionID == versionID {
+			epizoda = v
+		} else {
+			spomenici = append(spomenici, v)
+		}
+	}
+	return slices.ContainsFunc(spomenici, func(s ledger.Version) bool { return napisanaNakon(s, epizoda) }), cmp.Or(err, rows.Err())
+}
+
+// napisanaNakon javlja je li verzija a napisana nakon verzije b
+func napisanaNakon(a, b ledger.Version) bool {
+	return cmp.Or(kadJeNapisana(a).Compare(kadJeNapisana(b)), strings.Compare(a.VersionID, b.VersionID)) > 0
 }
 
 // primijeniEpizodu stavlja primljenu epizodu obrane na površinu. Epizoda

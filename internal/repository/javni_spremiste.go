@@ -54,14 +54,15 @@ func (s *JavniSpremiste) LetveZaPreuzimanje(ctx context.Context) ([]models.Stati
 // spomenik brisanja u knjizi nije nadglasan novijom živom verzijom. Ide po
 // djelomičnom indeksu idx_versions_arhivirane, a starija brisanja preskoči
 // već po oznaci verzije, bez čitanja zapisa: pita se svaki sat za svaku letvu.
-const upitObrisanihPreuzetih = `SELECT json_extract(v.payload, '$.measured_at')
+var upitObrisanihPreuzetih = `SELECT json_extract(v.payload, '$.measured_at')
 	FROM record_versions v INDEXED BY idx_versions_arhivirane
 	WHERE v.entity = 'readings' AND v.archived = 1 AND v.version_id >= ?
 		AND json_extract(v.payload, '$.station_id') = ?
-		AND json_extract(v.payload, '$.source') = ?
+		AND json_extract(v.payload, '$.source') = ? AND ` + ledger.UvjetVremena("v.created_at") + `
 		AND NOT EXISTS (SELECT 1 FROM readings r WHERE r.id = v.entity_id)
 		AND NOT EXISTS (SELECT 1 FROM record_versions n
-			WHERE n.entity = 'readings' AND n.entity_id = v.entity_id AND n.version_id > v.version_id AND n.archived = 0)`
+			WHERE n.entity = 'readings' AND n.entity_id = v.entity_id AND n.version_id > v.version_id AND n.archived = 0
+				AND ` + ledger.UvjetVremena("n.created_at") + `)`
 
 // Postojeca vraća trenutke na koje letva već ima očitanje iz bilo kojeg
 // izvora, kao i trenutke obrisanih preuzetih očitanja iz zadanog razdoblja,
@@ -202,15 +203,15 @@ var upitNepouzdanih = `SELECT measured_at FROM readings
 // ima sada (prazno za obrisano). Mijenjanih i obrisanih je malo, pa se čitaju
 // samo njihove verzije: obrisana imaju svoj indeks, bez kojeg upit prolazi
 // sve verzije očitanja, a CROSS JOIN drži taj redoslijed.
-const upitNapustenihRucnih = `WITH dirana AS (
+var upitNapustenihRucnih = `WITH dirana AS (
 		SELECT id FROM readings WHERE station_id = ?1 AND source = ?2 AND updated_at >= ?3 AND updated_at <> created_at
 		UNION SELECT entity_id FROM record_versions INDEXED BY idx_versions_arhivirane
 			WHERE entity = 'readings' AND archived = 1 AND json_extract(payload, '$.station_id') = ?1
-				AND json_extract(payload, '$.source') = ?2)
+				AND json_extract(payload, '$.source') = ?2 AND ` + ledger.UvjetVremena("created_at") + `)
 	SELECT DISTINCT json_extract(v.payload, '$.measured_at'), r.measured_at
 	FROM dirana CROSS JOIN record_versions v ON v.entity = 'readings' AND v.entity_id = dirana.id
 	LEFT JOIN readings r ON r.id = dirana.id
-	WHERE json_extract(v.payload, '$.station_id') = ?1 AND json_extract(v.payload, '$.source') = ?2`
+	WHERE json_extract(v.payload, '$.station_id') = ?1 AND json_extract(v.payload, '$.source') = ?2 AND ` + ledger.UvjetVremena("v.created_at")
 
 // ponistenaRucna su ručna očitanja letve iz razdoblja koja za ispravak više
 // ne vrijede: nepouzdana, ostala bez vodostaja, obrisana i ona kojima je

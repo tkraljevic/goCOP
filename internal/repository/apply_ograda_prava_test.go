@@ -67,7 +67,7 @@ func brojVerzijaUKnjizi(t *testing.T, c *cvor) int {
 // cekaju su promjene prava koje čekaju na čvoru
 func cekaju(t *testing.T, c *cvor) []PromjenaPrava {
 	t.Helper()
-	ceka, _, err := PromjenePrava(ctxRaz, c.db, c.rec, 10)
+	ceka, _, err := PromjenePrava(ctxRaz, c.db, c.rec, nil, 10)
 	nuzno(t, err)
 	return ceka
 }
@@ -139,6 +139,7 @@ func TestPravaRazmjenomCekajuPotvrdu(t *testing.T) {
 	} {
 		t.Run(s.naziv, func(t *testing.T) {
 			c, u := uredSRacunom(t, s.admin)
+			uzDrugogAdministratora(t, c)
 			if s.pripremi != nil {
 				s.pripremi(t, c, &u)
 			}
@@ -170,7 +171,7 @@ func TestPravaRazmjenomCekajuPotvrdu(t *testing.T) {
 			if n := brojVerzijaUKnjizi(t, c); n != prijePotvrde {
 				t.Errorf("potvrda je upisala novu verziju: %d → %d", prijePotvrde, n)
 			}
-			ceka, odluke, err := PromjenePrava(ctxRaz, c.db, c.rec, 10)
+			ceka, odluke, err := PromjenePrava(ctxRaz, c.db, c.rec, nil, 10)
 			nuzno(t, err)
 			if len(ceka) != 0 || len(odluke) != 1 || odluke[0].Stanje != PravaPotvrdeno || odluke[0].Odlucio != tkoOdlucuje || odluke[0].Odluceno == nil {
 				t.Errorf("nakon potvrde čeka %+v, odluke %+v", ceka, odluke)
@@ -341,6 +342,7 @@ func TestDuznostUpraveOrganizacijeCekaPotvrdu(t *testing.T) {
 	} {
 		t.Run(s.naziv, func(t *testing.T) {
 			c, u := uredSRacunom(t, false)
+			uzDrugogAdministratora(t, c)
 			repo := NewUserRepository(c.db, c.rec)
 			drugi := models.User{ID: uuid.New(), Username: "drugi", FullName: "Drugi Drugić", PasswordHash: "y", IsActive: true,
 				OrgType: models.OrgHrvatskeVode, CreatedAt: time.Now(), UpdatedAt: time.Now()}
@@ -454,7 +456,7 @@ func TestPravaOdbijenaOstajeOdbijena(t *testing.T) {
 	if stupacRacuna(t, c, u.ID, "is_global_admin") != "0" {
 		t.Fatal("odbijena promjena je na površini")
 	}
-	_, odluke, err := PromjenePrava(ctxRaz, c.db, c.rec, 10)
+	_, odluke, err := PromjenePrava(ctxRaz, c.db, c.rec, nil, 10)
 	nuzno(t, err)
 	if len(odluke) != 1 || odluke[0].Stanje != PravaOdbijeno || odluke[0].Odlucio != tkoOdlucuje {
 		t.Fatalf("odluke: %+v", odluke)
@@ -695,7 +697,7 @@ func TestPravaGreskeBaze(t *testing.T) {
 	}
 	_, err = c.db.Exec(`DROP TABLE prava_na_potvrdi`)
 	nuzno(t, err)
-	if _, _, err := PromjenePrava(ctxRaz, c.db, c.rec, 10); err == nil {
+	if _, _, err := PromjenePrava(ctxRaz, c.db, c.rec, nil, 10); err == nil {
 		t.Error("popis bez tablice nije javio grešku")
 	}
 	if err := ApplyVersions(ctxRaz, c.db, c.rec, []ledger.Version{v}); err == nil {

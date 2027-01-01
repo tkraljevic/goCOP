@@ -24,10 +24,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 var (
@@ -36,7 +39,91 @@ var (
 	bezPrijenosa = map[string]bool{}            // entiteti kojima se polja ne prenose
 	umirovljena  = map[string]map[string]bool{} // entitet → polja koja je program namjerno ukinuo
 	poznatiEnt   = map[string]bool{}            // entiteti koje program zna; prazno znači sve
+	vremena      = map[string]VrijemeZapisa{}   // entiteti koji u sadržaju nose svoje vrijeme
+	prethodne    = map[string]Prethodna{}       // entitet → izbor prethodne verzije; bez upisa zadnja
+	nestali      = map[string]Nestao{}          // entitet → pravilo za nestao ispravak; bez upisa uvjet nestao
 )
+
+// VrijemeZapisa čita vrijeme koje verzija nosi u sadržaju; nulto kad ga nema
+type VrijemeZapisa func(Version) time.Time
+
+// PostaviVrijemeZapisa zadaje entitet kojem o vremenu u sadržaju ovisi
+// redoslijed, a isti sadržaj može nositi i verzija drugog računala, s drugom
+// oznakom. Verzija u kojoj je to vrijeme daleko ispred vremena u oznaci ne ulazi
+// u knjigu (Neispravnost).
+func PostaviVrijemeZapisa(entity string, vrijeme VrijemeZapisa) {
+	shemeMu.Lock()
+	defer shemeMu.Unlock()
+	vremena[entity] = vrijeme
+}
+
+// vrijemeZapisa je vrijeme iz sadržaja verzije; nulto kad ga entitet ne nosi
+func vrijemeZapisa(v Version) time.Time {
+	shemeMu.RLock()
+	vrijeme := vremena[v.Entity]
+	shemeMu.RUnlock()
+	if vrijeme == nil {
+		return time.Time{}
+	}
+	return vrijeme(v)
+}
+
+// entitetiSVremenom su entiteti iz PostaviVrijemeZapisa, kao JSON za upit
+func entitetiSVremenom() string {
+	shemeMu.RLock()
+	defer shemeMu.RUnlock()
+	b, _ := json.Marshal(slices.Sorted(maps.Keys(vremena))) // imena su obični nizovi, Marshal ne pada
+	return string(b)
+}
+
+// Prethodna bira iz verzija zapisa, od najnovije prema najstarijoj, onu iza
+// koje se upisuje nova. Verzija bez oznake znači da izbora nema.
+type Prethodna func([]Version) Version
+
+// PostaviPrethodnu zadaje izbor prethodne verzije za entitet kojem o zapisu
+// ne odlučuje uvijek zadnja verzija. Na nju nova verzija pokazuje, iz nje se
+// prenose nepoznata polja i njezina se shema gleda.
+func PostaviPrethodnu(entity string, izbor Prethodna) {
+	shemeMu.Lock()
+	defer shemeMu.Unlock()
+	prethodne[entity] = izbor
+}
+
+func izborPrethodne(entity string) Prethodna {
+	shemeMu.RLock()
+	defer shemeMu.RUnlock()
+	return prethodne[entity]
+}
+
+// Nestao javlja je li ispravak nestao, tj. pokazuje li zapis i dalje onu
+// izmjenu koju je ispravak u času pisanja zamijenio. Povijest su verzije
+// zapisa od najnovije prema najstarijoj.
+type Nestao func(ispravak Version, povijest []Version) bool
+
+// PostaviNestao zadaje pravilo za nestao ispravak entitetu kojem o zapisu ne
+// odlučuje uvijek zadnja verzija. Vrijedi za popis nestalih, oznaku
+// pregledanog i brisanje jedne verzije. Sažimanje i brisanje kanala i dalje
+// gledaju samo zadnju verziju, pa je pravilo za entitete koji se ne sažimaju
+// i ne idu u kanal koji se briše.
+func PostaviNestao(entity string, pravilo Nestao) {
+	shemeMu.Lock()
+	defer shemeMu.Unlock()
+	nestali[entity] = pravilo
+}
+
+func praviloNestalih(entity string) Nestao {
+	shemeMu.RLock()
+	defer shemeMu.RUnlock()
+	return nestali[entity]
+}
+
+// entitetiSPravilomNestalih su entiteti iz PostaviNestao, kao JSON za upit
+func entitetiSPravilomNestalih() string {
+	shemeMu.RLock()
+	defer shemeMu.RUnlock()
+	b, _ := json.Marshal(slices.Sorted(maps.Keys(nestali))) // imena su obični nizovi, Marshal ne pada
+	return string(b)
+}
 
 // PostaviShemu zadaje shemu entiteta. Podiže se samo kad stariji program
 // zapis ne smije uređivati; za novo polje ne treba.
@@ -146,6 +233,9 @@ var ErrNovijaShema = &NovijaShemaError{}
 
 // spojiNepoznata vraća tijelo nove verzije dopunjeno poljima prethodne
 // verzije koja program ne poznaje. Kad nema što dopuniti, vraća tijelo kako je.
+// Ime koje se od poznatog razlikuje samo veličinom slova nije nepoznato:
+// JSON se čita bez obzira na nju, pa bi se uz novu vrijednost prenijela i
+// stara vrijednost istog polja.
 func spojiNepoznata(entity string, prethodna, tijelo []byte, payload any) []byte {
 	if len(prethodna) == 0 {
 		return tijelo
@@ -166,9 +256,10 @@ func spojiNepoznata(entity string, prethodna, tijelo []byte, payload any) []byte
 	if json.Unmarshal(prethodna, &stara) != nil || json.Unmarshal(tijelo, &nova) != nil || nova == nil {
 		return tijelo
 	}
+	nase := maps.Clone(nova) // bez prenesenih: dva prenesena smiju se razlikovati samo veličinom slova
 	dopunjeno := false
 	for k, v := range stara {
-		if _, ima := nova[k]; ima || poznata[k] || ukinuta[k] {
+		if imaIme(nase, k) || imaIme(poznata, k) || imaIme(ukinuta, k) {
 			continue
 		}
 		nova[k] = v
@@ -182,6 +273,20 @@ func spojiNepoznata(entity string, prethodna, tijelo []byte, payload any) []byte
 		return tijelo
 	}
 	return b
+}
+
+// imaIme javlja ima li mapa polje tog imena, bez obzira na veličinu slova,
+// kako ga traži i encoding/json
+func imaIme[V any](polja map[string]V, ime string) bool {
+	if _, ima := polja[ime]; ima {
+		return true
+	}
+	for p := range polja {
+		if strings.EqualFold(p, ime) {
+			return true
+		}
+	}
+	return false
 }
 
 var poljaPoTipu sync.Map // reflect.Type → map[string]bool
@@ -349,13 +454,14 @@ func (r *Recorder) Novosti() []Novost {
 // schema_version > 1 stoji doslovno: SQLite djelomični indeks
 // idx_versions_shema uzima samo kad uvjet upita doslovno slijedi iz uvjeta
 // indeksa. Kandidate poznatog entiteta daje taj indeks, a zadnju verziju
-// svakoga idx_versions_entity.
-const (
-	zapisaNepoznatog  = `SELECT COUNT(DISTINCT entity_id) FROM record_versions WHERE entity = ?`
+// svakoga idx_versions_entity. Verzije s nečitljivim vremenom ne broje se
+// (UvjetVremena).
+var (
+	zapisaNepoznatog  = `SELECT COUNT(DISTINCT entity_id) FROM record_versions WHERE entity = ? AND NOT ` + izvanGodina
 	zapisaNovijeSheme = `SELECT COUNT(*) FROM (SELECT DISTINCT entity_id FROM record_versions
 		WHERE entity = ?1 AND schema_version > 1 AND schema_version > ?2) k
 		WHERE (SELECT g.schema_version > ?2 AND g.archived = 0 FROM record_versions g
-			WHERE g.entity = ?1 AND g.entity_id = k.entity_id ORDER BY g.version_id DESC LIMIT 1)`
+			WHERE g.entity = ?1 AND g.entity_id = k.entity_id AND ` + UvjetVremena("g.created_at") + ` ORDER BY g.version_id DESC LIMIT 1)`
 )
 
 // CekaNadogradnju broji zapise u knjizi koje ovaj program ne razumije do
@@ -397,7 +503,7 @@ type redNovosti struct {
 // citajNovijeSheme čita iz knjige skupine zapisa čija je shema novija od 1.
 func citajNovijeSheme(ctx context.Context, db *sql.DB) ([]redNovosti, error) {
 	rows, err := db.QueryContext(ctx, `SELECT entity, schema_version, COUNT(*) FROM record_versions
-		WHERE schema_version > 1 GROUP BY entity, schema_version`)
+		WHERE schema_version > 1 AND NOT `+izvanGodina+` GROUP BY entity, schema_version`)
 	if err != nil {
 		return nil, err
 	}

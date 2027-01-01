@@ -119,6 +119,10 @@ type RazmjenaStanje struct {
 	// je zauzeta ili je rok istekao), pa se takav ishod ne pamti kao stanje
 	// oznake u gornjoj traci
 	Neprocitano bool
+	// NevidljivihIspravaka je koliko ispravaka čeka pregled u Održavanju
+	// baze; puni se samo za karticu Sustav, koju vide glavni rukovoditelj, voditelj
+	// Glavnog centra i zamjenici
+	NevidljivihIspravaka int
 }
 
 // DiskRazmjene je disk čvora na kojem ostaje malo mjesta

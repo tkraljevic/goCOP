@@ -429,6 +429,30 @@ func InitSchema(database *sql.DB) error {
 			dan TEXT NOT NULL,
 			kad DATETIME NOT NULL
 		) WITHOUT ROWID;`,
+		// Zapisi kojima se vrijeme nije dalo pročitati, a popravljeni su ili
+		// maknuti (repository/popravak_vremena.go): računi, dužnosti i ono što
+		// je upisao čovjek. Vidi ih samo globalni administrator na Održavanju
+		// baze dok ne potvrdi da je pregledao. Lokalno: ne ide u knjigu ni u
+		// razmjenu.
+		`CREATE TABLE IF NOT EXISTS popravljena_vremena (
+			tablica TEXT NOT NULL,
+			zapis TEXT NOT NULL,
+			letva TEXT NOT NULL,
+			vrijednost TEXT NOT NULL,
+			tko TEXT NOT NULL,
+			vrijeme TEXT NOT NULL,
+			kad DATETIME NOT NULL,
+			pregledano DATETIME,
+			PRIMARY KEY (tablica, zapis)
+		) WITHOUT ROWID;`,
+		// Dužnosti kojima je popravak upisao istek jer se onaj iz verzije
+		// (verzija) nije dao pročitati: ostaju istekle dok ne stigne novija
+		// verzija ili potpisana odluka (repository/apply_necitljivo_vrijeme.go).
+		// Lokalno: ne ide u knjigu ni u razmjenu.
+		`CREATE TABLE IF NOT EXISTS istek_popravkom (
+			duznost TEXT PRIMARY KEY,
+			verzija TEXT NOT NULL
+		) WITHOUT ROWID;`,
 		// Prijave grešaka i prijedlozi s ikone kukca; stanje je nova verzija
 		// istog zapisa. Korisnik nije strani ključ: prijava ostaje i kad račun
 		// ode, a na drugo računalo smije stići prije računa.
@@ -1217,9 +1241,24 @@ func InitSchema(database *sql.DB) error {
 		// (repository/apply_potvrda_stanje.go): na ovom računalu vrijede i
 		// dok ih računalo s ključem mreže ne potvrdi. Verzija s imenom ovog
 		// računala koja je stigla razmjenom ovdje nije, pa ne vrijedi kao
-		// vlastita. Lokalno: ne ide u knjigu ni u razmjenu.
+		// vlastita. kljucem = 1: računalo je tada držalo ključ mreže i
+		// potpisalo što treba, pa verzija vrijedi samo koliko i drugdje.
+		// Lokalno: ne ide u knjigu ni u razmjenu.
 		`CREATE TABLE IF NOT EXISTS prava_vlastite (
-			version_id TEXT PRIMARY KEY
+			version_id TEXT PRIMARY KEY,
+			kljucem INTEGER NOT NULL DEFAULT 0
+		);`,
+		// Računi kojima je prvo pokretanje novog programa vratilo izmjenu koju
+		// je prije pregazila prijava s drugog računala
+		// (repository/vracene_izmjene.go), za Održavanje baze: ime i što se
+		// vratilo, bez lozinke i sažetka. Lokalno: ne ide u knjigu ni u
+		// razmjenu.
+		`CREATE TABLE IF NOT EXISTS vracene_izmjene_racuna (
+			racun TEXT PRIMARY KEY,
+			ime TEXT NOT NULL,
+			vraceno TEXT NOT NULL,
+			pregledati INTEGER NOT NULL DEFAULT 0,
+			kad DATETIME NOT NULL
 		);`,
 
 		// Zapamćen ishod provjere stare zajedničke početne lozinke
@@ -2158,6 +2197,9 @@ func migrateSchema(database *sql.DB) error {
 		// Kad je ovo računalo zadnji put spremilo šifriranu kopiju ključa
 		// mreže (G9b, peers/kljuc_kopija.go); NULL: nikad. Lokalno.
 		{"network", "kopija_kljuca", "DATETIME"},
+		// Verzija računa ili dužnosti o kojoj je odlučilo ovo računalo
+		// dok je držalo ključ mreže (repository/apply_potvrda_stanje.go)
+		{"prava_vlastite", "kljucem", "INTEGER NOT NULL DEFAULT 0"},
 		// Put zadnje razmjene s računalom (F1b, peers/put_razmjene.go): put
 		// (razmjena.Put), je li adresa druge strane privatna (za naziv LAN
 		// sync ili SERVER sync), RTT, otkad razmjena ide tim putem i zašto ne
@@ -2326,6 +2368,13 @@ func migrateSchema(database *sql.DB) error {
 		// (stotine tisuća) da bi uzeo najnovije; s njim za svaki entitet čita
 		// samo vrh i staje kad ima dovoljno
 		`CREATE INDEX IF NOT EXISTS idx_versions_entitet_verzija ON record_versions(entity, version_id)`,
+		// verzije letve po šifri, pod kojom god oznakom: primjena svake letve
+		// pita ima li noviju, a bez kazala čita sve novije verzije svih letava
+		`CREATE INDEX IF NOT EXISTS idx_versions_sifra_letve ON record_versions(` + SifraVerzijeLetve + `, version_id) WHERE entity = 'stations'`,
+		// obrisani upisi, listovi i dežurstva po dnevniku: primjena svakog
+		// ovjerenog dnevnika ih usklađuje s ovjerom, a bez kazala čita sva
+		// brisanja te vrste
+		`CREATE INDEX IF NOT EXISTS idx_versions_brisanja_dnevnika ON record_versions(entity, ` + DnevnikVerzije + `, entity_id) WHERE archived = 1`,
 		`CREATE INDEX IF NOT EXISTS idx_readings_channel ON readings(channel)`,
 		// je li vodostaj preuzetog očitanja promijenio čovjek (trag ispravka
 		// po očitanju), pita se za svako očitanje koje ulazi u račun ispravka

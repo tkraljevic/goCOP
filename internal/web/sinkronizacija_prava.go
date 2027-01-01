@@ -57,7 +57,13 @@ type PravaPrikaz struct {
 	Nudi         bool   // gumbi Potvrdi i Odbij: globalni administrator svojim očima
 	TraziLozinku bool   // izvana odluka traži lozinku računa
 	Zabrana      string // zašto gumba nema
-	Greska       string
+	// PrijelazCeka su računi zbog kojih ovo računalo još nije potpisalo
+	// prava za cijelu mrežu (repository.PrijelazCeka)
+	PrijelazCeka []string
+	// BezRacuna su dužnosti koje na ovom računalu ne vrijede jer njihova
+	// računa ovdje nema (repository.DuznostiBezRacuna)
+	BezRacuna []string
+	Greska    string
 }
 
 // Kljucem, Drugdje i Ovdje kažu predlošku gdje se odlučuje
@@ -101,11 +107,13 @@ func (h *SyncHandler) dodajPrava(r *http.Request, data *SyncPageData) {
 	// bez ključa mreže stranica kaže gdje se odlučuje (Nacin), bez gumba
 	p.Nacin = nacin
 	p.Nudi = p.Zabrana == "" && err == nil && nacin != repository.OdlukaDrugdje
-	ceka, odluke, e := repository.PromjenePrava(r.Context(), h.prava.baza(), h.prava.rec, odlukaPravaNaStranici)
-	if err = errors.Join(err, e); err != nil {
+	ceka, odluke, e := repository.PromjenePrava(r.Context(), h.prava.baza(), h.prava.rec, h.prava.potpis, odlukaPravaNaStranici)
+	prijelaz, ep := repository.PrijelazCeka(r.Context(), h.prava.baza(), h.prava.potpis)
+	bezRacuna, eb := repository.DuznostiBezRacuna(r.Context(), h.prava.baza(), h.prava.potpis)
+	if err = errors.Join(err, e, ep, eb); err != nil {
 		p.Greska = "Promjene prava nisu pročitane: " + err.Error()
 	}
-	p.Ceka, p.Odluke = ceka, odluke
+	p.Ceka, p.Odluke, p.PrijelazCeka, p.BezRacuna = ceka, odluke, prijelaz, bezRacuna
 	data.Prava = p
 }
 
@@ -120,12 +128,37 @@ var odlukePrava = map[string]struct {
 		repository.OdlukaOvdje:   "Promjena je potvrđena i vrijedi na ovom računalu.",
 		repository.OdlukaKljucem: "Promjena je potvrđena ključem mreže. Vrijedi ovdje, a na ostalim računalima čim im stigne razmjenom.",
 	}},
+	// zakašnjelo oduzimanje provodi se novom izmjenom, samo uz ključ mreže
+	"provedi": {func(p *potvrdePrava, r *http.Request, id, tko string) error {
+		if err := p.kaoNaStranici(r, id); err != nil {
+			return err
+		}
+		return repository.PotvrdiPromjenuPrava(r.Context(), p.baza(), p.rec, p.potpis, id, tko)
+	}, map[string]string{
+		repository.OdlukaKljucem: "Oduzimanje je provedeno i potpisano ključem mreže. Vrijedi ovdje, a na ostalim računalima čim im stigne razmjenom.",
+	}},
 	"odbij": {func(p *potvrdePrava, r *http.Request, id, tko string) error {
 		return repository.OdbijPromjenuPrava(r.Context(), p.baza(), p.rec, p.potpis, id, tko)
 	}, map[string]string{
 		repository.OdlukaOvdje:   "Promjena je odbijena. Ostaje zapisana, ali na ovom računalu ne vrijedi.",
 		repository.OdlukaKljucem: "Promjena je odbijena ključem mreže. Ostaje zapisana, ali ne vrijedi ni ovdje ni na ostalim računalima.",
 	}},
+}
+
+// errStigloJos: popis oduzimanja više nije onaj koji je stranica pokazala
+var errStigloJos = errors.New("popis oduzimanja za taj račun u međuvremenu se promijenio. Pregledaj ga pa pokušaj ponovno.")
+
+// kaoNaStranici javlja grešku kad bi se uz promjenu id sad provelo nešto drugo
+// od onoga što je stranica pokazala, npr. jer je razmjenom stiglo još jedno
+// oduzimanje istog računa
+func (p *potvrdePrava) kaoNaStranici(r *http.Request, id string) error {
+	ceka, _, err := repository.PromjenePrava(r.Context(), p.baza(), p.rec, p.potpis, 0)
+	for _, c := range ceka {
+		if err == nil && c.VersionID == id && c.Provodi != r.FormValue("provodi") {
+			err = errStigloJos
+		}
+	}
+	return err
 }
 
 // handleOdlukaPrava potvrđuje ili odbija jednu promjenu prava
@@ -153,11 +186,20 @@ func (h *SyncHandler) handleOdlukaPrava(w http.ResponseWriter, r *http.Request) 
 		err = o.radnja(h.prava, r, id, tko)
 	}
 	if err != nil {
-		redirectWith(w, r, "/sinkronizacija#prava", "error", "Odluka nije zapisana: "+err.Error())
+		redirectWith(w, r, "/sinkronizacija#prava", "error", odlukaNijeZapisana(err))
 		return
 	}
 	log.Printf("razmjena: promjenu prava %s (%s) odlučio %q, s adrese %s", id, r.FormValue("odluka"), tko, klijentIz(r).String())
 	redirectWith(w, r, "/sinkronizacija#prava", "success", o.gotovo[nacin])
+}
+
+// odlukaNijeZapisana je poruka o odluci koja nije prošla. Greška o satu već
+// počinje onim što se nije dogodilo, pa ide bez uvoda.
+func odlukaNijeZapisana(err error) string {
+	if errors.Is(err, repository.ErrSatOdluke) {
+		return velikoSlovo(repository.ErrSatOdluke.Error())
+	}
+	return "Odluka nije zapisana: " + err.Error()
 }
 
 // lozinkaIzvana: izvana se o promjeni prava odlučuje uz lozinku računa,

@@ -227,8 +227,9 @@
       spremljena posprema samo administrator. Uložena očitanja program briše tek kad neposredno prije
       brisanja ponovno nađe svaku vrijednost u arhivi: isti niz, isto vrijeme i istu vrijednost. Ako i
       jedna nedostaje, ne briše se ništa.</p>
-    <p><strong>Sažimanje povijesti izmjena.</strong> Sažimanje briše samo starije verzije. Zadnja verzija
-      svakog zapisa, ovjere akata i listovi vodočuvara s dva potpisa ostaju.</p>
+    <p><strong>Sažimanje povijesti izmjena.</strong> Sažimanje briše samo starije verzije. Ostaju zadnja
+      verzija svakog zapisa, cijela povijest računa i dužnosti, ovjere akata i listovi vodočuvara s
+      dva potpisa.</p>
 
     <h3 id="prijava-greske-pomoc">Prijavi grešku, dodaj svoj prijedlog ili postavi pitanje</h3>
     <p>Kad u programu naiđeš na grešku, imaš prijedlog ili nešto ne razumiješ, javi to
@@ -726,10 +727,12 @@
       jer se prognoza kiše za njega iz dana u dan jako mijenja.</p>
 
     <h3 id="dashboard-razmjena">Razmjena s računalima</h3>
-    <p>Globalni administrator i glavni rukovoditelj na kartici <em>Sustav</em> na Naslovnoj vide koliko je računala
-      usklađeno i kad je izdana prognoza. Kartica upozorava kad je izdanje starije od tri sata i
-      pokazuje koliko podataka program ima. Pojedinosti razmjene su pod <a href="#sync">Stanje
-      razmjene</a>.</p>
+    <p>Glavni rukovoditelj, voditelj Glavnog centra i zamjenici na kartici <em>Sustav</em> na Naslovnoj
+      vide koliko je računala usklađeno i kad je izdana prognoza. Kartica upozorava kad je izdanje
+      starije od tri sata i pokazuje koliko podataka program ima. Pojedinosti razmjene su pod
+      <a href="#sync">Stanje razmjene</a>.</p>
+    <p>Kad na kartici piše koliko je ispravaka koji se ne vide, pritisni taj redak i pregledaj ih u
+      <a href="#admin-baza">Održavanju baze</a>.</p>
 
     <h4 id="naslovna-razmjena-novije">Zapisi novijeg goCOP-a</h4>
     <p>Kad drugo računalo radi na novijem izdanju, noviji goCOP može poslati zapise koje
@@ -750,9 +753,9 @@
     <p><strong>E-pošta.</strong> Isto upozorenje stiže i e-poštom, jednom na dan dok mjesta bude
       malo. Primaju ga osobe koje su na tom računalu spremile lozinku sandučića (Profil › Lozinka
       e-pošte), svaka sa svoje adrese na svoju.</p>
-    <p>Na zaslonu upozorenje stoji na vrhu kartice <em>Sustav</em> na Naslovnoj globalnog
-      administratora, istim riječima kao u e-pošti. Koliko je mjesta ostalo, administrator vidi i u
-      Administraciji, na Potrošnji resursa pod <em>Prostor na disku</em>.</p>
+    <p>Na zaslonu upozorenje stoji na vrhu kartice <em>Sustav</em> na Naslovnoj, istim riječima kao
+      u e-pošti. Koliko je mjesta ostalo, administrator vidi i u Administraciji, na Potrošnji resursa
+      pod <em>Prostor na disku</em>.</p>
     <p><strong>Premještanje na veći disk.</strong> Arhivu, izvorne datoteke i pakete administrator
       premješta na veći disk ovim redom:</p>
     <ol>
@@ -1410,7 +1413,7 @@
       iz niza i oznakom „preračunato”, ne ide u datoteku. Ni znak ≈ uz preračunate krajnosti niza
       s historijata ne prelazi u datoteku.</p>
     <p>Jutarnje vodostaje više letava u jednoj tablici daje gumb <strong>Jutarnji vodostaji u
-      Excelu</strong> na popisu letava. Odaberi tablicu, sektor ili branjeno područje i razdoblje.</p>
+      Excelu</strong> na popisu letava, a do njega vodi i ikona tablice na Očitanjima. Odaberi tablicu, sektor ili branjeno područje i razdoblje.</p>
     <ul>
       <li><strong>Dunav</strong> te <strong>Drava i Mura</strong>: uvijek iste uzvodne i strane letve,
         na Dravi i Muri i mađarske, i uz njih letve odabranog područja na toj rijeci.</li>
@@ -1480,6 +1483,7 @@
     <p>Čipovi iznad popisa sužavaju ga. <strong>Moje letve</strong> ostavlja letve s tvojim
       očitanjima iz zadnjih 90 dana, a <strong>Sektor</strong> i <strong>Područje</strong> otvaraju
       izbor. Povećalo otvara pretragu po nazivu, a karta otvara Kartu zumiranu na letve s popisa.
+      Ikona tablice {{icon "excel"}} otvara izvoz jutarnjih vodostaja u Excel.
       Ispod popisa je poveznica na sve letve iz registara, i one bez očitanja.</p>
     <p><strong>Mjerni uređaj u kvaru.</strong> Kad mjerenje ne izgleda pravo, uz letvu crvenim
       slovima piše <span class="ocitanja-kvar">Mjerni uređaj je vjerojatno u kvaru.</span> Više o
@@ -5611,6 +5615,8 @@
       primanje</em>.</p>
     <p>Primljeno računalo sinkronizira se sa svim članovima bez uparivanja sa svakim. Pri spajanju
       pokaže svoju potvrdu članstva.</p>
+    <p>Ako se veza pri uparivanju prekine, računalo je možda već na popisu članova, a članstvo nije
+      dobilo. Upari ga ponovno. Ako ga ne želiš u mreži, opozovi mu članstvo.</p>
     <p>Računalo izvan lokalne mreže prima se na stranici Ovo računalo i mreža, pod <em>Primanje na
       daljinu</em>:</p>
     <ol>
@@ -5869,6 +5875,10 @@
     <p>Promjena napravljena na računalu bez ključa na njemu vrijedi odmah, a na ostalima čeka. Ako
       je administrator na računalu s ključem odbije, ne vrijedi više ni ondje gdje je
       napravljena.</p>
+    <p>Računalo koje dugo nije bilo na mreži zna poslati promjenu prava tek kad je o istom računu
+      već donesena novija odluka. Ta promjena nije provedena, ali na računalu s ključem mreže
+      ostaje na popisu, s napomenom. Kad se njome nešto oduzima, gumb <em>Provedi oduzimanje</em>
+      oduzme samo to, a lozinka ostaje sadašnja. Ako promjena više nije potrebna, odbij je.</p>
     <p>Kad računalo učita kopiju ključa mreže, potpiše i svoje ranije izmjene prava koje drugdje
       čekaju.</p>
     <p><strong>Računalo bez ključa mreže.</strong> Na računalima bez ključa mreže popis se samo
@@ -5883,6 +5893,23 @@
       kreće između 3:00 i 3:25, osim subotom. Baza se sažima kad je veća od 100 MB, a barem četvrtina joj je prazna.
       Sažimanje ne kreće dok traje obrana, blizu satnog kruga i uz velike poslove. Ne kreće ni kad
       na disku nema bar dvostruko više mjesta nego što je podataka u bazi. Dok traje, upisi u tu bazu čekaju.</p>
+    <p><strong>Zapisi s neispravnim vremenom.</strong> Ako je u bazi bilo zapisa s vremenom koje se ne
+      da pročitati, program ih popravi pri pokretanju. Tada ovdje vidiš popis računa, dužnosti i
+      ručno upisanih podataka na koje se to odnosi. Dužnost kojoj se rok nije dao pročitati ne
+      vrijedi dok joj ne upišeš novi rok. Na drugim računalima može još vrijediti; tada to piše na
+      popisu. Ručno očitanje bez ispravnog vremena treba upisati ponovno. Kad potvrdiš da je
+      popis pregledan, više se ne prikazuje.</p>
+    <p><strong>Ispravci koji se ne vide.</strong> Ako sat na nekom računalu nije bio točan, ispravak
+      može biti spremljen, a u programu se i dalje vidi stari podatak. Takve ispravke ovdje vidiš na
+      popisu, uz ono što se sada vidi. Ako ispravak treba vrijediti, upiši ga ponovno, a ako ne
+      treba, pritisni <em>Označi pregledanim</em>.</p>
+    <p><strong>Obriši neispravne zapise.</strong> Ako u povijesti izmjena ima zapisa koje razmjena ne
+      prima, npr. s vremenom više od jednog dana u budućnosti, ovdje piše koliko ih je. Najprije
+      provjeri sat ovog računala. Ako je točan, pritisni <em>Obriši neispravne zapise</em>: program ih
+      trajno obriše i vrati zadnje ispravno stanje.</p>
+    <p><strong>Računi s vraćenim izmjenama.</strong> Nakon nadogradnje ovdje može biti popis računa
+      kojima je program vratio zadnju izmjenu. Gdje piše da provjeriš prava, učini to na stranici
+      <em>Djelatnici i dežurstva</em>. Osobi koja ne zna zadnju postavljenu lozinku postavi novu.</p>
     <p>Potpisani <code>.cop</code> paket ugrađuje se i izvana. Stara <code>.db</code> arhiva nema
       potpis, pa se uvozi samo s ovog računala ili iz lokalne mreže, i to tek kad je računalo u
       mreži.</p>
@@ -5899,8 +5926,8 @@
     <h4 id="admin-provjera-razmjene">Provjera razmjene i arhive</h4>
     <p>Nakon pokretanja ili povezivanja računala razmjenu i arhivu provjeri ovako. Prva
       automatska razmjena počinje oko 30 sekundi nakon pokretanja. Kartica <em>Sustav</em> na
-      Naslovnoj globalnog administratora pokazuje koliko je računala usklađeno i kad je bila
-      zadnja razmjena. Po računalima je to pod <a href="#sync">Stanje razmjene</a>.</p>
+      Naslovnoj pokazuje koliko je računala usklađeno i kad je bila zadnja razmjena. Po računalima je
+      to pod <a href="#sync">Stanje razmjene</a>.</p>
     <p>Udaljeno računalo koje se samo javlja prema tebi kroz tunel, iako ga ne možeš izravno nazvati,
       u stupcu <em>Stanje</em> stoji kao <em>na mreži</em> dok razmjena s njim uspijeva. Ispod može
       pisati koliko ga puta zaredom ovo računalo nije uspjelo nazvati, a uz zadnju razmjenu može
@@ -6309,7 +6336,8 @@
       ostaje, jer ga možda još nijedno drugo računalo nema. Primjer je list koji je vodočuvar
       napisao na laptopu bez veze, s fotografijama.</p>
     <p>Ako je takav zapis drugo računalo poslije mijenjalo, ostaje onakav kakav je napisan ovdje.
-      Ako ga je drugo računalo obrisalo, ostaje obrisan.</p>
+      Ako ga je drugo računalo obrisalo, obično ostaje obrisan. Iznimka je npr. ovjeren dnevnik koji
+      je obrisalo računalo bez te ovjere. Koliko je takvih zapisa, piše uz gumb.</p>
     <p>Obrisano se vraća razmjenom čim to područje i godinu opet počneš pratiti.</p>
     <p><strong>Starija tuđa očitanja.</strong> U postavkama može biti upisana povijest tuđih
       očitanja u mjesecima. Tada se starija tuđa očitanja ne vraćaju, osim za letve koje
@@ -6390,6 +6418,9 @@
         pragu nekog stadija daje ih već poredane.</dd>
       <dt><code>get_history</code></dt><dd>Daleka prošlost letve iz arhive vodostaja: kad je zadnji
         put bilo ovoliko, povratni vodostaji i veliki valovi.</dd>
+      <dt><code>get_archive_series</code></dt><dd>Stari vodostaji ili protoci jedne letve iz arhive,
+        po danima ili satima, s izvorom i s danima za koje podatka nema. Korisno za pitanje
+        „Koliki je bio vodostaj u lipnju 2013.?”.</dd>
       <dt><code>get_longitudinal_profile</code></dt><dd>Val uzduž rijeke: letve redom nizvodno,
         sada ili u nekom terminu prognoze. Korisno za pitanje „Gdje je sada vrh vala?”.</dd>
     </dl>
@@ -6653,8 +6684,8 @@
       dohvaćaju se prema pretplati.</p>
     <p>Nove članove može primati nositelj ključa mreže ili ovlašteni primatelj. Primati ih
       može i na daljinu: zahtjevom, potvrdom i kodom dojavljenim drugim putem.</p>
-    <p>Na Naslovnoj globalni administrator na kartici <em>Sustav</em> vidi koliko je računala
-      usklađeno i koje je računalo izdalo posljednju prognozu.</p>
+    <p>Kartica <em>Sustav</em> na Naslovnoj pokazuje koliko je računala usklađeno i koje je računalo
+      izdalo posljednju prognozu.</p>
 
     <h3>Razvojna faza i odgovornost</h3>
     <p>Program je u alfa fazi, za testiranje i daljnji razvoj, ne za operativnu upotrebu.

@@ -681,8 +681,9 @@ func TestPromijenjenoPrijeOznakeOstajeBezNje(t *testing.T) {
 func TestZaboraviUlozenaBriseSamoOznacena(t *testing.T) {
 	baza := probnaBaza(t)
 	defer baza.Close()
-	if _, err := baza.Exec(`INSERT INTO record_versions VALUES ('readings','r1'), ('readings','r1'),
-		('readings','r3'), ('stations','r1')`); err != nil {
+	if _, err := baza.Exec(`INSERT INTO record_versions (version_id, entity, entity_id, node_id, payload, created_at) VALUES
+		('1','readings','r1','a','{}','2026-09-05'), ('2','readings','r1','a','{}','2026-09-05'),
+		('3','readings','r3','a','{}','2026-09-05'), ('4','stations','r1','a','{}','2026-09-05')`); err != nil {
 		t.Fatal(err)
 	}
 	o, v, err := zaboraviUlozena(context.Background(), baza, []string{"r1", "r3"})

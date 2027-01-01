@@ -14,8 +14,11 @@ kada: kad korisnik pita kad je zadnji put bilo ovoliko vode, koliko je rijetka n
 - **Kako stoji voda uzduž cijele rijeke, gdje je val, koliko je koja
   letva iznad ili ispod uobičajene vode**: `get_longitudinal_profile`.
   To je uzdužni profil sa stranice Prognoze.
+- **Vodostaj ili protok po danima ili satima za neko staro razdoblje**:
+  `get_archive_series`.
 - Za sadašnji vodostaj jedne letve i njegov tijek uzmi `get_readings`, a
-  za prognozu `get_forecast`. Ova dva alata daju prošlost i sliku rijeke.
+  za prognozu `get_forecast`. `get_history` i `get_longitudinal_profile`
+  daju prošlost i sliku rijeke.
 
 ## Kako čitati get_history
 

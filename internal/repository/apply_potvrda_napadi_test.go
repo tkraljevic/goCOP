@@ -127,10 +127,14 @@ func TestPotvrdaKljucemOduzimanjeNePonistavaStaraPrava(t *testing.T) {
 	for _, s := range []struct {
 		naziv string
 		admin bool
-	}{{"potvrden_administrator", true}, {"bez_potvrde", false}} {
+		// prijava: stara prava nosi prijava, pa ne odlučuju i ne čekaju
+		prijava bool
+	}{{"potvrden_administrator", true, false}, {"bez_potvrde", false, false},
+		{"potvrden_administrator_prijava", true, true}, {"bez_potvrde_prijava", false, true}} {
 		t.Run(s.naziv, func(t *testing.T) {
 			m := novaMreza(t, laptopMreze, treceRacunalo)
 			k, n, c := m.kljucem, m.ostala[0], m.ostala[1]
+			uzDrugogAdministratora(t, k)
 			u := noviRacun("mmarkic")
 			u.IsGlobalAdmin = s.admin
 			nuzno(t, m.racuni(k).CreateUser(&u, nil))
@@ -142,6 +146,9 @@ func TestPotvrdaKljucemOduzimanjeNePonistavaStaraPrava(t *testing.T) {
 			naN.IsGlobalAdmin = !s.admin
 			nuzno(t, m.racuni(n).UpdateUser(naN))
 			v2 := verzijeZapisa(t, n, func(v ledger.Version) bool { return v.Entity == EntityUsers && v.NodeID == laptopMreze })[0]
+			if !s.prijava {
+				u.UpdatedAt = time.Now()
+			}
 			v3 := tudjiRacun(t, u) // stara prava, novija od oduzimanja
 			primi(t, n, []ledger.Version{v3})
 			posalji(t, n, k)
@@ -161,7 +168,7 @@ func TestPotvrdaKljucemOduzimanjeNePonistavaStaraPrava(t *testing.T) {
 			posalji(t, k, n)
 			posalji(t, k, c)
 			for _, x := range []*cvor{k, n, c} {
-				if stupacRacuna(t, x, u.ID, "is_global_admin") != novo || !slices.Contains(cekajuVerzije(t, x), v3.VersionID) {
+				if stupacRacuna(t, x, u.ID, "is_global_admin") != novo || slices.Contains(cekajuVerzije(t, x), v3.VersionID) == s.prijava {
 					t.Errorf("%s nakon potvrde: zastavica %q, čeka %v", x.ime, stupacRacuna(t, x, u.ID, "is_global_admin"), cekajuVerzije(t, x))
 				}
 			}

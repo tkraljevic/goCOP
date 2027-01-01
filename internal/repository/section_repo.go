@@ -565,7 +565,7 @@ func upitAktivnogSukobaDionica(jednaDionica bool) string {
 	return `
 		SELECT entity_id
 		FROM record_versions
-		` + where + `
+		` + where + ` AND ` + ledger.UvjetVremena("created_at") + `
 		GROUP BY entity_id
 		HAVING MIN(CASE WHEN ` + uvjetPrvogUpisaDionice + ` THEN node_id END)
 			<> MAX(CASE WHEN ` + uvjetPrvogUpisaDionice + ` THEN node_id END)
@@ -617,7 +617,7 @@ func (r *SectionRepository) SukobNoveDionice(ctx context.Context, code string) (
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT node_id, payload, created_at
 		FROM record_versions
-		WHERE entity = ? AND entity_id = ? AND `+uvjetPrvogUpisaDionice+`
+		WHERE entity = ? AND entity_id = ? AND `+uvjetPrvogUpisaDionice+` AND `+ledger.UvjetVremena("created_at")+`
 		  AND entity_id IN (`+upitAktivnogSukobaDionica(true)+`)
 		ORDER BY version_id ASC
 	`, EntitySections, code, EntitySections, code)

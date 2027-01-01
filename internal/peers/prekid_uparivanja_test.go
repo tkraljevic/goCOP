@@ -153,11 +153,11 @@ func TestPrekidCekanjaOdmahDopustaNovoCekanje(t *testing.T) {
 	ishodB := make(chan PairOutcome, 1)
 	greskaB := make(chan error, 1)
 	go func() {
-		out, err := b.ConfirmPair(rok, true, false)
+		out, err := b.ConfirmPair(rok, b.PairStatus().SAS, true, false)
 		greskaB <- err
 		ishodB <- out
 	}()
-	outA, err := a.ConfirmPair(rok, true, false)
+	outA, err := a.ConfirmPair(rok, a.PairStatus().SAS, true, false)
 	if err != nil || !outA.Paired {
 		t.Fatalf("potvrda na slušalici: out=%+v err=%v", outA, err)
 	}
@@ -216,7 +216,7 @@ func TestPrekidCekanjaNeOstavljaUparivanjeUpola(t *testing.T) {
 
 	ishodB := make(chan PairOutcome, 1)
 	go func() {
-		out, err := b.ConfirmPair(rok, true, false)
+		out, err := b.ConfirmPair(rok, b.PairStatus().SAS, true, false)
 		if err != nil {
 			out = PairOutcome{Ishod: IshodGreska, Greska: err}
 		}

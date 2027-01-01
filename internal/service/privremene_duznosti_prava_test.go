@@ -55,7 +55,7 @@ func TestPreracunIstekaNeStavljaUpravuBezPotvrde(t *testing.T) {
 	if g, err := o.users.GetDuty(obicna.ID); err != nil || g == nil || g.ExpiresAt != nil && !g.ExpiresAt.After(proslo) {
 		t.Errorf("privremena dužnost razine 3 nije stigla ili joj istek nije preračunat: %+v %v", g, err)
 	}
-	ceka, _, err := repository.PromjenePrava(ctx, o.baza, rec, 1)
+	ceka, _, err := repository.PromjenePrava(ctx, o.baza, rec, nil, 1)
 	if err != nil || len(ceka) != 1 || ceka[0].Zapis != uprava.ID.String() {
 		t.Errorf("čeka %+v %v", ceka, err)
 	}

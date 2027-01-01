@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -72,13 +73,13 @@ func (r *ReadingRepository) ObrisanaPodrijetla(ctx context.Context, podrijetlo s
 // (zadnja verzija je spomenik), a neka njegova verzija imala je vodostaj
 // uređaja. Redoslijed čitanja je zadan: prvo očitanja letve, a verzije samo
 // za njih.
-const upitUklonjenih = `WITH bez(id) AS (
+var upitUklonjenih = `WITH bez(id) AS (
 		SELECT id FROM readings WHERE station_id = ?1 AND level_cm IS NULL
 		UNION
 		SELECT entity_id FROM record_versions INDEXED BY idx_versions_arhivirane
 		WHERE entity = ?2 AND archived = 1 AND json_extract(payload, '$.station_id') = ?1)
 	SELECT z.payload FROM bez CROSS JOIN record_versions z ON z.entity = ?2 AND z.entity_id = bez.id
-	WHERE z.version_id = (SELECT MAX(n.version_id) FROM record_versions n WHERE n.entity = ?2 AND n.entity_id = bez.id)
+	WHERE z.version_id = (SELECT MAX(n.version_id) FROM record_versions n WHERE n.entity = ?2 AND n.entity_id = bez.id AND ` + ledger.UvjetVremena("n.created_at") + `)
 		AND (z.archived = 1 OR json_extract(z.payload, '$.level_cm') IS NULL)
 		AND EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = ?2 AND v.entity_id = bez.id
 			AND json_extract(v.payload, '$.level_cm') IS NOT NULL AND json_extract(v.payload, '$.source') <> ?3)`

@@ -479,6 +479,38 @@ func TestZaboraviJavnaArhivaNestala(t *testing.T) {
 	}
 }
 
+// Očitanje s ispravkom koji se ne vidi ostaje dok ga administrator ne
+// pregleda, i na površini i u knjizi; drugo iz istog sata ode
+func TestZaboraviJavnaOstavljaNepregledanIspravak(t *testing.T) {
+	repo, _ := bazaSJavnim(t)
+	ctx := context.Background()
+	ceka, ode := javnoUBazi(satJavni(1, 6), 120, ""), javnoUBazi(satJavni(1, 6).Add(10*time.Minute), 121, "")
+	if _, err := repo.ImportBatch(ctx, []models.Reading{ceka, ode}); err != nil {
+		t.Fatal(err)
+	}
+	vidi, err := repo.rec.Latest(ctx, EntityReadings, ceka.ID.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ispravak := oznakaU(time.Now().Add(-time.Hour), 41)
+	if _, err := repo.db.Exec(`INSERT INTO record_versions (version_id, entity, entity_id, node_id, supersedes, payload, created_at, channel)
+		VALUES (?, ?, ?, 'laptop-a', ?, '{}', ?, ?)`, ispravak, EntityReadings, ceka.ID.String(), vidi.VersionID, time.Now().UTC(), vidi.Channel); err != nil {
+		t.Fatal(err)
+	}
+	if iz, err := repo.ZaboraviJavna(ctx, satJavni(4, 0)); err != nil || iz.Obrisano != 1 || iz.Ispravak != 1 {
+		t.Fatalf("prije pregleda: %+v, %v; očekivano obrisano 1, s ispravkom 1", iz, err)
+	}
+	if v, err := repo.rec.History(ctx, EntityReadings, ceka.ID.String()); err != nil || len(v) != 2 {
+		t.Errorf("u knjizi %d verzija (%v), očekivano 2", len(v), err)
+	}
+	if err := repo.rec.OznaciPregledanim(ctx, ispravak, "Ana Anić"); err != nil {
+		t.Fatal(err)
+	}
+	if iz, err := repo.ZaboraviJavna(ctx, satJavni(4, 0)); err != nil || iz.Obrisano != 1 || iz.Ispravak != 0 {
+		t.Errorf("nakon pregleda: %+v, %v; očekivano obrisano 1", iz, err)
+	}
+}
+
 // Očitanje kojem je čovjek promijenio vodostaj ostaje, i bez bilješke i kad
 // arhiva drži isti broj: bez njega i njegovih verzija stari se vodostaj više
 // ne bi mogao vratiti. Kad se vrati, očitanje je opet samo preuzeto i briše

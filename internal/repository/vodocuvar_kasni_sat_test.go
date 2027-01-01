@@ -118,6 +118,8 @@ func TestListPreuzimaTekstSKasnogSata(t *testing.T) {
 // Isti skup verzija dnevnog lista s dva računala čiji se satovi razlikuju
 // mora dati isti ishod bez obzira kojim redom verzije stignu: vrijedi tekst
 // koji je po lancu supersedes zamijenio raniji, uz prijavu s drugog čvora.
+// Knjiga laptopu kojem sat kasni oznaku stavlja iza verzije koju zamjenjuje,
+// pa samo vrijeme upisa teksta ostaje ranije.
 func TestListKasniSatObaRedoslijedaRazmjene(t *testing.T) {
 	dan := time.Date(2026, time.April, 12, 0, 0, 0, 0, models.Zagreb)
 	vodID := uuid.NewString()
@@ -138,6 +140,7 @@ func TestListKasniSatObaRedoslijedaRazmjene(t *testing.T) {
 
 	v1 := verzijaListaZaTest(t, id, tUred, "ured", "", false, osnova)
 	v2 := verzijaListaZaTest(t, id, tLaptop, "laptop", v1.VersionID, false, sLaptopa)
+	v2.VersionID = uuidV7U(t, tUred.Add(2*time.Millisecond))
 
 	sPrijavomUred := osnova
 	sPrijavomUred.Prijave, sPrijavomUred.UpdatedAt = []models.PrijavaNaListu{prijava}, tPrijava
@@ -146,6 +149,7 @@ func TestListKasniSatObaRedoslijedaRazmjene(t *testing.T) {
 	sPrijavomLaptop := sLaptopa
 	sPrijavomLaptop.Prijave, sPrijavomLaptop.UpdatedAt = []models.PrijavaNaListu{prijava}, tLaptopPrijava
 	v3Laptop := verzijaListaZaTest(t, id, tLaptopPrijava, "laptop", v1.VersionID, false, sPrijavomLaptop)
+	v3Laptop.VersionID = uuidV7U(t, tUred.Add(4*time.Millisecond))
 
 	primijeni := func(t *testing.T, verzije []ledger.Version) *models.VodocuvarskiList {
 		t.Helper()
@@ -206,8 +210,9 @@ func TestGrafZamjenaTekstaLista(t *testing.T) {
 
 	// Ciklus A→B→A bez izlaza: odlučuje novije vrijeme (tA)
 	ciklus := []verzijaLista{
-		nacrt("v1", "v2", "tekst A", &tA),
+		nacrt("v1", "", "tekst A", &tA),
 		nacrt("v2", "v1", "tekst B", &tB),
+		nacrt("v3", "v2", "tekst A", &tA),
 	}
 	if l := spojiVerzijeLista(ciklus); l == nil || l.Opis != "tekst A" {
 		t.Errorf("ciklus bez izlaza: %+v", l)
@@ -215,12 +220,20 @@ func TestGrafZamjenaTekstaLista(t *testing.T) {
 
 	// Ciklus A→B→A s izlazom B→C (sat kasni na tC): pobjeđuje C
 	sIzlazom := []verzijaLista{
-		nacrt("v1", "v2", "tekst A", &tA),
+		nacrt("v1", "", "tekst A", &tA),
 		nacrt("v2", "v1", "tekst B", &tB),
-		nacrt("v3", "v2", "tekst C", &tC),
+		nacrt("v3", "v2", "tekst A", &tA),
+		nacrt("v4", "v2", "tekst C", &tC),
 	}
 	if l := spojiVerzijeLista(sIzlazom); l == nil || l.Opis != "tekst C" {
 		t.Errorf("ciklus s izlazom: %+v", l)
+	}
+
+	// Ispravak oznake ispod verzije koju zamjenjuje (nestao ispravak) ne
+	// prekriva njezin tekst: nudi ga popis nestalih ispravaka
+	nestao := []verzijaLista{nacrt("v1", "v2", "tekst B", &tB), nacrt("v2", "", "tekst A", &tA)}
+	if l := spojiVerzijeLista(nestao); l == nil || l.Opis != "tekst A" {
+		t.Errorf("nestao ispravak: %+v", l)
 	}
 
 	// A(10:00)→B(09:00) i nepovezani D(09:30): A je zastario, između B i D pobjeđuje D bez obzira na poredak

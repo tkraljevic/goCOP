@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gocop/internal/arhiva"
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -144,7 +145,8 @@ var upitObrisanih = `SELECT DISTINCT v.entity_id, s.code, json_extract(v.payload
 	FROM record_versions v INDEXED BY idx_versions_arhivirane
 	JOIN record_versions p ON p.entity = 'readings' AND p.entity_id = v.entity_id
 	JOIN stations s ON s.id = json_extract(p.payload, '$.station_id')
-	WHERE v.entity = 'readings' AND v.archived = 1 AND json_extract(v.payload, '$.source') = ?
+	WHERE v.entity = 'readings' AND v.archived = 1 AND ` + ledger.UvjetVremena("v.created_at") + ` AND ` + ledger.UvjetVremena("p.created_at") + `
+	  AND json_extract(v.payload, '$.source') = ?
 		AND json_extract(v.payload, '$.origin') IN (` + mjesta(len(IzvoriUzivo)) + `)
 		AND NOT EXISTS (SELECT 1 FROM readings r WHERE r.id = v.entity_id)`
 
@@ -201,7 +203,7 @@ var upitPremjestenih = `SELECT DISTINCT r.id, s.code, r.origin, r.measured_at
 	CROSS JOIN record_versions v ON v.entity = 'readings' AND v.entity_id = r.id
 	CROSS JOIN stations s ON s.id = json_extract(v.payload, '$.station_id')
 	WHERE r.source = ? AND r.origin IN (` + mjesta(len(IzvoriUzivo)) + `) AND r.updated_at <> r.created_at
-		AND json_extract(v.payload, '$.station_id') <> r.station_id`
+		AND json_extract(v.payload, '$.station_id') <> r.station_id AND ` + ledger.UvjetVremena("v.created_at")
 
 // dodajPremjestena doda preuzeta očitanja premještena na drugu letvu, pod
 // starom letvom iz knjige verzija, da izađu iz arhive stare letve.

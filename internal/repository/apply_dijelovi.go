@@ -174,21 +174,20 @@ func zabiljeziSpojeno[T any](ctx context.Context, tx *sql.Tx, rec *ledger.Record
 	return err
 }
 
-// zadnjaVerzijaDijelaTx čita zadnju verziju zapisa iz knjige u transakciji tx
+// zadnjaVerzijaDijelaTx čita zadnju verziju zapisa koja ide na površinu
+// (zadnjaIspravnaTx) iz knjige u transakciji tx
 func zadnjaVerzijaDijelaTx[T any](ctx context.Context, tx *sql.Tx, entitet, id string) (zapis T, ima, arhivirana bool, err error) {
-	var sadrzaj string
-	err = tx.QueryRowContext(ctx, `SELECT archived, payload FROM record_versions
-		WHERE entity = ? AND entity_id = ? ORDER BY version_id DESC LIMIT 1`, entitet, id).Scan(&arhivirana, &sadrzaj)
-	if errors.Is(err, sql.ErrNoRows) {
+	v, err := zadnjaIspravnaTx(ctx, tx, entitet, id)
+	if errors.Is(err, ledger.ErrNoVersion) {
 		return zapis, false, false, nil
 	}
-	if err == nil && !arhivirana {
-		err = json.Unmarshal([]byte(sadrzaj), &zapis)
+	if err == nil && !v.Archived {
+		err = json.Unmarshal(v.Payload, &zapis)
 	}
 	if err != nil {
 		return zapis, false, false, fmt.Errorf("čitanje zadnje verzije (%s): %w", entitet, err)
 	}
-	return zapis, true, arhivirana, nil
+	return zapis, true, v.Archived, nil
 }
 
 // mijenjaSlozeno javlja mijenja li uklanjanje verzije id ishod slaganja

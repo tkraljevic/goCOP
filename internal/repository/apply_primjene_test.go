@@ -26,8 +26,9 @@ func TestPrimjenaJeUJednojSkupini(t *testing.T) {
 }
 
 // Članstvo čija se ovlast primatelja ne da zapisati u UTC-u (vrijeme koje
-// preračunato u UTC pada izvan godina 0–9999) ne ide na površinu: primjena
-// vraća grešku i ne upisuje članstvo bez ovlasti.
+// preračunato u UTC pada izvan godina 0–9999) ne ide na površinu: takva se
+// verzija preskoči, a sama primjena članstva vraća grešku i ne upisuje ga bez
+// ovlasti.
 func TestClanstvoSOvlascuKojaSeNeDaZapisati(t *testing.T) {
 	c := noviCvor(t, "b")
 	sadrzaj := []byte(`{"network": "probna-mreza", "deviceId": "cvor-probni", "deviceKey": "a2xqdWM=",
@@ -36,7 +37,13 @@ func TestClanstvoSOvlascuKojaSeNeDaZapisati(t *testing.T) {
 		"primatelj": {"network": "probna-mreza", "deviceId": "cvor-ovlasteni", "deviceKey": "a2xqdWM=",
 			"issuedBy": "cvor-osnivac", "issuedAt": "9999-12-31T23:30:00-01:00", "expiresAt": "9999-12-31T23:30:00-01:00",
 			"signature": "cG90cGlz"}}`)
-	err := primijeniUTx(t, c, ledger.Version{Entity: "memberships", EntityID: "cvor-probni", Payload: sadrzaj})
+	v := ledger.Version{Entity: "memberships", EntityID: "cvor-probni", Payload: sadrzaj}
+	nuzno(t, primijeniUTx(t, c, v))
+	tx, err := c.db.BeginTx(ctxRaz, nil)
+	nuzno(t, err)
+	defer tx.Rollback()
+	err = primjene["memberships"].upis(ctxRaz, tx, v)
+	nuzno(t, tx.Rollback())
 	var zapis *json.MarshalerError
 	if !errors.As(err, &zapis) {
 		t.Fatalf("%v, očekivana greška zapisa ovlasti", err)

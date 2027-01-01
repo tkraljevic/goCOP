@@ -65,7 +65,7 @@ func (u *Ulagac) umjerenjeLetve(stationID string, sadasnje models.Umjerenje) (po
 	var tijek []promjenaUmjerenja
 	err := zaRetke(u.Baza, `SELECT version_id, payload, created_at
 		FROM record_versions
-		WHERE entity = 'stations' AND entity_id = ? AND archived = 0
+		WHERE entity = 'stations' AND entity_id = ? AND archived = 0 AND `+ledger.UvjetVremena("created_at")+`
 		ORDER BY version_id ASC`, []any{stationID}, func(r *sql.Rows) error {
 		return ucitajPromjenuUmjerenja(r, stationID, &tijek)
 	})

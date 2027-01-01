@@ -34,13 +34,15 @@ func zastarjeliRazlikuje(v, w verzijaLista) bool {
 
 // ruboviTeksta gradi usmjereni graf zamjena vodočuvarova teksta: rub od→do
 // znači da je živi nacrt s vremenom do zamijenio (supersedes) živi nacrt s
-// drukčijim vremenom od.
+// drukčijim vremenom od. Ispravak koji je oznakom ostao ispod verzije koju
+// zamjenjuje ne broji se: nestao je, pa ga popis nestalih ispravaka nudi
+// administratoru (nestali_ispravci.go).
 func ruboviTeksta(verzije []verzijaLista) map[string][]string {
 	poOznaci := mapaZivihNacrta(verzije)
 	rubovi := map[string][]string{}
 	for _, w := range verzije {
 		prije, ima := poOznaci[w.zamijenila]
-		if !ima || !jeZiviNacrtSTekstom(w) {
+		if !ima || w.verzija < w.zamijenila || !jeZiviNacrtSTekstom(w) {
 			continue
 		}
 		dodajRub(rubovi, kljucVremena(*prije.list.NapisanoAt), kljucVremena(*w.list.NapisanoAt))

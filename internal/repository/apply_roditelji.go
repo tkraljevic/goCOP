@@ -1,10 +1,10 @@
 package repository
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"strconv"
 
 	"gocop/internal/ledger"
@@ -42,8 +42,11 @@ var (
 // vezeNaRoditelje su strani ključevi između zapisa koji putuju razmjenom,
 // i kazala dionice na teritorij (kazalo ne putuje, nego se slaže iz dionice;
 // obnova kazala vezu na obrisanu jedinicu preskače, db.zivURegistru).
-// Dodjelitelj dužnosti (assigned_by) nije na popisu: korisnik koji je
-// dodijelio dužnost ne može se obrisati ni na izvoru.
+// Dodjelitelj dužnosti (assigned_by) nije na popisu, jer dužnost bez njega
+// vrijedi: korisnik koji je dodijelio dužnost ne može se obrisati na izvoru, a
+// kad brisanje stigne s drugog računala, dužnost ostaje bez dodjelitelja
+// (apply_dodjelitelj.go). Dežurstvo nema strani ključ na dnevnik, ali odlazi s
+// njim kao upis i list (djecaDnevnika).
 var vezeNaRoditelje = []vezaNaRoditelja{
 	{EntityAreas, "sector_id", EntitySectors},
 	{EntitySections, "area_id", EntityAreas},
@@ -57,6 +60,7 @@ var vezeNaRoditelje = []vezaNaRoditelja{
 	{EntityJournals, "centar_sektor", EntitySectors},
 	{EntityJournalSheets, "journal_id", EntityJournals},
 	{EntityJournalEntries, "journal_id", EntityJournals},
+	{EntityDezurstva, "journal_id", EntityJournals},
 	vezaDuznostiKorisnika,
 	{EntityDuties, "area_id", EntityAreas},
 	{EntityDuties, "sector_id", EntitySectors},
@@ -72,33 +76,32 @@ var vezeNaRoditelje = []vezaNaRoditelja{
 	vezaPotvrdeIzmjene,
 }
 
-// vezeBezStranogKljuca su veze na roditelja bez stranog ključa u tablici
-// baze: dijete svejedno pripada roditelju i odlazi s njegovim brisanjem.
-var vezeBezStranogKljuca = []vezaNaRoditelja{
-	{EntityDezurstva, "journal_id", EntityJournals},
-}
-
 // vezeDjeteta i vezeRoditelja su iste veze, po entitetu djeteta i po
 // entitetu roditelja
-var vezeDjeteta, vezeRoditelja = slozVeze(vezeNaRoditelje, vezeBezStranogKljuca)
+var vezeDjeteta, vezeRoditelja = slozVeze(vezeNaRoditelje)
 
-func slozVeze(skupine ...[]vezaNaRoditelja) (poDjetetu, poRoditelju map[string][]vezaNaRoditelja) {
+func slozVeze(veze []vezaNaRoditelja) (poDjetetu, poRoditelju map[string][]vezaNaRoditelja) {
 	poDjetetu, poRoditelju = map[string][]vezaNaRoditelja{}, map[string][]vezaNaRoditelja{}
-	for _, veze := range skupine {
-		for _, r := range veze {
-			poDjetetu[r.dijete] = append(poDjetetu[r.dijete], r)
-			poRoditelju[r.roditelj] = append(poRoditelju[r.roditelj], r)
-		}
+	for _, r := range veze {
+		poDjetetu[r.dijete] = append(poDjetetu[r.dijete], r)
+		poRoditelju[r.roditelj] = append(poRoditelju[r.roditelj], r)
 	}
 	return poDjetetu, poRoditelju
 }
 
+// kljuceviZapisa su stupci s identitetom zapisa u tablicama entiteta kojima to
+// nije id (tablica se zove kao entitet)
+var kljuceviZapisa = map[string]string{
+	EntitySections: "code", EntityWatercourses: "code", EntityKisomjeri: "code", EntitySlivovi: "oznaka",
+	EntityZigovi: "sektor", EntitySprance: "sektor", EntityCuvaniDani: "dan", EntityRoleModules: "role",
+	EntityUserModules: "user_id", EntityPotpisi: "user_id", EntityPotpisniKljucevi: "user_id", EntityPotpisniIzdavatelji: "cvor",
+	EntityIzvornici: "akt_id", EntityJournalIzvornici: "journal_id", EntityPrijaveIzvornici: "prijava_id", EntityVodocuvarskiIzvornici: "list_id",
+	"peers": "node_id", "memberships": "node_id", "ovlasti": "node_id",
+}
+
 // kljucZapisa je stupac površine koji nosi identitet zapisa iz knjige
 func kljucZapisa(entitet string) string {
-	if entitet == EntitySections {
-		return "code"
-	}
-	return "id"
+	return cmp.Or(kljuceviZapisa[entitet], "id")
 }
 
 // primijeniVerziju stavlja primljenu verziju na površinu uz pravila oslonca
@@ -108,24 +111,41 @@ func primijeniVerziju(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 		return makniSDjecom(ctx, tx, v)
 	}
 	vracaSe, err := imaSpomenik(ctx, tx, v.Entity, v.EntityID)
+	if err == nil && !vracaSe && v.Entity == EntityUsers {
+		vracaSe, err = racunJeCekao(ctx, tx, v.EntityID)
+	}
 	if err != nil {
 		return err
 	}
 	return primijeniZivu(ctx, tx, v, vracaSe)
 }
 
-// primijeniZivu stavlja živu verziju na površinu, osim kad joj je roditelj
-// obrisan. Uz sDjecom vraća i djecu zapisa koja su u knjizi živa, a na
-// površini ih nema.
+// primijeniZivu stavlja živu verziju na površinu. Kad joj je roditelj
+// obrisan, zapisa na površini nema, ni kakav je bio dok je pripadao drugom
+// roditelju. Uz sDjecom vraća i djecu zapisa koja su u knjizi živa, a na
+// površini ih nema. Dnevnik uz to uvijek uskladi obrisanu djecu sa svojom
+// ovjerom (uskladiDjecuOvjerenog): ovjera može stići poslije brisanja.
 func primijeniZivu(ctx context.Context, tx *sql.Tx, v ledger.Version, sDjecom bool) error {
 	obrisan, err := roditeljObrisan(ctx, tx, v.Entity, v.Payload)
-	if err != nil || obrisan {
+	if err != nil {
 		return err
 	}
-	if err := applyOne(ctx, tx, v); err != nil || !sDjecom {
-		return err
+	if obrisan {
+		if !istaOznaka(v) {
+			return nil
+		}
+		return makniZapis(ctx, tx, v.Entity, v.EntityID)
 	}
-	return vratiDjecu(ctx, tx, v.Entity, v.EntityID)
+	err = applyOne(ctx, tx, v)
+	switch {
+	case err != nil:
+		return err
+	case sDjecom:
+		return vratiDjecu(ctx, tx, v.Entity, v.EntityID)
+	case v.Entity == EntityJournals:
+		return uskladiDjecuOvjerenog(ctx, tx, v.EntityID)
+	}
+	return nil
 }
 
 // roditeljObrisan javlja oslanja li se sadržaj zapisa entiteta na obrisanog
@@ -163,26 +183,23 @@ func identitetRoditelja(polje json.RawMessage) string {
 	return ""
 }
 
-// zapisObrisan javlja je li zapis obrisan: nema ga na površini, a zadnja
-// verzija u knjizi ga briše ili se oslanja na obrisanog roditelja. Zapis
-// koji još nije stigao nije obrisan: dijete pada na stranom ključu i čeka ga
-// među nedovršenima.
+// zapisObrisan javlja je li zapis obrisan: nema ga na površini, a verzija u
+// knjizi koja o njemu odlučuje (zadnjaIspravnaTx) ga briše ili se oslanja na
+// obrisanog roditelja. Zapis koji još nije stigao nije obrisan: dijete pada
+// na stranom ključu i čeka ga među nedovršenima.
 func zapisObrisan(ctx context.Context, tx *sql.Tx, entitet, id string) (bool, error) {
 	ima, err := naPovrsini(ctx, tx, entitet, id)
 	if err != nil || ima {
 		return false, err
 	}
-	var arhiviran bool
-	var sadrzaj string
-	err = tx.QueryRowContext(ctx, `SELECT archived, payload FROM record_versions
-		WHERE entity = ? AND entity_id = ? ORDER BY version_id DESC LIMIT 1`, entitet, id).Scan(&arhiviran, &sadrzaj)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+	v, err := zadnjaIspravnaTx(ctx, tx, entitet, id)
+	if err != nil {
+		return false, osimNemaVerzije(err)
 	}
-	if err != nil || arhiviran {
-		return arhiviran, err
+	if v.Archived {
+		return true, nil
 	}
-	return roditeljObrisan(ctx, tx, entitet, []byte(sadrzaj))
+	return roditeljObrisan(ctx, tx, entitet, v.Payload)
 }
 
 // naPovrsini javlja ima li zapisa na površini. Prazan identitet nije zapis:
@@ -205,6 +222,11 @@ func makniSDjecom(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 	}
 	if err := makniDjecu(ctx, tx, v.Entity, v.EntityID); err != nil {
 		return err
+	}
+	if v.Entity == EntityUsers {
+		if ostaje, err := odvojiDodjele(ctx, tx, v.EntityID); err != nil || ostaje {
+			return err
+		}
 	}
 	return applyOne(ctx, tx, v)
 }
@@ -244,13 +266,14 @@ func imaSpomenik(ctx context.Context, tx *sql.Tx, entitet, id string) (bool, err
 	}
 	var ima bool
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM record_versions
-		WHERE entity = ? AND entity_id = ? AND archived = 1)`, entitet, id).Scan(&ima)
+		WHERE entity = ? AND entity_id = ? AND archived = 1 AND `+ledger.UvjetVremena("created_at")+`)`, entitet, id).Scan(&ima)
 	return ima, err
 }
 
 // vratiDjecu vraća na površinu djecu zapisa koja su u knjizi živa, a na
 // površini ih nema, i njihovu djecu. Ovjeren dnevnik vraća i djecu čije
-// brisanje ovjeru ne pogađa (vratiDjecuOvjerenog).
+// brisanje ovjeru ne pogađa (uskladiDjecuOvjerenog), a račun i dužnosti koje je
+// dodijelio (vratiDodjele).
 func vratiDjecu(ctx context.Context, tx *sql.Tx, entitet, id string) error {
 	for _, r := range vezeRoditelja[entitet] {
 		djeca, err := ziveDjeceIzKnjige(ctx, tx, r, id)
@@ -263,8 +286,11 @@ func vratiDjecu(ctx context.Context, tx *sql.Tx, entitet, id string) error {
 			return err
 		}
 	}
-	if entitet == EntityJournals {
-		return vratiDjecuOvjerenog(ctx, tx, id)
+	switch entitet {
+	case EntityJournals:
+		return uskladiDjecuOvjerenog(ctx, tx, id)
+	case EntityUsers:
+		return vratiDodjele(ctx, tx, id)
 	}
 	return nil
 }
@@ -349,7 +375,7 @@ func arhivirajSamoUKnjizi(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder,
 			oznaka, err = rec.ArchiveIn(ctx, tx, v.Channel, v.Entity, v.EntityID, v.Payload)
 		}
 		if _, prava := ogradePrava[v.Entity]; err == nil && prava {
-			err = zapamtiVlastitu(ctx, tx, oznaka) // spomenik dužnosti napisalo je ovo računalo
+			err = zapamtiVlastitu(ctx, tx, oznaka, false) // spomenik dužnosti napisalo je ovo računalo
 		}
 	}
 	return err

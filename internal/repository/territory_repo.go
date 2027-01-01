@@ -367,7 +367,7 @@ func brojTeritorijaZauzet(ctx context.Context, tx *sql.Tx, entitet string, id, r
 // starijeg naziva smatra zauzetim.
 func brojZauzetUPovijesti(ctx context.Context, tx *sql.Tx, entitet string, id, roditelj int, cilj string) (bool, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT payload FROM record_versions
-		WHERE entity = ? AND entity_id = ? ORDER BY version_id DESC`, entitet, strconv.Itoa(id))
+		WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+` ORDER BY version_id DESC`, entitet, strconv.Itoa(id))
 	if err != nil {
 		return false, err
 	}

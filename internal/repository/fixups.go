@@ -335,7 +335,7 @@ func zadnjaVerzijaTx(ctx context.Context, tx *sql.Tx, entity, id string) (*ledge
 	var archived int
 	var payload string
 	err := tx.QueryRowContext(ctx, `SELECT version_id, node_id, supersedes, archived, payload, created_at, schema_version, channel
-		FROM record_versions WHERE entity = ? AND entity_id = ? ORDER BY version_id DESC LIMIT 1`, entity, id).
+		FROM record_versions WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+` ORDER BY version_id DESC LIMIT 1`, entity, id).
 		Scan(&v.VersionID, &v.NodeID, &v.Supersedes, &archived, &payload, &v.CreatedAt, &v.SchemaVersion, &v.Channel)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ledger.ErrNoVersion
@@ -405,21 +405,28 @@ func (e *preskoceniError) Error() string {
 
 func (e *preskoceniError) Unwrap() error { return e.prvi }
 
+// popravakObavljen javlja je li popravak na ovoj bazi već obavljen; tablicu
+// oznaka napravi kad je nema
+func popravakObavljen(ctx context.Context, db *sql.DB, ime string) (bool, error) {
+	if err := stvoriPopisPopravaka(ctx, db); err != nil {
+		return false, err
+	}
+	var n int
+	err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM data_fixups WHERE name = ?`, ime).Scan(&n)
+	return n > 0, err
+}
+
 // RunFixups izvodi popravke koji na ovom čvoru još nisu izvedeni. Zapis
 // novije sheme ne ruši pokretanje: što je popravak stigao popraviti se
 // potvrdi (ili, kad je odustao cijeli, vrati), ali se ne bilježi kao
 // izveden, pa se pokuša iznova kad se program ažurira.
 func RunFixups(ctx context.Context, db *sql.DB, rec *ledger.Recorder) error {
-	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS data_fixups (
-		name TEXT PRIMARY KEY, applied_at DATETIME NOT NULL, changed INTEGER NOT NULL DEFAULT 0)`); err != nil {
-		return err
-	}
 	for _, f := range fixups {
-		var n int
-		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM data_fixups WHERE name = ?`, f.name).Scan(&n); err != nil {
+		gotov, err := popravakObavljen(ctx, db, f.name)
+		if err != nil {
 			return err
 		}
-		if n > 0 {
+		if gotov {
 			continue
 		}
 		tx, err := db.BeginTx(ctx, nil)
@@ -456,4 +463,11 @@ func RunFixups(ctx context.Context, db *sql.DB, rec *ledger.Recorder) error {
 		}
 	}
 	return nil
+}
+
+// stvoriPopisPopravaka stvara tablicu data_fixups, kad je još nema
+func stvoriPopisPopravaka(ctx context.Context, db *sql.DB) error {
+	_, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS data_fixups (
+		name TEXT PRIMARY KEY, applied_at DATETIME NOT NULL, changed INTEGER NOT NULL DEFAULT 0)`)
+	return err
 }

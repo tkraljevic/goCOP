@@ -3,6 +3,8 @@ package db
 import (
 	"database/sql"
 	"fmt"
+
+	"gocop/internal/ledger"
 )
 
 // dodajSateAgregata dodaje očitanjima stupac za sate rada četvrtog agregata i
@@ -28,7 +30,7 @@ func dodajSateAgregata(database *sql.DB) error {
 		`UPDATE readings SET ag_hours_dalje = knjiga.sati FROM (
 			SELECT r.id, (SELECT CASE WHEN NOT json_valid(v.payload) THEN NULL
 					WHEN json_type(v.payload, '$.ag_hours_dalje') = 'array' THEN json_extract(v.payload, '$.ag_hours_dalje') END
-				FROM record_versions v WHERE v.entity = 'readings' AND v.entity_id = r.id
+				FROM record_versions v WHERE v.entity = 'readings' AND v.entity_id = r.id AND ` + ledger.UvjetVremena("v.created_at") + `
 				ORDER BY v.version_id DESC LIMIT 1) AS sati
 			FROM readings r WHERE r.structure_id > '') AS knjiga
 		WHERE readings.id = knjiga.id AND knjiga.sati IS NOT NULL

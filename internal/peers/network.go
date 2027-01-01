@@ -8,12 +8,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"time"
 
+	"gocop/internal/ledger"
 	"gocop/internal/razmjena"
 )
 
@@ -228,10 +230,14 @@ func (s *Service) upisiMrezu(ctx context.Context, naziv, kljuc string, kad time.
 	return err
 }
 
-// myMembership vraća potvrdu ovog čvora, ako je ima
+// myMembership vraća potvrdu ovog čvora, ako je ima: onu koja vrijedi, a
+// kad takve nema, zadnju potpisanu, i isteklu (vlastito)
 func (s *Service) myMembership(ctx context.Context) *razmjena.Membership {
-	m, _ := s.getMembership(ctx, s.node.ID)
-	return m
+	p, err := s.ucitajClanstva(ctx)
+	if err != nil {
+		return nil
+	}
+	return p.vlastito(ctx)
 }
 
 // stupciClanstva su stupci tablice memberships redom koji čita scanMembership
@@ -242,7 +248,11 @@ const stupciClanstva = `node_id, public_key, network, issued_by, issued_at, expi
 func scanMembership(sc interface{ Scan(...any) error }) (razmjena.Membership, error) {
 	var m razmjena.Membership
 	var primatelj string
-	if err := sc.Scan(&m.DeviceID, &m.DeviceKey, &m.Network, &m.IssuedBy, &m.IssuedAt, &m.ExpiresAt, &m.Signature, &primatelj); err != nil {
+	izdano, istice := ledger.VrijemeIzBaze{T: &m.IssuedAt}, ledger.VrijemeIzBaze{T: &m.ExpiresAt}
+	if err := sc.Scan(&m.DeviceID, &m.DeviceKey, &m.Network, &m.IssuedBy, &izdano, &istice, &m.Signature, &primatelj); err != nil {
+		return m, err
+	}
+	if err := citljivo(EntityMemberships, m.DeviceID, izdano, istice); err != nil {
 		return m, err
 	}
 	if primatelj != "" {
@@ -265,17 +275,6 @@ func primateljJSON(m razmjena.Membership) string {
 	return string(b)
 }
 
-func (s *Service) getMembership(ctx context.Context, nodeID string) (*razmjena.Membership, error) {
-	m, err := scanMembership(s.db.QueryRowContext(ctx, `SELECT `+stupciClanstva+` FROM memberships WHERE node_id = ?`, nodeID))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &m, nil
-}
-
 // saveMembership upisuje potvrdu i ostavlja verziju — članstva se
 // sinkroniziraju, pa i čvor koji nije bio prisutan pri primanju sazna za
 // novog člana
@@ -285,6 +284,9 @@ func (s *Service) saveMembership(ctx context.Context, m razmjena.Membership) err
 
 // upisiClanstvo je saveMembership u transakciji koju vodi pozivatelj
 func (s *Service) upisiClanstvo(ctx context.Context, tx *sql.Tx, m razmjena.Membership) error {
+	if !vremenaClanstva(m) {
+		return fmt.Errorf("članstvo čvora %s: %w", m.DeviceID, ledger.ErrVrijemeIzvan)
+	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO memberships (node_id, public_key, network, issued_by, issued_at, expires_at, signature, created_at, primatelj)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -295,7 +297,7 @@ func (s *Service) upisiClanstvo(ctx context.Context, tx *sql.Tx, m razmjena.Memb
 	`, m.DeviceID, m.DeviceKey, m.Network, m.IssuedBy, m.IssuedAt.UTC(), m.ExpiresAt.UTC(), m.Signature, time.Now().UTC(), primateljJSON(m)); err != nil {
 		return err
 	}
-	_, err := s.rec.Record(ctx, tx, EntityMemberships, m.DeviceID, m)
+	_, err := s.rec.RecordPotpisan(ctx, tx, EntityMemberships, m.DeviceID, m)
 	return err
 }
 
@@ -331,15 +333,29 @@ func (s *Service) RevokeMembership(ctx context.Context, nodeID string) ([]string
 	if err != nil {
 		return nil, err
 	}
-	var pogodjeni []string
-	err = s.uTransakciji(ctx, func(tx *sql.Tx) error {
-		if err := s.opozoviClanstvaTx(ctx, tx, nodeID, o); err != nil || !o.mrezni {
-			return err
-		}
-		pogodjeni, err = s.opozoviOvlastiTx(ctx, tx, nodeID, o.kljucevi, o.ovlasti, o.priv)
-		return err
-	})
-	return pogodjeni, err
+	pogodjeni, err := s.pogodjeniOpozivom(ctx, nodeID, o)
+	if err == nil {
+		err = s.uTransakciji(ctx, func(tx *sql.Tx) error {
+			if err := s.opozoviClanstvaTx(ctx, tx, nodeID, o); err != nil || !o.mrezni {
+				return err
+			}
+			return s.opozoviOvlastiTx(ctx, tx, nodeID, o.kljucevi, o.ovlasti, o.priv)
+		})
+	}
+	if err != nil {
+		return nil, err
+	}
+	return pogodjeni, nil
+}
+
+// pogodjeniOpozivom su drugi čvorovi čija su članstva potpisali ključevi
+// čvora nodeID; gube ih samo kad opoziva ključ mreže
+func (s *Service) pogodjeniOpozivom(ctx context.Context, nodeID string, o opozivClana) ([]string, error) {
+	if !o.mrezni {
+		return nil, nil
+	}
+	pogodjeni, err := s.primljeniKljucevima(ctx, o.kljucevi)
+	return slices.DeleteFunc(pogodjeni, func(id string) bool { return id == nodeID }), err
 }
 
 // opozivClana je ono što opoziv člana zapisuje: valjana članstva tog imena,
@@ -384,7 +400,7 @@ func trenuciOpozivaClanstva(sada time.Time, kljucevi []string, clanstva []razmje
 func (s *Service) zaOpozivClana(ctx context.Context, nodeID string) (opozivClana, error) {
 	p, err := s.ucitajClanstva(ctx)
 	if errors.Is(err, errNijeClan) {
-		return opozivClana{}, fmt.Errorf("ovaj čvor nije ni u jednoj mreži")
+		return opozivClana{}, errNemaMreze
 	}
 	if err != nil {
 		return opozivClana{}, err
@@ -466,26 +482,35 @@ func (s *Service) opozoviClanstvaTx(ctx context.Context, tx *sql.Tx, nodeID stri
 	return nil
 }
 
+// upisanoClanstvo je redak članstva računala, ili ništa kad ga nema. Redak s
+// vremenom koje se ne da pročitati vrati bez tog vremena, da se može obrisati.
+func (s *Service) upisanoClanstvo(ctx context.Context, tx *sql.Tx, nodeID string) ([]razmjena.Membership, error) {
+	red, err := scanMembership(tx.QueryRowContext(ctx, `SELECT `+stupciClanstva+` FROM memberships WHERE node_id = ?`, nodeID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if s.javiNecitljiv(err) {
+		err = nil
+	}
+	return []razmjena.Membership{red}, err
+}
+
 // makniClanstva briše red članstva računala nodeID s površine i arhivira ga
 // u knjizi: sa svakim valjanim članstvom iz clanstva, a kad valjanih nema, s
 // onim što je u redu stajalo. Bez reda i bez valjanog članstva nema što
 // maknuti.
 func (s *Service) makniClanstva(ctx context.Context, tx *sql.Tx, nodeID string, clanstva []razmjena.Membership) error {
 	if len(clanstva) == 0 {
-		red, err := scanMembership(tx.QueryRowContext(ctx, `SELECT `+stupciClanstva+` FROM memberships WHERE node_id = ?`, nodeID))
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
+		var err error
+		if clanstva, err = s.upisanoClanstvo(ctx, tx, nodeID); err != nil || len(clanstva) == 0 {
 			return err
 		}
-		clanstva = []razmjena.Membership{red}
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM memberships WHERE node_id = ?`, nodeID); err != nil {
 		return err
 	}
 	for _, m := range clanstva {
-		if _, err := s.rec.Archive(ctx, tx, EntityMemberships, nodeID, m); err != nil {
+		if _, err := s.rec.ArchivePotpisan(ctx, tx, EntityMemberships, nodeID, m); err != nil {
 			return err
 		}
 	}
@@ -605,7 +630,8 @@ func (s *Service) clanoviSamoSOvlascu(clanstva []razmjena.Membership, ovlasti []
 }
 
 // svaClanstva su sva poznata članstva, najstarija prva; čitaju se do kraja
-// prije ocjene, jer ocjena čita opozive iz iste baze
+// prije ocjene, jer ocjena čita opozive iz iste baze. Redak s vremenom koje
+// se ne da pročitati preskoči i jednom zapiše u dnevnik (javiNecitljiv).
 func (s *Service) svaClanstva(ctx context.Context) ([]razmjena.Membership, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+stupciClanstva+` FROM memberships ORDER BY issued_at`)
 	if err != nil {
@@ -615,6 +641,9 @@ func (s *Service) svaClanstva(ctx context.Context) ([]razmjena.Membership, error
 	var clanstva []razmjena.Membership
 	for rows.Next() {
 		m, err := scanMembership(rows)
+		if s.javiNecitljiv(err) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -652,40 +681,69 @@ func (s *Service) nevaljano(network *razmjena.NetworkKey, m razmjena.Membership,
 	return Nevazenje{ZastoNevazi: NevaziIsteklo, Do: m.ExpiresAt}
 }
 
-// welcomeFor sastavlja paket dobrodošlice za uparenog čvora; potvrdu
-// članstva izdaje samo kad je primi (ovlašten čovjek potvrđuje) i kad ovaj
-// čvor smije primati (ključ mreže ili ovlast za primanje).
-// Paket bez potvrde je isti kao onaj čvora bez ključa mreže, pa ga i stariji
-// programi razumiju.
-func (s *Service) welcomeFor(ctx context.Context, peerID string, peerKey ed25519.PublicKey, primi bool) *welcomePack {
+// paketMreze je paket dobrodošlice bez potvrde za drugoga: mreža i vlastito
+// članstvo. Isti je kao onaj čvora bez ključa mreže, pa ga i stariji
+// programi razumiju; nil kad ovaj čvor nije ni u jednoj mreži.
+func (s *Service) paketMreze(ctx context.Context) *welcomePack {
 	s.mu.Lock()
 	network := s.network
 	s.mu.Unlock()
 	if network == nil {
 		return nil
 	}
-	pack := &welcomePack{
+	return &welcomePack{
 		NetworkName: network.Name,
 		NetworkKey:  razmjena.PublicKeyString(network.Public),
 		Mine:        s.myMembership(ctx),
 	}
-	if primi {
-		if m, err := s.izdajClanstvo(ctx, peerID, peerKey); err == nil {
-			pack.ForYou = &m
-		}
+}
+
+// procitajDobrodoslicu čita paket druge strane; bez paketa je prazan
+func procitajDobrodoslicu(raw json.RawMessage) (p welcomePack, err error) {
+	if len(raw) == 0 {
+		return p, nil
 	}
-	return pack
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return p, fmt.Errorf("paket dobrodošlice se ne može pročitati: %w", err)
+	}
+	return p, nil
+}
+
+// pokazaoClanstvo javlja nosi li paket druge strane, računala id s ključem
+// kljuc, njezino valjano članstvo ove mreže pod tim imenom
+func (s *Service) pokazaoClanstvo(ctx context.Context, p welcomePack, id string, kljuc ed25519.PublicKey) bool {
+	s.mu.Lock()
+	network := s.network
+	s.mu.Unlock()
+	return network != nil && p.Mine != nil && p.Mine.DeviceID == id && s.provjeriClanstvo(ctx, network.Public, *p.Mine, kljuc) == nil
+}
+
+// spremiNovijeVlastito zapiše članstvo koje je drugi čvor pri uparivanju
+// izdao ovom čvoru, a već je u toj mreži: kad vrijedi za ovo ime i ključ, a
+// novije je od onoga što ovaj čvor ima. Bez zapisa bi stiglo tek razmjenom,
+// koju čvor bez valjanog članstva ne može započeti.
+func (s *Service) spremiNovijeVlastito(ctx context.Context, mreza ed25519.PublicKey, m razmjena.Membership) {
+	if m.DeviceID != s.node.ID || s.provjeriClanstvo(ctx, mreza, m, s.node.key.Public().(ed25519.PublicKey)) != nil {
+		return
+	}
+	if ima, err := s.izabranoClanstvo(ctx, s.node.ID); err == nil && ima.DeviceKey == m.DeviceKey && !ima.IssuedAt.Before(m.IssuedAt) {
+		return
+	}
+	if err := s.saveMembership(ctx, m); err != nil {
+		log.Printf("uparivanje: novo članstvo ovog računala nije spremljeno: %v", err) // stiže i razmjenom
+		return
+	}
+	s.javiPromjenuClanstva()
 }
 
 // acceptWelcome obrađuje paket druge strane nakon uspješnog uparivanja.
 // Vraća je li drugi čvor sada član naše mreže, je li ga upravo primilo ovo
-// računalo (Primljen), i ishod za ekran. Paired postavlja pozivatelj.
+// računalo (Primljen), i ishod za ekran. Paired postavlja pozivatelj. Članstvo
+// iz given.ForYou već je zapisano, prije slanja (primiNakonPotvrde).
 func (s *Service) acceptWelcome(ctx context.Context, raw json.RawMessage, peerID string, peerKey ed25519.PublicKey, given *welcomePack) (PairOutcome, error) {
-	var theirs welcomePack
-	if len(raw) > 0 {
-		if err := json.Unmarshal(raw, &theirs); err != nil {
-			return PairOutcome{}, fmt.Errorf("paket dobrodošlice se ne može pročitati: %w", err)
-		}
+	theirs, err := procitajDobrodoslicu(raw)
+	if err != nil {
+		return PairOutcome{}, err
 	}
 
 	s.mu.Lock()
@@ -710,14 +768,14 @@ func (s *Service) acceptWelcome(ctx context.Context, raw json.RawMessage, peerID
 	if theirs.NetworkKey != "" && theirs.NetworkKey != ourKey {
 		return PairOutcome{}, fmt.Errorf("čvor %s pripada drugoj mreži (%q) — ne može biti član naše", peerID, theirs.NetworkName)
 	}
-	if theirs.Mine != nil && s.provjeriClanstvo(ctx, network.Public, *theirs.Mine, peerKey) == nil {
+	if theirs.ForYou != nil {
+		s.spremiNovijeVlastito(ctx, network.Public, *theirs.ForYou)
+	}
+	if s.pokazaoClanstvo(ctx, theirs, peerID, peerKey) {
 		_ = s.saveMembership(ctx, *theirs.Mine) // već je član; potvrda stiže i razmjenom
 		return PairOutcome{Member: true, Ishod: IshodVecClan}, nil
 	}
 	if given != nil && given.ForYou != nil {
-		if err := s.saveMembership(ctx, *given.ForYou); err != nil {
-			return PairOutcome{}, err
-		}
 		return PairOutcome{Member: true, Primljen: true, Ishod: IshodPrimio, Racunalo: peerID, Mreza: network.Name}, nil
 	}
 	return PairOutcome{Ishod: IshodNijeClan, Racunalo: peerID}, nil

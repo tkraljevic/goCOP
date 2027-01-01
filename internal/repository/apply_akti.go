@@ -26,6 +26,15 @@ var primjeneAkata = map[string]primjena{
 	EntityPostavke:       {upis: primijeniPostavku, brisanje: makniPostavku},
 }
 
+// izCijelePovijesti su zapisi čija se verzija za površinu bira ili slaže iz
+// svih verzija zapisa, i funkcija koja to radi
+var izCijelePovijesti = map[string]func([]ledger.Version) ledger.Version{
+	EntityAkti:     aktNaPovrsini,
+	EntityJournals: dnevnikNaPovrsini,
+	EntityUsers:    vazeciRacun,
+	EntityPrijave:  prijavaNaPovrsini,
+}
+
 // verzijaZaPovrsinu je verzija zapisa koja ide na površinu kad razmjena
 // donese v, i javlja treba li je primijeniti. Za većinu zapisa to je
 // zadnja verzija u knjizi, i to samo kad je v ta zadnja: starija verzija
@@ -33,21 +42,18 @@ var primjeneAkata = map[string]primjena{
 // (aktNaPovrsini), dnevnik (dnevnikNaPovrsini), upis, list i dežurstvo
 // ovjerenog dnevnika (dijeteDnevnikaZaPovrsinu), list i upis dnevnika složen
 // iz svih svojih verzija (slozenoDijeteZaPovrsinu), prijava s terena
-// (prijavaNaPovrsini), njezin izvornik (izvornikPrijaveZaPovrsinu) i opoziv
-// (opozivZaPovrsinu). Verzija koja u sadržaju
-// nosi drugu oznaku zapisa ne broji se (istaOznaka).
+// (prijavaNaPovrsini), njezin izvornik (izvornikPrijaveZaPovrsinu), račun
+// (vazeciRacun) i opoziv (opozivZaPovrsinu). Verzija koja u sadržaju nosi
+// drugu oznaku zapisa ne broji se (istaOznaka).
 func verzijaZaPovrsinu(ctx context.Context, rec *ledger.Recorder, v ledger.Version) (ledger.Version, bool, error) {
+	if slozi := izCijelePovijesti[v.Entity]; slozi != nil {
+		return izPovijesti(ctx, rec, v, slozi)
+	}
 	switch v.Entity {
-	case EntityAkti:
-		return izPovijesti(ctx, rec, v, aktNaPovrsini)
-	case EntityJournals:
-		return izPovijesti(ctx, rec, v, dnevnikNaPovrsini)
 	case EntityJournalSheets, EntityJournalEntries:
 		return slozenoDijeteZaPovrsinu(ctx, rec, v)
 	case EntityDezurstva:
 		return dijeteDnevnikaZaPovrsinu(ctx, rec, v)
-	case EntityPrijave:
-		return izPovijesti(ctx, rec, v, prijavaNaPovrsini)
 	case entitetOpozivi:
 		return opozivZaPovrsinu(ctx, rec, v)
 	}
@@ -184,9 +190,13 @@ func izIsteOvjere(izabrana ovjeraAkta, povijest []ledger.Version) (storno json.R
 	return storno, zamjene
 }
 
-// istaOvjera je ono što verzija nosi o ovjeri, kad je to ovjera s kodom kod
+// istaOvjera je ono što verzija nosi o ovjeri, kad je to ovjera s kodom kod.
+// Verzija s nemogućim vremenom u sadržaju ne nosi ništa, ni kad je brisanje:
+// s njezinim poništenjem ili zamjenom akt ne bi mogao na površinu.
 func istaOvjera(v ledger.Version, kod string) (x ovjeraAkta, ok bool) {
-	ok = json.Unmarshal(v.Payload, &x) == nil && x.Status == models.AktOvjeren && x.OvjeraKod == kod
+	var a models.Akt
+	ok = json.Unmarshal(v.Payload, &x) == nil && x.Status == models.AktOvjeren && x.OvjeraKod == kod &&
+		json.Unmarshal(v.Payload, &a) == nil && vremenaIspravna(&a)
 	return x, ok
 }
 

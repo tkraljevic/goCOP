@@ -191,7 +191,7 @@ func (r *VodocuvarRepository) upisiList(ctx context.Context, tx *sql.Tx, l *mode
 // zapis tog entiteta (upisao ga je čvor 0.0.34, koji drugi list prima kao
 // zadnju verziju zapisa lista): površina ga tada slaže iz tog zapisa
 // (upisiDvojnika, upisiIzvornikLista), pa i upis ide u njega.
-func zapisLista(ctx context.Context, q rowQuerier, entitet string, l *models.VodocuvarskiList) string {
+func zapisLista(ctx context.Context, q citacRedaka, entitet string, l *models.VodocuvarskiList) string {
 	x := models.IDListaVodocuvara(l.UserID, l.Datum)
 	if !l.Predan() || l.ID != models.IDDvostrukogLista(x, *l.PredanoAt) || imaVlastitiZapis(ctx, q, entitet, l.ID) {
 		return l.ID
@@ -201,10 +201,15 @@ func zapisLista(ctx context.Context, q rowQuerier, entitet string, l *models.Vod
 
 // imaVlastitiZapis javlja ima li zapis entiteta pod oznakom svoje verzije u
 // knjizi; kad se to ne može pročitati, javlja da nema
-func imaVlastitiZapis(ctx context.Context, q rowQuerier, entitet, id string) bool {
-	var vlastitih int
-	err := q.QueryRowContext(ctx, `SELECT count(*) FROM record_versions WHERE entity = ? AND entity_id = ?`, entitet, id).Scan(&vlastitih)
-	return err == nil && vlastitih > 0
+func imaVlastitiZapis(ctx context.Context, q citacRedaka, entitet, id string) bool {
+	ima, err := vlastitiZapis(ctx, q, entitet, id)
+	return err == nil && ima
+}
+
+// vlastitiZapis javlja ima li zapis entiteta pod oznakom u knjizi ijednu
+// verziju koja ide na površinu
+func vlastitiZapis(ctx context.Context, q citacRedaka, entitet, id string) (bool, error) {
+	return imaIspravnu(ctx, q, `entity = ? AND entity_id = ?`, entitet, id)
 }
 
 // upisiNepredan je upisiList za predaju i nacrt: list se upisuje samo dok ni

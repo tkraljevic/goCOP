@@ -410,6 +410,26 @@ func TestPrijedlogIzZaduzenja(t *testing.T) {
 	}
 }
 
+// Prije brisanja kanala piše koliko bi ispravaka otišlo nepregledano
+func TestBrisanjeUpozoravaNaNepregledane(t *testing.T) {
+	k := KanalStranice{Naziv: "Očitanja", Brisanje: &peers.Brisanje{Zapisa: 5, OstajeZapisa: 2, Nepregledanih: 1200}}
+	const recenica = "Broj ispravaka koji se ne vide jer sat na jednom od računala nije bio točan, a nitko ih nije pregledao: 1.200. Pregledaj ih prije brisanja na stranici Održavanje baze."
+	if k.Nepregledani() != recenica || !strings.Contains(k.Potvrda(), "2 zapisa.\n\n"+recenica+"\n\n") {
+		t.Errorf("%q\n%q", k.Nepregledani(), k.Potvrda())
+	}
+	predlozak, err := os.ReadFile("../../web/templates/pretplate.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(predlozak), "{{with .Nepregledani}} {{.}}{{end}}") {
+		t.Error("stranica ne pokazuje upozorenje")
+	}
+	k.Brisanje.Nepregledanih = 0
+	if k.Nepregledani() != "" || strings.Contains(k.Potvrda(), "ispravaka") || (KanalStranice{}).Nepregledani() != "" {
+		t.Errorf("upozorenje bez nepregledanih: %q", k.Potvrda())
+	}
+}
+
 // Rečenice o brisanju za svaki slučaj: jedan, dva i pet zapisa, samo
 // dokumenti, samo povijest izmjena i ništa.
 func TestRecenicaOBrisanju(t *testing.T) {
@@ -427,6 +447,9 @@ func TestRecenicaOBrisanju(t *testing.T) {
 		{peers.Brisanje{Kanal: kanal, Zapisa: 5, Dokumenata: 3, OstajeZapisa: 12},
 			"Obrisat će se 5 zapisa i 3 dokumenta.", "Ostaje ono što je nastalo na ovom računalu: 12 zapisa.",
 			"S ovog računala obrisano je 5 zapisa i 3 dokumenta iz vodočuvarskog dnevnika, BP 16, 2026. Ostalo je ono što je nastalo na ovom računalu: 12 zapisa."},
+		{peers.Brisanje{Kanal: kanal, Zapisa: 5, OstajeZapisa: 3, VracaSeZapisa: 2},
+			"Obrisat će se 5 zapisa.", "Ostaje ono što je nastalo na ovom računalu: 3 zapisa.",
+			"S ovog računala obrisano je 5 zapisa iz vodočuvarskog dnevnika, BP 16, 2026. Ostalo je ono što je nastalo na ovom računalu: 3 zapisa. Na ovom je računalu i ono što je drugo računalo obrisalo: 2 zapisa."},
 		{peers.Brisanje{Kanal: "ocitanja/16/2026", Dokumenata: 21},
 			"Obrisat će se 21 dokument.", "",
 			"S ovog računala obrisan je 21 dokument iz očitanja, BP 16, 2026."},
@@ -454,8 +477,13 @@ func TestRecenicaOBrisanju(t *testing.T) {
 			t.Errorf("ostalo: %q", recenicaOstalo(p.b))
 		}
 	}
+	vraca := KanalStranice{Naziv: "Vodočuvarski dnevnik", Brisanje: &peers.Brisanje{Kanal: kanal, Zapisa: 5, VracaSeZapisa: 1}}
+	recenica := "Na ovom će računalu biti i ono što je drugo računalo obrisalo: 1 zapis."
+	if vraca.Vraca() != recenica || !strings.Contains(vraca.Potvrda(), "\n\n"+recenica+"\n\nOno što se briše") {
+		t.Errorf("zapisi koje je drugo računalo obrisalo: %q, potvrda %q", vraca.Vraca(), vraca.Potvrda())
+	}
 	prazno := KanalStranice{}
-	if prazno.BriseSe() != "" || prazno.Ostaje() != "" || prazno.ImaZaBrisanje() {
+	if prazno.BriseSe() != "" || prazno.Ostaje() != "" || prazno.Vraca() != "" || prazno.ImaZaBrisanje() {
 		t.Error("kanal pod pretplatom nema rečenica o brisanju")
 	}
 	// kanal koji se ne prati, a pregleda brisanja nema: samo rečenica da

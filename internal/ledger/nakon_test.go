@@ -75,78 +75,79 @@ func uuid7UMs(ms uint64, zadnji byte) string {
 	return u.String()
 }
 
-// ArchiveIzmedu upisuje vlastiti spomenik strogo između tuđeg spomenika i
-// novije verzije (i kad su nastale u istoj ili susjednoj milisekundi), s
-// prethodnicom na tuđem spomeniku umjesto na novijoj verziji.
+// ArchiveIzmedu ponavlja tuđe brisanje spomenikom koji stoji iza zadane
+// verzije, a strogo ispred tog brisanja i svega iza njega, i kad je sve nastalo
+// u istoj milisekundi. Zamjenjuje brisanje, pa se ne vodi kao nestao ispravak,
+// a novija verzija iza brisanja, i novije sheme, ne smeta.
 func TestArchiveIzmedu(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()
 	laptop := New(db, "laptop")
-	kanal := "vodocuvarski/16/2026"
-	const bazaMs uint64 = 1_780_000_000_000
+	const kanal, entitet, bazaMs = "vodocuvarski/16/2026", "vodocuvarski_listovi", uint64(1_780_000_000_000)
+	upisi := func(id, oznaka string, obrisan bool, shema int) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, `INSERT INTO record_versions
+			(version_id, entity, entity_id, node_id, supersedes, archived, payload, created_at, schema_version, channel)
+			VALUES (?, ?, ?, 'ured', '', ?, '{"id":"x"}', '2026-05-10T08:00:00Z', ?, ?)`, oznaka, entitet, id, obrisan, shema, kanal); err != nil {
+			t.Fatal(err)
+		}
+	}
 
-	for _, sc := range []struct {
-		ime   string
-		nakon string
-		prije string
-		istMs bool
+	for i, sc := range []struct {
+		ime             string
+		nakon, brisanje string
+		od, do          int64 // vrijeme spomenika, u milisekundama iza bazaMs
 	}{
-		{"bez gornje granice", uuid7UMs(bazaMs, 1), "", false},
-		{"razmak više od milisekunde", uuid7UMs(bazaMs+10, 1), uuid7UMs(bazaMs+15, 1), false},
-		{"susjedna milisekunda", uuid7UMs(bazaMs+20, 1), uuid7UMs(bazaMs+21, 1), true},
-		{"ista milisekunda", uuid7UMs(bazaMs+30, 0x10), uuid7UMs(bazaMs+30, 0xf0), true},
+		{"razmak veći od milisekunde", uuid7UMs(bazaMs+10, 1), uuid7UMs(bazaMs+15, 1), 11, 11},
+		{"susjedna milisekunda", uuid7UMs(bazaMs+20, 1), uuid7UMs(bazaMs+21, 1), 20, 21},
+		{"ista milisekunda", uuid7UMs(bazaMs+30, 0x10), uuid7UMs(bazaMs+30, 0x12), 30, 30},
+		{"bez verzije ispred brisanja", "", uuid7UMs(bazaMs+40, 1), 39, 39},
 	} {
 		t.Run(sc.ime, func(t *testing.T) {
 			id := "l-" + sc.ime
-			// upišemo tuđi spomenik i noviju verziju više sheme (koja ne smije blokirati upis iza spomenika)
-			if _, err := db.ExecContext(ctx, `INSERT INTO record_versions
-				(version_id, entity, entity_id, node_id, supersedes, archived, payload, created_at, schema_version, channel)
-				VALUES (?, 'vodocuvarski_listovi', ?, 'ured', '', 1, '{"id":"x"}', '2026-05-10T08:00:00Z', 1, ?)`,
-				sc.nakon, id, kanal); err != nil {
+			if sc.nakon != "" {
+				upisi(id, sc.nakon, false, 1)
+			}
+			upisi(id, sc.brisanje, true, 1)
+			upisi(id, uuid7UMs(bazaMs+50, byte(i)), false, 99)
+			v, err := laptop.ArchiveIzmedu(ctx, db, kanal, entitet, id, probni{"nacrt", 1}, sc.nakon, sc.brisanje)
+			if err != nil {
 				t.Fatal(err)
 			}
-			if sc.prije != "" {
-				if _, err := db.ExecContext(ctx, `INSERT INTO record_versions
-					(version_id, entity, entity_id, node_id, supersedes, archived, payload, created_at, schema_version, channel)
-					VALUES (?, 'vodocuvarski_listovi', ?, 'ured', ?, 0, '{"id":"x"}', '2026-05-10T08:00:01Z', 99, ?)`,
-					sc.prije, id, sc.nakon, kanal); err != nil {
-					t.Fatal(err)
-				}
+			if ms := msVerzije(t, v) - int64(bazaMs); !IspravnaOznaka(v) || v <= sc.nakon || v >= sc.brisanje || ms < sc.od || ms > sc.do {
+				t.Errorf("oznaka %s nije između %q i %q", v, sc.nakon, sc.brisanje)
 			}
-			v1, err := laptop.ArchiveIzmedu(ctx, db, kanal, "vodocuvarski_listovi", id, probni{"nacrt", 1}, sc.nakon, sc.prije)
-			if err != nil {
-				t.Fatalf("ArchiveIzmedu: %v", err)
-			}
-			if !IspravnaOznaka(v1) {
-				t.Fatalf("neispravna oznaka %q", v1)
-			}
-			if v1 <= sc.nakon {
-				t.Errorf("oznaka %s nije iza %s", v1, sc.nakon)
-			}
-			if sc.prije != "" && v1 >= sc.prije {
-				t.Errorf("oznaka %s nije ispred %s", v1, sc.prije)
-			}
-			if !sc.istMs && msVerzije(t, v1)-msVerzije(t, sc.nakon) != 1 {
-				t.Errorf("razmak %d ms umjesto 1 ms", msVerzije(t, v1)-msVerzije(t, sc.nakon))
-			}
-			var sup string
-			if err := db.QueryRowContext(ctx, `SELECT supersedes FROM record_versions WHERE version_id = ?`, v1).Scan(&sup); err != nil || sup != sc.nakon {
-				t.Errorf("prethodnica spomenika = %q (%v), očekivano %q", sup, err, sc.nakon)
+			var zamjenjuje string
+			if err := db.QueryRowContext(ctx, `SELECT supersedes FROM record_versions WHERE version_id = ? AND archived = 1 AND node_id = 'laptop'`, v).Scan(&zamjenjuje); err != nil || zamjenjuje != sc.brisanje {
+				t.Errorf("spomenik zamjenjuje %q (%v), očekivano %q", zamjenjuje, err, sc.brisanje)
 			}
 		})
 	}
+	if nestali, err := NepregledaniZapisi(ctx, db, entitet); err != nil || len(nestali) != 0 {
+		t.Errorf("ponovljena brisanja vode se kao nestali ispravci: %v %v", nestali, err)
+	}
 
-	// greške: bez nakon, neispravne oznake, krivi redoslijed i bez mjesta između susjednih oznaka
-	for _, g := range []struct{ nakon, prije string }{
-		{"", ""},
-		{"nije-uuid", uuid7UMs(bazaMs, 2)},
-		{uuid7UMs(bazaMs, 1), "nije-uuid"},
-		{uuid7UMs(bazaMs, 5), uuid7UMs(bazaMs, 5)},
-		{uuid7UMs(bazaMs, 5), uuid7UMs(bazaMs, 4)},
-		{uuid7UMs(bazaMs, 1), uuid7UMs(bazaMs, 2)},
+	obrisan, ziv, noviji, prvi, kriv := uuid7UMs(bazaMs+60, 5), uuid7UMs(bazaMs+61, 1), uuid7UMs(bazaMs+62, 1), uuid7UMs(0, 1), "nije-uuid"
+	for oznaka, obrisan := range map[string]bool{obrisan: true, ziv: false, prvi: true, kriv: true} {
+		upisi("l-greska", oznaka, obrisan, 1)
+	}
+	upisi("l-greska", noviji, true, 99)
+	for _, g := range []struct{ zasto, nakon, brisanje string }{
+		{"brisanja nema u knjizi", "", uuid7UMs(bazaMs+70, 1)},
+		{"verzija nije brisanje", "", ziv},
+		{"brisao je noviji program", "", noviji},
+		{"brisanje bez vremena u oznaci", "", kriv},
+		{"ispred najranijeg vremena", "", prvi},
+		{"verzija ispred brisanja bez vremena u oznaci", kriv, obrisan},
+		{"ista oznaka", obrisan, obrisan},
+		{"krivi redoslijed", uuid7UMs(bazaMs+60, 6), obrisan},
+		{"nema mjesta", uuid7UMs(bazaMs+60, 4), obrisan},
 	} {
-		if _, err := laptop.ArchiveIzmedu(ctx, db, kanal, "vodocuvarski_listovi", "l-greska", probni{"x", 1}, g.nakon, g.prije); err == nil {
-			t.Errorf("ArchiveIzmedu(%q, %q) uspio bez greške", g.nakon, g.prije)
+		if _, err := laptop.ArchiveIzmedu(ctx, db, kanal, entitet, "l-greska", probni{"x", 1}, g.nakon, g.brisanje); err == nil {
+			t.Errorf("%s: spomenik je upisan", g.zasto)
 		}
+	}
+	if _, err := laptop.ArchiveIzmedu(ctx, db, kanal, entitet, "l-greska", make(chan int), "", obrisan); err == nil {
+		t.Error("upisan je sadržaj koji se ne da zapisati")
 	}
 }

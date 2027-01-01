@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -16,7 +17,8 @@ import (
 // stariji program kotu je sačuvao samo kao broj, a jedinicu samo u knjizi. Broj
 // u rasponu kote bez te jedinice kvar je uređaja i ostaje kakav jest.
 // Vodostaj na letvi preračuna se poslije, kad se iz knjige obnovi letva
-// (repository.preracunajOcitanja). Nove verzije ne nastaju. Letve akumulacija
+// (repository.preracunajOcitanja). Verzija kojoj se vrijeme nastanka ne da
+// pročitati ne broji se. Nove verzije ne nastaju. Letve akumulacija
 // HEP-a kotu vode uvijek i ne preračunavaju se.
 func dodajKotuOcitanja(database *sql.DB) error {
 	ima, err := columnExists(database, "readings", "jedinica")
@@ -31,11 +33,11 @@ func dodajKotuOcitanja(database *sql.DB) error {
 			`ALTER TABLE readings ADD COLUMN kota_vrijedi INTEGER NOT NULL DEFAULT 0`,
 			fmt.Sprintf(`UPDATE readings SET jedinica = knjiga.jedinica FROM (
 				SELECT r.id, (SELECT CASE WHEN json_valid(v.payload) THEN json_extract(v.payload, '$.jedinica') END
-					FROM record_versions v WHERE v.entity = 'readings' AND v.entity_id = r.id
+					FROM record_versions v WHERE v.entity = 'readings' AND v.entity_id = r.id AND %s
 					ORDER BY v.version_id DESC LIMIT 1) AS jedinica
 				FROM readings r WHERE r.station_id > '' AND (r.source = '%s' OR r.level_cm BETWEEN %d AND %d)) AS knjiga
 			WHERE readings.id = knjiga.id AND knjiga.jedinica IN ('%s', '%s')`,
-				models.ReadingSourceManual, models.KotaNajmanjeCm, models.KotaNajviseCm, models.JedinicaCm, models.JedinicaM),
+				ledger.UvjetVremena("v.created_at"), models.ReadingSourceManual, models.KotaNajmanjeCm, models.KotaNajviseCm, models.JedinicaCm, models.JedinicaM),
 			fmt.Sprintf(`UPDATE readings SET kota_cm = level_cm WHERE jedinica = '%s' AND level_cm BETWEEN %d AND %d
 				AND station_id NOT IN (SELECT id FROM stations WHERE kota_nm <> 0 OR code IN ('%s'))`,
 				models.JedinicaM, models.KotaNajmanjeCm, models.KotaNajviseCm, strings.Join(models.LetveAkumulacijaHEP, "', '")),

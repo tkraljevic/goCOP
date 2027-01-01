@@ -324,7 +324,7 @@ func zadrziOstaleDijelove(p, zatecena *models.PrijavaSTerena, mijenja *dioPrijav
 // prijava već ima, pa se po njemu zna da nije ničija izmjena (zapisSpajanja).
 func (r *PrijavaRepository) zabiljeziSpojenu(ctx context.Context, tx *sql.Tx, zatecena *models.PrijavaSTerena) error {
 	var sadrzaj string
-	err := tx.QueryRowContext(ctx, `SELECT payload FROM record_versions WHERE entity = ? AND entity_id = ? ORDER BY version_id DESC LIMIT 1`,
+	err := tx.QueryRowContext(ctx, `SELECT payload FROM record_versions WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+` ORDER BY version_id DESC LIMIT 1`,
 		EntityPrijave, zatecena.ID).Scan(&sadrzaj)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil

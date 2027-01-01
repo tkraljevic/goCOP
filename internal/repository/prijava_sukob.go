@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -37,7 +38,7 @@ func (r *PrijavaRepository) verzijePrijave(ctx context.Context, id string) ([]ve
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT version_id, node_id, supersedes, archived, payload, created_at
 		FROM record_versions
-		WHERE entity = ? AND entity_id = ?
+		WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+`
 		ORDER BY version_id ASC
 	`, EntityPrijave, id)
 	if err != nil {

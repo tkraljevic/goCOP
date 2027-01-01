@@ -48,12 +48,25 @@ func TestJaviNeispravneUKnjizi(t *testing.T) {
 		}
 	}
 	poruka := neispravneUKnjizi(ctx, rec, sada)
-	if !strings.HasPrefix(poruka, "Knjiga verzija: 7 verzija ima oznaku koju razmjena ne bi primila") ||
+	if !strings.HasPrefix(poruka, "Knjiga verzija: 7 verzija ima oznaku ili vrijeme koje razmjena ne bi primila") ||
 		strings.Count(poruka, "autor") != primjeraNeispravnih || strings.Contains(poruka, "\n") ||
-		!strings.Contains(poruka, ledger.ErrOblikOznake.Error()) {
+		!strings.Contains(poruka, "Sat ovog računala: "+sada.Format(time.RFC3339)) || !strings.Contains(poruka, ledger.ErrOblikOznake.Error()) {
 		t.Errorf("poruka: %q", poruka)
 	}
 	javiNeispravneUKnjizi(ctx, rec, sada)
+	// ispravna oznaka uz nemoguće vrijeme nastanka: razlog je vrijeme
+	if _, err := baza.Exec(`DELETE FROM record_versions WHERE node_id = 'cop-osijek' AND version_id <> '~'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`UPDATE record_versions SET created_at = ? WHERE version_id <> '~'`, time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	poruka = neispravneUKnjizi(ctx, rec, sada)
+	for _, dio := range []string{"Knjiga verzija: 2 verzija", "Sat ovog računala: ", ledger.ErrVrijemeIzvan.Error(), ledger.ErrOblikOznake.Error()} {
+		if !strings.Contains(poruka, dio) || strings.Contains(poruka, "nil") {
+			t.Errorf("poruka uz krivu oznaku i nemoguće vrijeme nema %q: %q", dio, poruka)
+		}
+	}
 	baza.Close()
 	if poruka := neispravneUKnjizi(ctx, rec, sada); !strings.Contains(poruka, "provjera oznaka nije prošla") {
 		t.Errorf("zatvorena baza: %q", poruka)

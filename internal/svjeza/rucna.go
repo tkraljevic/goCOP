@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"gocop/internal/arhiva"
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -127,7 +128,7 @@ func (u *Ulagac) premjestenaRucna(letva string, upisana map[int64]float64, kraj 
 		CROSS JOIN stations s ON s.id = json_extract(v.payload, '$.station_id')
 		WHERE s.code = ? AND r.source = ? AND r.measured_at < ? AND r.updated_at <> r.created_at
 			AND json_extract(v.payload, '$.station_id') <> r.station_id
-			AND json_extract(v.payload, '$.level_cm') IS NOT NULL`,
+			AND json_extract(v.payload, '$.level_cm') IS NOT NULL AND `+ledger.UvjetVremena("v.created_at"),
 		[]any{letva, models.ReadingSourceManual, kraj.UTC()}, func(r *sql.Rows) error {
 			var kad time.Time
 			var cm float64

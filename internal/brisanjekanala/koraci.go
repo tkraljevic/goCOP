@@ -12,6 +12,7 @@ import (
 
 	"gocop/internal/ledger"
 	"gocop/internal/peers"
+	"gocop/internal/repository"
 )
 
 // UvijekObnovi su entiteti čiji se zapisi nastali ovdje nakon brisanja
@@ -31,9 +32,31 @@ var vezeRoditeljaKanala = []peers.VezaRoditelja{
 	{Dijete: "dezurstva", Stupac: "journal_id", Roditelj: "journals"},
 }
 
+// Spomenici kažu što piše u vlastitom spomeniku zapisa nastalog ovdje koji
+// je drugo računalo obrisalo. Svaka tablica iz koraka brisanja mora biti
+// ovdje (TestSvakiEntitetImaPraviloSpomenika). Dnevni list, njegov izvornik,
+// dnevnik i dežurstvo imaju svoje pravilo, po uzoru na primjenu na
+// površinu, jer za njih svako brisanje ne vrijedi.
+var Spomenici = map[string]peers.SpomenikZapisa{
+	repository.EntityVodocuvarski:          repository.SpomenikLista,
+	repository.EntityVodocuvarskiIzvornici: repository.SpomenikIzvornikaLista,
+	repository.EntityJournals:              repository.SpomenikDnevnika,
+	repository.EntityDezurstva:             repository.SpomenikDezurstva,
+	repository.EntityReadings:              peers.NasSadrzaj,
+	repository.EntityOdbacena:              peers.NasSadrzaj,
+	repository.EntityPrijave:               peers.NasSadrzaj,
+	repository.EntityPrijaveIzvornici:      peers.NasSadrzaj,
+	repository.EntityJournalSheets:         peers.NasSadrzaj,
+	repository.EntityJournalEntries:        peers.NasSadrzaj,
+	repository.EntityJournalIzvornici:      peers.NasSadrzaj,
+	repository.EntityDnevnaIzvjesca:        peers.NasSadrzaj,
+	repository.EntitySektorskaIzvjesca:     peers.NasSadrzaj,
+	repository.EntityZadaci:                peers.NasSadrzaj,
+}
+
 // Prijava su goCOP-ovi koraci brisanja kanala
 func Prijava() peers.PrijavaBrisanja {
-	return peers.PrijavaBrisanja{Za: koraciKanala, UvijekObnovi: UvijekObnovi, VezeRoditelja: vezeRoditeljaKanala}
+	return peers.PrijavaBrisanja{Za: koraciKanala, UvijekObnovi: UvijekObnovi, Spomenici: Spomenici, VezeRoditelja: vezeRoditeljaKanala}
 }
 
 // Prijavi prijavi goCOP-ove korake brisanja kanala na servisu razmjene.
@@ -129,8 +152,8 @@ const listoviKanala = `SELECT id FROM vodocuvarski_listovi WHERE area_id = @podr
 // to list dana zatvaranja, koji može biti u drugoj godini. Kanal zadatka
 // računa se iz dana za koji je planiran (zadatakChannel), pa se ovdje
 // čita iz knjige, kao za odbačena očitanja.
-const zadaciKanala = `SELECT z.entity_id FROM record_versions z WHERE z.channel = @kanal AND z.entity = 'vodocuvarski_zadaci'
-	AND z.version_id = (SELECT MAX(m.version_id) FROM record_versions m WHERE m.entity = z.entity AND m.entity_id = z.entity_id)`
+var zadaciKanala = `SELECT z.entity_id FROM record_versions z WHERE z.channel = @kanal AND z.entity = 'vodocuvarski_zadaci'
+	AND z.version_id = (SELECT MAX(m.version_id) FROM record_versions m WHERE m.entity = z.entity AND m.entity_id = z.entity_id AND ` + ledger.UvjetVremena("m.created_at") + `)`
 
 func koraciVodocuvara() []peers.KorakBrisanja {
 	return []peers.KorakBrisanja{

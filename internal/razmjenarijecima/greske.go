@@ -26,10 +26,27 @@ func Greska(err error) string {
 
 // recenicaGreske su goCOP-ove rečenice za greške razmjene bez podataka
 var recenicaGreske = map[error]string{
-	peers.ErrNijeZahtjev:      "to nije zahtjev za primanje u goCOP mrežu (ili je iz drugog izdanja programa)",
-	peers.ErrNijePotvrda:      "to nije potvrda primanja u goCOP mrežu (ili je iz drugog izdanja programa)",
-	peers.ErrNijeKopijaKljuca: "to nije kopija ključa goCOP mreže",
-	peers.ErrObnovaNakonRoka:  "Članstvo ovog računala više ne vrijedi, pa druga računala s njim ne razmjenjuju i obnova ne može stići. Ponovno ga upari s računalom koje prima u mrežu, na stranici Ovo računalo i mreža (pod Uparivanje) ili na stranici Uparivanje.",
+	peers.ErrNijeZahtjev:         "to nije zahtjev za primanje u goCOP mrežu (ili je iz drugog izdanja programa)",
+	peers.ErrNijePotvrda:         "to nije potvrda primanja u goCOP mrežu (ili je iz drugog izdanja programa)",
+	peers.ErrNijeKopijaKljuca:    "to nije kopija ključa goCOP mreže",
+	peers.ErrObnovaNakonRoka:     "Članstvo ovog računala više ne vrijedi, pa druga računala s njim ne razmjenjuju i obnova ne može stići. Ponovno ga upari s računalom koje prima u mrežu, na stranici Ovo računalo i mreža (pod Uparivanje) ili na stranici Uparivanje.",
+	peers.ErrUparivanjeUTijeku:   "Jedno uparivanje već traje. Prvo potvrdi ili odbij kod na ekranu, ili prekini čekanje.",
+	peers.ErrPozivTraje:          "Poziv na tu adresu već traje. Pričekaj da završi.",
+	peers.ErrUparivanjePrekinuto: "Poziv je prekinut jer je na ovom računalu u međuvremenu počelo drugo uparivanje ili je osnovana mreža. Nazovi ponovno.",
+	peers.ErrNemaUparivanja:      "Nema uparivanja za potvrdu. Možda je već potvrđeno ili odbijeno. Pokreni ga ponovno.",
+	peers.ErrDrugiKod:            "Uparivanje nije potvrđeno: kod na ekranu više ne vrijedi. Ponovno učitaj stranicu, usporedi kod na oba računala i tek onda potvrdi.",
+}
+
+// GreskaUparivanja je rečenica za grešku koja govori samo o stanju
+// uparivanja na ovom računalu. U njoj nema adresa ni drugih pojedinosti
+// veze, pa se smije pokazati i izvana. Za ostale greške ok je false.
+func GreskaUparivanja(err error) (recenica string, ok bool) {
+	for _, g := range []error{peers.ErrUparivanjeUTijeku, peers.ErrPozivTraje, peers.ErrUparivanjePrekinuto, peers.ErrNemaUparivanja, peers.ErrDrugiKod} {
+		if errors.Is(err, g) {
+			return recenicaGreske[g], true
+		}
+	}
+	return "", false
 }
 
 // zamjeneGreske su parovi (tekst razmjene, rečenica goCOP-a) za greške u

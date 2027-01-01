@@ -181,8 +181,9 @@ func (h *DogadjanjaHandler) IzvoziDogadjanja(w http.ResponseWriter, r *http.Requ
 	f.Prije = ""
 	const stupaca = 8
 	k, l, redPodnaslova, podnaslov := h.pripremiListDogadjanja(f, od, do, stupaca)
+	var redci []service.Dogadjaj
 	ishod, err := svc.Izvezi(ctx, perms, f, h.graniceIzvoza, func(d service.Dogadjaj) error {
-		dodajRedakDogadjanja(l, d)
+		redci = append(redci, d)
 		return nil
 	})
 	if err != nil {
@@ -191,6 +192,10 @@ func (h *DogadjanjaHandler) IzvoziDogadjanja(w http.ResponseWriter, r *http.Requ
 		}
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
+	}
+	service.PoVremenu(redci)
+	for _, d := range redci {
+		dodajRedakDogadjanja(l, d)
 	}
 	if ishod.Skraceno {
 		azurirajPodnaslovIzvoza(l, redPodnaslova, stupaca, podnaslovSkraceno(podnaslov, ishod.OdDatuma))

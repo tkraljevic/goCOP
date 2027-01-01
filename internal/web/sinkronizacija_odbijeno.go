@@ -29,6 +29,7 @@ var opisVrsteOdbijenog = map[string]string{
 	peers.VrstaOdbiliSu:   "drugo računalo odbilo je razmjenu",
 	peers.VrstaDjelomicno: "stiglo je nešto što ovaj program ne razumije",
 	peers.VrstaVerzija:    "primljena promjena nije upisana",
+	peers.VrstaUKnjizi:    "zapis ostaje samo na ovom računalu",
 }
 
 var opisPutaOdbijenog = map[string]string{
@@ -49,6 +50,8 @@ var opisRazlogaOdbijenog = map[string]string{
 	peers.RazlogNepoznatZapis:           "vrsta zapisa koju program ne poznaje:",
 	peers.RazlogNovijaShema:             "zapis novije sheme:",
 	peers.RazlogKrivPotpis:              "potpis autora ne vrijedi",
+	peers.RazlogVrijemeIzvan:            "zapis ima nemoguć datum nastanka",
+	peers.RazlogZapisIspred:             "zapis nosi vrijeme kasnije od svog nastanka",
 	peers.RazlogPrevelikaPoruka:         "poruka je imala više zapisa nego što računalo prima odjednom",
 }
 

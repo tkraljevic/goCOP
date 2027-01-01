@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"gocop/internal/ledger"
+
 	_ "modernc.org/sqlite"
 )
 
@@ -74,7 +76,7 @@ func probnaBaza(t *testing.T) *sql.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := baza.Exec(`
+	if _, err := baza.Exec(ledger.Schema + `
 		CREATE TABLE stations (id TEXT PRIMARY KEY, code TEXT, name TEXT,
 			umjerenje_odsjecak REAL, umjerenje_nagib REAL);
 		CREATE TABLE readings (id TEXT PRIMARY KEY, station_id TEXT, measured_at DATETIME,
@@ -82,7 +84,6 @@ func probnaBaza(t *testing.T) *sql.DB {
 			flow_method TEXT DEFAULT '', flow_note TEXT DEFAULT '', quality TEXT DEFAULT '', source TEXT DEFAULT '',
 			observer TEXT DEFAULT '', note TEXT DEFAULT '', vrsta_biljeske TEXT DEFAULT '',
 			izdanje TEXT DEFAULT '', updated_at DATETIME);
-		CREATE TABLE record_versions (entity TEXT, entity_id TEXT);
 		INSERT INTO stations (id, code, name) VALUES ('st-1','batina','Batina');`); err != nil {
 		t.Fatal(err)
 	}

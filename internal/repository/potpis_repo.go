@@ -154,8 +154,8 @@ func (r *PotpisRepository) ListIzdavatelji(ctx context.Context) ([]models.Izdava
 // kao što ga nema ni na površini.
 func (r *PotpisRepository) IzdavateljiIzKnjige(ctx context.Context) ([]models.IzdavateljPotpisa, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT v.node_id, v.payload FROM record_versions v
-		WHERE v.entity = ? AND v.archived = 0 AND NOT EXISTS (SELECT 1 FROM record_versions b
-			WHERE b.entity = v.entity AND b.entity_id = v.entity_id AND b.archived = 1 AND b.version_id > v.version_id)
+		WHERE v.entity = ? AND v.archived = 0 AND `+ledger.UvjetVremena("v.created_at")+` AND NOT EXISTS (SELECT 1 FROM record_versions b
+			WHERE b.entity = v.entity AND b.entity_id = v.entity_id AND b.archived = 1 AND b.version_id > v.version_id AND `+ledger.UvjetVremena("b.created_at")+`)
 		ORDER BY v.version_id`, EntityPotpisniIzdavatelji)
 	if err != nil {
 		return nil, err

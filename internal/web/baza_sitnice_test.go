@@ -57,7 +57,7 @@ func TestSazimanjeOdbijaNeispravanBrojDana(t *testing.T) {
 	rec := ledger.New(baza, "test-cvor")
 	ctx := context.Background()
 	for i := range 3 {
-		if _, err := rec.Record(ctx, baza, "stations", "st-1", map[string]int{"v": i}); err != nil {
+		if _, err := rec.Record(ctx, baza, "stations", "st-1", map[string]any{"id": "st-1", "v": i}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -127,7 +127,7 @@ func TestSazimanjeOdbijaNeispravanBrojDana(t *testing.T) {
 	}
 
 	// Uz uključeno brisanje povijesti i svježu verziju, rok 0 prolazi.
-	if _, err := rec.Record(ctx, baza, "stations", "st-1", map[string]int{"v": 99}); err != nil {
+	if _, err := rec.Record(ctx, baza, "stations", "st-1", map[string]any{"id": "st-1", "v": 99}); err != nil {
 		t.Fatal(err)
 	}
 	brisanje = true

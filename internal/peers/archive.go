@@ -115,6 +115,48 @@ type ImportReport struct {
 	From     string         `json:"from"`     // čvor koji je izvezao
 }
 
+// nemoguceVrijeme stoji umjesto vremena iz arhive koje se ne da pročitati
+// jer mu je godina izvan onih koje knjiga prima (ledger.IspravnoVrijeme)
+var nemoguceVrijeme = time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// verzijaIzArhive čita jedan redak arhive. Vrijeme izvan godina koje knjiga
+// prima ne zaustavlja uvoz: verziju s njim odbije provjera, kao i razmjenom.
+func verzijaIzArhive(redak interface{ Scan(...any) error }) (ledger.Version, error) {
+	var v ledger.Version
+	var archived int
+	var payload string
+	nastala := ledger.VrijemeIzBaze{T: &v.CreatedAt}
+	err := redak.Scan(&v.VersionID, &v.Entity, &v.EntityID, &v.NodeID, &v.Supersedes, &archived, &payload, &nastala, &v.SchemaVersion, &v.Channel,
+		&v.Potpis, &v.KljucAutora)
+	if nastala.IzvanGodina() {
+		v.CreatedAt = nemoguceVrijeme
+	} else if nastala.Necitljivo != "" {
+		err = fmt.Errorf("verzija %.80q ima vrijeme nastanka %.80q", v.VersionID, nastala.Necitljivo)
+	}
+	v.Archived = archived != 0
+	v.Payload = []byte(payload)
+	return v, err
+}
+
+// verzijeIzArhive čita sve retke arhive, zatvori ih i u poKanalima zbroji
+// verzije svakog kanala. Čitanje koje stane prije zadnjeg retka je greška.
+func verzijeIzArhive(redci *sql.Rows, poKanalima map[string]int) ([]ledger.Version, error) {
+	defer func() { _ = redci.Close() }() // samo čitanje
+	var versions []ledger.Version
+	for redci.Next() {
+		v, err := verzijaIzArhive(redci)
+		if err != nil {
+			return nil, err
+		}
+		versions = append(versions, v)
+		poKanalima[v.Channel]++
+	}
+	if err := redci.Err(); err != nil {
+		return nil, fmt.Errorf("arhiva nije uvezena: datoteka se ne da pročitati do kraja i vjerojatno nije cijela; kopiraj je ili izvezi ponovno (%w)", err)
+	}
+	return versions, nil
+}
+
 // ImportFile čita arhivu i primjenjuje verzije kao da su stigle razmjenom,
 // uz rupe izvoznika (rupeIzArhive). Datoteka se otvara samo za čitanje:
 // uvoz je ne smije mijenjati, a kad je nema, ne smije je napraviti.
@@ -131,12 +173,14 @@ func (s *Service) ImportFile(ctx context.Context, path string) (ImportReport, er
 	}
 	_ = in.QueryRowContext(ctx, `SELECT value FROM archive_meta WHERE key = 'node_id'`).Scan(&rep.From)
 
-	versions, err := verzijeIzArhive(ctx, in)
+	rows, err := in.QueryContext(ctx, `SELECT version_id, entity, entity_id, node_id, supersedes, archived, payload, created_at, schema_version, channel, `+potpisiUArhivi(ctx, in)+`
+		FROM record_versions ORDER BY version_id`)
+	if err != nil {
+		return rep, fmt.Errorf("čitanje arhive: %w", err)
+	}
+	versions, err := verzijeIzArhive(rows, rep.Channels)
 	if err != nil {
 		return rep, err
-	}
-	for _, v := range versions {
-		rep.Channels[v.Channel]++
 	}
 	rep.Versions = len(versions)
 	if len(versions) == 0 {
@@ -148,35 +192,24 @@ func (s *Service) ImportFile(ctx context.Context, path string) (ImportReport, er
 	// prijeđe, pa se verzije koje čekaju bilježe u svima (zaCekanje). Rupa u
 	// kanalu koji se ne prati ne traži se (trazim), ali drugima za nju čvor
 	// ne jamči.
-	versions, _, cekaju := s.preskociNeispravne(ctx, prijem{put: "uvoz"}, versions)
-	odluke := odlukeUvoza{ograda: s.ogradaSada(), cekaju: cekaju}
-	rep.Applied, err = s.uveziSRupama(ctx, versions, s.promjenaUvoza(ctx, versions, odluke, rupeIzArhive(ctx, in, versions)))
+	rep.Applied, err = s.primiArhivu(ctx, in, versions)
 	return rep, err
 }
 
-// verzijeIzArhive čita sve verzije iz datoteke arhive; prekinuto čitanje je
-// greška, da se ne uveze samo dio arhive.
-func verzijeIzArhive(ctx context.Context, in *sql.DB) ([]ledger.Version, error) {
-	rows, err := in.QueryContext(ctx, `SELECT version_id, entity, entity_id, node_id, supersedes, archived, payload, created_at, schema_version, channel, `+potpisiUArhivi(ctx, in)+`
-		FROM record_versions ORDER BY version_id`)
+// primiArhivu primi verzije iz arhive in i vraća koliko ih je novih u knjizi
+func (s *Service) primiArhivu(ctx context.Context, in *sql.DB, stiglo []ledger.Version) (int, error) {
+	versions, krive, cekaju, err := s.preskociPriUvozu(ctx, stiglo)
 	if err != nil {
-		return nil, fmt.Errorf("čitanje arhive: %w", err)
+		return 0, err
 	}
-	defer rows.Close()
-	var versions []ledger.Version
-	for rows.Next() {
-		var v ledger.Version
-		var archived int
-		var payload string
-		if err := rows.Scan(&v.VersionID, &v.Entity, &v.EntityID, &v.NodeID, &v.Supersedes, &archived, &payload, &v.CreatedAt, &v.SchemaVersion, &v.Channel,
-			&v.Potpis, &v.KljucAutora); err != nil {
-			return nil, err
-		}
-		v.Archived = archived != 0
-		v.Payload = []byte(payload)
-		versions = append(versions, v)
+	if err := s.upisiPotvrdeIzPoruke(ctx, stiglo, versions, s.uzmiBravu); err != nil {
+		return 0, err
 	}
-	return versions, rows.Err()
+	if krive, err = s.kojihNema(ctx, krive); err != nil {
+		return 0, err
+	}
+	odluke := odlukeUvoza{ograda: s.ogradaSada(), cekaju: cekaju}.uzKrive(krive, nil)
+	return s.uveziSRupama(ctx, versions, s.promjenaUvoza(ctx, versions, odluke, rupeIzArhive(ctx, in, versions)))
 }
 
 // potpisiUArhivi su stupci potpisa autora za čitanje arhive: arhiva
