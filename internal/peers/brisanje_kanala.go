@@ -91,11 +91,7 @@ func (s *Service) brisanjeKanala(ctx context.Context, kanal string, obrisi bool)
 // koraciZaKanal vraća tablice površine kanala iz prijave brisanja; kanal
 // pod pretplatom i kanal koji prijava ne briše (nepoznata vrsta) ne brišu se
 func (s *Service) koraciZaKanal(ctx context.Context, kanal string) (KoraciKanala, error) {
-	wants, err := s.CurrentWants(ctx)
-	if err != nil {
-		return KoraciKanala{}, err
-	}
-	prati, err := s.pratiKanal(ctx, wants)
+	prati, err := s.pratiOvdje(ctx)
 	if err != nil {
 		return KoraciKanala{}, fmt.Errorf("Ništa nije obrisano: ne može se pročitati što ovo računalo prati: %w", err)
 	}

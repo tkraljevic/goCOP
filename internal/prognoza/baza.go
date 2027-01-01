@@ -746,15 +746,12 @@ func SpremiZapisIzdanja(db *sql.DB, z ZapisIzdanja) (int, error) {
 			return 0, err
 		}
 	}
-	tude, err := json.Marshal(z.Tude)
-	if err != nil {
-		return 0, err
-	}
 	if z.Izbor == nil {
 		z.Izbor = map[string]Izbor{}
 	}
-	izbor, err := json.Marshal(z.Izbor)
-	if err != nil {
+	tude, err := json.Marshal(z.Tude)
+	izbor, errIzbora := json.Marshal(z.Izbor)
+	if err := errors.Join(err, errIzbora); err != nil {
 		return 0, err
 	}
 	if z.Nastalo.IsZero() {

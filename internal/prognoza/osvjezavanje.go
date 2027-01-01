@@ -1517,8 +1517,8 @@ func (o *Osvjezivac) ucitajKrivulje(ctx context.Context, letva string) ([]models
 	return KrivuljeIzArhive(ctx, o.Arhiva, letva)
 }
 
-// KrivuljeIzArhive čita krivulje protoka letve iz arhive, najnovija prva.
-func KrivuljeIzArhive(ctx context.Context, arhiva *sql.DB, letva string) ([]models.HQKrivulja, error) {
+// zaglavljaKrivuljaArhive čita razdoblja krivulja letve, bez odsječaka.
+func zaglavljaKrivuljaArhive(ctx context.Context, arhiva *sql.DB, letva string) ([]models.HQKrivulja, error) {
 	r, err := arhiva.QueryContext(ctx, `SELECT id, vrijedi_od, vrijedi_do FROM hq_krivulje
 		WHERE letva = ? ORDER BY vrijedi_od DESC`, letva)
 	if err != nil {
@@ -1534,7 +1534,13 @@ func KrivuljeIzArhive(ctx context.Context, arhiva *sql.DB, letva string) ([]mode
 		k.Letva = letva
 		out = append(out, k)
 	}
-	if err := r.Err(); err != nil {
+	return out, r.Err()
+}
+
+// KrivuljeIzArhive čita krivulje protoka letve iz arhive, najnovija prva.
+func KrivuljeIzArhive(ctx context.Context, arhiva *sql.DB, letva string) ([]models.HQKrivulja, error) {
+	out, err := zaglavljaKrivuljaArhive(ctx, arhiva, letva)
+	if err != nil {
 		return nil, err
 	}
 	for i := range out {

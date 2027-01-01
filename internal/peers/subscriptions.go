@@ -62,11 +62,7 @@ func (s *Service) Channels(ctx context.Context) ([]ChannelStat, error) {
 	if err := s.dodajKanaleSadrzaja(ctx, counts); err != nil {
 		return nil, err
 	}
-	wants, err := s.CurrentWants(ctx)
-	if err != nil {
-		return nil, err
-	}
-	prati, err := s.pratiKanal(ctx, wants)
+	prati, err := s.pratiOvdje(ctx)
 	if err != nil {
 		return nil, err
 	}
