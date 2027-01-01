@@ -1,6 +1,7 @@
 package svjeza
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -55,17 +56,15 @@ func (p rucnaPromjene) mijenjaStablo() bool { return len(p.upisi)+len(p.makni) >
 // letva dobije veliku promjenu, da i drugi čvorovi maknu ono što je možda
 // već izdano (nalaz pregleda #1113).
 func (u *Ulagac) uloziRucna(sliv, letva string, kraj time.Time, iz *Ishod, ostaci *error) (promijenjeno, maknuto bool, err error) {
-	rucna, err := u.rucna(letva, kraj)
-	if err != nil {
-		return false, false, err
-	}
 	popis, err := citajPopisRucnih(u.Koren)
 	if err != nil {
 		javiPopisRucnih(ostaci, err)
 		return false, false, nil
 	}
-	stari, _ := arhiva.CitajKvarovePrograma(u.Koren) // nečitljiv popis kvarova javi popisiKvarove; bez njega miče se samo po starosti
-	p := promjeneRucnih(rucna, popis[letva], izdvojenaRucna(stari, letva), pocetakPrepisa(kraj), kraj)
+	p, err := u.promjeneRucnihLetve(letva, popis[letva], kraj)
+	if err != nil {
+		return false, false, err
+	}
 	if !p.mijenjaStablo() {
 		return false, false, u.zapamtiRucna(letva, p)
 	}
@@ -79,22 +78,65 @@ func (u *Ulagac) uloziRucna(sliv, letva string, kraj time.Time, iz *Ishod, ostac
 	return true, len(p.makni) > 0, u.zapamtiRucna(letva, p)
 }
 
+// promjeneRucnihLetve čita ručna očitanja letve i premještena ručna iz baze te
+// računa što treba upisati u stablo ili maknuti iz njega.
+func (u *Ulagac) promjeneRucnihLetve(letva string, upisana map[int64]float64, kraj time.Time) (rucnaPromjene, error) {
+	rucna, err := u.rucna(letva, kraj)
+	if err != nil {
+		return rucnaPromjene{}, err
+	}
+	premjestena, err := u.premjestenaRucna(letva, upisana, kraj)
+	if err != nil {
+		return rucnaPromjene{}, err
+	}
+	stari, _ := arhiva.CitajKvarovePrograma(u.Koren) // nečitljiv popis kvarova javi popisiKvarove; bez njega miče se samo po starosti
+	return promjeneRucnih(rucna, upisana, izdvojenaRucna(stari, letva), premjestena, pocetakPrepisa(kraj), kraj), nil
+}
+
 // promjeneRucnih uspoređuje ručna očitanja iz baze s onima koje je svježa
 // upisala. Upisano koje je u bazi ostaje, i kad više ne ulazi. Upisano kojeg
-// u bazi više nema miče se od trenutka prepis do kraja, a starije samo kad
-// je bilo izdvojeno (redak drži minutu, a pogađa samo punu minutu, pa se
-// gleda točan trenutak). Ostalo je pospremljeno i ostaje i u stablu i u
-// popisu upisanih, da bilješka arhive ni isključeno očitanje iz istog
-// trenutka ne izdvoje vrijednost pouzdanog očitanja (nalaz pregleda #1123).
-func promjeneRucnih(rucna rucnaUBazi, upisana map[int64]float64, izdvojena map[int64]bool, prepis, kraj time.Time) rucnaPromjene {
+// u bazi više nema miče se od trenutka prepis do kraja, a starije kad je bilo
+// izdvojeno (redak drži minutu, a pogađa samo punu minutu, pa se gleda točan
+// trenutak) ili kad je premješteno na drugu letvu (ista vrijednost u
+// premjestena). Ostalo je pospremljeno i ostaje i u stablu i u popisu
+// upisanih, da bilješka arhive ni isključeno očitanje iz istog trenutka ne
+// izdvoje vrijednost pouzdanog očitanja (nalaz pregleda #1123).
+func promjeneRucnih(rucna rucnaUBazi, upisana map[int64]float64, izdvojena map[int64]bool, premjestena map[int64][]float64, prepis, kraj time.Time) rucnaPromjene {
 	p := rucnaPromjene{upisi: noviRucni(rucna.vrijede, upisana)}
-	for t := range upisana {
-		if !rucna.uBazi(t) && t < kraj.Unix() && (izdvojena[t] || t >= prepis.Unix()) {
+	for t, v := range upisana {
+		if !rucna.uBazi(t) && t < kraj.Unix() && (izdvojena[t] || slices.Contains(premjestena[t], v) || t >= prepis.Unix()) {
 			p.makni = append(p.makni, t)
 		}
 	}
 	slices.Sort(p.makni)
 	return p
+}
+
+// premjestenaRucna su vodostaji ručnih očitanja premještenih sa zadane letve
+// na drugu, po trenutku (Unix sekunde), iz ranijih verzija u knjizi. Upit se
+// ne pokreće kad letva u popisu upisanih nema ništa za usporedbu.
+func (u *Ulagac) premjestenaRucna(letva string, upisana map[int64]float64, kraj time.Time) (map[int64][]float64, error) {
+	if len(upisana) == 0 {
+		return nil, nil
+	}
+	out := map[int64][]float64{}
+	err := zaRetke(u.Baza, `SELECT DISTINCT r.measured_at, json_extract(v.payload, '$.level_cm')
+		FROM readings r
+		JOIN record_versions v ON v.entity = 'readings' AND v.entity_id = r.id
+		JOIN stations s ON s.id = json_extract(v.payload, '$.station_id')
+		WHERE s.code = ? AND r.source = ? AND r.measured_at < ? AND r.updated_at <> r.created_at
+			AND json_extract(v.payload, '$.station_id') <> r.station_id
+			AND json_extract(v.payload, '$.level_cm') IS NOT NULL`,
+		[]any{letva, models.ReadingSourceManual, kraj.UTC()}, func(r *sql.Rows) error {
+			var kad time.Time
+			var cm float64
+			if err := r.Scan(&kad, &cm); err != nil {
+				return err
+			}
+			out[kad.Unix()] = append(out[kad.Unix()], cm)
+			return nil
+		})
+	return out, err
 }
 
 // noviRucni su ručna očitanja iz baze kojih u popisu upisanih nema ili

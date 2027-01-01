@@ -64,7 +64,7 @@ func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod, ostaci
 	skokovi := retciSkokova(letve, stari, iz.skokovi)
 	obrisani, grObrisanih := u.retciObrisanih(stari)
 	zivi := slices.Concat(novi, potvrdjeni, skokovi, obrisani)
-	preneseni, gr := u.preneseni(zivi, stari)
+	preneseni, gr := u.preneseni(zaPrijenos(zivi), stari)
 	biljeske, grBiljeski := u.retciBiljeski(sada, stari)
 	if errors.Is(grBiljeski, errPopisRucnih) {
 		javiPopisRucnih(ostaci, grBiljeski)
@@ -149,6 +149,15 @@ func (u *Ulagac) prijenos(letva string) (arhiva.Prijenos, error) {
 		}
 	}
 	return p, nil
+}
+
+// zaPrijenos su retci živih izvora koji se prenose na ostale dojave letve.
+// Premješteno očitanje nije kvar uređaja stare letve, pa se ne prenosi na
+// datoteke drugih izvora u njezinu stablu.
+func zaPrijenos(zivi []arhiva.KvarPrograma) []arhiva.KvarPrograma {
+	return slices.DeleteFunc(slices.Clone(zivi), func(k arhiva.KvarPrograma) bool {
+		return k.Razlog == arhiva.RazlogObrisano && k.Napomena == napomenaPremjestenog
+	})
 }
 
 // preneseni su retci živih izvora preneseni na ostale dojave iste letve

@@ -351,6 +351,8 @@ func (o ocitanje) vrijednost(velicina string) *float64 {
 		return o.vodostaj
 	case "protok":
 		return o.protok
+	case "ispravljeno":
+		return o.ispravljeno
 	}
 	return o.temperatura
 }
