@@ -87,7 +87,7 @@ type PonovnoPokretanjePrikaz struct {
 	Pokrenut string // oznaka ovog pokretanja; nakon povratka je druga
 }
 
-func (s *Server) prikazPonovnog(zabrana *zabranaCvora) *PonovnoPokretanjePrikaz {
+func (s *Server) prikazPonovnog(zabrana *zabranaCvora, greskaDatoteke error) *PonovnoPokretanjePrikaz {
 	nacin := s.ponovno.nacin
 	if s.ponovno.zatrazi == nil {
 		nacin = RucnoPokrenut
@@ -96,8 +96,10 @@ func (s *Server) prikazPonovnog(zabrana *zabranaCvora) *PonovnoPokretanjePrikaz 
 	p := &PonovnoPokretanjePrikaz{Opis: o.opis, Potvrda: o.potvrda, Nevraca: o.nevraca, Pokrenut: s.oznakaPokretanja()}
 	if zabrana != nil {
 		p.Zabrana = zabrana.ponovno
+	} else if greskaDatoteke != nil {
+		p.Zabrana = "Ponovno pokretanje nije dopušteno dok gocop.toml nije ispravan. " + porukaGreskeDatoteke(greskaDatoteke)
 	}
-	p.Nudi = zabrana == nil && s.moguPonovno()
+	p.Nudi = zabrana == nil && greskaDatoteke == nil && s.moguPonovno()
 	return p
 }
 
@@ -115,6 +117,12 @@ func (s *Server) handlePonovnoPokretanje(w http.ResponseWriter, r *http.Request)
 	if !s.moguPonovno() {
 		jsonGreska(w, http.StatusConflict, opisNacina[RucnoPokrenut].opis)
 		return
+	}
+	if s.postavke != nil {
+		if st := procitajGocopToml(s.postavke.snimka()); st.greska != nil {
+			jsonGreska(w, http.StatusConflict, porukaGreskeDatoteke(st.greska))
+			return
+		}
 	}
 	log.Printf("Ponovno pokretanje čvora: zatražio %s s %s", korisnikZahtjeva(r), klijentIz(r))
 	writeJSON(w, map[string]any{"ok": true, "pokrenut": s.oznakaPokretanja()})

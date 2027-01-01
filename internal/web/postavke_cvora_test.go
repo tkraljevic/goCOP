@@ -633,7 +633,7 @@ func TestPonovnoPokretanjeUSvakomNacinu(t *testing.T) {
 	}
 	// bez funkcije izlaska čvor se smatra ručno pokrenutim
 	s, _ := cvorSPostavkama(t, sadrzajPostavk, nil)
-	if p := s.prikazPonovnog(nil); p.Nudi || !strings.Contains(p.Opis, "ručno") {
+	if p := s.prikazPonovnog(nil, nil); p.Nudi || !strings.Contains(p.Opis, "ručno") {
 		t.Errorf("bez izlaska: %+v", p)
 	}
 }
