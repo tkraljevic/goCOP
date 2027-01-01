@@ -26,6 +26,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -225,6 +226,8 @@ func (z izracun) ishodOpoziva(o odlukeOpoziva, v ledger.Version) string {
 
 // stanjeDuznosti je izracunajStanje za dužnost
 func (z izracun) stanjeDuznosti(ctx context.Context, tx *sql.Tx, verzije []ledger.Version) (stanjePrava, error) {
+	ishodi, konacan := z.ishodiOpoziva(verzije)
+	z.vlastite = bezPokrivenih(z.vlastite, ishodi)
 	s, err := z.ziva().redom(ctx, tx, verzije)
 	svima := s
 	if err == nil && (len(z.vlastite) > 0 || z.kljucem != nil) {
@@ -235,7 +238,6 @@ func (z izracun) stanjeDuznosti(ctx context.Context, tx *sql.Tx, verzije []ledge
 	if err != nil {
 		return s, err
 	}
-	ishodi, konacan := z.ishodiOpoziva(verzije)
 	if konacan != "" {
 		s = svima.opozvana(verzije) // i bez vlastite promjene koju drugi još nemaju
 		s.opoziv = konacan
@@ -244,6 +246,15 @@ func (z izracun) stanjeDuznosti(ctx context.Context, tx *sql.Tx, verzije []ledge
 	}
 	s.odluke = z.odluke
 	return s, opisiOpozive(ctx, tx, &s, ishodi, svima.prava)
+}
+
+// bezPokrivenih su vlastite verzije bez opoziva koji je pokriven odbijanjem: takav ne
+// vrijedi ni drugdje, pa ni ovdje ne postavlja ostala polja, kakva je ovo računalo
+// znalo kad ga je napisalo
+func bezPokrivenih(vlastite map[string]bool, ishodi map[string]string) map[string]bool {
+	out := maps.Clone(vlastite)
+	maps.DeleteFunc(out, func(id string, _ bool) bool { return ishodi[id] == opozivPokriven })
+	return out
 }
 
 // ishodiOpoziva su ishodi svih verzija koje dužnost opozivaju, po oznaci, i oznaka

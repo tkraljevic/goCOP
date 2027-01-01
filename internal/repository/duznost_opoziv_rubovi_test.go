@@ -38,6 +38,55 @@ func TestOdbijenOpozivPokrivaRaniji(t *testing.T) {
 	}
 }
 
+// Uz ključ mreže promijeni se trajanje uprave, a laptop to ne zna i opozove je. Opozove
+// je i ured, a uz ključ se odbije samo taj opoziv. Odluka pokriva i opoziv s laptopa, pa
+// ni ondje ne smije vrijediti trajanje koje on nosi: svi imaju ono potvrđeno uz ključ.
+func TestPokrivenOpozivNeVracaTrajanje(t *testing.T) {
+	sutra := time.Now().Add(24 * time.Hour).UTC().Truncate(time.Second)
+	poslije := sutra.Add(72 * time.Hour)
+	for opis, prijeOpoziva := range map[string]func(*models.Duty){
+		"trajna uprava": func(*models.Duty) {},
+		"uprava s rokom": func(d *models.Duty) {
+			d.IsTemporary, d.Reason, d.Rok, d.ExpiresAt = true, "zamjena", &poslije, &poslije
+		},
+	} {
+		t.Run(opis, func(t *testing.T) {
+			m, k, laptop, ured := mrezaSUpravom(t)
+			u := noviRacun("iva.ivic")
+			d := upravaZa(u.ID)
+			prijeOpoziva(&d)
+			nuzno(t, m.racuni(k).CreateUser(&u, nil))
+			nuzno(t, m.racuni(k).AddDuty(&d))
+			razmijeniKanalom(t, m.sva())
+			novaMilisekunda()
+			d.IsTemporary, d.Reason, d.Rok, d.ExpiresAt = true, "zamjena", &sutra, &sutra
+			nuzno(t, m.racuni(k).UpdateDuty(&d))
+			novaMilisekunda()
+			nuzno(t, m.racuni(laptop).RevokeDuty(d.ID))
+			posaljiKanalom(t, k, ured, "")
+			novaMilisekunda()
+			nuzno(t, m.racuni(ured).RevokeDuty(d.ID))
+			posaljiKanalom(t, ured, k, "")
+			novaSekunda()
+			nuzno(t, OdbijPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, jedinaDuznostCeka(t, k, d), tkoOdlucuje))
+			for _, kada := range []string{"nakon odluke", "nakon pokretanja"} {
+				razmijeniKanalom(t, m.sva())
+				for _, c := range m.sva() {
+					ima, err := m.racuni(c).GetDuty(d.ID)
+					nuzno(t, err)
+					if !ima.IsActive || !ima.IsTemporary || ima.Rok == nil || !ima.Rok.Equal(sutra) || ima.ExpiresAt == nil || !ima.ExpiresAt.Equal(sutra) {
+						t.Errorf("%s, %s: %+v", kada, c.ime, ima)
+					}
+					if cc := cekaju(t, c); len(cc) != 0 {
+						t.Errorf("%s, %s: čeka %+v", kada, c.ime, cc)
+					}
+				}
+				m.pokreni(t)
+			}
+		})
+	}
+}
+
 // Dužnost koju je računalo s ključem mreže s uprave spustilo na običnu ulogu opoziva
 // se kao svaka obična: odmah i bez potpisa.
 func TestOpozivSpusteneUprave(t *testing.T) {

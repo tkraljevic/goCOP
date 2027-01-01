@@ -139,6 +139,36 @@ func (n *nizDuznosti) korak(sva bool) {
 	}
 }
 
+// dvaOpoziva: uz ključ mreže promijeni se trajanje uprave, dva je računala opozovu, a
+// prvo od njih za promjenu ne zna. Uz ključ se odbije samo opoziv s drugog, pa onaj s
+// prvog, koji stigne poslije, ne smije nigdje vratiti staro trajanje.
+func (n *nizDuznosti) dvaOpoziva(racun uuid.UUID) {
+	k, prvo, drugo := n.svi[0], n.svi[1], n.svi[2]
+	d := upravaZa(racun)
+	if n.r.Intn(2) == 0 {
+		d = upravaSRokom(racun, n.dan())
+	}
+	n.zabiljezi(&d)
+	n.izmijeni(k, "uprava "+d.ID.String(), func() error { return n.m.racuni(k).AddDuty(&d) })
+	n.razmijeni(k, prvo)
+	n.razmijeni(k, drugo)
+	rok := n.dan().AddDate(0, 0, 20)
+	d.IsTemporary, d.Reason, d.Rok, d.ExpiresAt, d.IsticeSObranom = true, "ispomoć", &rok, &rok, n.r.Intn(2) == 0
+	novaMilisekunda()
+	n.izmijeni(k, "trajanje uprave "+d.ID.String(), func() error { return n.m.racuni(k).UpdateDuty(&d) })
+	if n.r.Intn(2) == 0 {
+		n.razmijeni(k, drugo)
+	}
+	novaMilisekunda()
+	n.opozovi(prvo, &d)
+	n.opozovi(drugo, &d)
+	n.razmijeni(drugo, k)
+	novaSekunda() // vrijeme odluke u potpisu je na sekundu
+	opoziv := jedinaDuznostCeka(n.t, k, d)
+	n.pisi("odbijen opoziv s drugog računala: %v", OdbijPromjenuPrava(ctxRaz, k.db, k.rec, n.m.potpis, opoziv, tkoOdlucuje))
+	n.zapamtiPopis()
+}
+
 // zapamtiPotpisane pamti opozive koje je računalo s ključem mreže dosad potpisalo
 func (n *nizDuznosti) zapamtiPotpisane() {
 	for _, x := range n.redci(n.svi[0], `SELECT json_extract(payload, '$.zapis') FROM record_versions WHERE entity = ? AND json_extract(payload, '$.odluka') = 'potvrdeno'
@@ -183,6 +213,9 @@ func TestNizoviOpozivaDuznosti(t *testing.T) {
 			}
 			for range 15 {
 				n.korak(true)
+			}
+			if sjeme%4 == 0 {
+				n.dvaOpoziva(n.racuni[0])
 			}
 			n.pisi("--- kraj")
 			for range 8 {
