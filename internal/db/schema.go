@@ -1243,6 +1243,9 @@ func InitSchema(database *sql.DB) error {
 		// računala koja je stigla razmjenom ovdje nije, pa ne vrijedi kao
 		// vlastita. kljucem = 1: računalo je tada držalo ključ mreže i
 		// potpisalo što treba, pa verzija vrijedi samo koliko i drugdje.
+		// kljucem = 2: verzija se više ne vodi kao vlastita, jer bi s
+		// potpisom svih takvih mreža ostala bez globalnog administratora
+		// (repository/apply_preuzet_kljuc.go).
 		// Lokalno: ne ide u knjigu ni u razmjenu.
 		`CREATE TABLE IF NOT EXISTS prava_vlastite (
 			version_id TEXT PRIMARY KEY,

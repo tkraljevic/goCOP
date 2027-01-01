@@ -604,11 +604,11 @@ func stanjeDrugdje(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id s
 // knjige. Svaki put: izmjene napravljene na ovom računalu bez potpisa, npr.
 // prije nego što je dobilo ključ ili oporavkom lozinke dok program nije
 // radio (potpisiVlastitu). Verzija s imenom ovog računala koja je stigla
-// razmjenom nije vlastita i ne potpisuje se, a ona koja bi oduzela zadnja stalna
-// prava globalnog administratora ostaje na popisu (cekaZbogUprave). Zove se pri
-// pokretanju i kad računalo dobije ključ mreže. Vraća koliko je potvrda zapisa
-// potpisano. Uz ErrSatOdluke i ErrZadnjiAdministrator ostalo je potpisano; zapisi
-// kojima vrijeme ne odgovara satu i prijelaz tada čekaju sljedeće pokretanje.
+// razmjenom nije vlastita i ne potpisuje se, a kad bi vlastite izmjene svima oduzele
+// stalna prava globalnog administratora, sve ostaju na popisu (potpisiBezGubitkaUprave).
+// Zove se pri pokretanju i kad računalo dobije ključ mreže. Vraća koliko je potvrda
+// zapisa potpisano. Uz ErrSatOdluke i ErrZadnjiAdministrator ostalo je potpisano;
+// zapisi kojima vrijeme ne odgovara satu i prijelaz tada čekaju sljedeće pokretanje.
 func PotpisiStanjePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis PotpisMreze) (int, error) {
 	if !drziKljuc(potpis) {
 		return 0, nil
@@ -617,9 +617,9 @@ func PotpisiStanjePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder,
 	n := 0
 	if err == nil {
 		defer tx.Rollback()
-		n, err = potpisiSve(ctx, tx, rec, potpis)
+		n, err = potpisiBezGubitkaUprave(ctx, tx, rec, potpis)
 	}
-	preskoceno := preskaceSe(err)
+	preskoceno := ostaloPotpisano(err)
 	if err == nil || preskoceno {
 		err = errors.Join(err, tx.Commit())
 	}
@@ -629,9 +629,8 @@ func PotpisiStanjePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder,
 	return n, err
 }
 
-// preskaceSe: zbog te se greške pri potpisivanju stanja prava preskače samo zapis na
-// kojem je nastala, a ostali se potpisuju
-func preskaceSe(err error) bool {
+// ostaloPotpisano: uz tu grešku potpisano je sve osim onoga o čemu ona govori
+func ostaloPotpisano(err error) bool {
 	return errors.Is(err, ErrSatOdluke) || errors.Is(err, ErrZadnjiAdministrator)
 }
 
@@ -646,21 +645,22 @@ func potpisiSve(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis Po
 		err = uskladiIstekle(ctx, tx, rec, potpis)
 	}
 	n := 0
-	var preskoceno error
+	var sat error
 	for _, z := range zapisi {
 		if err == nil {
 			var k int
 			k, err = potpisiZapis(ctx, tx, rec, potpis, z[0], z[1])
 			n += k
 		}
-		if preskaceSe(err) {
-			preskoceno, err = errors.Join(preskoceno, err), nil
+		if errors.Is(err, ErrSatOdluke) {
+			sat, err = err, nil
 		}
 	}
-	if err == nil && !errors.Is(preskoceno, ErrSatOdluke) {
+	err = cmp.Or(err, sat)
+	if err == nil {
 		err = dovrsiPrijelaz(ctx, tx, rec, potpis, zapisi)
 	}
-	return n, cmp.Or(err, preskoceno)
+	return n, err
 }
 
 // dovrsiPrijelaz potpisuje prijelaz kad ga još nema i stavlja na površinu
@@ -711,7 +711,7 @@ func potpisiZapis(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis 
 	polaziste, err := potpisiPolaziste(ctx, tx, rec, potpis, entitet, id)
 	vlastita := false
 	if err == nil {
-		vlastita, err = potpisiVlastituUzUpravu(ctx, tx, rec, potpis, entitet, id)
+		vlastita, err = potpisiVlastitu(ctx, tx, rec, potpis, entitet, id)
 	}
 	promijenjeno := false
 	if err == nil {

@@ -41,13 +41,17 @@ func TestUpozorenjeUprave(t *testing.T) {
 	}
 	// dok podaci s drugih računala još stižu, o pravima se ništa ne može reći
 	sad := time.Now()
+	jucer, davno := sad.Add(-23*time.Hour), sad.Add(-25*time.Hour)
 	for _, s := range []struct {
 		opis    string
 		cvorovi []web.CvorRazmjene
 		stoji   bool
 	}{
 		{"još se prima", []web.CvorRazmjene{{Zadnja: &sad}, {Zadnja: &sad, JosPrima: true}}, false},
-		{"prva razmjena nije prošla", []web.CvorRazmjene{{}, {}}, false},
+		{"još se prima od računala koje se javilo unutar jednog dana", []web.CvorRazmjene{{Zadnja: &sad}, {Zadnja: &jucer, JosPrima: true}}, false},
+		{"ugašeno računalo imalo je još", []web.CvorRazmjene{{Zadnja: &sad}, {Zadnja: &davno, JosPrima: true}}, true},
+		{"računalo koje još nije razmijenilo ima što poslati", []web.CvorRazmjene{{Zadnja: &sad}, {JosPrima: true}}, true},
+		{"prva razmjena nije prošla", []web.CvorRazmjene{{}, {JosPrima: true}}, false},
 		{"sve je stiglo, a jedno računalo još nije razmijenilo", []web.CvorRazmjene{{}, {Zadnja: &sad}}, true},
 	} {
 		if u := upozorenjeUprave(ctx, baza, s.cvorovi); (u != nil) != s.stoji {

@@ -582,6 +582,9 @@ type PromjenaPrava struct {
 	// nije provedena (apply_potvrda_kasne.go); Promjene su ono što još ne vrijedi.
 	// Opoziv uprave je takav čim je poslije njega odlučeno nešto drugo.
 	Kasna bool
+	// Zadrzana: promjena je s ovog računala, a preuzimanje ključa mreže nije je
+	// potpisalo zbog zadnje stalne uprave (apply_preuzet_kljuc.go)
+	Zadrzana bool
 	// Provodi je uz zakašnjelo oduzimanje sve što se s njim provodi: i ostala
 	// zakašnjela oduzimanja istog računa
 	Provodi string
@@ -626,8 +629,9 @@ func PromjenePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potp
 
 func citajPromjenePrava(ctx context.Context, baza rowsQuerier, uvjet string, args ...any) ([]PromjenaPrava, error) {
 	rows, err := baza.QueryContext(ctx, `SELECT p.version_id, p.entity, p.entity_id, p.racun, p.promjene, p.node_id,
-		COALESCE(c.name, ''), p.stiglo, p.stanje, p.odlucio, p.odluceno
-		FROM prava_na_potvrdi p LEFT JOIN peers c ON c.node_id = p.node_id WHERE `+uvjet, args...)
+		COALESCE(c.name, ''), p.stiglo, p.stanje, p.odlucio, p.odluceno, COALESCE(v.kljucem = ?, 0)
+		FROM prava_na_potvrdi p LEFT JOIN peers c ON c.node_id = p.node_id
+		LEFT JOIN prava_vlastite v ON v.version_id = p.version_id WHERE `+uvjet, append([]any{vlastitaZadrzana}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -637,7 +641,7 @@ func citajPromjenePrava(ctx context.Context, baza rowsQuerier, uvjet string, arg
 		var p PromjenaPrava
 		var odluceno sql.NullTime
 		err = rows.Scan(&p.VersionID, &p.Entitet, &p.Zapis, &p.Racun, &p.Promjene, &p.Cvor, &p.ImeCvora,
-			&p.Stiglo, &p.Stanje, &p.Odlucio, &odluceno)
+			&p.Stiglo, &p.Stanje, &p.Odlucio, &odluceno, &p.Zadrzana)
 		if odluceno.Valid {
 			t := odluceno.Time
 			p.Odluceno = &t
