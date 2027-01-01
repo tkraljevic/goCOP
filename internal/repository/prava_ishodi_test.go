@@ -322,7 +322,7 @@ func TestRacunZaPregled(t *testing.T) {
 }
 
 // Nova primarna dužnost skida oznaku s ranije primarne istog računa, i samo
-// ona dobiva novu verziju; dužnosti drugih računa ostaju
+// ona dobiva novu verziju; opozvana dužnost i dužnosti drugih računa ostaju
 func TestNovaPrimarnaDuznost(t *testing.T) {
 	c := noviCvor(t, "ured")
 	r := NewUserRepository(c.db, c.rec)
@@ -336,8 +336,11 @@ func TestNovaPrimarnaDuznost(t *testing.T) {
 		return d.ID.String()
 	}
 	ranija, obicna, tudja := dodaj(ana.ID, true), dodaj(ana.ID, false), dodaj(iva.ID, true)
+	opozvana := dodaj(iva.ID, false)
+	uBazi(t, c, `UPDATE duties SET is_primary = 1, user_id = ? WHERE id = ?`, ana.ID.String(), opozvana)
+	nuzno(t, r.RevokeDuty(uuid.MustParse(opozvana)))
 	nova := dodaj(ana.ID, true)
-	for id, treba := range map[string]struct{ primarna, verzija int }{ranija: {0, 2}, obicna: {0, 1}, tudja: {1, 1}, nova: {1, 1}} {
+	for id, treba := range map[string]struct{ primarna, verzija int }{ranija: {0, 2}, opozvana: {1, 2}, obicna: {0, 1}, tudja: {1, 1}, nova: {1, 1}} {
 		var primarna, verzija int
 		nuzno(t, c.db.QueryRow(`SELECT is_primary, (SELECT COUNT(*) FROM record_versions WHERE entity_id = duties.id) FROM duties WHERE id = ?`, id).Scan(&primarna, &verzija))
 		if primarna != treba.primarna || verzija != treba.verzija {

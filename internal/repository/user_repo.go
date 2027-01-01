@@ -829,13 +829,15 @@ func (r *UserRepository) AddDuty(d *models.Duty) error {
 
 // skiniPrimarne: kad je zaduženje d primarno, ostala zaduženja istog računa to
 // više nisu. Vraća ona kojima se stanje promijenilo, jer im treba nova verzija.
+// Opozvana se ne diraju: ne prikazuju se kao primarna, a o njima nema što zapisati.
+// Istekla da, jer se mogu produžiti.
 func skiniPrimarne(ctx context.Context, tx *sql.Tx, d *models.Duty) ([]string, error) {
 	if !d.IsPrimary {
 		return nil, nil
 	}
-	demoted, err := idsOf(ctx, tx, "SELECT id FROM duties WHERE user_id = ? AND is_primary = 1 AND id IS NOT ?", d.UserID.String(), d.ID.String())
+	demoted, err := idsOf(ctx, tx, "SELECT id FROM duties WHERE user_id = ? AND is_primary = 1 AND is_active = 1 AND id IS NOT ?", d.UserID.String(), d.ID.String())
 	if err == nil {
-		_, err = tx.ExecContext(ctx, "UPDATE duties SET is_primary = 0 WHERE user_id = ? AND id IS NOT ?", d.UserID.String(), d.ID.String())
+		_, err = tx.ExecContext(ctx, "UPDATE duties SET is_primary = 0 WHERE user_id = ? AND is_active = 1 AND id IS NOT ?", d.UserID.String(), d.ID.String())
 	}
 	return demoted, err
 }
