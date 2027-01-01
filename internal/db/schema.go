@@ -2381,24 +2381,6 @@ func migrateSchema(database *sql.DB) error {
 	return rekeySeedIdentities(database)
 }
 
-// rekeySeedIdentities prevodi postaje seedane starim, nasumičnim UUID-ovima
-// na determinističke — bez toga bi dva čvora imala istu postaju pod dva
-// identiteta i sinkronizacija bi pukla. Prekodiraju se i sve reference:
-// veze s dionicama, očitanja, poddionice i knjiga verzija (i sadržaj
-// verzija, koji identifikator nosi kao tekst). Potpisane verzije ostaju pod
-// oznakom pod kojom su nastale; na postaju pod novom oznakom preslikava ih
-// primjena (repository, letvaNaPovrsini). Postaja otvorena u programu odmah
-// dobiva determinističku oznaku (OznakaNoveLetve), pa se prekodira samo
-// postaja iz starijeg programa i postaja kojoj je promijenjena šifra. Na
-// kraju se na letvu vrati i ono što pokazuje na oznaku pod kojom letve više
-// nema, a u knjizi je pod njom letva iste šifre (prebaciNaLetveIsteSifre).
-//
-// Korisnici i zaduženja se više ne prekodiraju. Korisnik dobije stalni
-// identifikator već pri stvaranju, a zaduženje je nova činjenica i nosi
-// svoj. Prepisivanje sinkroniziranih verzija na mjestu davalo je istom
-// version_id različit sadržaj na različitim čvorovima, a brojanje
-// zaduženja po redoslijedu redaka srušilo je kućni server (2.10.2026.).
-// Preimenovani korisnik zadržava svoj identifikator.
 type prekodiranaVeza struct{ old, new string }
 
 // letveZaPrekodiranjeIzBaze čita postaje čija oznaka nije stalna oznaka iz šifre.
@@ -2441,6 +2423,24 @@ func vezeZaPrekodiranje(tx *sql.Tx) ([]prekodiranaVeza, error) {
 	return links, linkRows.Err()
 }
 
+// rekeySeedIdentities prevodi postaje seedane starim, nasumičnim UUID-ovima
+// na determinističke — bez toga bi dva čvora imala istu postaju pod dva
+// identiteta i sinkronizacija bi pukla. Prekodiraju se i sve reference:
+// veze s dionicama, očitanja, poddionice i knjiga verzija (i sadržaj
+// verzija, koji identifikator nosi kao tekst). Potpisane verzije ostaju pod
+// oznakom pod kojom su nastale; na postaju pod novom oznakom preslikava ih
+// primjena (repository, letvaNaPovrsini). Postaja otvorena u programu odmah
+// dobiva determinističku oznaku (OznakaNoveLetve), pa se prekodira samo
+// postaja iz starijeg programa i postaja kojoj je promijenjena šifra. Na
+// kraju se na letvu vrati i ono što pokazuje na oznaku pod kojom letve više
+// nema, a u knjizi je pod njom letva iste šifre (prebaciNaLetveIsteSifre).
+//
+// Korisnici i zaduženja se više ne prekodiraju. Korisnik dobije stalni
+// identifikator već pri stvaranju, a zaduženje je nova činjenica i nosi
+// svoj. Prepisivanje sinkroniziranih verzija na mjestu davalo je istom
+// version_id različit sadržaj na različitim čvorovima, a brojanje
+// zaduženja po redoslijedu redaka srušilo je kućni server (2.10.2026.).
+// Preimenovani korisnik zadržava svoj identifikator.
 func rekeySeedIdentities(database *sql.DB) error {
 	// postaje: identitet iz šifre
 	stations, err := letveZaPrekodiranjeIzBaze(database)
