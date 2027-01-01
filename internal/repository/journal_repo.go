@@ -868,6 +868,36 @@ func (r *JournalRepository) NumberGaps(ctx context.Context, journalID string) ([
 	return gaps, rows.Err()
 }
 
+// DuplicateEntryNumbers vraća redne brojeve upisa koji se u dnevniku
+// ponavljaju (dva ili više upisa s istim brojem > 0), uzlazno
+func (r *JournalRepository) DuplicateEntryNumbers(ctx context.Context, journalID string) ([]int, error) {
+	return r.ponovljeniBrojevi(ctx, `SELECT number FROM journal_entries WHERE journal_id = ? AND number > 0 GROUP BY number HAVING COUNT(*) > 1 ORDER BY number`, journalID)
+}
+
+// DuplicateSheetNumbers vraća redne brojeve listova koji se u dnevniku
+// ponavljaju (dva ili više listova s istim brojem > 0), uzlazno
+func (r *JournalRepository) DuplicateSheetNumbers(ctx context.Context, journalID string) ([]int, error) {
+	return r.ponovljeniBrojevi(ctx, `SELECT number FROM journal_sheets WHERE journal_id = ? AND number > 0 GROUP BY number HAVING COUNT(*) > 1 ORDER BY number`, journalID)
+}
+
+// ponovljeniBrojevi izvršava upit ponovljenih rednih brojeva jednog dnevnika
+func (r *JournalRepository) ponovljeniBrojevi(ctx context.Context, upit, journalID string) ([]int, error) {
+	rows, err := r.db.QueryContext(ctx, upit, journalID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []int
+	for rows.Next() {
+		var n int
+		if err := rows.Scan(&n); err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
 // BrojPoVrstama broji dnevnike po vrsti, za razdjelnicu na /dnevnici.
 //
 // Dnevnici se razlikuju po tome tko ih vodi i čemu služe: dežurni zapisnik

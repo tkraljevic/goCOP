@@ -104,33 +104,35 @@ type JournalPageData struct {
 	UpisujeKraj bool
 	// PodrucjaUpisa su područja za koja osoba upisuje u dnevnik COP-a, a
 	// UpisCijeliSektor da smije i za cijeli sektor (PodrucjaUpisaCOP)
-	PodrucjaUpisa    []models.Area
-	UpisCijeliSektor bool
-	StranicaCOP      *StranicaCOP // samo na popisu dnevnika COP-a
-	Journal          *models.Journal
-	Sheets           []models.JournalSheet
-	SviListovi       bool // ?listovi=svi: dnevnik pokazuje sve listove, ne samo najnovije
-	Sheet            *models.JournalSheet
-	Entries          []models.JournalEntry
-	OpenTasks        []models.JournalEntry
-	Gaps             []int
-	Kinds            []string
-	Locations        []models.MaintainedWater
-	WorkItems        []models.WorkItem
-	Sections         []models.Section
-	Stations         []models.Station
-	AllowedKinds     []string
-	StaffRoles       []string
-	MachineTypes     []string
-	ConditionWords   []string
-	Ratings          []int
-	StaffRows        []models.Count
-	MachineRows      []models.Count
-	Capacity         int
-	Used             int  // izvođačevih upisa na listu
-	IsFull           bool // za izvođača: nema mjesta, otvara novi list
-	Today            string
-	Sada             string // sat i minuta sad, za vrijeme novog zapisa
+	PodrucjaUpisa         []models.Area
+	UpisCijeliSektor      bool
+	StranicaCOP           *StranicaCOP // samo na popisu dnevnika COP-a
+	Journal               *models.Journal
+	Sheets                []models.JournalSheet
+	SviListovi            bool // ?listovi=svi: dnevnik pokazuje sve listove, ne samo najnovije
+	Sheet                 *models.JournalSheet
+	Entries               []models.JournalEntry
+	OpenTasks             []models.JournalEntry
+	Gaps                  []int
+	DuplicateNumbers      []int
+	DuplicateSheetNumbers []int
+	Kinds                 []string
+	Locations             []models.MaintainedWater
+	WorkItems             []models.WorkItem
+	Sections              []models.Section
+	Stations              []models.Station
+	AllowedKinds          []string
+	StaffRoles            []string
+	MachineTypes          []string
+	ConditionWords        []string
+	Ratings               []int
+	StaffRows             []models.Count
+	MachineRows           []models.Count
+	Capacity              int
+	Used                  int  // izvođačevih upisa na listu
+	IsFull                bool // za izvođača: nema mjesta, otvara novi list
+	Today                 string
+	Sada                  string // sat i minuta sad, za vrijeme novog zapisa
 	// Plan dežurstava uz dnevnik COP-a i obračun sati iz njega
 	Dezurstva []models.Dezurstvo
 	Osobe     []models.User // koga se može staviti u plan; samo za upravu centra
@@ -680,9 +682,27 @@ func (h *JournalsHandler) ucitajListoveDnevnika(ctx context.Context, d *JournalP
 	d.ListoviNisuProcitani = d.dodajNeprocitano("dnevnik, listovi", listoviDnevnikaNisuProcitani, err)
 	d.OpenTasks, err = h.journals.OpenTasks(ctx, id)
 	d.UpisiNisuProcitani = d.dodajNeprocitano("dnevnik, otvoreni nalozi", upisiDnevnikaNisuProcitani, err)
+	h.ucitajBrojeveDnevnika(ctx, d, id, true)
+}
+
+// ucitajBrojeveDnevnika čita rupe i dvostruke redne brojeve upisa (a uz
+// sListovima i dvostruke brojeve listova) te grešku čitanja bilježi na vrh
+func (h *JournalsHandler) ucitajBrojeveDnevnika(ctx context.Context, d *JournalPageData, id string, sListovima bool) {
+	var err error
 	d.Gaps, err = h.journals.NumberGaps(ctx, id)
 	if d.dodajNeprocitano("dnevnik, rupe brojeva", upisiDnevnikaNisuProcitani, err) {
 		d.UpisiNisuProcitani = true
+	}
+	d.DuplicateNumbers, err = h.journals.DuplicateEntryNumbers(ctx, id)
+	if d.dodajNeprocitano("dnevnik, dvostruki brojevi upisa", upisiDnevnikaNisuProcitani, err) {
+		d.UpisiNisuProcitani = true
+	}
+	if !sListovima {
+		return
+	}
+	d.DuplicateSheetNumbers, err = h.journals.DuplicateSheetNumbers(ctx, id)
+	if d.dodajNeprocitano("dnevnik, dvostruki brojevi listova", listoviDnevnikaNisuProcitani, err) {
+		d.ListoviNisuProcitani = true
 	}
 }
 
@@ -754,6 +774,7 @@ func (h *JournalsHandler) showDnevnikCOP(w http.ResponseWriter, r *http.Request,
 		zapisi = samo
 	}
 	data.IzvornikCOP = h.journals.ProvjeriIzvornikCOP(ctx, j)
+	h.ucitajBrojeveDnevnika(ctx, &data, j.ID, false)
 	h.zaglavljeCOP(ctx, &data, j, area, "zapisi")
 	data.Dani = poDanima(zapisi)
 	for _, d := range data.Dani {

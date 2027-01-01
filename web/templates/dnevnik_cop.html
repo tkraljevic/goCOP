@@ -209,6 +209,9 @@
   <p class="cop-ovjera-naslov">{{icon "lock"}} Kraj obrane upisan je {{(localTime .Journal.EndedAt).Format "2. 1. 2006."}}</p>
   {{if .VoditeljCOP}}
   <p class="reading-meta">Još treba ovjeriti dnevnik. Dnevnik se zaključi, pretvori u PDF i potpiše tvojim potpisnim ključem. Nakon toga se više ne mijenja. Rukovoditelj sektora dobiva ga na znanje.</p>
+  {{if or .Gaps .DuplicateNumbers}}
+  <div class="alert alert-warning" role="alert">{{icon "triangle-alert"}} Prije ovjere provjeri redne brojeve zapisa:{{if .Gaps}} nedostaju {{range $i, $n := .Gaps}}{{if $i}}, {{end}}{{$n}}{{end}}{{end}}{{if and .Gaps .DuplicateNumbers}};{{end}}{{if .DuplicateNumbers}} ponavljaju se {{range $i, $n := .DuplicateNumbers}}{{if $i}}, {{end}}{{$n}}{{end}}{{end}}. Brojevi se ne mijenjaju i ovjera ostaje dopuštena.</div>
+  {{end}}
   <form method="POST" action="/dnevnici/{{.Journal.ID}}/ovjera" class="cop-ovjera-obrazac" onsubmit="return confirm('Zaključiti dnevnik, pretvoriti ga u PDF i elektronički potpisati? Nakon toga se više ne mijenja.');">
     <input type="hidden" name="radnja" value="zakljuci">
     <label class="form-label" for="lozinka-z">Lozinka za potpisni ključ</label>
@@ -219,6 +222,19 @@
   <p class="reading-meta">Dnevnik još treba ovjeriti voditelj COP-a ili zamjenik.</p>
   {{end}}
 </div>
+{{end}}
+
+{{if not (and (not .Journal.Ovjeren) .Journal.EndedAt .VoditeljCOP)}}
+{{if .Gaps}}
+<div class="alert alert-danger" role="alert">
+  {{icon "triangle-alert"}} U nizu rednih brojeva zapisa nedostaju: {{range $i, $n := .Gaps}}{{if $i}}, {{end}}{{$n}}{{end}}. Zapisi se ne brišu, nego poništavaju, pa ovo treba provjeriti.
+</div>
+{{end}}
+{{if .DuplicateNumbers}}
+<div class="alert alert-warning" role="alert">
+  {{icon "triangle-alert"}} Isti redni broj ima više zapisa: {{range $i, $n := .DuplicateNumbers}}{{if $i}}, {{end}}{{$n}}{{end}}. Nastali su na dva nepovezana računala; brojevi se ne mijenjaju automatski.
+</div>
+{{end}}
 {{end}}
 
 {{if .AktiNisuProcitani}}

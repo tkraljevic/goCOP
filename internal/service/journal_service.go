@@ -1032,6 +1032,16 @@ func (s *JournalService) NumberGaps(ctx context.Context, journalID string) ([]in
 	return s.repo.NumberGaps(ctx, journalID)
 }
 
+// DuplicateEntryNumbers vraća ponovljene redne brojeve upisa u dnevniku
+func (s *JournalService) DuplicateEntryNumbers(ctx context.Context, journalID string) ([]int, error) {
+	return s.repo.DuplicateEntryNumbers(ctx, journalID)
+}
+
+// DuplicateSheetNumbers vraća ponovljene redne brojeve listova u dnevniku
+func (s *JournalService) DuplicateSheetNumbers(ctx context.Context, journalID string) ([]int, error) {
+	return s.repo.DuplicateSheetNumbers(ctx, journalID)
+}
+
 // SheetCapacity je koliko izvođačevih upisa stane na jednu stranicu
 // obrasca. Svaka stranica dnevnika nosi svoj broj lista: kad je list pun,
 // izvođač otvara novi, istog dana, s istom ili drugom ekipom. Upisi nadzora
