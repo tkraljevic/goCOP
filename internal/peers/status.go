@@ -377,8 +377,8 @@ type PeerStatus struct {
 	// Clanstvo je zašto članstvo ne vrijedi; MemberProblem iz njega piše
 	// aplikacija
 	Clanstvo Nevazenje `json:"-"`
-	// ClanstvoNepoznato: popis članstava se nije dao pročitati, pa se ne zna
-	// ima li ovo računalo važeće članstvo
+	// ClanstvoNepoznato: popis članstava, ili baš članstvo ovog računala,
+	// nije se dalo pročitati, pa se ne zna ima li važeće članstvo
 	ClanstvoNepoznato bool `json:"clanstvo_nepoznato,omitempty"`
 	// RokClanstva je rok članstva tog računala, kad ga ovaj čvor zna
 	RokClanstva  *Rok   `json:"rok_clanstva,omitempty"`
@@ -538,6 +538,7 @@ func (s *Service) Status(ctx context.Context, lan bool) (*Status, error) {
 	}
 
 	st.Upozorenja = append(s.alerts(st, every, now), upozorenjeClanstavaNecitljivih(st, errClanovi)...)
+	st.Upozorenja = append(st.Upozorenja, s.upozorenjaNecitljivih(ctx)...)
 	st.Upozorenja = append(st.Upozorenja, s.upozorenjeNeispravnih()...)
 	st.Upozorenja = append(st.Upozorenja, s.upozorenjaSata(st, now)...)
 	st.Upozorenja = append(st.Upozorenja, s.upozorenjaRokova(ctx, clanovi)...)
@@ -571,7 +572,8 @@ func upozorenjeClanstavaNecitljivih(st *Status, err error) []Upozorenje {
 }
 
 // popuniClanstvo postavlja podatke članstva za jedno računalo na ploči; kad
-// se popis članstava nije dao pročitati, označava da se članstvo ne zna
+// se popis članstava ili članstvo tog računala nije dalo pročitati, označava
+// da se članstvo ne zna
 func popuniClanstvo(ps *PeerStatus, members map[string]Member, nepoznato bool) {
 	if nepoznato {
 		ps.ClanstvoNepoznato = true
@@ -580,6 +582,7 @@ func popuniClanstvo(ps *PeerStatus, members map[string]Member, nepoznato bool) {
 	}
 	if m, ok := members[ps.NodeID]; ok {
 		ps.Member, ps.Clanstvo, ps.RokClanstva = m.Valid, m.Nevazenje, &m.Rok
+		ps.ClanstvoNepoznato = m.ZastoNevazi == NevaziClanstvoNecitljivo
 		return
 	}
 	ps.Clanstvo = Nevazenje{ZastoNevazi: NevaziBezPotvrde}

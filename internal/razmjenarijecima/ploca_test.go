@@ -37,6 +37,9 @@ func TestRecenicePloce(t *testing.T) {
 		{Vrsta: peers.UpozorenjeZoveNijeClan, Racunalo: "Laptop Baranja"},
 		{Vrsta: peers.UpozorenjeKrivPotpis, Racunalo: "Laptop Baranja"},
 		{Vrsta: peers.UpozorenjeKrivPotpis},
+		{Vrsta: peers.UpozorenjePotvrdaNecitljiva, Imena: []string{"Laptop Baranja"}, Broj: 1},
+		{Vrsta: peers.UpozorenjeOpozivNeVrijedi, Imena: []string{"Laptop Baranja", "Laptop Ilok"}, Broj: 4},
+		{Vrsta: peers.UpozorenjeOpozivZatvara, Imena: []string{"Laptop Ilok"}, Broj: 1},
 	}}
 	ocekivano := []string{
 		"Ovaj čvor nije ni u jednoj mreži: nema razmjene ni s kim. Upari ga s uredom ili osnuj mrežu.",
@@ -58,6 +61,9 @@ func TestRecenicePloce(t *testing.T) {
 		"Laptop Baranja zove ovo računalo, ali ovdje nije član mreže (članstvo je isteklo ili je opozvano), pa razmjena s njim ne ide. Javi administratoru.",
 		"Od računala Laptop Baranja stiglo je promjena s potpisom autora koji ne vrijedi, pa nisu upisane. Javi administratoru.",
 		"U uvezenoj datoteci bilo je promjena s potpisom autora koji ne vrijedi, pa nisu upisane. Javi administratoru.",
+		"Zapis o članstvu ili ovlasti za primanje ne da se pročitati za: Laptop Baranja. Takav zapis ne daje pristup. Računalo koje se zbog toga ne može spojiti ponovno primi u mrežu.",
+		"Stigao je opoziv članstva ili ovlasti koji se ne da pročitati, pa ne vrijedi, za: Laptop Baranja, Laptop Ilok i još 2. Ako to računalo ne smije u mrežu, opozovi ga ponovno. Ako smije, obnovi mu članstvo.",
+		"Opoziv se u bazi ovog računala ne da pročitati za: Laptop Ilok. Zato ga ovo računalo ne pušta. Ponovno pokreni goCOP, a ako se upozorenje vrati, javi administratoru.",
 	}
 	Popuni(st)
 	if !slices.Equal(st.Alerts, ocekivano) {

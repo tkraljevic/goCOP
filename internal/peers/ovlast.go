@@ -76,7 +76,7 @@ type Opoziv = razmjena.Opoziv
 
 const stupciOpoziva = `id, vrsta, node_id, public_key, issued_at, opozvano_at, opozvao, potpisnik, potpis`
 
-func scanOpoziv(sc interface{ Scan(...any) error }) (Opoziv, error) {
+func scanOpoziv(sc skener) (Opoziv, error) {
 	var op Opoziv
 	izdano, opozvano := ledger.VrijemeIzBaze{T: &op.IssuedAt}, ledger.VrijemeIzBaze{T: &op.OpozvanoAt}
 	err := sc.Scan(&op.ID, &op.Vrsta, &op.NodeID, &op.PublicKey, &izdano, &opozvano, &op.Opozvao, &op.Potpisnik, &op.Potpis)
@@ -136,7 +136,7 @@ func (s *Service) zamijenjenKnjigom(ctx context.Context, n *necitljivoVrijeme) e
 		err = n
 	}
 	if err == nil {
-		s.javiNecitljiv(n)
+		s.javiPreskocen(n.tablica, n.id, n)
 	}
 	return err
 }
@@ -300,7 +300,7 @@ func (s *Service) provjeriOvlast(ctx context.Context, networkPub ed25519.PublicK
 
 const stupciOvlasti = `node_id, public_key, network, issued_by, issued_at, expires_at, signature`
 
-func scanOvlast(sc interface{ Scan(...any) error }) (razmjena.Ovlast, error) {
+func scanOvlast(sc skener) (razmjena.Ovlast, error) {
 	var o razmjena.Ovlast
 	izdano, istice := ledger.VrijemeIzBaze{T: &o.IssuedAt}, ledger.VrijemeIzBaze{T: &o.ExpiresAt}
 	if err := sc.Scan(&o.DeviceID, &o.DeviceKey, &o.Network, &o.IssuedBy, &izdano, &istice, &o.Signature); err != nil {
@@ -310,23 +310,18 @@ func scanOvlast(sc interface{ Scan(...any) error }) (razmjena.Ovlast, error) {
 }
 
 func (s *Service) getOvlast(ctx context.Context, nodeID string) (*razmjena.Ovlast, error) {
-	return ovlastIz(ctx, s.db, nodeID)
+	return s.upisanaOvlast(ctx, s.db, nodeID)
 }
 
-// ovlastIz je red ovlasti računala nodeID u bazi ili transakciji q, ili nil.
-// Vremena koja se ne daju pročitati ostanu prazna.
-func ovlastIz(ctx context.Context, q interface {
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, nodeID string) (*razmjena.Ovlast, error) {
-	o, err := scanOvlast(q.QueryRowContext(ctx, `SELECT `+stupciOvlasti+` FROM ovlasti WHERE node_id = ?`, nodeID))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	var n *necitljivoVrijeme
-	if err != nil && !errors.As(err, &n) {
+// upisanaOvlast je red ovlasti računala nodeID u bazi ili transakciji q, ili
+// nil. Redak koji se ne da pročitati vrati s onim što je iz njega pročitano,
+// da se može obrisati.
+func (s *Service) upisanaOvlast(ctx context.Context, q Upitnik, nodeID string) (*razmjena.Ovlast, error) {
+	red, necitljiv, err := tablicaOvlasti.redovi(ctx, s, q, `WHERE node_id = ?`, nodeID)
+	if red = append(red, necitljiv...); len(red) == 0 {
 		return nil, err
 	}
-	return &o, nil
+	return &red[0], nil
 }
 
 // saveOvlast upisuje ovlast i ostavlja verziju (ovlasti putuju kao članstva)
@@ -607,7 +602,7 @@ func trenutakOpoziva(sada time.Time, ovlasti []razmjena.Ovlast) time.Time {
 // knjizi: s valjanom ovlašću kad je ovaj čvor zna, inače s onim što je u
 // redu stajalo. Bez reda i bez poznate ovlasti nema što maknuti.
 func (s *Service) makniOvlast(ctx context.Context, tx *sql.Tx, nodeID string, ovlasti []razmjena.Ovlast) error {
-	zadnja, err := ovlastZaSpomenik(ctx, tx, nodeID, ovlasti)
+	zadnja, err := s.ovlastZaSpomenik(ctx, tx, nodeID, ovlasti)
 	if err != nil || zadnja == nil {
 		return err
 	}
@@ -620,11 +615,11 @@ func (s *Service) makniOvlast(ctx context.Context, tx *sql.Tx, nodeID string, ov
 
 // ovlastZaSpomenik je sadržaj spomenika ovlasti računala nodeID: zadnja
 // valjana ovlast, ili red tablice kad valjane nema; nil kad nema ni reda
-func ovlastZaSpomenik(ctx context.Context, tx *sql.Tx, nodeID string, ovlasti []razmjena.Ovlast) (*razmjena.Ovlast, error) {
+func (s *Service) ovlastZaSpomenik(ctx context.Context, tx *sql.Tx, nodeID string, ovlasti []razmjena.Ovlast) (*razmjena.Ovlast, error) {
 	if len(ovlasti) > 0 {
 		return &ovlasti[len(ovlasti)-1], nil
 	}
-	return ovlastIz(ctx, tx, nodeID)
+	return s.upisanaOvlast(ctx, tx, nodeID)
 }
 
 // Primatelj je član s ovlašću za primanje, za prikaz
@@ -660,26 +655,11 @@ func (s *Service) ListOvlasti(ctx context.Context) ([]Primatelj, error) {
 }
 
 // sveOvlasti su redovi tablice ovlasti; čitaju se do kraja prije ocjene,
-// jer ocjena čita opozive iz iste baze. Redak s vremenom koje se ne da
-// pročitati preskoči (javiNecitljiv).
+// jer ocjena čita opozive iz iste baze. Redak koji se ne da pročitati
+// preskoči se (tablicaPotvrda).
 func (s *Service) sveOvlasti(ctx context.Context) ([]razmjena.Ovlast, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+stupciOvlasti+` FROM ovlasti ORDER BY node_id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var ovlasti []razmjena.Ovlast
-	for rows.Next() {
-		o, err := scanOvlast(rows)
-		if s.javiNecitljiv(err) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		ovlasti = append(ovlasti, o)
-	}
-	return ovlasti, rows.Err()
+	ovlasti, _, err := tablicaOvlasti.redovi(ctx, s, s.db, `ORDER BY node_id`)
+	return ovlasti, err
 }
 
 // trusted je provjera na vratima razmjene: ključ mora imati važeću,

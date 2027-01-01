@@ -246,8 +246,8 @@ type Service struct {
 	// dva računala s valjanim članstvom pod istim imenom, već zapisana u
 	// dnevnik (javiSukob)
 	javljenSukob sync.Map
-	// javljeniNecitljivi su redovi tablica s nečitljivim vremenom koji su već
-	// u dnevniku (javiNecitljiv)
+	// javljeniNecitljivi su zapisi koji se ne daju pročitati koji su već
+	// u dnevniku (javiPreskocen)
 	javljeniNecitljivi sync.Map
 	// neispravne su version_id verzija iz vlastite knjige koje razmjena ne
 	// šalje (zaSlanje); broj se vidi na ploči. Primljene neispravne su u

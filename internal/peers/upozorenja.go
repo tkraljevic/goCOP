@@ -21,6 +21,12 @@ const (
 	UpozorenjeProgramBezIzdanja  VrstaUpozorenja = "program_bez_izdanja" // Racunalo, Nas
 	UpozorenjeBezJavneAdrese     VrstaUpozorenja = "bez_javne_adrese"    // nijedno računalo nema javnu adresu
 	UpozorenjeNeispravniZapisi   VrstaUpozorenja = "neispravni_zapisi"   // Broj zapisa koje razmjena ne šalje
+	// potvrde koje se ne daju pročitati: najviše pet računala (Imena) od njih
+	// Broj. Članstvo ili ovlast ne vrijedi; opoziv iz knjige ne opoziva ništa;
+	// opoziv iz tablice ovdje zatvara pristup (necitljive_potvrde.go)
+	UpozorenjePotvrdaNecitljiva VrstaUpozorenja = "potvrda_necitljiva"
+	UpozorenjeOpozivNeVrijedi   VrstaUpozorenja = "opoziv_ne_vrijedi"
+	UpozorenjeOpozivZatvara     VrstaUpozorenja = "opoziv_zatvara"
 	// rokovi članstva i ovlasti ovog računala, Do je rok
 	UpozorenjeClanstvoIstjece        VrstaUpozorenja = "clanstvo_istjece"
 	UpozorenjeClanstvoUPricuvi       VrstaUpozorenja = "clanstvo_u_pricuvi"
