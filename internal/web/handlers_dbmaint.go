@@ -478,12 +478,21 @@ func (h *DBMaintHandler) HandleOcistiKnjigu(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	log.Printf("Knjiga verzija: %s je s adrese %s obrisao %d neispravnih verzija", opisOsobe(prijavljeni(r)), klijentIz(r), n)
-	obrisano := fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "neispravna verzija", "neispravne verzije", "neispravnih verzija"))
-	vrsta, poruka := "success", "Iz povijesti izmjena obrisano je "+obrisano+", a zapisi su obnovljeni."
+	obrisano := obrisaneNeispravneVerzije(n)
+	vrsta, poruka := "success", "Iz povijesti izmjena "+obrisano+", a zapisi su obnovljeni."
 	if _, err := repository.ReplaySurface(r.Context(), h.db(), h.rec); err != nil {
-		vrsta, poruka = "error", fmt.Sprintf("Obrisano je %s, ali zapisi se nisu obnovili iz povijesti izmjena: %v. Pokreni Obnovi zapise iz povijesti.", obrisano, err)
+		vrsta, poruka = "error", fmt.Sprintf("%s, ali zapisi se nisu obnovili iz povijesti izmjena: %v. Pokreni Obnovi zapise iz povijesti.", velikimSlovom(obrisano), err)
 	}
 	redirectWith(w, r, "/administracija/baza", vrsta, poruka)
+}
+
+// obrisaneNeispravneVerzije slaže glagol i imenicu uz broj obrisanih
+// neispravnih verzija u poruci nakon čišćenja povijesti izmjena.
+func obrisaneNeispravneVerzije(n int) string {
+	return fmt.Sprintf("%s %d %s",
+		models.UzBrojHR(n, "obrisana je", "obrisane su", "obrisano je"),
+		n,
+		models.UzBrojHR(n, "neispravna verzija", "neispravne verzije", "neispravnih verzija"))
 }
 
 // HandleVacuum vraća prostor obrisanih redaka operacijskom sustavu

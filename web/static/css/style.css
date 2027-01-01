@@ -11281,6 +11281,9 @@ td .odr-sitno { margin-top: 2px; }
 .adm-poveznica .icon { width: 16px; height: 16px; margin: 0; }
 .adm-dno { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .adm-dno > .form-help { flex: 1 1 260px; margin: 0; }
+.adm-dno form { margin: 0; max-width: 100%; }
+.adm-dno .btn { max-width: 100%; white-space: normal; text-align: center; }
+.adm-dno .btn .icon { flex: none; }
 .naz-znak { display: grid; grid-template-columns: 200px 200px minmax(0, 1fr); gap: 16px; align-items: start; }
 .naz-znak-pregled { height: 72px; display: flex; align-items: center; justify-content: center; padding: 12px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 8px; }
 .naz-znak-pregled.svijetla { background: #ffffff; }
@@ -11443,7 +11446,6 @@ td .odr-sitno { margin-top: 2px; }
 .baz-rok { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0; }
 .baz-rok .list-polje { flex: 0 1 280px; margin: 0; }
 .baz-recenica { margin: 0; font-size: 0.8125rem; line-height: 18px; color: var(--md-sys-color-on-surface); }
-.adm-dno form { margin: 0; }
 .baz-paketi { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 .baz-obrazac { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 0; }
 .baz-obrazac .form-group { flex: 1 1 140px; margin: 0; }
