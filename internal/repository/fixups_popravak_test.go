@@ -299,3 +299,231 @@ func TestPopraviZapisIspodVerzijeSaSatomKojiZuri(t *testing.T) {
 		t.Errorf("na vrhu mora ostati tuđa verzija, a je %s", v.NodeID)
 	}
 }
+
+// Dva računala imaju isti stari zapis (epizoda, letva ili grad). Na računalu B
+// nastane novija prava izmjena, a na računalu A se naknadno pri pokretanju
+// izvede jednokratni popravak (RunFixups) prije nego što izmjena s B stigne.
+// U oba redoslijeda razmjene (A→B→A i B→A→B) prava izmjena s B mora ostati.
+func TestPopravakPriPokretanjuNeGaziNovijuIzmjenu(t *testing.T) {
+	ctx := context.Background()
+	razmijeni := func(t *testing.T, redoslijed string, a, b *cvorZaRazmjenu) {
+		t.Helper()
+		if redoslijed == "A-B-A" {
+			a.posalji(t, b, "")
+			b.posalji(t, a, "")
+		} else {
+			b.posalji(t, a, "")
+			a.posalji(t, b, "")
+		}
+	}
+
+	for _, red := range []string{"A-B-A", "B-A-B"} {
+		t.Run("epizoda/"+red, func(t *testing.T) {
+			a, e := cvorSEpizodom(t, "a")
+			b := noviCvorZaRazmjenu(t, "b")
+			a.posalji(t, b, "")
+
+			time.Sleep(5 * time.Millisecond)
+			eB := *e
+			eB.Note = "izmijenjeno na B"
+			if err := NewEpisodeRepository(b.db, b.rec).SaveEpisode(ctx, &eB); err != nil {
+				t.Fatal(err)
+			}
+
+			time.Sleep(5 * time.Millisecond)
+			if err := RunFixups(ctx, a.db, a.rec); err != nil {
+				t.Fatal(err)
+			}
+			razmijeni(t, red, a, b)
+
+			for _, c := range []*cvorZaRazmjenu{a, b} {
+				var note string
+				if err := c.db.QueryRow(`SELECT note FROM defense_episodes WHERE id = ?`, e.ID.String()).Scan(&note); err != nil {
+					t.Fatal(err)
+				}
+				if note != "izmijenjeno na B" {
+					t.Errorf("%s (%s): prava izmjena izgubljena, note = %q", c.rec.Cvor(), red, note)
+				}
+			}
+		})
+
+		t.Run("letva/"+red, func(t *testing.T) {
+			a := noviCvorZaRazmjenu(t, "a")
+			b := noviCvorZaRazmjenu(t, "b")
+			sifra := models.LetveAkumulacijaHEP[0]
+			st := &models.Station{Code: sifra, Name: "Staro ime letve", Watercourse: "Primjerica"}
+			if err := NewStationRepository(a.db, a.rec).CreateStation(ctx, st); err != nil {
+				t.Fatal(err)
+			}
+			a.posalji(t, b, "")
+
+			time.Sleep(5 * time.Millisecond)
+			stB := *st
+			stB.Name = "Novo ime s B"
+			if err := NewStationRepository(b.db, b.rec).UpdateStation(ctx, &stB); err != nil {
+				t.Fatal(err)
+			}
+
+			time.Sleep(5 * time.Millisecond)
+			if err := RunFixups(ctx, a.db, a.rec); err != nil {
+				t.Fatal(err)
+			}
+			razmijeni(t, red, a, b)
+
+			for _, c := range []*cvorZaRazmjenu{a, b} {
+				var name string
+				if err := c.db.QueryRow(`SELECT name FROM stations WHERE id = ?`, st.ID.String()).Scan(&name); err != nil {
+					t.Fatal(err)
+				}
+				if name != "Novo ime s B" {
+					t.Errorf("%s (%s): prava izmjena letve izgubljena, name = %q", c.rec.Cvor(), red, name)
+				}
+			}
+		})
+
+		t.Run("grad/"+red, func(t *testing.T) {
+			a := noviCvorZaRazmjenu(t, "a")
+			b := noviCvorZaRazmjenu(t, "b")
+			for _, c := range []*cvorZaRazmjenu{a, b} {
+				for _, q := range []string{
+					`INSERT INTO counties (id, name, seat) VALUES (1, 'Zagrebačka županija', 'Zagreb')`,
+					`INSERT INTO counties (id, name, seat) VALUES (5, 'Varaždinska županija', 'Varaždin')`,
+				} {
+					if _, err := c.db.Exec(q); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if err := RunFixups(ctx, b.db, b.rec); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(5 * time.Millisecond)
+			mB := &models.Municipality{ID: 555, CountyID: 5, Name: "Ivanec", Type: "GRAD", HeadTitle: "Gradonačelnik", HeadName: "Ana Anić", PostalCode: "42240"}
+			if err := NewTerritoryRepository(b.db, b.rec).UpdateMunicipality(ctx, mB); err != nil {
+				t.Fatal(err)
+			}
+
+			time.Sleep(5 * time.Millisecond)
+			if err := RunFixups(ctx, a.db, a.rec); err != nil {
+				t.Fatal(err)
+			}
+			razmijeni(t, red, a, b)
+
+			for _, c := range []*cvorZaRazmjenu{a, b} {
+				var head string
+				if err := c.db.QueryRow(`SELECT head_name FROM municipalities WHERE id = 555`).Scan(&head); err != nil {
+					t.Fatal(err)
+				}
+				if head != "Ana Anić" {
+					t.Errorf("%s (%s): prava izmjena grada izgubljena, head_name = %q", c.rec.Cvor(), red, head)
+				}
+			}
+		})
+	}
+}
+
+// upisiGradPopravka preskače grad koji već postoji na površini ili u knjizi
+// (npr. ranije obrisan), a vraća grešku kad čitanje ili upis zakažu.
+func TestUpisiGradPopravkaRuboviIGreske(t *testing.T) {
+	ctx := context.Background()
+	c := noviCvorZaRazmjenu(t, "a")
+	if _, err := c.db.Exec(`INSERT INTO counties (id, name, seat) VALUES (5, 'Varaždinska županija', 'Varaždin')`); err != nil {
+		t.Fatal(err)
+	}
+	grad := models.Municipality{ID: 555, CountyID: 5, Name: "Ivanec", Type: "GRAD", HeadTitle: "Gradonačelnik", PostalCode: "42240"}
+
+	// Grad obrisan u knjizi (nema ga na površini) ne vraća se ponovno
+	if _, err := c.rec.Archive(ctx, c.db, EntityMunicipalities, "555", grad); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := c.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok, err := upisiGradPopravka(ctx, tx, c.rec, grad)
+	tx.Rollback()
+	if err != nil || ok {
+		t.Fatalf("obrisani grad: ok=%v err=%v", ok, err)
+	}
+
+	// Grad koji već postoji na površini preskače se
+	grad2 := models.Municipality{ID: 556, CountyID: 5, Name: "Primjergrad", Type: "GRAD", HeadTitle: "Gradonačelnik", PostalCode: "42000"}
+	tx, err = c.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := upisiGradPopravka(ctx, tx, c.rec, grad2); err != nil || !ok {
+		tx.Rollback()
+		t.Fatalf("prvi upis grada: ok=%v err=%v", ok, err)
+	}
+	if ok, err := upisiGradPopravka(ctx, tx, c.rec, grad2); err != nil || ok {
+		tx.Rollback()
+		t.Fatalf("ponovljeni upis grada: ok=%v err=%v", ok, err)
+	}
+	tx.Rollback()
+
+	// Kriva županija (strani ključ) ruši INSERT u municipalities
+	gradLos := models.Municipality{ID: 557, CountyID: 999, Name: "Nepoznati", Type: "GRAD", HeadTitle: "Gradonačelnik"}
+	tx, err = c.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := upisiGradPopravka(ctx, tx, c.rec, gradLos); err == nil || ok {
+		tx.Rollback()
+		t.Fatalf("očekivana greška stranog ključa: ok=%v err=%v", ok, err)
+	}
+	tx.Rollback()
+
+	// Otkazana transakcija ruši upit provjere postojanja
+	tx, err = c.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx.Rollback()
+	if ok, err := upisiGradPopravka(ctx, tx, c.rec, grad2); err == nil || ok {
+		t.Fatalf("očekivana greška zatvorene transakcije: ok=%v err=%v", ok, err)
+	}
+}
+
+// popraviZapis mirno preskače zapis bez verzije u knjizi, a vraća grešku kad
+// čitanje, sastavljanje novog JSON-a ili osvježenje površine zakažu.
+func TestPopraviZapisRuboviIGreske(t *testing.T) {
+	ctx := context.Background()
+	c, e := cvorSEpizodom(t, "a")
+	id := e.ID.String()
+
+	// Zapis bez verzije u knjizi preskače se bez greške
+	if ok, err := popraviUTx(t, c, EntityEpisodes, uuid.NewString(), func(map[string]json.RawMessage) (bool, error) {
+		return true, nil
+	}); err != nil || ok {
+		t.Fatalf("zapis bez verzije: ok=%v err=%v", ok, err)
+	}
+
+	// Nevaljan JSON koji vrati popravak ruši Marshal
+	if ok, err := popraviUTx(t, c, EntityEpisodes, id, func(m map[string]json.RawMessage) (bool, error) {
+		m["pokvareno"] = json.RawMessage("{")
+		return true, nil
+	}); err == nil || ok {
+		t.Fatalf("očekivana greška JSON-a: ok=%v err=%v", ok, err)
+	}
+
+	// Osvježenje površine koje ruši ograničenje tablice vraća grešku
+	if ok, err := popraviUTx(t, c, EntityEpisodes, id, func(m map[string]json.RawMessage) (bool, error) {
+		m["section_code"] = json.RawMessage(`"NEPOSTOJI"`)
+		return true, nil
+	}); err == nil || ok {
+		t.Fatalf("očekivana greška osvježenja površine: ok=%v err=%v", ok, err)
+	}
+
+	// Zatvorena transakcija ruši čitanje zadnje verzije
+	tx, err := c.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx.Rollback()
+	if ok, err := popraviZapis(ctx, tx, c.rec, EntityEpisodes, id, func(map[string]json.RawMessage) (bool, error) {
+		return true, nil
+	}); err == nil || ok {
+		t.Fatalf("očekivana greška zatvorene transakcije: ok=%v err=%v", ok, err)
+	}
+}
