@@ -636,11 +636,11 @@ func jeProgramPutanje(putanja, ime string) bool {
 	return p != "" && strings.EqualFold(p, ime)
 }
 
-// cekajIzlazakPrograma provjerava pripada li proces programu ime i samo tada
-// čeka njegov izlazak; kad putanja nije pročitana ili pripada drugom programu,
-// ne čeka nego odmah javlja da traženi program ne radi
+// cekajIzlazakPrograma čeka izlazak procesa koji pripada programu ime. Kad
+// putanja pripada drugom programu, ne čeka nego odmah javlja da traženi
+// program ne radi. Kad se putanja ne da pročitati, čeka: možda je to on.
 func cekajIzlazakPrograma(ime, putanja string, err error, cekaj func() bool) bool {
-	if err != nil || !jeProgramPutanje(putanja, ime) {
+	if err == nil && !jeProgramPutanje(putanja, ime) {
 		return true
 	}
 	return cekaj()

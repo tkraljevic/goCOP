@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"html/template"
 	"mime/multipart"
 	"net/http"
@@ -395,7 +395,7 @@ func TestPostavljanjeNeuspjeloOsnivanjeMreze(t *testing.T) {
 		}
 	})
 
-	if got := kodGreskeOsnivanjaMreze(errors.New("ključ mreže se ne može zapisati: disk pun")); got != "kljuc-upis" {
+	if got := kodGreskeOsnivanjaMreze(fmt.Errorf("%w: disk pun", peers.ErrKljucMrezeNeUpisan)); got != "kljuc-upis" {
 		t.Errorf("kod upisa ključa: %q", got)
 	}
 	for _, kod := range []string{"kljuc-upis", "kljuc-citanje", "spremanje"} {

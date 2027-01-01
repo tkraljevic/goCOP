@@ -117,6 +117,13 @@ func (s *Service) NetworkInfo() *Network {
 	return n
 }
 
+// Razlozi zbog kojih osnivanje mreže stane na datoteci ključa; aplikacija po
+// njima bira uputu za korisnika
+var (
+	ErrKljucMrezeNeUpisan  = errors.New("ključ mreže se ne može zapisati")
+	ErrKljucMrezeNecitljiv = errors.New("zatečena datoteka ključa mreže se ne čita")
+)
+
 // CreateNetwork osniva mrežu: ovaj čvor dobiva privatni ključ mreže i
 // postaje njezin prvi član. Radi se jednom, na jednom čvoru.
 func (s *Service) CreateNetwork(ctx context.Context, name string) error {
@@ -140,10 +147,10 @@ func (s *Service) CreateNetwork(ctx context.Context, name string) error {
 			return err
 		}
 		if err := razmjena.SaveKey(s.networkKeyPath(), key.Private()); err != nil {
-			return fmt.Errorf("ključ mreže se ne može zapisati: %w", err)
+			return fmt.Errorf("%w: %w", ErrKljucMrezeNeUpisan, err)
 		}
 	} else {
-		return fmt.Errorf("zatečena datoteka ključa mreže se ne čita: %w", err)
+		return fmt.Errorf("%w: %w", ErrKljucMrezeNecitljiv, err)
 	}
 
 	// Zatečeni ključ znači da je mreža postojala i prije ove baze, pa

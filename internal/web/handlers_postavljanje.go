@@ -248,11 +248,10 @@ func (h *PostavljanjeHandler) osnujMrezuPostavljanja(ctx context.Context, korisn
 // kodGreskeOsnivanjaMreze svodi grešku osnivanja mreže na poznatu oznaku bez
 // sirove greške baze ili putanja na disku
 func kodGreskeOsnivanjaMreze(err error) string {
-	poruka := err.Error()
 	switch {
-	case strings.Contains(poruka, "ključ mreže se ne može zapisati"):
+	case errors.Is(err, peers.ErrKljucMrezeNeUpisan):
 		return "kljuc-upis"
-	case strings.Contains(poruka, "zatečena datoteka ključa mreže se ne čita"):
+	case errors.Is(err, peers.ErrKljucMrezeNecitljiv):
 		return "kljuc-citanje"
 	default:
 		return "spremanje"
@@ -264,11 +263,11 @@ func kodGreskeOsnivanjaMreze(err error) string {
 func razlogNeosnovaneMreze(kod string) string {
 	switch kod {
 	case "kljuc-upis":
-		return "Ključ mreže nije se dao zapisati na disk (provjeri ovlasti i slobodno mjesto u mapi baze; pojedinosti su u dnevniku programa)."
+		return "Ključ mreže nije se dao zapisati na disk. Provjeri ima li na disku mjesta i smije li program pisati u mapu baze; razlog piše u dnevniku programa."
 	case "kljuc-citanje":
-		return "Zatečena datoteka ključa mreže nije se dala pročitati (provjeri datoteku u mapi baze; pojedinosti su u dnevniku programa)."
+		return "U mapi baze već postoji datoteka ključa mreže, ali se ne da pročitati. Ne briši je; razlog piše u dnevniku programa."
 	case "spremanje":
-		return "Podaci mreže nisu se dali spremiti u bazu (pojedinosti su u dnevniku programa)."
+		return "Podaci o mreži nisu se dali spremiti u bazu; razlog piše u dnevniku programa."
 	default:
 		return ""
 	}

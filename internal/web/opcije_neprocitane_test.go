@@ -102,8 +102,8 @@ func TestOpcijeOstecenZapisUputaIZastita(t *testing.T) {
 		t.Error("stranica Opcije i dalje upućuje da se opcije postave iznova i spreme")
 	}
 	for _, mora := range []string{
-		"ne mogu spremiti dok se ne daju pročitati",
-		"Učitaj stranicu ponovno",
+		"Obično spremanje zato ne radi",
+		"označi potvrdu na dnu stranice i spremi",
 		"Prijavi grešku, prijedlog ili pitanje",
 	} {
 		if !strings.Contains(html, mora) {

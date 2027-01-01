@@ -621,7 +621,7 @@ func TestAdministracijaMrezaNijeOsnovana(t *testing.T) {
 	html := prikaziUpit(administrator, nil, "?mreza_greska=kljuc-upis")
 	for _, dio := range []string{
 		`id="mreza-nije-osnovana"`,
-		"Mreža nije osnovana pri prvom postavljanju.",
+		"Mreža nije osnovana.",
 		"Ključ mreže nije se dao zapisati na disk",
 		"dnevniku programa",
 		`href="/settings#mreza"`,

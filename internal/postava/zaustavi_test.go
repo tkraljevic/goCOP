@@ -51,8 +51,8 @@ func TestJeProgramPutanje(t *testing.T) {
 	}
 }
 
-// Odluka o čekanju procesa: tuđi program ili nečitljiva putanja ne čekaju se;
-// samo potvrđeni goCOP ulazi u čekanje
+// Odluka o čekanju procesa: tuđi program se ne čeka, a goCOP i proces za koji
+// se ne zna čiji je čekaju se
 func TestCekajIzlazakPrograma(t *testing.T) {
 	pozvan := false
 	cekaj := func(ishod bool) func() bool {
@@ -65,9 +65,10 @@ func TestCekajIzlazakPrograma(t *testing.T) {
 	if !cekajIzlazakPrograma("gocop.exe", `C:\Windows\System32\notepad.exe`, nil, cekaj(false)) || pozvan {
 		t.Error("zaustavljanje je čekalo na tuđi program")
 	}
-	if !cekajIzlazakPrograma("gocop.exe", "", errors.New("pristup odbijen"), cekaj(false)) || pozvan {
-		t.Error("zaustavljanje je čekalo na proces čija se putanja ne da pročitati")
+	if cekajIzlazakPrograma("gocop.exe", "", errors.New("pristup odbijen"), cekaj(false)) || !pozvan {
+		t.Error("proces čija se putanja ne da pročitati javljen je kao ugašen, a možda je goCOP")
 	}
+	pozvan = false
 	if !cekajIzlazakPrograma("gocop.exe", `C:\Alati\goCOP\gocop.exe`, nil, cekaj(true)) || !pozvan {
 		t.Error("stvarni goCOP koji se ugasio nije dočekan")
 	}

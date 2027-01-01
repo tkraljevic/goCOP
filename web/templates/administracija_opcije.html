@@ -26,7 +26,7 @@
 {{with .Ukljucene}}<div class="dash-traka" id="traka-testnih" role="status">{{icon "triangle-alert"}}{{template "tekstTestnih" .}}</div>{{end}}
 
 {{if .Ostecene}}
-<div class="alert alert-error" id="opcije-neprocitane" role="alert">Spremljeni zapis općih opcija u bazi je oštećen, pa ovdje možda piše isključeno i ono što je bilo uključeno. Opcije se redovnim spremanjem ne mogu spremiti dok se ne daju pročitati, da program sam ne pregazi postavke pohrane i prognoze. Učitaj stranicu ponovno ili prijavi grešku preko gumba „Prijavi grešku, prijedlog ili pitanje”; ako želiš odmah popraviti zapis, niže možeš uz izričitu potvrdu zamijeniti oštećeni zapis novim (stari zapis ostaje u povijesti izmjena).</div>
+<div class="alert alert-error" id="opcije-neprocitane" role="alert">Spremljene opcije su oštećene i ne daju se pročitati, pa ovdje možda piše isključeno i ono što je bilo uključeno. Obično spremanje zato ne radi. {{if and .Permissions .Permissions.IsGlobalAdmin}}Ako ih želiš postaviti iznova, označi potvrdu na dnu stranice i spremi.{{else}}Javi globalnom administratoru.{{end}}</div>
 {{else if .Neprocitane}}
 <div class="alert alert-error" id="opcije-neprocitane" role="alert">Opcije nisu pročitane, pa ovdje možda piše isključeno i ono što je uključeno. Opcije se ne mogu spremiti dok se ne daju pročitati. Učitaj stranicu ponovno; ako se poruka ponovi, prijavi grešku preko gumba „Prijavi grešku, prijedlog ili pitanje”.</div>
 {{end}}
@@ -97,9 +97,9 @@
   <section class="adm-kartica opc-kartica" id="opcije-zamjena">
     <label style="display:flex; gap:.5rem; align-items:flex-start; cursor:pointer;">
       <input type="checkbox" name="zamijeni_ostecene" value="da" id="zamijeni-ostecene" style="margin-top:.25rem;">
-      <span><strong>Potvrđujem zamjenu oštećenog zapisa općih opcija novim</strong></span>
+      <span><strong>Zamijeni oštećene opcije ovima</strong></span>
     </label>
-    <p class="form-help">Bez ove potvrde spremanje se odbija. Zamjenom se spremaju gornji prekidači, a rok čuvanja fotografija (Održavanje baze) i način prikaza prognoze (Postavke prognoze) vraćaju se na zadano. Stari zapis ostaje u povijesti izmjena.</p>
+    <p class="form-help">Spremaju se prekidači s ove stranice. Rok čuvanja fotografija (Održavanje baze) i način prikaza prognoze (Postavke prognoze) vraćaju se na zadano, pa ih provjeri. Stare opcije ostaju u povijesti izmjena.</p>
   </section>
   {{end}}
   <div class="adm-dno"><button type="submit" class="btn btn-primary">Spremi opcije</button></div>
