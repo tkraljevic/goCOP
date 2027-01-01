@@ -19,6 +19,7 @@ type EpisodeService struct {
 	repo     *repository.EpisodeRepository
 	readings *repository.ReadingRepository
 	stations *repository.StationRepository
+	kvar     *ProvjeraKvara
 }
 
 func NewEpisodeService(repo *repository.EpisodeRepository, readings *repository.ReadingRepository,
@@ -91,14 +92,86 @@ func (s *EpisodeService) upisiIzvedenu(ctx context.Context, e models.DefenseEpis
 	return s.repo.SaveEpisode(ctx, &e)
 }
 
-// presaoPrag traži prijelaz praga epizodi koja je dosad trajala (z), a nema
-// ga zabilježenog; nađeni upisuje u e i javlja da ga je našla
+// presaoPrag traži prijelaz praga epizodi koja je dosad trajala bez njega
+// ili ga ponovno računa kad zapamćeni trenutak pada u kvar uređaja; novu
+// vrijednost upisuje u e i javlja da se promijenila.
 func (s *EpisodeService) presaoPrag(ctx context.Context, z models.DefenseEpisode, e *models.DefenseEpisode) bool {
-	if z.ThresholdAt != nil || !z.IsOpen() {
+	if z.ThresholdAt != nil {
+		return s.osvjeziPragIzKvara(ctx, z, e)
+	}
+	if !z.IsOpen() {
 		return false
 	}
 	s.dopuniPragLetve(ctx, e)
 	return e.ThresholdAt != nil
+}
+
+// osvjeziPragIzKvara ponovno računa prijelaz praga epizode z kad zapamćeni
+// trenutak pada u označeni ili prepoznati kvar uređaja, pa zastarjeli
+// prijelaz nestane ili se pomakne na prvo dobro očitanje.
+func (s *EpisodeService) osvjeziPragIzKvara(ctx context.Context, z models.DefenseEpisode, e *models.DefenseEpisode) bool {
+	st := s.letvaZaProvjeruPraga(ctx, z)
+	if st == nil {
+		return false
+	}
+	od, do := prozorPraga(&z)
+	k := s.kvar.Letve(ctx, st, od, do)
+	if !k.uredjajU(*z.ThresholdAt).preskace() {
+		return false
+	}
+	if !s.dopuniPragUzKvar(ctx, e, *st, k) {
+		return false
+	}
+	return !istiTrenutak(z.ThresholdAt, e.ThresholdAt)
+}
+
+// letvaZaProvjeruPraga vraća letvu epizode z kad treba provjeriti je li
+// zapamćeni prijelaz praga u kvaru; za završene epizode gleda samo ako
+// ručna oznaka kvara pokriva taj trenutak.
+func (s *EpisodeService) letvaZaProvjeruPraga(ctx context.Context, z models.DefenseEpisode) *models.Station {
+	if s.kvar == nil {
+		return nil
+	}
+	st := s.letvaEpizode(ctx, z.StationID)
+	if st == nil || !st.Prep.IsUsable() {
+		return nil
+	}
+	if !z.IsOpen() && !s.kvar.samoOznake(ctx, st.Code).podOznakom(*z.ThresholdAt) {
+		return nil
+	}
+	return st
+}
+
+// istiTrenutak javlja pokazuju li dva neobavezna vremena isti trenutak.
+func istiTrenutak(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Equal(*b)
+}
+
+// dioniceSPromijenjenimPragomLetve vraća šifre dionica čije epizode na
+// zadanoj letvi sad imaju drukčiji prijelaz praga.
+func (s *EpisodeService) dioniceSPromijenjenimPragomLetve(ctx context.Context, stationID string) ([]string, error) {
+	if s.letvaEpizode(ctx, stationID) == nil {
+		return nil, nil
+	}
+	epizode, err := s.repo.EpisodesByStation(ctx, stationID, 0)
+	if err != nil {
+		return nil, err
+	}
+	vidjeno := map[string]bool{}
+	var out []string
+	for _, z := range epizode {
+		if vidjeno[z.SectionCode] {
+			continue
+		}
+		if e := z; s.presaoPrag(ctx, z, &e) {
+			vidjeno[z.SectionCode] = true
+			out = append(out, z.SectionCode)
+		}
+	}
+	return out, nil
 }
 
 // dioniceSNovimPragom su dionice sektora na kojima obrana traje, prijelaz
@@ -145,14 +218,24 @@ func sazetakIzvedene(e models.DefenseEpisode) izvedenaEpizoda {
 	return s
 }
 
+// letvaEpizode čita letvu epizode po njezinoj oznaci; nil kad je nema ili
+// se ne da pročitati.
+func (s *EpisodeService) letvaEpizode(ctx context.Context, stationID string) *models.Station {
+	id, err := uuid.Parse(stationID)
+	if err != nil || s.stations == nil || s.readings == nil {
+		return nil
+	}
+	st, err := s.stations.GetStationByID(ctx, id)
+	if err != nil {
+		return nil
+	}
+	return st
+}
+
 // dopuniPragLetve upisuje kad je vodostaj na letvi epizode prešao prag, kad
 // je letva poznata
 func (s *EpisodeService) dopuniPragLetve(ctx context.Context, e *models.DefenseEpisode) {
-	id, err := uuid.Parse(e.StationID)
-	if err != nil || s.stations == nil || s.readings == nil {
-		return
-	}
-	if st, _ := s.stations.GetStationByID(ctx, id); st != nil {
+	if st := s.letvaEpizode(ctx, e.StationID); st != nil {
 		s.dopuniPrag(ctx, e, *st)
 	}
 }
@@ -165,18 +248,32 @@ func (s *EpisodeService) dopuniPrag(ctx context.Context, e *models.DefenseEpisod
 		return
 	}
 	od, do := prozorPraga(e)
+	s.dopuniPragUzKvar(ctx, e, st, s.kvar.Letve(ctx, &st, od, do))
+}
+
+// dopuniPragUzKvar računa trenutak prelaska praga uz već pročitano stanje
+// kvara letve k i javlja jesu li se očitanja dala pročitati.
+func (s *EpisodeService) dopuniPragUzKvar(ctx context.Context, e *models.DefenseEpisode, st models.Station, k KvarLetve) bool {
+	od, do := prozorPraga(e)
 	sve, err := s.readings.ListForGauges(ctx, []string{st.ID.String()}, nil, od, do)
 	if err != nil {
-		return
+		return false
 	}
+	e.ThresholdAt = prijelazPraga(ocitanjaZaPrag(sve, k), st, e.StartedAt)
+	return true
+}
+
+// ocitanjaZaPrag izdvaja i po vremenu slaže očitanja koja smiju odrediti
+// prijelaz praga: bez procjene, nepouzdanih i vrijednosti uređaja u kvaru.
+func ocitanjaZaPrag(sve []models.Reading, k KvarLetve) []ocitanje {
 	var niz []ocitanje
 	for _, r := range sve {
-		if r.VodostajZaStadij() { // procjena ili nepouzdano ne prelazi prag
+		if r.VodostajZaStadij() && k.Dobro(r) {
 			niz = append(niz, ocitanje{r.MeasuredAt, *r.LevelCm})
 		}
 	}
 	sort.Slice(niz, func(i, j int) bool { return niz[i].at.Before(niz[j].at) })
-	e.ThresholdAt = prijelazPraga(niz, st, e.StartedAt)
+	return niz
 }
 
 // najkraciPrekidVala je najkraći pad ispod praga nakon kojeg novi prijelaz

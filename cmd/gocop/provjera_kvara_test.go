@@ -58,6 +58,7 @@ func TestProvjeraKvaraSpojenaNaDokumente(t *testing.T) {
 	for _, q := range []string{
 		`INSERT INTO sectors (id, name, vgo_name, center_cop) VALUES ('P', 'Sektor P', 'VGO', 'COP')`,
 		`INSERT INTO areas (id, sector_id, name, vgi_name) VALUES (1, 'P', 'Područje 1', 'VGI')`,
+		`INSERT INTO sections (code, area_id, sector_id, description, created_at, updated_at) VALUES ('P.1.1', 1, 'P', 'rijeka Primjerica', '2026-01-01', '2026-01-01')`,
 	} {
 		if _, err := baza.Exec(q); err != nil {
 			t.Fatal(err)
@@ -82,7 +83,8 @@ func TestProvjeraKvaraSpojenaNaDokumente(t *testing.T) {
 	}
 
 	dnevnici := repository.NewJournalRepository(baza, rec)
-	akt := service.NewAktService(repository.NewAktiRepository(baza, rec), stanice, nil, nil, ocitanja, nil, nil, "test")
+	epizode := service.NewEpisodeService(repository.NewEpisodeRepository(baza, rec), ocitanja, stanice)
+	akt := service.NewAktService(repository.NewAktiRepository(baza, rec), stanice, nil, nil, ocitanja, nil, epizode, "test")
 	izvjesca := service.NewIzvjescaService(repository.NewIzvjescaRepository(baza, rec), nil, stanice, ocitanja, nil, nil, nil)
 	dnevnik := service.NewJournalService(dnevnici, stanice, ocitanja)
 	prepoznavanje := &prepoznavanjeBez{}
@@ -106,6 +108,15 @@ func TestProvjeraKvaraSpojenaNaDokumente(t *testing.T) {
 		if d.Naslov == "Očitanje iznad praga" {
 			t.Errorf("zid nije dobio provjeru kvara: %q", d.Tekst)
 		}
+	}
+
+	// epizode: vrijednost uređaja pod oznakom kvara ne određuje prijelaz praga
+	ep := models.DefenseEpisode{ID: uuid.New(), SectionCode: "P.1.1", StationID: letva.ID.String(), StartedAt: sad.Add(-2 * time.Hour), Phase: models.PhasePrep, Origin: models.EpisodeFromOperator}
+	if err := epizode.UskladiIzAkata(ctx, "P.1.1", []models.DefenseEpisode{ep}, []uuid.UUID{ep.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if otvorena, err := epizode.Open(ctx, "P.1.1"); err != nil || otvorena == nil || otvorena.ThresholdAt != nil {
+		t.Errorf("epizode nisu dobile provjeru kvara: %+v (%v)", otvorena, err)
 	}
 
 	izbor, err := akt.IzborOcitanja(ctx, letva, 200)

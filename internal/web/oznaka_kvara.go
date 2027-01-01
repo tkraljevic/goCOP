@@ -308,6 +308,7 @@ func (h *ReadingsHandler) OznaciKvarUredjaja(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	h.zaboraviStanje(st.Code)
+	h.uskladiPragObrane(r.Context(), st)
 	redirectWith(w, r, back, "success", porukaNoveOznake(k))
 }
 
@@ -502,6 +503,7 @@ func (h *ReadingsHandler) ZatvoriKvarUredjaja(w http.ResponseWriter, r *http.Req
 		redirectWith(w, r, back, "error", h.vecZatvorena(r.Context(), st, "zatvoreno", "Ako opet radi, klikni još jednom „Uređaj opet radi”."))
 		return
 	}
+	h.uskladiPragObrane(r.Context(), st)
 	if n > 1 {
 		redirectWith(w, r, back, "success", "Sve otvorene oznake kvara ("+strconv.Itoa(n)+") su zatvorene. "+tkoUzima(st.Code)+" opet uzima očitanja uređaja od sada.")
 		return
@@ -529,6 +531,7 @@ func (h *ReadingsHandler) ObrisiKvarUredjaja(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	h.zaboraviStanje(st.Code)
+	h.uskladiPragObrane(r.Context(), st)
 	redirectWith(w, r, back, "success", poruka)
 }
 
@@ -705,5 +708,20 @@ func porukaOznakeKvara(err error) string {
 func (h *ReadingsHandler) zaboraviStanje(sifra string) {
 	if z, ok := h.mjerila().(interface{ Zaboravi(string) }); ok {
 		z.Zaboravi(sifra)
+	}
+}
+
+// uskladiPragObrane usklađuje prijelaz praga epizoda obrane ove letve nakon
+// promjene ručne oznake kvara; greška ne poništava već spremljenu oznaku.
+func (h *ReadingsHandler) uskladiPragObrane(ctx context.Context, st *models.Station) {
+	if h.akti == nil {
+		return
+	}
+	akti := h.akti()
+	if akti == nil {
+		return
+	}
+	for _, u := range akti.UskladiPragLetve(ctx, st.ID.String()) {
+		log.Printf("oznake kvara letve %s: %s", st.Code, u)
 	}
 }
