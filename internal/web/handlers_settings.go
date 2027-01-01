@@ -56,11 +56,13 @@ type SettingsPageData struct {
 	Members      []peers.Member
 	// ClanoviNecitljivi: popis članova se nije dao pročitati
 	ClanoviNecitljivi bool
-	Uloge             ulogecvora.Uloge
-	Postavke          *PostavkeStranice // postavke ovog čvora iz gocop.toml; nil za ne-administratora
-	SuccessMessage    string
-	ErrorMessage      string
-	ActiveNav         string
+	// Opozivi su po ključu računala opozivi koje ovdje nitko nije potvrdio
+	Opozivi        map[string]opozivNaStranici
+	Uloge          ulogecvora.Uloge
+	Postavke       *PostavkeStranice // postavke ovog čvora iz gocop.toml; nil za ne-administratora
+	SuccessMessage string
+	ErrorMessage   string
+	ActiveNav      string
 	// Izvana: stranica je otvorena kroz tunel ili s javne adrese, pa obrasci
 	// članstva traže lozinku računa (Odluke (30. 10. 2026.), 1)
 	Izvana bool
@@ -135,6 +137,7 @@ func (h *SettingsHandler) ShowSettings(w http.ResponseWriter, r *http.Request) {
 	data.RokClanstva, data.RokOvlasti = h.peers.VlastitiRokovi(ctx)
 	data.KopijaKljuca = mjesnoVrijeme(h.peers.KopijaKljucaKad(ctx))
 	data.Members, data.ClanoviNecitljivi = h.clanoviZaPostavke(ctx)
+	data.Opozivi = h.opoziviZaPostavke(ctx)
 
 	if err := h.tmpl.ExecuteTemplate(w, "settings.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -151,6 +154,25 @@ func (h *SettingsHandler) clanoviZaPostavke(ctx context.Context) (clanovi []peer
 	}
 	razmjenarijecima.Clanovi(clanovi)
 	return clanovi, false
+}
+
+// opozivNaStranici je što uz računalo na popisu članova piše o opozivima koje
+// administrator ovdje još nije potvrdio, i njihove oznake. Gumb Obnovi šalje te
+// oznake, pa potvrđuje samo ono što je na stranici pisalo.
+type opozivNaStranici struct{ Recenice, Oznake []string }
+
+// opoziviZaPostavke su ti opozivi po ključu računala. Kad se ne daju pročitati,
+// greška ide u dnevnik programa, a gumb Obnovi tada ništa ne potvrđuje.
+func (h *SettingsHandler) opoziviZaPostavke(ctx context.Context) map[string]opozivNaStranici {
+	svi, err := h.peers.NepotvrdjeniOpozivi(ctx)
+	if err != nil {
+		log.Printf("postavke: opozivi članstva se ne daju pročitati: %v", err)
+	}
+	out := map[string]opozivNaStranici{}
+	for kljuc, opozivi := range svi {
+		out[kljuc] = opozivNaStranici{razmjenarijecima.Opozivi(opozivi), peers.OznakeOpoziva(opozivi)}
+	}
+	return out
 }
 
 // --- uparivanje ---
@@ -298,18 +320,28 @@ func (h *SettingsHandler) uzLozinkuIzvana(w http.ResponseWriter, r *http.Request
 // zahtjeva. Kad vrati false, odgovor je
 // već napisan.
 func (h *SettingsHandler) smijeClanstvo(w http.ResponseWriter, r *http.Request) bool {
+	_, ok := h.zahtjevClanstva(w, r)
+	return ok
+}
+
+// tijeloClanstva je tijelo zahtjeva za promjenu članstva: lozinka računa i, uz
+// gumb Obnovi, oznake opoziva koje je stranica pokazala uz to računalo
+type tijeloClanstva struct {
+	LozinkaRacuna string   `json:"lozinka_racuna"`
+	Opozivi       []string `json:"opozivi"`
+}
+
+// zahtjevClanstva je smijeClanstvo koji vrati i tijelo zahtjeva
+func (h *SettingsHandler) zahtjevClanstva(w http.ResponseWriter, r *http.Request) (req tijeloClanstva, ok bool) {
 	if err := requireAdminSvojimOcima(r); err != nil {
 		http.Error(w, err.Error(), http.StatusForbidden)
-		return false
-	}
-	var req struct {
-		LozinkaRacuna string `json:"lozinka_racuna"`
+		return req, false
 	}
 	if err := decodeBody(r, &req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
-		return false
+		return req, false
 	}
-	return h.uzLozinkuIzvana(w, r, req.LozinkaRacuna)
+	return req, h.uzLozinkuIzvana(w, r, req.LozinkaRacuna)
 }
 
 func (h *SettingsHandler) HandleRevokeMember(w http.ResponseWriter, r *http.Request) {

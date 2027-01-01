@@ -247,8 +247,12 @@ func (s *Service) upisiObnovljenuOvlast(ctx context.Context, nova, osnova razmje
 // u mreži unatoč opozivima koji su ovdje poznati (zapamtiPotvrdu), pa ga ti
 // opozivi više ne povlače (makniPotvrdjene). Ovo računalo tako ne potvrđuje
 // samo sebe: to se radi na drugom računalu s ključem mreže.
-func (s *Service) ObnoviClana(ctx context.Context, nodeID string) (razmjena.Membership, error) {
-	m, err := s.obnoviIPotvrdi(ctx, nodeID)
+//
+// prikazani su oznake opoziva koje je stranica pokazala uz računalo
+// (NepotvrdjeniOpozivi). Kad je u međuvremenu stigao još koji, ništa se ne izda
+// (ErrNeprikazanOpoziv).
+func (s *Service) ObnoviClana(ctx context.Context, nodeID string, prikazani ...string) (razmjena.Membership, error) {
+	m, err := s.obnoviIPotvrdi(ctx, nodeID, prikazani)
 	if neuspjelaObnova(err) {
 		return m, err
 	}
@@ -259,7 +263,7 @@ func (s *Service) ObnoviClana(ctx context.Context, nodeID string) (razmjena.Memb
 // izdavanja, pa onaj koji stigne u međuvremenu ostaje nepotvrđen. Dok to traje,
 // obnove se ne povlače, jer bi se povukla i nova za koju potvrda još nije
 // zapisana.
-func (s *Service) obnoviIPotvrdi(ctx context.Context, nodeID string) (razmjena.Membership, error) {
+func (s *Service) obnoviIPotvrdi(ctx context.Context, nodeID string, prikazani []string) (razmjena.Membership, error) {
 	if nodeID == s.node.ID && s.kljucMrezeOvdje() != nil {
 		return s.obnoviSebe(ctx)
 	}
@@ -269,7 +273,7 @@ func (s *Service) obnoviIPotvrdi(ctx context.Context, nodeID string) (razmjena.M
 	if err != nil {
 		return razmjena.Membership{}, fmt.Errorf("članstvo računala %s ne vrijedi ni u pričuvi (isteklo je prije više od 30 dana ili je opozvano), pa ga treba ponovno primiti u mrežu", nodeID)
 	}
-	opozivi, err := s.nepotvrdjeniOpozivi(ctx, m.DeviceKey)
+	opozivi, err := s.prikazaniOpozivi(ctx, m.DeviceKey, prikazani)
 	if err != nil {
 		return razmjena.Membership{}, err
 	}

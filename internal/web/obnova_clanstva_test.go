@@ -193,10 +193,85 @@ func TestPostavkePokazujuRokClanstva(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, d := range []string{`onclick="obnoviClanstvo()"`, "vrijedi do ", "Ovlast za primanje", "badge-warning", "badge-danger", "razmjena radi još do",
-		`obnoviClana('laptop-baranja')`, `obnoviClana('laptop-vinkovci')`} {
+		`obnoviClana('laptop-baranja', `, `obnoviClana('laptop-vinkovci', `} {
 		if !strings.Contains(b.String(), d) {
 			t.Errorf("Postavke nemaju %q", d)
 		}
+	}
+}
+
+// Uz računalo koje je opozvano pa ponovno primljeno popis članova kaže kad je i
+// gdje opozvano. Gumb Obnovi potvrđuje samo opozive koje je stranica pokazala:
+// kad je stranica otvorena prije opoziva, ništa se ne izda.
+func TestGumbObnoviSaljePrikazaneOpozive(t *testing.T) {
+	ured := primateljNaDaljinu(t)
+	h := &SettingsHandler{peers: ured}
+	h.SetZastitaKljuca(lozinkaTesta)
+	admin := &models.UserPermissions{IsGlobalAdmin: true}
+	lokalno := zahtjevMreze{porijeklo: izravno, perms: admin, osoba: &models.User{ID: uuid.New(), Username: "aivic", FullName: "Ana Ivić"}}
+	clan := svjeziCvorZaWeb(t, "pperic-thinkpad")
+	primi := func() {
+		t.Helper()
+		zahtjev, kod, err := clan.NapraviZahtjev()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ured.PrimiZahtjev(context.Background(), zahtjev, kod, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kljuc := clan.Node().PublicKey()
+	primi()
+	stara := h.opoziviZaPostavke(context.Background())[kljuc]
+	if _, err := ured.RevokeMembership(context.Background(), "pperic-thinkpad"); err != nil {
+		t.Fatal(err)
+	}
+	primi()
+
+	nova := h.opoziviZaPostavke(context.Background())[kljuc]
+	if len(stara.Recenice) != 0 || len(nova.Recenice) != 1 || len(nova.Oznake) == 0 || !strings.HasSuffix(nova.Recenice[0], " na računalu cop-osijek.") {
+		t.Fatalf("opozivi uz računalo: prije %+v, poslije %+v", stara, nova)
+	}
+	clanovi, _ := h.clanoviZaPostavke(context.Background())
+	var b bytes.Buffer
+	if err := predlozakStranice(t, "settings.html").ExecuteTemplate(&b, "settings.html", SettingsPageData{
+		CurrentUser: adminIvic, Permissions: admin, Network: ured.NetworkInfo(), Members: clanovi, Opozivi: map[string]opozivNaStranici{kljuc: nova},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{nova.Recenice[0], `obnoviClana('pperic-thinkpad', [`, `{lozinka_racuna: lozinkaRacuna('clan-lozinka'), opozivi}`} {
+		if !strings.Contains(b.String(), d) {
+			t.Errorf("Postavke nemaju %q", d)
+		}
+	}
+
+	obnovi := func(o opozivNaStranici) *httptest.ResponseRecorder {
+		return lokalno.zovi(t, h.HandleObnoviClana, "pperic-thinkpad", map[string]any{"opozivi": o.Oznake})
+	}
+	if w := obnovi(stara); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Članstvo nije obnovljeno: računalo je u međuvremenu opozvano. Ponovno otvori stranicu") {
+		t.Errorf("sa stare stranice: %d %s", w.Code, w.Body.String())
+	}
+	if w := obnovi(nova); w.Code != http.StatusOK {
+		t.Errorf("s nove stranice: %d %s", w.Code, w.Body.String())
+	}
+	if o := h.opoziviZaPostavke(context.Background())[kljuc]; len(o.Oznake) != 0 {
+		t.Errorf("nakon potvrde: %+v", o)
+	}
+}
+
+// Kad se opozivi ne daju pročitati, popis članova se svejedno pokaže, a greška
+// ide u dnevnik programa
+func TestOpoziviZaPostavkeNecitljivi(t *testing.T) {
+	dnevnik := dnevnikPrograma(t)
+	s, baza := cvorIBazaZaWeb(t, "cop-osijek")
+	if err := s.CreateNetwork(context.Background(), "Hrvatske vode"); err != nil {
+		t.Fatal(err)
+	}
+	if err := baza.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if o := (&SettingsHandler{peers: s}).opoziviZaPostavke(context.Background()); len(o) != 0 || !strings.Contains(dnevnik.String(), "opozivi članstva se ne daju pročitati") {
+		t.Errorf("%+v, dnevnik: %s", o, dnevnik.String())
 	}
 }
 

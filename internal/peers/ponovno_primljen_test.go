@@ -144,7 +144,7 @@ func TestGumbObnoviNijeNastavakPovuceneObnove(t *testing.T) {
 	pc.stigne(m0)
 	pc.obnovi(-0.5, m0)
 	pc.opozovi(-1)
-	m, err := pc.p.ObnoviClana(ctxRub, pc.c.node.ID)
+	m, err := gumbObnovi(t, pc.p, pc.c.node.ID)
 	if err != nil || !m.IssuedAt.After(odDanas(-0.1)) {
 		t.Fatalf("gumb nije izdao novo članstvo: %+v, %v", m, err)
 	}
@@ -178,7 +178,8 @@ func TestGumbObnoviBezCitanjaPotvrda(t *testing.T) {
 			m := pc.obnovi(-0.5, m0)
 			pc.opozovi(-1)
 			sl.pokvari(pc)
-			opozivi, err := pc.p.nepotvrdjeniOpozivi(ctxRub, m.DeviceKey)
+			svi, err := pc.p.NepotvrdjeniOpozivi(ctxRub)
+			opozivi := svi[m.DeviceKey]
 			if len(opozivi) != sl.opoziva || (err != nil) != sl.greska {
 				t.Errorf("opoziva %d, a treba %d (%v)", len(opozivi), sl.opoziva, err)
 			}
@@ -222,7 +223,7 @@ func TestRacunaloSKljucemNeUpozoravaNaSebe(t *testing.T) {
 	saljeUpozorenje(t, a, UpozorenjeClanNakonOpoziva, p.node.ID)
 	saljeUpozorenje(t, p, UpozorenjeClanNakonOpoziva) // to je ono samo
 	saljeUpozorenje(t, r, UpozorenjeClanNakonOpoziva, p.node.ID)
-	if _, err := r.ObnoviClana(ctxRub, p.node.ID); neuspjelaObnova(err) {
+	if _, err := gumbObnovi(t, r, p.node.ID); neuspjelaObnova(err) {
 		t.Fatal(err)
 	}
 	saljeUpozorenje(t, r, UpozorenjeClanNakonOpoziva)
@@ -254,7 +255,7 @@ func TestPotvrdjenoGumbomOstaje(t *testing.T) {
 				pc.obnovi(-20, tudja)
 			}
 			saljeUpozorenje(t, pc.p, UpozorenjeClanNakonOpoziva, pc.c.node.ID)
-			if _, err := pc.p.ObnoviClana(ctxRub, pc.c.node.ID); err != nil {
+			if _, err := gumbObnovi(t, pc.p, pc.c.node.ID); err != nil {
 				t.Fatal(err)
 			}
 			saljeUpozorenje(t, pc.p, UpozorenjeClanNakonOpoziva)
@@ -284,7 +285,7 @@ func TestGumbNePotvrdjujeNepoznatOpoziv(t *testing.T) {
 	prva := pc.obnovi(-200, m0)
 	druga := pc.obnovi(-50, prva)
 	pc.opozovi(-210)
-	if _, err := pc.p.ObnoviClana(ctxRub, pc.c.node.ID); err != nil {
+	if _, err := gumbObnovi(t, pc.p, pc.c.node.ID); err != nil {
 		t.Fatal(err)
 	}
 	pc.ostaje(true)
@@ -301,7 +302,7 @@ func TestGumbNePotvrdjujeNepoznatOpoziv(t *testing.T) {
 func TestKasnijiOpozivDjelujeUzKriviSat(t *testing.T) {
 	potvrdi := func(pc povijestClana) razmjena.Membership {
 		pc.t.Helper()
-		if _, err := pc.p.ObnoviClana(ctxRub, pc.c.node.ID); neuspjelaObnova(err) {
+		if _, err := gumbObnovi(pc.t, pc.p, pc.c.node.ID); neuspjelaObnova(err) {
 			pc.t.Fatal(err)
 		}
 		pc.ostaje(true)
@@ -336,4 +337,63 @@ func TestKasnijiOpozivDjelujeUzKriviSat(t *testing.T) {
 		pc.ostaje(true) // ponovno primanje program ne povlači sam
 		saljeUpozorenje(t, pc.p, UpozorenjeClanNakonOpoziva, pc.c.node.ID)
 	})
+}
+
+// Gumb Obnovi potvrđuje samo opozive koje je stranica pokazala. Kad je poslije
+// otvaranja stranice stigao još koji, ništa se ne izda i ništa ne potvrdi dok
+// se stranica ponovno ne otvori.
+func TestGumbSaStareStranice(t *testing.T) {
+	for ime, prije := range map[string]bool{"stranica bez opoziva": false, "stranica s ranijim opozivom": true} {
+		t.Run(ime, func(t *testing.T) {
+			pc := bezPovijesti(t)
+			pc.stigne(pc.clanstvo(-200))
+			if prije {
+				pc.opozovi(-100)
+				pc.stigne(pc.clanstvo(-50))
+			}
+			stranica, err := pc.p.NepotvrdjeniOpozivi(ctxRub)
+			if err != nil || (len(stranica[pc.c.node.PublicKey()]) > 0) != prije {
+				t.Fatalf("na stranici: %+v, %v", stranica, err)
+			}
+			pc.opozovi(-2)
+			pc.stigne(pc.clanstvo(-1.9)) // obnova s računala koje za opoziv nije znalo
+			n := verzijaZapisa(t, pc.p, EntityMemberships, pc.c.node.ID)
+			_, err = pc.p.ObnoviClana(ctxRub, pc.c.node.ID, OznakeOpoziva(stranica[pc.c.node.PublicKey()])...)
+			if !errors.Is(err, ErrNeprikazanOpoziv) || verzijaZapisa(t, pc.p, EntityMemberships, pc.c.node.ID) != n {
+				t.Errorf("gumb sa stare stranice: %v", err)
+			}
+			saljeUpozorenje(t, pc.p, UpozorenjeClanNakonOpoziva, pc.c.node.ID)
+			if _, err := gumbObnovi(t, pc.p, pc.c.node.ID); err != nil {
+				t.Errorf("gumb s nove stranice: %v", err)
+			}
+			saljeUpozorenje(t, pc.p, UpozorenjeClanNakonOpoziva)
+		})
+	}
+}
+
+// Opoziv koji stigne dok gumb Obnovi izdaje članstvo nije potvrđen, pa se i ta
+// obnova povlači
+func TestOpozivDokSeIzdajeNijePotvrdjen(t *testing.T) {
+	pc := bezPovijesti(t)
+	pc.stigne(pc.clanstvo(-200))
+	pc.opozovi(-100)
+	pc.stigne(pc.clanstvo(-50))
+	pc.opozovi(-10)
+	for _, naredba := range []string{
+		`CREATE TABLE stize AS SELECT * FROM opozivi WHERE issued_at = (SELECT max(issued_at) FROM opozivi)`,
+		`DELETE FROM record_versions WHERE entity_id IN (SELECT id FROM stize)`,
+		`DELETE FROM opozivi WHERE id IN (SELECT id FROM stize)`,
+		`CREATE TRIGGER stigne AFTER INSERT ON obnove_kljucem BEGIN INSERT INTO opozivi SELECT * FROM stize; END`,
+	} {
+		if _, err := pc.p.db.Exec(naredba); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := gumbObnovi(t, pc.p, pc.c.node.ID); err != nil {
+		t.Fatal(err)
+	}
+	if opozivi, err := pc.p.NepotvrdjeniOpozivi(ctxRub); err != nil || len(opozivi[pc.c.node.PublicKey()]) != 1 {
+		t.Errorf("nepotvrđeni opozivi: %+v, %v", opozivi, err)
+	}
+	pc.ostaje(false)
 }

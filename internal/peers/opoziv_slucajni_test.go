@@ -108,8 +108,9 @@ func (sp *slucajnaPovijest) obnovi(s *Service, gumb bool) {
 		return
 	}
 	najmanje := razmakObnove
-	opozivi, err := s.nepotvrdjeniOpozivi(ctxRub, m.DeviceKey)
+	svi, err := s.NepotvrdjeniOpozivi(ctxRub)
 	sp.mora(err)
+	opozivi := svi[m.DeviceKey]
 	if gumb {
 		najmanje = s.najmanjeUzGumb(ctxRub, *m, opozivi)
 	}

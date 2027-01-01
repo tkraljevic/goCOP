@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"gocop/internal/razmjena"
 )
 
 // sKljucem je scenaOpoziva u kojoj i p ima kopiju ključa mreže
@@ -48,6 +50,20 @@ func brojOpoziva(t *testing.T, s, c *Service) int {
 		n += m
 	}
 	return n
+}
+
+// gumbObnovi: administrator na s otvori stranicu i uz računalo klikne Obnovi
+func gumbObnovi(t *testing.T, s *Service, nodeID string) (razmjena.Membership, error) {
+	t.Helper()
+	opozivi, err := s.NepotvrdjeniOpozivi(ctxRub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kljuc := ""
+	if c := clanS(t, s, nodeID); c != nil {
+		kljuc = c.DeviceKey
+	}
+	return s.ObnoviClana(ctxRub, nodeID, OznakeOpoziva(opozivi[kljuc])...)
 }
 
 // primiPonovno: a nakon opoziva svjesno primi c-a, nekoliko sekundi poslije
@@ -209,7 +225,7 @@ func TestSvjesnoPrimanjeNakonOpozivaOstaje(t *testing.T) {
 			}
 			for _, s := range []*Service{sc.a, sc.p} { // i ondje gdje je primljen, dok se ne potvrdi
 				saljeUpozorenje(t, s, UpozorenjeClanNakonOpoziva, sc.c.node.ID)
-				if _, err := s.ObnoviClana(ctxRub, sc.c.node.ID); neuspjelaObnova(err) {
+				if _, err := gumbObnovi(t, s, sc.c.node.ID); neuspjelaObnova(err) {
 					t.Fatal(err)
 				}
 				saljeUpozorenje(t, s, UpozorenjeClanNakonOpoziva)
@@ -238,7 +254,7 @@ func TestObnovaOdPrijeNadogradnjeSeJavlja(t *testing.T) {
 	saljeUpozorenje(t, ponovnoPokrenut(t, sc.p), UpozorenjeClanNakonOpoziva, sc.c.node.ID)
 	saljeUpozorenje(t, sc.d, UpozorenjeClanNakonOpoziva) // bez ključa mreže
 	// potvrda gumbom, i kad je članstvo izdano isti dan; dalje vrijedi kao i inače
-	if _, err := sc.p.ObnoviClana(ctxRub, sc.c.node.ID); neuspjelaObnova(err) {
+	if _, err := gumbObnovi(t, sc.p, sc.c.node.ID); neuspjelaObnova(err) {
 		t.Fatal(err)
 	}
 	if _, err := sc.p.ObnoviClana(ctxRub, sc.c.node.ID); !errors.Is(err, errNeProduzuje) {
@@ -268,7 +284,7 @@ func TestOvlastNakonOduzimanjaSeJavlja(t *testing.T) {
 	moraRazmijeniti(t, sc.a, sc.p)
 	for _, s := range []*Service{sc.a, sc.p} {
 		saljeUpozorenje(t, s, UpozorenjeOvlastNakonOpoziva, sc.c.node.ID)
-		if _, err := s.ObnoviClana(ctxRub, sc.c.node.ID); err != nil {
+		if _, err := gumbObnovi(t, s, sc.c.node.ID); err != nil {
 			t.Fatal(err)
 		}
 		saljeUpozorenje(t, s, UpozorenjeOvlastNakonOpoziva)

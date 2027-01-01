@@ -31,6 +31,7 @@ import (
 	"crypto/ed25519"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"log"
 	"maps"
 	"slices"
@@ -454,9 +455,15 @@ func procitajPotvrdu(mreza ed25519.PublicKey, vrsta, sadrzaj string) izdanaPotvr
 	return izdanaPotvrda{}
 }
 
-// nepotvrdjeniOpozivi su opozivi članstva i ovlasti računala s tim ključem koje
-// administrator na ovom računalu još nije potvrdio (nepotvrdjeni)
-func (s *Service) nepotvrdjeniOpozivi(ctx context.Context, kljuc string) ([]Opoziv, error) {
+// ErrNeprikazanOpoziv: računalo ima opoziv koji stranica administratoru nije
+// pokazala, pa ga gumb Obnovi ne smije potvrditi
+var ErrNeprikazanOpoziv = errors.New("računalo je opozvano otkad je stranica otvorena")
+
+// NepotvrdjeniOpozivi su, po ključu računala, opozivi koje administrator na ovom
+// računalu još nije potvrdio (nepotvrdjeni): prvo članstva pa ovlasti, zadnji
+// potpisan prvi. Stranica ih pokaže uz računalo, a gumb Obnovi potvrđuje samo
+// prikazane. Bez ključa mreže nema nijednog, jer se ondje ne potvrđuju.
+func (s *Service) NepotvrdjeniOpozivi(ctx context.Context) (map[string][]Opoziv, error) {
 	mreza := s.kljucMrezeOvdje()
 	if mreza == nil {
 		return nil, nil
@@ -465,7 +472,25 @@ func (s *Service) nepotvrdjeniOpozivi(ctx context.Context, kljuc string) ([]Opoz
 	if err != nil {
 		return nil, err
 	}
-	return slices.Concat(stanja.za(OpozivClanstva, kljuc).nepotvrdjeni(mreza.Public), stanja.za(OpozivOvlasti, kljuc).nepotvrdjeni(mreza.Public)), nil
+	out := map[string][]Opoziv{}
+	for _, kljuc := range stanja.kljucevi() {
+		out[kljuc] = slices.Concat(stanja.za(OpozivClanstva, kljuc).nepotvrdjeni(mreza.Public), stanja.za(OpozivOvlasti, kljuc).nepotvrdjeni(mreza.Public))
+	}
+	return out, nil
+}
+
+// prikazaniOpozivi su nepotvrđeni opozivi računala s tim ključem, kad ih je sve
+// pokazala stranica s koje je gumb kliknut (prikazani su njihove oznake); inače
+// ErrNeprikazanOpoziv
+func (s *Service) prikazaniOpozivi(ctx context.Context, kljuc string, prikazani []string) ([]Opoziv, error) {
+	svi, err := s.NepotvrdjeniOpozivi(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if slices.ContainsFunc(OznakeOpoziva(svi[kljuc]), func(oznaka string) bool { return !slices.Contains(prikazani, oznaka) }) {
+		return nil, ErrNeprikazanOpoziv
+	}
+	return svi[kljuc], nil
 }
 
 // OznakeOpoziva su oznake tih opoziva
