@@ -126,17 +126,18 @@ func (s *JournalService) OdgovoriNaNalog(ctx context.Context, u *models.User, j 
 	if err := neOvjeren(j); err != nil {
 		return err
 	}
-	e, err := s.zapisUDnevniku(ctx, j, id)
-	if err != nil {
-		return err
-	}
 	napomena = strings.TrimSpace(napomena)
-	if err := provjeriOdgovor(u, e, odgovor, napomena); err != nil {
-		return err
-	}
-	sad := time.Now().UTC()
-	e.Odgovor, e.OdgovorNapomena, e.OdgovorAt = odgovor, napomena, &sad
-	return s.repo.SaveEntry(ctx, e)
+	return poNestalomUpisu(s.repo.IzmijeniUpis(ctx, id, func(e *models.JournalEntry, _ *models.JournalSheet, svjezi *models.Journal) error {
+		if err := upisUDnevniku(j, svjezi, e); err != nil {
+			return err
+		}
+		if err := provjeriOdgovor(u, e, odgovor, napomena); err != nil {
+			return err
+		}
+		sad := time.Now().UTC()
+		e.Odgovor, e.OdgovorNapomena, e.OdgovorAt = odgovor, napomena, &sad
+		return nil
+	}))
 }
 
 // provjeriOdgovor: na primljeni nalog odgovara samo izabrani davatelj,

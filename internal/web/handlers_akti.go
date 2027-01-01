@@ -1368,12 +1368,22 @@ func (h *AktiHandler) HandleOvjeri(w http.ResponseWriter, r *http.Request) {
 	// akt je već ovjeren, pa izvornik nastaje i kad veza s preglednikom pukne
 	ctx, gotovo := service.NakonUpisa(r.Context())
 	defer gotovo()
-	if err := s.SpremiIzvornikPDF(ctx, a, PDFAktaSaZigom(a, models.Terms(), h.ustrojAkta(a), s.OtisciAkta(ctx, a))); err != nil {
+	if err := h.spremiIzvornikOvjere(ctx, s, a); err != nil {
 		s.ZapamtiNedovrseno(a.ID, "ovjere", "PDF izvornika nije spremljen: "+err.Error())
 		redirectWith(w, r, "/akti/"+a.ID, "error", "Akt "+a.Oznaka()+" je ovjeren, ali nije sve dovršeno; što nedostaje piše na stranici akta.")
 		return
 	}
 	redirectWith(w, r, "/akti/"+a.ID, "success", "Akt "+a.Oznaka()+" je ovjeren."+nijeSveDovrseno(upozorenja))
+}
+
+// spremiIzvornikOvjere čita žig sektora i sken potpisa te sprema PDF
+// izvornika ovjerenog akta; ako se otisak ne da pročitati, izvornik ne sprema
+func (h *AktiHandler) spremiIzvornikOvjere(ctx context.Context, s *service.AktService, a *models.Akt) error {
+	otisci, err := s.OtisciAkta(ctx, a)
+	if err != nil {
+		return err
+	}
+	return s.SpremiIzvornikPDF(ctx, a, PDFAktaSaZigom(a, models.Terms(), h.ustrojAkta(a), otisci))
 }
 
 // HandleObrisi briše nacrt ili trajno briše ovjeren akt kad je opcija uključena
@@ -1419,14 +1429,18 @@ func (h *AktiHandler) IzvoziPDF(w http.ResponseWriter, r *http.Request) {
 	if gotovo {
 		return
 	}
+	if pdf == nil {
+		// bez izvornika akt se crta iznova, sa žigom, ali bez skena potpisa
+		otisci, err := s.OtisciIspisa(r.Context(), a)
+		if err != nil {
+			http.Error(w, "PDF akta nije otvoren: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		pdf = PDFAktaSaZigom(a, models.Terms(), h.ustrojAkta(a), otisci)
+	}
 	w.Header().Set("Content-Type", "application/pdf")
 	w.Header().Set("Content-Disposition", `inline; filename="`+imeDatotekeAkta(a)+`"`)
-	if pdf != nil {
-		_, _ = w.Write(pdf)
-		return
-	}
-	// bez izvornika akt se crta iznova, sa žigom, ali bez skena potpisa
-	_, _ = w.Write(PDFAktaSaZigom(a, models.Terms(), h.ustrojAkta(a), s.OtisciIspisa(r.Context(), a)))
+	_, _ = w.Write(pdf)
 }
 
 // porukaPDFAktaNijeOvdje: izvornik akta postoji, a PDF još nije stigao na

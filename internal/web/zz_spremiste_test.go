@@ -4,6 +4,7 @@ import (
 	"log"
 	"os"
 	"testing"
+	"time"
 
 	"gocop/internal/repository"
 	"gocop/internal/sadrzaj"
@@ -18,7 +19,12 @@ import (
 // Poslužitelj ih obriše nakon zahtjeva, a u testu poslužitelja nema, pa su
 // ostajale u privremenoj mapi sustava: svako pokretanje testova ostavilo je
 // po nekoliko desetaka megabajta. Mapa paketa se nakon testova obriše cijela.
+//
+// Testovi rade kao računalo kojem je sat u UTC-u, da se vidi piše li program
+// svejedno naše vrijeme. Zona se postavi jednom, prije svih testova: test koji
+// bi je mijenjao usput sudarao bi se sa satovima ranijih testova.
 func TestMain(m *testing.M) {
+	time.Local = time.UTC
 	privremeno, err := os.MkdirTemp("", "gocop-web-test-")
 	if err != nil {
 		log.Fatal(err)

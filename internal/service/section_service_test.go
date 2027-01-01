@@ -158,7 +158,7 @@ func TestCreateAndEditSectionWorkflow(t *testing.T) {
 	}
 
 	// Iva Ivić, rukovoditeljica područja 3, stvara novu dionicu u Sektoru E
-	if err := sectionService.SaveSection(ctx, ivaPerms, newSec, true); err != nil {
+	if _, err := sectionService.SaveSection(ctx, ivaPerms, newSec, true); err != nil {
 		t.Fatalf("Greška pri stvaranju dionice od strane ovlaštenog korisnika: %v", err)
 	}
 
@@ -185,7 +185,7 @@ func TestCreateAndEditSectionWorkflow(t *testing.T) {
 	// izmjena: napomena i druga poddionica
 	fetched.Notes = "Ažurirana operativna napomena"
 	fetched.Parts = append(fetched.Parts, models.SectionPart{WatercourseCode: "rijeka-rubnica", Bank: "D", Extent: "desna obala uz naselje"})
-	if err := sectionService.SaveSection(ctx, ivaPerms, fetched, false); err != nil {
+	if _, err := sectionService.SaveSection(ctx, ivaPerms, fetched, false); err != nil {
 		t.Fatalf("Greška pri ažuriranju dionice: %v", err)
 	}
 
@@ -199,7 +199,7 @@ func TestCreateAndEditSectionWorkflow(t *testing.T) {
 
 	// bez poddionice nema dionice
 	bare := &models.Section{Code: "E.3.98", AreaID: 3}
-	if err := sectionService.SaveSection(ctx, ivaPerms, bare, true); err == nil {
+	if _, err := sectionService.SaveSection(ctx, ivaPerms, bare, true); err == nil {
 		t.Error("dionica bez poddionice je prošla")
 	}
 }

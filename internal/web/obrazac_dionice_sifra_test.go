@@ -41,7 +41,7 @@ func TestObrazacDionicePredlazeSifruIliJavljaGresku(t *testing.T) {
 	sections := service.NewSectionService(repository.NewSectionRepository(baza, rec), service.NewSSEBroker())
 	perms := &models.UserPermissions{IsGlobalAdmin: true}
 	sec := &models.Section{Code: "F.41.1", AreaID: 41, Parts: []models.SectionPart{{Description: "rijeka Primjerica"}}}
-	if err := sections.SaveSection(context.Background(), perms, sec, true); err != nil {
+	if _, err := sections.SaveSection(context.Background(), perms, sec, true); err != nil {
 		t.Fatal(err)
 	}
 

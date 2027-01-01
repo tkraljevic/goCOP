@@ -28,8 +28,8 @@ type UsersHandler struct {
 	tmplForm      *template.Template // obrazac
 	tmplDuty      *template.Template // zaduženje
 	tmplProfile   *template.Template // vlastiti profil
-	// potpisSlika javlja ima li osoba sken potpisa, za profil; nil dok se ne spoji
-	potpisSlika   func(ctx context.Context, userID string) bool
+	// potpisSlika javlja ima li osoba čitljiv sken potpisa, za profil; nil dok se ne spoji
+	potpisSlika   func(ctx context.Context, userID string) (bool, error)
 	potpisniKljuc func(ctx context.Context, userID string) PodaciKljuca
 	// postaRacun daje stanje računa e-pošte osobe, za profil; nil dok se ne spoji
 	postaRacun func(ctx context.Context, userID string) (string, time.Time)

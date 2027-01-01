@@ -102,6 +102,9 @@ type KnjigaVodocuvara struct {
 	SmijeUpisati bool
 	// OznakaUpisa je jednokratna oznaka obrasca bilješke uz ovu knjigu
 	OznakaUpisa OznakaObrasca
+	// IstiBrojevi su listovi ove knjige koji nose isti redni broj, za osobu
+	// koja knjigu vodi ili ovjerava
+	IstiBrojevi []service.IstiBrojLista
 }
 
 // MjesecKnjige je jedan mjesec knjige, s listovima tog mjeseca
@@ -158,8 +161,9 @@ type VodocuvarPageData struct {
 	// Dvostruki su dani s više dnevnih listova istog vodočuvara, za
 	// rukovoditelja branjenog područja i administratora; Dvojnici su uz
 	// predan list brojevi drugih predanih listova istog dana
-	Dvostruki []service.DvostrukiDan
-	Dvojnici  map[string][]int
+	Dvostruki       []service.DvostrukiDan
+	Dvojnici        map[string][]int
+	MojiIstiBrojevi []service.IstiBrojLista // listovi s istim brojem u vlastitoj knjizi
 	// Nepredani su vlastiti listovi koje vodočuvar nije potpisao i predao,
 	// a dan im je prošao; nil kad ih nema
 	Nepredani *UpozorenjeNepredanih
@@ -186,10 +190,11 @@ type VodocuvarPageData struct {
 	SmijeUpisati    bool // bilješka na tuđi list
 	// UpisNaredba: upis osobe na ovaj list stoji pod naredbama, jer ga smije
 	// parafirati; inače je bilješka pod posebnim zapažanjima
-	UpisNaredba  bool
-	Parafirao    bool
-	Podrucje     *models.Area
-	DrugiPredani []models.VodocuvarskiList // drugi predani listovi istog dana: dvostruki list
+	UpisNaredba       bool
+	Parafirao         bool
+	Podrucje          *models.Area
+	DrugiPredani      []models.VodocuvarskiList // drugi predani listovi istog dana: dvostruki list
+	DrugiSIstimBrojem []models.VodocuvarskiList // drugi listovi iste knjige s istim rednim brojem
 	// Otvoreno je potpisani trenutak otvaranja obrasca za list koji još ne
 	// postoji (oznakeOtvaranja)
 	Otvoreno string
@@ -317,6 +322,7 @@ func (h *VodocuvarHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 	d.MojiMjeseci = poMjesecima(d.Moji)
 	d.Nepredani = nepredaniZa(r.Context(), s, u, true)
 	d.procitajDvostruke(r.Context(), s, perms)
+	d.procitajIsteBrojeve(r.Context(), s, perms)
 	// Vodočuvar koji ne vidi ničiji tuđi dnevnik i nikome ne zadaje zadatke
 	// dobiva samo svoju knjigu: filtri i tuđe knjige mu ništa ne znače, a
 	// svaki suvišan gumb je razlog manje da program uopće otvori.

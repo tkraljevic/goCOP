@@ -24,8 +24,8 @@ func TestTudjimOcimaNemaSkenaPotpisaNiOvjere(t *testing.T) {
 	if err := o.akti.SpremiPotpisSliku(tudje, o.rukovod, slika); !errors.Is(err, service.ErrTudjimOcima) {
 		t.Errorf("spremanje skena tuđim očima: %v", err)
 	}
-	if o.akti.PotpisSlika(ctx, id) != nil {
-		t.Fatal("sken je spremljen tuđim očima")
+	if p, err := o.akti.PotpisSlika(ctx, id); err != nil || p != nil {
+		t.Fatalf("sken je spremljen tuđim očima: %+v %v", p, err)
 	}
 	if err := o.akti.SpremiPotpisSliku(ctx, o.rukovod, slika); err != nil {
 		t.Fatalf("svojim očima: %v", err)
@@ -33,8 +33,8 @@ func TestTudjimOcimaNemaSkenaPotpisaNiOvjere(t *testing.T) {
 	if err := o.akti.ObrisiPotpisSliku(tudje, o.rukovod); !errors.Is(err, service.ErrTudjimOcima) {
 		t.Errorf("uklanjanje skena tuđim očima: %v", err)
 	}
-	if o.akti.PotpisSlika(ctx, id) == nil {
-		t.Fatal("sken je uklonjen tuđim očima")
+	if p, err := o.akti.PotpisSlika(ctx, id); err != nil || p == nil {
+		t.Fatalf("sken je uklonjen tuđim očima: %+v %v", p, err)
 	}
 
 	a := o.nacrtDezurnog(t, models.AktUspostava, time.Now().Add(-time.Hour).Truncate(time.Minute))

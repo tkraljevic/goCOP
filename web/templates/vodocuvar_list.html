@@ -32,6 +32,7 @@
 </div>
 
 {{with .DrugiPredani}}<div class="alert alert-warning">{{icon "triangle-alert"}} Dvostruki list: vidi i {{range $i, $d := .}}{{if $i}}, {{end}}<a href="/vodocuvar/{{$d.ID}}">list br. {{$d.Broj}}</a>{{end}}. Za isti dan predano je više listova. Nijedan se ne briše, jer su potpisani dokumenti.</div>{{end}}
+{{with .DrugiSIstimBrojem}}<div class="alert alert-warning" role="alert">{{icon "triangle-alert"}} Isti broj lista ({{$.List.Broj}}): isti broj {{if eq (len .) 1}}ima i{{else}}imaju i{{end}} {{range $i, $d := .}}{{if $i}}, {{end}}<a href="/vodocuvar/{{$d.ID}}">list od {{$d.Datum.Format "2. 1. 2006."}}</a>{{end}}. Brojevi se ne mijenjaju i list se i dalje može ovjeriti.</div>{{end}}
 
 {{/* List iz prošle godine: predaje se do 15. siječnja, a poslije je knjiga zaključena. */}}
 {{if and $obrazac .Arhivirana}}<div class="alert alert-warning">{{icon "lock"}} Ovaj list više ne možeš spremiti ni predati. Knjiga za {{$l.Datum.Year}}. zaključena je nakon {{.RokKnjige}}</div>

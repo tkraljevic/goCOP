@@ -77,6 +77,85 @@ func rukovodiPodrucjem(perms *models.UserPermissions, podrucje int) bool {
 	return false
 }
 
+// IstiBrojLista je skupina listova istog vodočuvara u istoj godini koji
+// nose isti redni broj (nastali na dva nepovezana računala)
+type IstiBrojLista struct {
+	UserID  string
+	Ime     string
+	Godina  int
+	Broj    int
+	Listovi []models.VodocuvarskiList
+}
+
+// IstiBrojeviListova vraća skupine listova s istim rednim brojem u istoj
+// knjizi, za knjige koje osoba vodi ili smije ovjeriti. Brojevi se ne
+// mijenjaju i ovjera se ne priječi.
+func (s *VodocuvarService) IstiBrojeviListova(ctx context.Context, perms *models.UserPermissions) ([]IstiBrojLista, error) {
+	svi, err := s.repo.IstiBrojevi(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []IstiBrojLista
+	for _, g := range poBrojevima(svi) {
+		if s.vodiIliOvjerava(perms, g.Listovi) {
+			out = append(out, g)
+		}
+	}
+	return out, nil
+}
+
+// poBrojevima skuplja listove iste knjige (osoba i godina) s istim rednim
+// brojem; ulaz dolazi poredan po godini, osobi i broju
+func poBrojevima(listovi []models.VodocuvarskiList) []IstiBrojLista {
+	var out []IstiBrojLista
+	for _, l := range listovi {
+		god := l.Datum.In(models.Zagreb).Year()
+		if n := len(out); n > 0 && out[n-1].UserID == l.UserID && out[n-1].Godina == god && out[n-1].Broj == l.Broj {
+			out[n-1].Listovi = append(out[n-1].Listovi, l)
+			continue
+		}
+		out = append(out, IstiBrojLista{UserID: l.UserID, Ime: l.Ime, Godina: god, Broj: l.Broj, Listovi: []models.VodocuvarskiList{l}})
+	}
+	return out
+}
+
+// vodiIliOvjerava javlja vodi li osoba knjigu ili smije ovjeriti bar jedan
+// list iz skupine
+func (s *VodocuvarService) vodiIliOvjerava(perms *models.UserPermissions, listovi []models.VodocuvarskiList) bool {
+	if perms == nil || len(listovi) == 0 {
+		return false
+	}
+	if perms.User.ID.String() == listovi[0].UserID {
+		return true
+	}
+	for i := range listovi {
+		if s.SmijeOvjeriti(perms, &listovi[i]) {
+			return true
+		}
+	}
+	return false
+}
+
+// DrugiSIstimBrojem vraća druge listove iste knjige (osoba i godina) koji
+// imaju isti redni broj kao l, samo osobi koja knjigu vodi ili smije
+// ovjeriti list
+func (s *VodocuvarService) DrugiSIstimBrojem(ctx context.Context, perms *models.UserPermissions, l *models.VodocuvarskiList) ([]models.VodocuvarskiList, error) {
+	if l == nil || l.Broj <= 0 || !s.vodiIliOvjerava(perms, []models.VodocuvarskiList{*l}) {
+		return nil, nil
+	}
+	svi, err := s.repo.ListoviSBrojem(ctx, l.UserID, l.Datum.In(models.Zagreb).Year(), l.Broj)
+	if err != nil {
+		return nil, err
+	}
+	var out []models.VodocuvarskiList
+	for _, x := range svi {
+		if x.ID != l.ID {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
 // DrugiPredani vraća druge predane listove iste osobe za isti dan, uz
 // predan list; nepredan list ih nema
 func (s *VodocuvarService) DrugiPredani(ctx context.Context, l *models.VodocuvarskiList) ([]models.VodocuvarskiList, error) {

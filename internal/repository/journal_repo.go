@@ -722,6 +722,70 @@ func (r *JournalRepository) GetEntry(ctx context.Context, id string) (*models.Jo
 	return &e, nil
 }
 
+// ErrUpisNijePronaden javlja da upisa koji se mijenja nema u bazi
+var ErrUpisNijePronaden = errors.New("upis nije pronađen")
+
+// IzmijeniUpis u jednoj transakciji pročita upis id, njegov dnevnik i
+// (kad ga ima) njegov list kakvi su sad u bazi, preda ih izmjeni i spremi
+// upis s verzijom u knjizi. Kad izmjena vrati grešku, ništa se ne sprema:
+// provjere ovjere dnevnika i potvrde lista idu zajedno sa spremanjem, a
+// istodobne izmjene različitih polja istog upisa ne pregaze jedna drugu.
+func (r *JournalRepository) IzmijeniUpis(ctx context.Context, id string, izmjena func(*models.JournalEntry, *models.JournalSheet, *models.Journal) error) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	e, sh, j, err := upisOkolinaUTx(ctx, tx, id)
+	if err == nil {
+		err = izmjena(e, sh, j)
+	}
+	if err == nil {
+		e.UpdatedAt = time.Now().UTC()
+		err = r.upisiUpisUTx(ctx, tx, e)
+	}
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// upisOkolinaUTx čita upis id, njegov dnevnik i (kad ga ima) njegov list u
+// transakciji tx
+func upisOkolinaUTx(ctx context.Context, tx *sql.Tx, id string) (*models.JournalEntry, *models.JournalSheet, *models.Journal, error) {
+	e, err := upisUTx(ctx, tx, id)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	j, err := dnevnikUTx(ctx, tx, e.JournalID)
+	if err != nil || e.SheetID == "" {
+		return e, nil, j, err
+	}
+	sh, err := listUTx(ctx, tx, e.SheetID)
+	if errors.Is(err, ErrListNijePronaden) {
+		return e, nil, j, nil
+	}
+	return e, sh, j, err
+}
+
+// dnevnikUTx čita dnevnik id unutar transakcije tx; nil bez greške kad ga nema
+func dnevnikUTx(ctx context.Context, tx *sql.Tx, id string) (*models.Journal, error) {
+	j, err := scanJournal(tx.QueryRowContext(ctx, `SELECT `+journalColumns+` FROM journals WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return &j, err
+}
+
+// upisUTx čita upis id unutar transakcije tx
+func upisUTx(ctx context.Context, tx *sql.Tx, id string) (*models.JournalEntry, error) {
+	e, err := scanEntry(tx.QueryRowContext(ctx, `SELECT `+entryColumns+entryFrom+` WHERE e.id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrUpisNijePronaden
+	}
+	return &e, err
+}
+
 // SaveEntry upisuje upis; novi dobiva sljedeći redni broj u dnevniku. Upisi se
 // ne brišu — storniranje je izmjena s razlogom.
 func (r *JournalRepository) SaveEntry(ctx context.Context, e *models.JournalEntry) error {
@@ -791,20 +855,37 @@ func (r *JournalRepository) PisaoUDnevnik(ctx context.Context, journalID, userID
 	return pisao, err
 }
 
-// NumberGaps vraća redne brojeve koji u dnevniku nedostaju — kontrola da
-// nijedan upis nije nestao
+// NumberGaps vraća redne brojeve koji u dnevniku nedostaju od 1 do zadnjeg
+// upisa — kontrola da nijedan upis nije nestao
 func (r *JournalRepository) NumberGaps(ctx context.Context, journalID string) ([]int, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT number FROM journal_entries WHERE journal_id = ? ORDER BY number`, journalID)
+	return r.rupeBrojeva(ctx, journalID, false)
+}
+
+// NumberGapsOdPrvog vraća redne brojeve koji nedostaju između prvog
+// pozitivnog i zadnjeg rednog broja u dnevniku (za dnevnik COP-a koji može
+// nastaviti brojeve iz ranijeg sveska ili uveza)
+func (r *JournalRepository) NumberGapsOdPrvog(ctx context.Context, journalID string) ([]int, error) {
+	return r.rupeBrojeva(ctx, journalID, true)
+}
+
+// rupeBrojeva čita pozitivne redne brojeve upisa u dnevniku i vraća brojeve
+// koji nedostaju; kad je odPrvog true, niz počinje od prvog pronađenog broja
+func (r *JournalRepository) rupeBrojeva(ctx context.Context, journalID string, odPrvog bool) ([]int, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT number FROM journal_entries WHERE journal_id = ? AND number > 0 ORDER BY number`, journalID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var gaps []int
 	expect := 1
+	prvi := odPrvog
 	for rows.Next() {
 		var n int
 		if err := rows.Scan(&n); err != nil {
 			return nil, err
+		}
+		if prvi {
+			expect, prvi = n, false
 		}
 		for expect < n {
 			gaps = append(gaps, expect)
@@ -815,6 +896,36 @@ func (r *JournalRepository) NumberGaps(ctx context.Context, journalID string) ([
 		}
 	}
 	return gaps, rows.Err()
+}
+
+// DuplicateEntryNumbers vraća redne brojeve upisa koji se u dnevniku
+// ponavljaju (dva ili više upisa s istim brojem > 0), uzlazno
+func (r *JournalRepository) DuplicateEntryNumbers(ctx context.Context, journalID string) ([]int, error) {
+	return r.ponovljeniBrojevi(ctx, `SELECT number FROM journal_entries WHERE journal_id = ? AND number > 0 GROUP BY number HAVING COUNT(*) > 1 ORDER BY number`, journalID)
+}
+
+// DuplicateSheetNumbers vraća redne brojeve listova koji se u dnevniku
+// ponavljaju (dva ili više listova s istim brojem > 0), uzlazno
+func (r *JournalRepository) DuplicateSheetNumbers(ctx context.Context, journalID string) ([]int, error) {
+	return r.ponovljeniBrojevi(ctx, `SELECT number FROM journal_sheets WHERE journal_id = ? AND number > 0 GROUP BY number HAVING COUNT(*) > 1 ORDER BY number`, journalID)
+}
+
+// ponovljeniBrojevi izvršava upit ponovljenih rednih brojeva jednog dnevnika
+func (r *JournalRepository) ponovljeniBrojevi(ctx context.Context, upit, journalID string) ([]int, error) {
+	rows, err := r.db.QueryContext(ctx, upit, journalID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []int
+	for rows.Next() {
+		var n int
+		if err := rows.Scan(&n); err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
 }
 
 // BrojPoVrstama broji dnevnike po vrsti, za razdjelnicu na /dnevnici.

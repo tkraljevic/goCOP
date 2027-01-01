@@ -541,6 +541,7 @@ func slanjeNaAdresu(slanja []models.SlanjeAkta, adresa string) *models.SlanjeAkt
 type PorukaAkta struct {
 	Predmet, Tekst, ImeDatoteke string
 	PDF                         []byte // PDF ovjerenog akta koji program izradi; sken ima prednost kad postoji
+	GreskaPDF                   error  // greška slaganja crteža (npr. nečitljiv žig); vrijedi samo kad akt nema izvornik
 }
 
 // IshodSlanja kaže koliko je adresa primilo akt i koje nisu
@@ -575,7 +576,7 @@ func (s *AktService) PosaljiNaZnanje(ctx context.Context, perms *models.UserPerm
 	if err != nil {
 		return nil, err
 	}
-	pdf, err := s.privitakAkta(ctx, a.ID, poruka.PDF)
+	pdf, err := s.privitakAkta(ctx, a.ID, poruka.PDF, poruka.GreskaPDF)
 	if err != nil {
 		return nil, err
 	}
@@ -708,7 +709,7 @@ var ErrSlanjeBezIzvornika = errors.New("akt nije poslan: izvornik akta, PDF kaka
 // izradi program (nacrtan) samo kad akt izvornika nema. Izvornik koji
 // postoji, a nije ovdje ili se ne da pročitati, ne zamjenjuje se crtežom:
 // primatelji bi dobili PDF koji nije izvornik.
-func (s *AktService) privitakAkta(ctx context.Context, id string, nacrtan []byte) ([]byte, error) {
+func (s *AktService) privitakAkta(ctx context.Context, id string, nacrtan []byte, greskaPDF error) ([]byte, error) {
 	pdf, err := s.Izvornik(ctx, id)
 	switch {
 	case errors.Is(err, ErrIzvornikAktaNijeOvdje):
@@ -717,6 +718,8 @@ func (s *AktService) privitakAkta(ctx context.Context, id string, nacrtan []byte
 		return nil, fmt.Errorf("akt nije poslan: izvornik akta nije se dao pročitati (%w)", err)
 	case len(pdf) > 0:
 		return pdf, nil
+	case greskaPDF != nil:
+		return nil, fmt.Errorf("akt nije poslan: %w", greskaPDF)
 	case len(nacrtan) == 0:
 		return nil, fmt.Errorf("PDF akta nije dostupan")
 	}

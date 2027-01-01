@@ -62,6 +62,16 @@
   {{icon "triangle-alert"}} U nizu rednih brojeva upisa nedostaju: {{range $i, $n := .Gaps}}{{if $i}}, {{end}}{{$n}}{{end}}. Upisi se ne brišu, nego poništavaju, pa ovo treba provjeriti.
 </div>
 {{end}}
+{{if .DuplicateNumbers}}
+<div class="alert alert-warning" role="alert">
+  {{icon "triangle-alert"}} Isti redni broj ima više upisa: {{range $i, $n := .DuplicateNumbers}}{{if $i}}, {{end}}{{$n}}{{end}}. Vjerojatno su upisani na dva računala prije razmjene. Brojevi se ne mijenjaju.
+</div>
+{{end}}
+{{if .DuplicateSheetNumbers}}
+<div class="alert alert-warning" role="alert">
+  {{icon "triangle-alert"}} Isti redni broj ima više listova: {{range $i, $n := .DuplicateSheetNumbers}}{{if $i}}, {{end}}{{$n}}{{end}}. Vjerojatno su upisani na dva računala prije razmjene. Brojevi se ne mijenjaju.
+</div>
+{{end}}
 
 {{if .OpenTasks}}
 <section class="cop-okvir usluga-okvir">

@@ -356,12 +356,12 @@ func TestBrisanjePrimateljaTraziUpravu(t *testing.T) {
 
 // Žig sektora sprema i briše uprava sektora; drugi dobiju ErrUnauthorized
 // i žig ostaje. Žig je PNG ili JPEG od barem 100×100 točaka. Kad se žig ne
-// da pročitati, akt ide bez njega.
+// da pročitati iz baze, javlja ErrZigNeprocitan.
 func TestZigSektoraUredujeUpravaSektora(t *testing.T) {
 	o := novaOkolinaAkta(t)
 	ctx := context.Background()
-	if z := o.akti.Zig(ctx, "P"); z != nil {
-		t.Fatalf("žig prije spremanja: %+v", z)
+	if z, err := o.akti.Zig(ctx, "P"); err != nil || z != nil {
+		t.Fatalf("žig prije spremanja: %+v %v", z, err)
 	}
 	if err := o.akti.SpremiZig(ctx, upravaPodrucja1, o.rukovod, "P", slikaPNG(t, 300, 300)); !errors.Is(err, service.ErrUnauthorized) {
 		t.Fatalf("uprava područja sprema žig sektora: %v", err)
@@ -382,16 +382,16 @@ func TestZigSektoraUredujeUpravaSektora(t *testing.T) {
 			t.Errorf("%s: %v, želi %q", x.opis, err, x.greska)
 		}
 	}
-	if z := o.akti.Zig(ctx, "P"); z != nil {
-		t.Fatalf("odbijen žig je spremljen: %+v", z)
+	if z, err := o.akti.Zig(ctx, "P"); err != nil || z != nil {
+		t.Fatalf("odbijen žig je spremljen: %+v %v", z, err)
 	}
 
 	slika := slikaPNG(t, 300, 300)
 	if err := o.akti.SpremiZig(ctx, upravaSektoraP, o.rukovod, "P", slika); err != nil {
 		t.Fatal(err)
 	}
-	if z := o.akti.Zig(ctx, "P"); z == nil || z.Mime != "image/png" || !bytes.Equal(z.Slika, slika) || z.Uredio != "Pero Perić" {
-		t.Fatalf("spremljen žig: %+v", z)
+	if z, err := o.akti.Zig(ctx, "P"); err != nil || z == nil || z.Mime != "image/png" || !bytes.Equal(z.Slika, slika) || z.Uredio != "Pero Perić" {
+		t.Fatalf("spremljen žig: %+v %v", z, err)
 	}
 	for _, x := range []struct {
 		opis  string
@@ -403,26 +403,26 @@ func TestZigSektoraUredujeUpravaSektora(t *testing.T) {
 		if err := o.akti.ObrisiZig(ctx, x.perms, "P"); !errors.Is(err, service.ErrUnauthorized) {
 			t.Errorf("%s: greška %v, želi ErrUnauthorized", x.opis, err)
 		}
-		if o.akti.Zig(ctx, "P") == nil {
-			t.Fatalf("%s: odbijeno brisanje obrisalo je žig", x.opis)
+		if z, err := o.akti.Zig(ctx, "P"); err != nil || z == nil {
+			t.Fatalf("%s: odbijeno brisanje obrisalo je žig: %+v %v", x.opis, z, err)
 		}
 	}
 	if err := o.akti.ObrisiZig(ctx, upravaSektoraP, "P"); err != nil {
 		t.Fatal(err)
 	}
-	if z := o.akti.Zig(ctx, "P"); z != nil {
-		t.Fatalf("žig nije obrisan: %+v", z)
+	if z, err := o.akti.Zig(ctx, "P"); err != nil || z != nil {
+		t.Fatalf("žig nije obrisan: %+v %v", z, err)
 	}
 
 	if err := o.akti.SpremiZig(ctx, upravaSektoraP, nil, "P", slika); err != nil {
 		t.Fatal(err)
 	}
-	if z := o.akti.Zig(ctx, "P"); z == nil || z.Uredio != "" {
-		t.Fatalf("žig bez urednika: %+v", z)
+	if z, err := o.akti.Zig(ctx, "P"); err != nil || z == nil || z.Uredio != "" {
+		t.Fatalf("žig bez urednika: %+v %v", z, err)
 	}
 	pokvariTablicu(t, o, "zigovi")
-	if z := o.akti.Zig(ctx, "P"); z != nil {
-		t.Errorf("nečitljiv žig: %+v", z)
+	if z, err := o.akti.Zig(ctx, "P"); !errors.Is(err, service.ErrZigNeprocitan) || z != nil {
+		t.Errorf("nečitljiv žig: %+v %v, želi ErrZigNeprocitan", z, err)
 	}
 }
 

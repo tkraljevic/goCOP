@@ -20,6 +20,7 @@ const (
 	vodocuvariNisuProcitani   = "Popis vodočuvara sada se ne može prikazati, pa ne možeš zadati zadatak ni upisati bilješku."
 	vodocuvariNisuUKalendaru  = "Popis vodočuvara sada se ne može prikazati, pa ne možeš odabrati vodočuvara ni zadati zadatak."
 	dvostrukiNisuProcitani    = "Program nije mogao provjeriti ima li dvostrukih dnevnih listova."
+	istiBrojeviNisuProcitani  = "Program nije mogao provjeriti ima li listova s istim brojem."
 	drugiListoviNisuProcitani = "Program nije mogao provjeriti je li za isti dan predan i drugi list."
 	ucitajPonovno             = "Učitaj stranicu ponovno."
 	spremiPaUcitaj            = "Prvo spremi list, pa učitaj stranicu ponovno."
@@ -103,12 +104,53 @@ func (d *VodocuvarPageData) procitajDvostruke(ctx context.Context, s *service.Vo
 	d.nijeProcitano(dvostrukiNisuProcitani, err)
 }
 
+// procitajIsteBrojeve čita skupine listova s istim rednim brojem i raspoređuje
+// ih u vlastitu knjigu i knjige vodočuvara na stranici
+func (d *VodocuvarPageData) procitajIsteBrojeve(ctx context.Context, s *service.VodocuvarService, perms *models.UserPermissions) {
+	svi, err := s.IstiBrojeviListova(ctx, perms)
+	if err != nil {
+		d.nijeProcitano(istiBrojeviNisuProcitani, err)
+		return
+	}
+	d.raspodijeliIsteBrojeve(svi)
+}
+
+// raspodijeliIsteBrojeve razvrstava skupine istih brojeva u vlastitu knjigu i
+// u pojedine knjige vodočuvara za odabranu godinu (ili sve godine)
+func (d *VodocuvarPageData) raspodijeliIsteBrojeve(svi []service.IstiBrojLista) {
+	for _, g := range svi {
+		if d.istiBrojMojeKnjige(g) {
+			d.MojiIstiBrojevi = append(d.MojiIstiBrojevi, g)
+		}
+		if d.SveGodine || g.Godina == d.Godina {
+			dodajIstiBrojKnjizi(d.Knjige, g)
+		}
+	}
+}
+
+// istiBrojMojeKnjige javlja pripada li skupina g vlastitoj knjizi odabrane godine
+func (d *VodocuvarPageData) istiBrojMojeKnjige(g service.IstiBrojLista) bool {
+	return d.VodiDnevnik && d.CurrentUser != nil && g.UserID == d.CurrentUser.ID.String() && g.Godina == d.Godina
+}
+
+// dodajIstiBrojKnjizi pridružuje skupinu istog broja odgovarajućoj knjizi
+func dodajIstiBrojKnjizi(knjige []KnjigaVodocuvara, g service.IstiBrojLista) {
+	for i := range knjige {
+		if knjige[i].UserID == g.UserID {
+			knjige[i].IstiBrojevi = append(knjige[i].IstiBrojevi, g)
+		}
+	}
+}
+
 // procitajUzList čita što na stranici lista stoji uz sam list: druge predane
-// listove istog dana i zadatke vodočuvara, koje vidi tko čita knjigu
+// listove istog dana, druge listove s istim brojem i zadatke vodočuvara, koje
+// vidi tko čita knjigu
 func (d *VodocuvarPageData) procitajUzList(ctx context.Context, s *service.VodocuvarService, perms *models.UserPermissions) {
 	var err error
 	d.DrugiPredani, err = s.DrugiPredani(ctx, d.List)
 	d.nijeProcitano(drugiListoviNisuProcitani, err)
+	d.DrugiSIstimBrojem, err = s.DrugiSIstimBrojem(ctx, perms, d.List)
+	d.nijeProcitano(istiBrojeviNisuProcitani, err)
 	d.Stari = d.Moj && !d.CurrentUser.VidiVodocuvarskiDnevnik()
 	if s.SmijeVidjeti(perms, d.List) || d.Moj && !d.Stari {
 		d.ZadaciOsobe, err = s.Zadaci(ctx, d.List.UserID)

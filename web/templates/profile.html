@@ -270,7 +270,7 @@
       {{else}}
       <div class="profil-sken">
       <div class="zig-pregled">
-        {{if .ImaPotpisSliku}}<img src="/profile/potpis-slika?t={{.User.UpdatedAt.Unix}}" alt="Potpis" class="potpis-slika">{{else}}<div class="zig-prazno">Potpis još nije skeniran.</div>{{end}}
+        {{if .ImaPotpisSliku}}<img src="/profile/potpis-slika?t={{.User.UpdatedAt.Unix}}" alt="Potpis" class="potpis-slika">{{else if .PotpisSlikaGreska}}<div class="alert alert-warning">{{.PotpisSlikaGreska}}</div>{{else}}<div class="zig-prazno">Potpis još nije skeniran.</div>{{end}}
       </div>
       <form method="POST" action="/profile/potpis-slika" enctype="multipart/form-data" class="form-page" data-max-datoteka="{{granicaDatoteke "/profile/potpis-slika"}}">
         <div class="form-group">
@@ -283,7 +283,7 @@
         </div>
       </form>
       </div>
-      {{if .ImaPotpisSliku}}
+      {{if or .ImaPotpisSliku .PotpisSlikaNeotkljucana}}
       <form method="POST" action="/profile/potpis-slika" enctype="multipart/form-data" class="mt-2" onsubmit="return confirm('Ukloniti sken potpisa?')">
         <input type="hidden" name="obrisi" value="1">
         <button type="submit" class="btn btn-sm btn-link profil-opasno">Ukloni sken</button>

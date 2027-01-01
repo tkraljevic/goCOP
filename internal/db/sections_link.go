@@ -222,8 +222,13 @@ type Linker struct {
 	names       map[int]string            // id općine/naselja → naziv (za razdiobu po poddionicama)
 	Added       struct{ Waters, Embankments int }
 	Created     []string // identiteti objekata koje je vezanje upisalo u registar
-	NoveVode    []string // šifre voda koje je vezanje upisalo iz redaka objekata
+	NoveVode    []string // šifre voda koje je vezanje upisalo (iz opisa poddionica i redaka objekata)
 	Origin      string   // podrijetlo objekata koje vezanje upisuje; prazno je dokumentacija dionica
+
+	// BezNovihVoda sprječava upis nepoznatih voda iz opisa poddionica;
+	// njihovi službeni nazivi ostaju u PreskoceneVode.
+	BezNovihVoda   bool
+	PreskoceneVode []string
 }
 
 type territoryRow struct {
@@ -660,7 +665,9 @@ func (l *Linker) LinkRegistries(ctx context.Context, sec *models.Section) error 
 	return nil
 }
 
-// linkWater veže poddionicu na vodu iz opisa; vodu koje registar nema upisuje
+// linkWater veže poddionicu na vodu iz opisa; vodu koje registar nema
+// upisuje (osim kad je BezNovihVoda uključeno) i dodaje u NoveVode radi
+// razmjene
 func (l *Linker) linkWater(ctx context.Context, p *models.SectionPart, areaText string) error {
 	if p.WatercourseCode != "" || p.Description == "" {
 		return nil
@@ -671,17 +678,38 @@ func (l *Linker) linkWater(ctx context.Context, p *models.SectionPart, areaText 
 	}
 	code := hydro.ResolveWatercourse(l.waters, name, kind, areaText)
 	if code == "" && len(l.waters[hydro.WatercourseKey(name)]) == 0 {
-		official := strings.TrimSpace(kind + " " + name)
-		code = hydro.WatercourseCode(official)
-		if _, err := l.tx.ExecContext(ctx, `INSERT INTO watercourses (code, official_name, name, kind, category, subcategory, wiki_slug, origin)
-			VALUES (?, ?, ?, ?, '', '', '', ?) ON CONFLICT(code) DO NOTHING`, code, official, name, kind, models.WatercourseOriginDocumentation); err != nil {
-			return fmt.Errorf("voda %q iz dokumentacije: %w", official, err)
+		var err error
+		if code, err = l.dodajVoduIzOpisa(ctx, name, kind); err != nil {
+			return err
 		}
-		l.waters[hydro.WatercourseKey(name)] = []hydro.Candidate{{Code: code, Kind: kind}}
-		l.Added.Waters++
 	}
 	p.WatercourseCode = code
 	return nil
+}
+
+// dodajVoduIzOpisa upisuje novu vodu iz opisa poddionice u registar i
+// NoveVode; kad je BezNovihVoda uključeno, bilježi naziv u PreskoceneVode
+// bez upisa u tablicu
+func (l *Linker) dodajVoduIzOpisa(ctx context.Context, name, kind string) (string, error) {
+	official := strings.TrimSpace(kind + " " + name)
+	if l.BezNovihVoda {
+		if !slices.Contains(l.PreskoceneVode, official) {
+			l.PreskoceneVode = append(l.PreskoceneVode, official)
+		}
+		return "", nil
+	}
+	code := hydro.WatercourseCode(official)
+	res, err := l.tx.ExecContext(ctx, `INSERT INTO watercourses (code, official_name, name, kind, category, subcategory, wiki_slug, origin)
+		VALUES (?, ?, ?, ?, '', '', '', ?) ON CONFLICT(code) DO NOTHING`, code, official, name, kind, models.WatercourseOriginDocumentation)
+	if err != nil {
+		return "", fmt.Errorf("voda %q iz dokumentacije: %w", official, err)
+	}
+	l.waters[hydro.WatercourseKey(name)] = []hydro.Candidate{{Code: code, Kind: kind}}
+	if k, err := res.RowsAffected(); err == nil && k > 0 {
+		l.NoveVode = append(l.NoveVode, code)
+		l.Added.Waters++
+	}
+	return code, nil
 }
 
 // linkStations veže sve vodomjere poddionice na postaje po nazivu

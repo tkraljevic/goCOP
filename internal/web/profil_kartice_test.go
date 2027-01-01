@@ -20,7 +20,7 @@ func TestProfilKarticeIIzvodjac(t *testing.T) {
 	o.usersH.postaRacun = func(context.Context, string) (string, time.Time) {
 		return "ana@primjer.hr", time.Date(2026, 10, 1, 8, 0, 0, 0, time.UTC)
 	}
-	o.usersH.potpisSlika = func(context.Context, string) bool { return true }
+	o.usersH.potpisSlika = func(context.Context, string) (bool, error) { return true, nil }
 	o.usersH.potpisniKljuc = func(context.Context, string) PodaciKljuca { return PodaciKljuca{} }
 	o.usersH.planovi = func(context.Context, string) ([]models.PlanOsobe, error) {
 		return []models.PlanOsobe{{JournalID: "cop-1", Naslov: "Dnevnik COP-a Primjerovo", Prvo: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), Zadnje: time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC)}}, nil

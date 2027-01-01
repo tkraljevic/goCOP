@@ -695,8 +695,12 @@ func (s *Server) setupRoutes() {
 	usersH.stareLozinke = s.racuniSaStaromLozinkom
 	usersH.SetPageTemplates(s.templates["user_detail.html"], s.templates["user_form.html"], s.templates["duty_form.html"], s.templates["profile.html"])
 	usersH.SetPlanovi(s.journalService.PlanoviOsobe)
-	usersH.SetPotpisSlika(func(ctx context.Context, userID string) bool {
-		return s.akti != nil && s.akti.PotpisSlika(ctx, userID) != nil
+	usersH.SetPotpisSlika(func(ctx context.Context, userID string) (bool, error) {
+		if s.akti == nil {
+			return false, nil
+		}
+		p, err := s.akti.PotpisSlika(ctx, userID)
+		return p != nil, err
 	})
 	usersH.SetPosta(func(ctx context.Context, userID string) (string, time.Time) {
 		if s.akti == nil {
@@ -796,7 +800,11 @@ func (s *Server) setupRoutes() {
 		if s.akti == nil {
 			return nil
 		}
-		return s.akti.PotpisSlika(ctx, userID)
+		p, err := s.akti.PotpisSlika(ctx, userID)
+		if err != nil {
+			return nil
+		}
+		return p
 	})
 	vodH.SetPotpis(func() *service.PotpisService { return s.potpis })
 	vodH.SetOpcije(s.opcije)
