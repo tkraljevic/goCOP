@@ -89,6 +89,7 @@ func (h *JournalsHandler) HandleOvjeraCOP(w http.ResponseWriter, r *http.Request
 	var m mjestaPotpisaCOP
 	if radnja == "zakljuci" {
 		if err = h.pripremiOvjeruCOP(r.Context(), u, perms, j, sad); err == nil {
+			j.PostaviOvjereneZapise(zapisi)
 			pdf, m = PDFDnevnikCOP(j, zapisi, h.naziviPodrucja(j.CentarSektor))
 		}
 	} else {

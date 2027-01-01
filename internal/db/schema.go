@@ -1591,7 +1591,8 @@ func InitSchema(database *sql.DB) error {
 			dezurni_od DATETIME,
 			zakljucio_id TEXT NOT NULL DEFAULT '',
 			zakljucio TEXT NOT NULL DEFAULT '',
-			zakljuceno_at DATETIME
+			zakljuceno_at DATETIME,
+			ovjereni_zapisi TEXT NOT NULL DEFAULT ''
 		);`,
 		`CREATE TABLE IF NOT EXISTS journal_sheets (
 			id TEXT PRIMARY KEY,
@@ -1925,6 +1926,7 @@ func migrateSchema(database *sql.DB) error {
 		{"journals", "zakljucio_id", "TEXT NOT NULL DEFAULT ''"},
 		{"journals", "zakljucio", "TEXT NOT NULL DEFAULT ''"},
 		{"journals", "zakljuceno_at", "DATETIME"},
+		{"journals", "ovjereni_zapisi", "TEXT NOT NULL DEFAULT ''"},
 		{"mts_promet", "area_id", "INTEGER NOT NULL DEFAULT 0"},
 		{"mts_promet", "structure_id", "TEXT NOT NULL DEFAULT ''"},
 		{"mts_promet", "mjesto", "TEXT NOT NULL DEFAULT ''"},
@@ -2787,18 +2789,19 @@ func preslozidnevnike(database *sql.DB) error {
 			dezurni_od DATETIME,
 			zakljucio_id TEXT NOT NULL DEFAULT '',
 			zakljucio TEXT NOT NULL DEFAULT '',
-			zakljuceno_at DATETIME
+			zakljuceno_at DATETIME,
+			ovjereni_zapisi TEXT NOT NULL DEFAULT ''
 		)`,
 		`INSERT INTO journals_novo (id, area_id, kind, title, year, contract, reconstruction,
 			section_code, structure_id, contractor, contractor_lead, contractor_lead_act,
 			supervisor, supervisor_act, supervisor_deputy, chief_supervisor, investor,
 			started_at, ended_at, latitude, longitude, gauges, notes, created_by,
-			created_at, updated_at, channel, zakljucio_id, zakljucio, zakljuceno_at)
+			created_at, updated_at, channel, zakljucio_id, zakljucio, zakljuceno_at, ovjereni_zapisi)
 		 SELECT id, area_id, kind, title, year, contract, reconstruction,
 			section_code, structure_id, contractor, contractor_lead, contractor_lead_act,
 			supervisor, supervisor_act, supervisor_deputy, chief_supervisor, investor,
 			started_at, ended_at, latitude, longitude, gauges, notes, created_by,
-			created_at, updated_at, channel, zakljucio_id, zakljucio, zakljuceno_at
+			created_at, updated_at, channel, zakljucio_id, zakljucio, zakljuceno_at, ovjereni_zapisi
 		 FROM journals`,
 		`DROP TABLE journals`,
 		`ALTER TABLE journals_novo RENAME TO journals`,

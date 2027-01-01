@@ -57,7 +57,7 @@ func nullDay(t *time.Time) any {
 const journalColumns = `id, area_id, centar_sektor, centar_podrucje, kind, title, year, contract, reconstruction, section_code, structure_id, contractor, contractor_lead,
 	contractor_lead_act, supervisor, supervisor_act, supervisor_deputy, chief_supervisor, investor, started_at, ended_at,
 	latitude, longitude, gauges, notes, created_by, created_at, updated_at, dezurni_id, dezurni_ime, dezurni_od,
-	zakljucio_id, zakljucio, zakljuceno_at`
+	zakljucio_id, zakljucio, zakljuceno_at, ovjereni_zapisi`
 
 func scanJournal(row rowScanner) (models.Journal, error) {
 	var j models.Journal
@@ -65,10 +65,11 @@ func scanJournal(row rowScanner) (models.Journal, error) {
 	var recon int
 	var area, centarPodrucje sql.NullInt64
 	var centarSektor sql.NullString
+	var ovjereniZapisi string
 	err := row.Scan(&j.ID, &area, &centarSektor, &centarPodrucje, &j.Kind, &j.Title, &j.Year, &j.Contract, &recon, &j.SectionCode, &j.StructureID, &j.Contractor,
 		&j.ContractorLead, &j.ContractorLeadAct, &j.Supervisor, &j.SupervisorAct, &j.SupervisorDeputy, &j.ChiefSupervisor,
 		&j.Investor, &started, &ended, &j.Latitude, &j.Longitude, &j.Gauges, &j.Notes, &j.CreatedBy, &j.CreatedAt, &j.UpdatedAt,
-		&j.DezurniID, &j.DezurniIme, &dezurniOd, &j.ZakljucioID, &j.Zakljucio, &zakljuceno)
+		&j.DezurniID, &j.DezurniIme, &dezurniOd, &j.ZakljucioID, &j.Zakljucio, &zakljuceno, &ovjereniZapisi)
 	j.Reconstruction = recon != 0
 	if dezurniOd.Valid {
 		t := dezurniOd.Time.In(models.Zagreb)
@@ -92,7 +93,38 @@ func scanJournal(row rowScanner) (models.Journal, error) {
 		t := zakljuceno.Time
 		j.ZakljucenoAt = &t
 	}
+	j.OvjereniZapisi = dekodirajOvjereneZapise(ovjereniZapisi)
 	return j, err
+}
+
+// kodirajOvjereneZapise pretvara neobavezni popis oznaka zapisa potpisanog
+// PDF-a u JSON za tablicu journals; prazan popis ostaje "[]", a nil prazan tekst.
+func kodirajOvjereneZapise(ids *[]string) string {
+	if ids == nil {
+		return ""
+	}
+	popis := *ids
+	if popis == nil {
+		popis = []string{}
+	}
+	b, _ := json.Marshal(popis) // popis tekstova uvijek se da zapisati
+	return string(b)
+}
+
+// dekodirajOvjereneZapise čita popis oznaka zapisa iz tablice journals;
+// prazan ili nečitljiv tekst daje nil (dnevnik bez popisa).
+func dekodirajOvjereneZapise(s string) *[]string {
+	if s == "" {
+		return nil
+	}
+	var ids []string
+	if json.Unmarshal([]byte(s), &ids) != nil {
+		return nil
+	}
+	if ids == nil {
+		ids = []string{}
+	}
+	return &ids
 }
 
 func journalArgs(j *models.Journal) []any {
@@ -109,11 +141,11 @@ func journalArgs(j *models.Journal) []any {
 	return []any{j.ID, area, centar, j.CentarPodrucje, j.Kind, j.Title, j.Year, j.Contract, boolInt(j.Reconstruction), j.SectionCode, j.StructureID, j.Contractor, j.ContractorLead,
 		j.ContractorLeadAct, j.Supervisor, j.SupervisorAct, j.SupervisorDeputy, j.ChiefSupervisor, j.Investor, vrijemeZaBazuP(j.StartedAt), vrijemeZaBazuP(j.EndedAt),
 		j.Latitude, j.Longitude, j.Gauges, j.Notes, j.CreatedBy, j.CreatedAt.UTC(), j.UpdatedAt.UTC(), j.DezurniID, j.DezurniIme, vrijemeZaBazuP(j.DezurniOd),
-		j.ZakljucioID, j.Zakljucio, nullTime(j.ZakljucenoAt)}
+		j.ZakljucioID, j.Zakljucio, nullTime(j.ZakljucenoAt), kodirajOvjereneZapise(j.OvjereniZapisi)}
 }
 
 const journalUpsert = `INSERT INTO journals (` + journalColumns + `)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(id) DO UPDATE SET
 		area_id = excluded.area_id, centar_sektor = excluded.centar_sektor,
 		dezurni_id = excluded.dezurni_id, dezurni_ime = excluded.dezurni_ime, dezurni_od = excluded.dezurni_od,
@@ -124,7 +156,8 @@ const journalUpsert = `INSERT INTO journals (` + journalColumns + `)
 		supervisor_act = excluded.supervisor_act, supervisor_deputy = excluded.supervisor_deputy, chief_supervisor = excluded.chief_supervisor,
 		investor = excluded.investor, started_at = excluded.started_at, ended_at = excluded.ended_at, latitude = excluded.latitude,
 		longitude = excluded.longitude, gauges = excluded.gauges, notes = excluded.notes, updated_at = excluded.updated_at,
-		zakljucio_id = excluded.zakljucio_id, zakljucio = excluded.zakljucio, zakljuceno_at = excluded.zakljuceno_at`
+		zakljucio_id = excluded.zakljucio_id, zakljucio = excluded.zakljucio, zakljuceno_at = excluded.zakljuceno_at,
+		ovjereni_zapisi = excluded.ovjereni_zapisi`
 
 const journalChannelUpdate = `UPDATE journals SET channel = ? WHERE id = ?`
 
@@ -327,8 +360,8 @@ func (r *JournalRepository) SaveOvjeraCOP(ctx context.Context, j *models.Journal
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE journals SET zakljucio_id = ?, zakljucio = ?, zakljuceno_at = ?, updated_at = ?
-		WHERE id = ? AND zakljuceno_at IS NULL`, j.ZakljucioID, j.Zakljucio, j.ZakljucenoAt.UTC(), now, j.ID)
+	res, err := tx.ExecContext(ctx, `UPDATE journals SET zakljucio_id = ?, zakljucio = ?, zakljuceno_at = ?, ovjereni_zapisi = ?, updated_at = ?
+		WHERE id = ? AND zakljuceno_at IS NULL`, j.ZakljucioID, j.Zakljucio, j.ZakljucenoAt.UTC(), kodirajOvjereneZapise(j.OvjereniZapisi), now, j.ID)
 	if err != nil {
 		return fmt.Errorf("upis ovjere: %w", err)
 	}
