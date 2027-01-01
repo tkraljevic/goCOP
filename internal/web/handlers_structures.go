@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"gocop/internal/models"
 	"gocop/internal/service"
@@ -29,6 +30,7 @@ type StructuresHandler struct {
 	vodotociSvc      *service.WatercourseService
 	tmplPovezanost   *template.Template
 	canRecord        func(*models.UserPermissions, *models.Structure) bool
+	greske           dnevnikGresaka
 }
 
 // SetCanRecord daje rukovatelju pravilo smije li osoba upisati očitanje na
@@ -113,6 +115,9 @@ type StructurePageData struct {
 	// sklopu crpne stanice
 	USklopu *models.Structure
 	Ustave  []models.Structure
+
+	SukobNovogObjekta *models.SukobNovogObjekta
+	SukobNecitljiv    bool
 	// IzborPracenja su sektori s područjima za kvačice na obrascu, a
 	// Pracenje nazivi onih koji objekt prate, za karticu
 	IzborPracenja []SektorPracenja
@@ -228,6 +233,7 @@ func (h *StructuresHandler) ShowStructure(w http.ResponseWriter, r *http.Request
 	data.Structure = st
 	data.CanEdit = h.structureService.CanEdit(data.Permissions, st)
 	data.CanRecord = h.smijeUpisati(data.Permissions, st)
+	h.ucitajSukobObjekta(ctx, &data)
 	h.oznaciRegistar(&data)
 	for _, code := range st.SectionCodes {
 		if sec, err := h.sectionService.GetSectionWithDetails(code); err == nil && sec != nil {
@@ -244,6 +250,21 @@ func (h *StructuresHandler) ShowStructure(w http.ResponseWriter, r *http.Request
 	if err := h.tmplDetail.ExecuteTemplate(w, "structure_detail.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// ucitajSukobObjekta za korisnika koji smije uređivati objekt provjerava je li
+// objekt prije razmjene upisan na više računala (pod istom ili drugom oznakom).
+func (h *StructuresHandler) ucitajSukobObjekta(ctx context.Context, data *StructurePageData) {
+	if !data.CanEdit || data.Structure == nil {
+		return
+	}
+	sukob, err := h.structureService.SukobNovogObjekta(ctx, data.Structure)
+	if err != nil {
+		h.greske.zapisi(time.Now(), "objekt_sukob", "objekt %s: provjera nezavisnih upisa: %v", data.Structure.Code, err)
+		data.SukobNecitljiv = true
+		return
+	}
+	data.SukobNovogObjekta = sukob
 }
 
 // ShowStructureForm prikazuje obrazac za novi objekt ili izmjenu postojećeg

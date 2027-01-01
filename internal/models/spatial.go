@@ -138,6 +138,34 @@ func (s SukobNoveDionice) RanijiUpisi() []PrviUpisDionice {
 	return s.PrviUpisi[:len(s.PrviUpisi)-1]
 }
 
+// UpisObjektaNaDrugom opisuje nezavisni upis objekta s istom šifrom na
+// računalu prije razmjene (pod istom ili drugom oznakom objekta).
+type UpisObjektaNaDrugom struct {
+	NodeID    string
+	Name      string
+	CreatedAt time.Time
+}
+
+// SukobNovogObjekta opisuje objekt koji je prije razmjene upisan na dva ili
+// više računala: bilo pod istom oznakom (nezavisne prve verzije istog objekta,
+// RazliciteOznake == false), bilo pod različitim oznakama s istom šifrom iz
+// ranijeg izdanja (RazliciteOznake == true).
+type SukobNovogObjekta struct {
+	StructureID     string
+	Code            string
+	RazliciteOznake bool
+	Upisi           []UpisObjektaNaDrugom
+}
+
+// RanijiUpisi vraća ranije nezavisne prve upise iste oznake objekta preko
+// kojih je ostao noviji upis.
+func (s SukobNovogObjekta) RanijiUpisi() []UpisObjektaNaDrugom {
+	if len(s.Upisi) <= 1 {
+		return nil
+	}
+	return s.Upisi[:len(s.Upisi)-1]
+}
+
 // SectionPart je poddionica: jedna voda s jednim obuhvatom, i sve što se na
 // tom obuhvatu štiti — ugroženo područje, mjerodavni vodomjeri, objekti i
 // nasipi. Ista voda u dva retka Privitka (lijevi pa desni nasip) jedna je

@@ -138,6 +138,45 @@ func TestOznakaNoveLetve(t *testing.T) {
 	})
 }
 
+// Novi objekt sa šifrom dobiva stalnu oznaku iz šifre, a bez šifre ili kad je
+// stalna oznaka zauzeta drugim objektom dobiva novu nasumičnu oznaku.
+func TestOznakaNovogObjekta(t *testing.T) {
+	const kad = "2026-12-10 08:00:00 +0000 UTC"
+	stalna := StableID("structure", "bp1-cs-proba").String()
+	for _, slucaj := range []struct {
+		ime, sifra, priprema string
+		stalnaOznaka         bool
+	}{
+		{ime: "slobodna oznaka", sifra: "bp1-cs-proba", stalnaOznaka: true},
+		{ime: "bez šifre", sifra: " "},
+		{ime: "oznaku drži drugi objekt", sifra: "bp1-cs-proba",
+			priprema: `INSERT INTO sectors (id, name, vgo_name, center_cop) VALUES ('P', 'Sektor P', 'VGO', 'COP');
+				INSERT INTO areas (id, sector_id, name, vgi_name) VALUES (1, 'P', 'Područje 1', 'VGI');
+				INSERT INTO structures (id, code, name, kind, sector_id, area_id, created_at, updated_at)
+				VALUES ('` + stalna + `', 'bp1-cs-druga', 'Druga', 'CRPNA_STANICA', 'P', 1, '` + kad + `', '` + kad + `')`},
+		{ime: "pod oznakom je povijest drugog objekta", sifra: "bp1-cs-proba",
+			priprema: `INSERT INTO record_versions (version_id, entity, entity_id, node_id, payload, created_at)
+				VALUES ('01a0ffff-0000-7000-8000-0000000000bb', 'structures', '` + stalna + `', 'drugo', '{"code":"bp1-cs-druga"}', '` + kad + `')`},
+		{ime: "obrisan objekt iste šifre", sifra: "bp1-cs-proba", stalnaOznaka: true,
+			priprema: `INSERT INTO record_versions (version_id, entity, entity_id, node_id, payload, archived, created_at)
+				VALUES ('01a0ffff-0000-7000-8000-0000000000bb', 'structures', '` + stalna + `', 'drugo', '{"code":"bp1-cs-proba"}', 1, '` + kad + `')`},
+	} {
+		t.Run(slucaj.ime, func(t *testing.T) {
+			baza := otvoriShemu(t)
+			if slucaj.priprema != "" {
+				izvrsi(t, baza, slucaj.priprema)
+			}
+			id, err := OznakaNovogObjekta(t.Context(), baza, slucaj.sifra)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (id.String() == StableID("structure", slucaj.sifra).String()) != slucaj.stalnaOznaka {
+				t.Errorf("oznaka %s, a stalna oznaka očekivana: %v", id, slucaj.stalnaOznaka)
+			}
+		})
+	}
+}
+
 // Prekodiranje koje ne uspije javlja grešku i ne ostavlja letvu napola
 // prekodiranu
 func TestPrekodiranjeLetveNeUspije(t *testing.T) {

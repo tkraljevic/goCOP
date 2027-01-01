@@ -2559,7 +2559,7 @@ type letvaZaPrekodiranje struct{ old, new, sifra string }
 // digao, a povijest dviju letava bi se pomiješala. Tada vraća false, a letva
 // se prekodira kad oznaka bude slobodna.
 func prekodirajLetvu(tx *sql.Tx, r letvaZaPrekodiranje) (bool, error) {
-	zauzeta, err := oznakaLetveZauzeta(context.Background(), tx, r.new, r.sifra)
+	zauzeta, err := oznakaZapisaZauzeta(context.Background(), tx, "stations", upitPostojiLetva, r.new, r.sifra)
 	if err != nil || zauzeta {
 		return false, err
 	}
