@@ -6,9 +6,12 @@ package peers
 // Zapis upisan odmah bio bi najnoviji i svima bi vratio stare adrese. Zato
 // ostane samo ovdje, za prvo spajanje. Kad razmjena s tim računalom prenese
 // sve što ono ima, vrijedi zapis iz razmjene, a adresa i naziv iz uparivanja
-// dopune njega. Iz potvrde se zapis objavi samo ako ga nitko nema.
+// dopune njega. Zapis promijenjen nakon uparivanja ostaje kakav jest, a iz
+// uparivanja dobije samo ono čega nema. Iz potvrde se zapis objavi samo ako ga
+// nitko nema.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log"
@@ -63,7 +66,7 @@ func (s *Service) objaviNakonRazmjene(ctx context.Context, peer *Peer, o syncOut
 		return
 	}
 	p, err := s.zaObjavu(ctx, peer.NodeID)
-	if p != nil {
+	if err == nil && p != nil {
 		if !s.primljenoZajednicko(ctx, peer, o) {
 			return // ostatak donosi sljedeća razmjena
 		}
@@ -101,10 +104,39 @@ func (s *Service) dopunjen(ctx context.Context, nodeID string, zatecen *Peer, c 
 		return nil, nil
 	}
 	p, err := c.izmjena(zatecen)
-	if err == nil && zatecen != nil {
-		p.LastSeen, p.LastSync, p.LastSyncNote = zatecen.LastSeen, zatecen.LastSync, zatecen.LastSyncNote
+	if err != nil || zatecen == nil {
+		return p, err
 	}
-	return p, err
+	p.LastSeen, p.LastSync, p.LastSyncNote = zatecen.LastSeen, zatecen.LastSync, zatecen.LastSyncNote
+	if noviji, err := s.promijenjenOd(ctx, nodeID, c.upareno); err != nil || !noviji {
+		return p, err
+	}
+	return samoPraznine(*p, *zatecen), nil
+}
+
+// promijenjenOd: zadnja verzija zapisa o računalu u knjizi nastala je u
+// trenutku od ili poslije
+func (s *Service) promijenjenOd(ctx context.Context, nodeID string, od time.Time) (bool, error) {
+	zadnja, err := s.rec.Latest(ctx, EntityPeers, nodeID)
+	if errors.Is(err, ledger.ErrNoVersion) {
+		return false, nil
+	}
+	return err == nil && !zadnja.CreatedAt.Before(od), err
+}
+
+// samoPraznine je zapis p iz uparivanja uz zapis noviji od njega: naziv i
+// adrese su iz novijeg, a iz p samo ono čega u njemu nema. nil kad novijem ne
+// nedostaje ništa.
+func samoPraznine(p, noviji Peer) *Peer {
+	imao := len(noviji.Addresses) > 0
+	if imao {
+		p.Addresses = noviji.Addresses
+	}
+	p.Name = cmp.Or(noviji.Name, p.Name)
+	if p.Name == noviji.Name && (imao || len(p.Addresses) == 0) {
+		return nil
+	}
+	return &p
 }
 
 // primljenoZajednicko: nakon razmjene o u knjizi je sve iz zajedničkog kanala

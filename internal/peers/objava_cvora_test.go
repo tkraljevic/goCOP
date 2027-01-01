@@ -312,6 +312,10 @@ func TestObjavaUzGresku(t *testing.T) {
 	if _, err := a.zaObjavu(ctxRub, p.NodeID); err == nil {
 		t.Error("greška čitanja knjige nije javljena")
 	}
+	a.objave.zapamti(p.NodeID, upareniCvor(uparenS(b)))
+	if _, err := a.zaObjavu(ctxRub, p.NodeID); err == nil {
+		t.Error("nakon uparivanja greška čitanja knjige nije javljena")
+	}
 	if err := a.spremiSamoOvdje(ctxRub, p, nil); err == nil {
 		t.Error("zapis je upisan uz knjigu koja se ne čita")
 	}
@@ -321,5 +325,44 @@ func TestObjavaUzGresku(t *testing.T) {
 	pokvariTablicu(t, a, "peers")
 	if _, err := a.zaObjavu(ctxRub, p.NodeID); err == nil {
 		t.Error("greška čitanja popisa nije javljena")
+	}
+}
+
+// Između uparivanja i prve cijele razmjene drugo računalo promijeni naziv i
+// adresu, a to stigne prije objave. Ostaje što je ono upisalo; iz uparivanja
+// dođe samo naziv ili adresa koje u njegovu zapisu nema.
+func TestUparivanjeNePrepisujeNovijiZapis(t *testing.T) {
+	const izUparivanja = "192.0.2.7:4710"
+	for ime, sl := range map[string]struct {
+		naziv, trebaNaziv string
+		adrese, treba     []string
+		verzija           int
+	}{
+		"ima oboje":  {"Novi naziv", "Novi naziv", []string{novaAdresa}, []string{novaAdresa}, 1},
+		"bez naziva": {"", "Stari naziv", []string{novaAdresa}, []string{novaAdresa}, 2},
+		"bez adrese": {"Novi naziv", "Novi naziv", nil, []string{izUparivanja}, 2},
+		"bez ičega":  {"", "Stari naziv", nil, []string{izUparivanja}, 2},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			a, b := rubnaMreza(t, "ured-primjer"), rubniCvor(t, "laptop-b")
+			if _, err := a.spremiUparenog(ctxRub, uparenS(b)); err != nil {
+				t.Fatal(err)
+			}
+			a.objave.zapamti(b.node.ID, func(p *Peer) (*Peer, error) {
+				return &Peer{NodeID: b.node.ID, Name: "Stari naziv", PublicKey: b.node.PublicKey(), Addresses: append([]string{izUparivanja}, p.Addresses...)}, nil
+			})
+			primiVerziju(t, a, EntityPeers, b.node.ID, b.node.ID, false, Peer{NodeID: b.node.ID, Name: sl.naziv, PublicKey: b.node.PublicKey(), Addresses: sl.adrese, CreatedAt: time.Now()})
+			a.objaviNakonRazmjene(ctxRub, &Peer{NodeID: b.node.ID}, syncOutcome{})
+			p, err := a.GetPeer(ctxRub, b.node.ID)
+			if err != nil || p.Name != sl.trebaNaziv || !slices.Equal(p.Addresses, sl.treba) {
+				t.Errorf("nakon objave: %+v, %v", p, err)
+			}
+			if n := verzijaCvora(t, a, b.node.ID); n != sl.verzija {
+				t.Errorf("verzija %d, a treba %d", n, sl.verzija)
+			}
+			if _, ceka := a.objave.za(b.node.ID); ceka {
+				t.Error("uparivanje i dalje čeka")
+			}
+		})
 	}
 }
