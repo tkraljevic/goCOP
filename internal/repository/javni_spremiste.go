@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -51,10 +52,11 @@ func (s *JavniSpremiste) LetveZaPreuzimanje(ctx context.Context) ([]models.Stati
 
 // upitObrisanihPreuzetih su vremena obrisanih preuzetih očitanja letve čiji
 // spomenik brisanja u knjizi nije nadglasan novijom živom verzijom. Ide po
-// djelomičnom indeksu idx_versions_arhivirane, pa ne prolazi sve verzije.
+// djelomičnom indeksu idx_versions_arhivirane, a starija brisanja preskoči
+// već po oznaci verzije, bez čitanja zapisa: pita se svaki sat za svaku letvu.
 const upitObrisanihPreuzetih = `SELECT json_extract(v.payload, '$.measured_at')
 	FROM record_versions v INDEXED BY idx_versions_arhivirane
-	WHERE v.entity = 'readings' AND v.archived = 1
+	WHERE v.entity = 'readings' AND v.archived = 1 AND v.version_id >= ?
 		AND json_extract(v.payload, '$.station_id') = ?
 		AND json_extract(v.payload, '$.source') = ?
 		AND NOT EXISTS (SELECT 1 FROM readings r WHERE r.id = v.entity_id)
@@ -82,20 +84,21 @@ func (s *JavniSpremiste) Postojeca(ctx context.Context, stationID string, od, do
 	return out, s.dodajObrisanaPreuzeta(ctx, stationID, od, do, out)
 }
 
-// dodajObrisanaPreuzeta dopunjuje out trenucima preuzetih očitanja letve koja
-// su obrisana u razdoblju od–do (lokalno ili razmjenom s drugog računala).
+// dodajObrisanaPreuzeta dopunjuje out trenucima od–do za koje je preuzeto
+// očitanje letve obrisano (ovdje ili na drugom računalu). Očitanje se ne može
+// obrisati prije nego što je izmjereno, pa brisanja starija od početka
+// razdoblja ne trebaju; dan razlike je za računalo kojem sat kasni. Spomenik
+// bez čitljivog vremena ne pokriva nijedan sat i ne zaustavlja preuzimanje.
 func (s *JavniSpremiste) dodajObrisanaPreuzeta(ctx context.Context, stationID string, od, do time.Time, out map[int64]bool) error {
-	rows, err := s.db.QueryContext(ctx, upitObrisanihPreuzetih, stationID, models.ReadingSourceImport)
+	rows, err := s.db.QueryContext(ctx, upitObrisanihPreuzetih,
+		ledger.NajmanjaOznaka(od.AddDate(0, 0, -1)), stationID, models.ReadingSourceImport)
 	return zaRedove(rows, err, func() error {
-		var tekst string
+		var tekst sql.NullString
 		if err := rows.Scan(&tekst); err != nil {
 			return err
 		}
-		kad, err := time.Parse(time.RFC3339Nano, tekst)
-		if err != nil {
-			return err
-		}
-		if !kad.Before(od) && !kad.After(do) {
+		kad, err := time.Parse(time.RFC3339Nano, tekst.String)
+		if err == nil && !kad.Before(od) && !kad.After(do) {
 			out[kad.UTC().Unix()] = true
 		}
 		return nil

@@ -366,7 +366,7 @@ func TestRucniPotpisISkenKrozRute(t *testing.T) {
 	}
 	rb3 := httptest.NewRequest(http.MethodPost, "/akti/"+id+"/obrisi", strings.NewReader(""))
 	rb3.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	if loc := mustUnescape(zovi(rb3).Header().Get("Location")); !strings.Contains(loc, "Povijest obrane na dionicama nije se dala uskladiti") || strings.Contains(loc, "zaključano") {
+	if loc := mustUnescape(zovi(rb3).Header().Get("Location")); !strings.Contains(loc, "Povijest obrane ili privremena imenovanja nisu usklađeni") || strings.Contains(loc, "zaključano") {
 		t.Fatalf("trajno brisanje uz grešku epizode: %s", loc)
 	}
 	// nepostojeći akt i odbijeno brisanje nacrta

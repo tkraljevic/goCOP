@@ -173,7 +173,8 @@ func TestPostojecaPremjestanjeIZaboravNeBlokiraju(t *testing.T) {
 }
 
 // Upit obrisanih preuzetih očitanja ide po kazalima (bez punog skeniranja
-// tablica readings ni record_versions), a nečitljiv trag javlja grešku.
+// tablica readings ni record_versions). Spomenik bez čitljivog vremena ne
+// zaustavlja preuzimanje, a greška čitanja baze se javlja.
 func TestPostojecaKazaloIGreske(t *testing.T) {
 	sp, readings, _, st, _ := bazaZaPostojeca(t)
 	ctx := context.Background()
@@ -201,7 +202,7 @@ func TestPostojecaKazaloIGreske(t *testing.T) {
 		},
 		"obrisana": {
 			sql:  upitObrisanihPreuzetih,
-			args: []any{st.ID.String(), models.ReadingSourceImport},
+			args: []any{ledger.NajmanjaOznaka(sat), st.ID.String(), models.ReadingSourceImport},
 			want: "idx_versions_arhivirane",
 		},
 	} {
@@ -226,20 +227,26 @@ func TestPostojecaKazaloIGreske(t *testing.T) {
 		}
 	}
 
-	// nevaljan datum u spomeniku javlja grešku
+	// brisanje starije od razdoblja ne čita se
+	ima, err := sp.Postojeca(ctx, st.ID.String(), time.Now().AddDate(0, 0, 2), time.Now().AddDate(0, 0, 3))
+	if err != nil || len(ima) != 0 {
+		t.Errorf("razdoblje poslije brisanja: %v, %v", ima, err)
+	}
+
+	// spomenik s nečitljivim vremenom ne pokriva nijedan sat i ne smeta
 	if _, err := sp.db.ExecContext(ctx, `UPDATE record_versions SET payload = json_set(payload, '$.measured_at', 'nije-datum') WHERE archived = 1`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sp.Postojeca(ctx, st.ID.String(), sat.Add(-time.Hour), sat.Add(time.Hour)); err == nil {
-		t.Error("nevaljan datum u spomeniku prošao je bez greške")
+	if ima, err := sp.Postojeca(ctx, st.ID.String(), sat.Add(-time.Hour), sat.Add(time.Hour)); err != nil || len(ima) != 0 {
+		t.Errorf("spomenik s nečitljivim vremenom: %v, %v", ima, err)
 	}
 
-	// nedostajući datum (NULL) javlja grešku
+	// ni spomenik bez vremena
 	if _, err := sp.db.ExecContext(ctx, `UPDATE record_versions SET payload = json_remove(payload, '$.measured_at') WHERE archived = 1`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sp.Postojeca(ctx, st.ID.String(), sat.Add(-time.Hour), sat.Add(time.Hour)); err == nil {
-		t.Error("spomenik bez datuma prošao je bez greške")
+	if ima, err := sp.Postojeca(ctx, st.ID.String(), sat.Add(-time.Hour), sat.Add(time.Hour)); err != nil || len(ima) != 0 {
+		t.Errorf("spomenik bez vremena: %v, %v", ima, err)
 	}
 
 	// nevaljan datum u readings javlja grešku

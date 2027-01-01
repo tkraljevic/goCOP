@@ -193,11 +193,13 @@ func dodajMaknutiSat(m maknuta, letva, podrijetlo string, t time.Time, id string
 }
 
 // upitPremjestenih su preuzeta očitanja koja su u bazi na drugoj letvi nego u
-// ranijoj verziji u knjizi, pa su premještena s te stare letve.
+// ranijoj verziji u knjizi, pa su premještena s te stare letve. CROSS JOIN
+// drži redoslijed: od izmijenjenih očitanja prema njihovim verzijama. Inače
+// SQLite zna krenuti od svih verzija u knjizi.
 var upitPremjestenih = `SELECT DISTINCT r.id, s.code, r.origin, r.measured_at
 	FROM readings r
-	JOIN record_versions v ON v.entity = 'readings' AND v.entity_id = r.id
-	JOIN stations s ON s.id = json_extract(v.payload, '$.station_id')
+	CROSS JOIN record_versions v ON v.entity = 'readings' AND v.entity_id = r.id
+	CROSS JOIN stations s ON s.id = json_extract(v.payload, '$.station_id')
 	WHERE r.source = ? AND r.origin IN (` + mjesta(len(IzvoriUzivo)) + `) AND r.updated_at <> r.created_at
 		AND json_extract(v.payload, '$.station_id') <> r.station_id`
 

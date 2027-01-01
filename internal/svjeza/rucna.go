@@ -114,7 +114,8 @@ func promjeneRucnih(rucna rucnaUBazi, upisana map[int64]float64, izdvojena map[i
 
 // premjestenaRucna su vodostaji ručnih očitanja premještenih sa zadane letve
 // na drugu, po trenutku (Unix sekunde), iz ranijih verzija u knjizi. Upit se
-// ne pokreće kad letva u popisu upisanih nema ništa za usporedbu.
+// ne pokreće kad letva u popisu upisanih nema ništa za usporedbu, a CROSS JOIN
+// drži redoslijed od očitanja prema verzijama (vidi upitPremjestenih).
 func (u *Ulagac) premjestenaRucna(letva string, upisana map[int64]float64, kraj time.Time) (map[int64][]float64, error) {
 	if len(upisana) == 0 {
 		return nil, nil
@@ -122,8 +123,8 @@ func (u *Ulagac) premjestenaRucna(letva string, upisana map[int64]float64, kraj 
 	out := map[int64][]float64{}
 	err := zaRetke(u.Baza, `SELECT DISTINCT r.measured_at, json_extract(v.payload, '$.level_cm')
 		FROM readings r
-		JOIN record_versions v ON v.entity = 'readings' AND v.entity_id = r.id
-		JOIN stations s ON s.id = json_extract(v.payload, '$.station_id')
+		CROSS JOIN record_versions v ON v.entity = 'readings' AND v.entity_id = r.id
+		CROSS JOIN stations s ON s.id = json_extract(v.payload, '$.station_id')
 		WHERE s.code = ? AND r.source = ? AND r.measured_at < ? AND r.updated_at <> r.created_at
 			AND json_extract(v.payload, '$.station_id') <> r.station_id
 			AND json_extract(v.payload, '$.level_cm') IS NOT NULL`,

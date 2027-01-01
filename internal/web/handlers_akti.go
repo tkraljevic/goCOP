@@ -1404,7 +1404,7 @@ func (h *AktiHandler) obrisiOvjerenTrajno(w http.ResponseWriter, r *http.Request
 	}
 	poruka := "Akt " + a.Oznaka() + " je trajno obrisan, s izvornikom i dnevnikom slanja."
 	if len(upozorenja) > 0 {
-		poruka += " Povijest obrane na dionicama nije se dala uskladiti; provjeri zapisnik programa."
+		poruka += " Povijest obrane ili privremena imenovanja nisu usklađeni; razlog piše u dnevniku programa."
 	}
 	redirectWith(w, r, "/akti", "success", poruka)
 }

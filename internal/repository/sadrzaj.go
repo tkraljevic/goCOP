@@ -118,9 +118,9 @@ func popuniOpis(otisak *string, bajtova *int, vrsta *string, b []byte) {
 
 // primiSlikePrijave veže fotografije primljene prijave uz njihov sadržaj i
 // upisuje što nedostaje na popis za dohvat. Fotografije objavljenih prijava
-// ne traže se kad je uključeno brisanje odmah po objavi (a eventualna stara
-// želja s nacrta ili otprije uklanja se) ni kad im je prošao rok čuvanja:
-// ovaj čvor ih je namjerno otpustio, pa bi ih razmjena inače vraćala u krug.
+// ne traže se kad je uključeno brisanje odmah po objavi (a želja ostala s
+// nacrta ili otprije uklanja se) ni kad im je prošao rok čuvanja: ovaj čvor
+// ih je namjerno otpustio, pa bi ih razmjena inače vraćala u krug.
 func primiSlikePrijave(ctx context.Context, tx *sql.Tx, p *models.PrijavaSTerena, kanal string) {
 	if spremiste == nil || len(p.Slike) == 0 {
 		return
@@ -136,10 +136,12 @@ func primiSlikePrijave(ctx context.Context, tx *sql.Tx, p *models.PrijavaSTerena
 }
 
 // primiJednuSlikuPrijave veže jednu fotografiju prijave i po potrebi je
-// stavlja na popis za dohvat, ili uklanja vezu i želju kad opcija briše
-// slike odmah po objavi.
+// stavlja na popis za dohvat. Kad se slike brišu odmah po objavi, a ovdje
+// fotografije nema, miče joj vezu i želju. Fotografija koja je već ovdje
+// ostaje do isteka roka: prijava je možda objavljena prije nego što je
+// brisanje uključeno.
 func primiJednuSlikuPrijave(ctx context.Context, sl models.SlikaPrijave, veza sadrzaj.Veza, kanal string, slikeOdmah, trazi bool) {
-	if slikeOdmah {
+	if slikeOdmah && !spremiste.Ima(ctx, sl.Sadrzaj) {
 		if _, err := spremiste.OdveziIUkloni(ctx, sl.Sadrzaj, "image/jpeg", veza); err != nil {
 			log.Printf("slike prijave %s: uklanjanje %s: %v", veza.EntitetID, sl.ID, err)
 		}

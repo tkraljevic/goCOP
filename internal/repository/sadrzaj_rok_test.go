@@ -204,6 +204,26 @@ func TestSlikeOdmahNeTraziFotografijeObjavljenePrijave(t *testing.T) {
 		t.Error("fotografija nacrta mora ostati na popisu za dohvat i uz slike_odmah")
 	}
 
+	// fotografija koja je već ovdje ostaje: prijava je možda objavljena prije
+	// nego što je brisanje uključeno
+	ovdje := []byte("izmišljena slika koja je već na računalu")
+	otOvdje := sadrzaj.Otisak(ovdje)
+	if _, err := sp.Upisi(ctx, "image/jpeg", ovdje, "ovdje", sadrzaj.Veza{Entitet: EntityPrijave, EntitetID: "p-ranija", Uloga: ulogaSlike("s0")}); err != nil {
+		t.Fatal(err)
+	}
+	txOvdje, err := baza.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	primiSlikePrijave(ctx, txOvdje, &models.PrijavaSTerena{ID: "p-ranija", ObjavljenoAt: &sad,
+		Slike: []models.SlikaPrijave{{ID: "s0", Bajtova: len(ovdje), Sadrzaj: otOvdje}}}, "")
+	if err := txOvdje.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if !sp.Ima(ctx, otOvdje) {
+		t.Error("fotografija koja je već na računalu obrisana je uz slike_odmah")
+	}
+
 	// kad se postavka isključi, nove objavljene prijave opet traže svoje slike
 	postaviOpcije(`{"cuvanje_slika_dana":180,"slike_odmah":false}`)
 	tx2, err := baza.Begin()
