@@ -87,15 +87,17 @@ func (sp stanjaPotvrda) upozorenjeKljuca(mreza ed25519.PublicKey, svjesna map[vr
 }
 
 // pokrivenoPrimanje je ime računala koje je administrator ovdje svjesno primio
-// (svjesno), a ne vrijedi mu više ništa samo zato što je drugo računalo
-// opozvalo svoju obnovu (opozivObnove); inače prazno. Čim netko to
+// (svjesno), a ne vrijedi mu više ništa samo zato što je drugo računalo u
+// zadnjih trajanjeObavijesti opozvalo svoju obnovu; inače prazno. Čim netko to
 // računalo ponovno primi ili ga svjesno opozove, više se ne javlja.
 func (st *stanjePotvrda) pokrivenoPrimanje(mreza ed25519.PublicKey, svjesno time.Time) (cvor string) {
 	if svjesno.IsZero() || st.zadnjiOpoziv(mreza).After(svjesno) {
 		return ""
 	}
 	sada := time.Now()
-	bez := slices.DeleteFunc(slices.Clone(st.opozivi), func(op Opoziv) bool { return opozivObnove(mreza, op, sada) })
+	bez := slices.DeleteFunc(slices.Clone(st.opozivi), func(op Opoziv) bool {
+		return st.programom[op.Oznaka()] && sada.Sub(op.OpozvanoAt) < trajanjeObavijesti
+	})
 	for _, p := range st.potvrde {
 		if !p.traje(sada) || p.opozvana(bez) {
 			continue
@@ -108,17 +110,33 @@ func (st *stanjePotvrda) pokrivenoPrimanje(mreza ed25519.PublicKey, svjesno time
 	return cvor
 }
 
-// zaObnovu: opoziv je program na računalu s ključem mreže sam napisao za svoju
-// obnovu (zapisiOpoziveObnove). Takav nosi trenutak obnove, raniji od onog kad
-// je potpisan, a opoziv koji zada administrator nosi „sada”. Sekunda razlike je
-// za slučaj da se ona promijeni dok se piše.
-func zaObnovu(mreza ed25519.PublicKey, op Opoziv) bool {
-	return op.Potpisnik == razmjena.PublicKeyString(mreza) && op.OpozvanoAt.Sub(op.IssuedAt) > time.Second
+// oznaciOpoziveObnova u svakom stanju zapamti koje opozive nije zadao
+// administrator, nego ih je program napisao za svoju obnovu (opozivObnove).
+// Ovlast se opoziva i uz obnovu članstva, s njezinim trenutkom.
+func (sp stanjaPotvrda) oznaciOpoziveObnova(mreza ed25519.PublicKey) {
+	for _, kljuc := range sp.kljucevi() {
+		clanstvo, ovlast := sp.za(OpozivClanstva, kljuc), sp.za(OpozivOvlasti, kljuc)
+		clanstvo.oznaciOpoziveObnova(mreza, clanstvo.potvrde)
+		ovlast.oznaciOpoziveObnova(mreza, slices.Concat(clanstvo.potvrde, ovlast.potvrde))
+	}
 }
 
-// opozivObnove je takav opoziv iz zadnjih trajanjeObavijesti
-func opozivObnove(mreza ed25519.PublicKey, op Opoziv, sada time.Time) bool {
-	return zaObnovu(mreza, op) && sada.Sub(op.OpozvanoAt) < trajanjeObavijesti
+func (st *stanjePotvrda) oznaciOpoziveObnova(mreza ed25519.PublicKey, izdane []izdanaPotvrda) {
+	st.programom = map[string]bool{}
+	for _, op := range st.opozivi {
+		st.programom[op.Oznaka()] = opozivObnove(mreza, op, izdane)
+	}
+}
+
+// opozivObnove: opoziv je program na računalu s ključem mreže sam napisao za
+// svoju obnovu (zapisiOpoziveObnove). Takav nosi trenutak neke od izdanih
+// potvrda ključem mreže, a potpisan je poslije nje. Opoziv koji zada
+// administrator nosi trenutak u kojem je potpisan ili kasniji. Kad obnova ovdje
+// nije poznata, opoziv se vodi kao administratorov: tada se računalo ili
+// opozove ili se na njega upozori.
+func opozivObnove(mreza ed25519.PublicKey, op Opoziv, izdane []izdanaPotvrda) bool {
+	return op.Potpisnik == razmjena.PublicKeyString(mreza) && op.OpozvanoAt.After(op.IssuedAt) &&
+		slices.ContainsFunc(izdane, func(p izdanaPotvrda) bool { return p.mrezna && p.izdano.Unix() == op.IssuedAt.Unix() })
 }
 
 // upozorenjaOpozvanihOvdje je, na računalu bez ključa mreže, upozorenje o

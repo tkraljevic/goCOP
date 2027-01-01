@@ -25,7 +25,7 @@ func TestVremenaIzvanGodina(t *testing.T) {
 	m := *b.myMembership(ctxRub)
 	for ime, upisi := range map[string]func(tx *sql.Tx) error{
 		"opoziv": func(tx *sql.Tx) error {
-			return b.zapisiOpoziv(ctxRub, tx, osn.network.Private(), OpozivClanstva, "laptop-x", x.node.PublicKey(), daleko)
+			return b.zapisiOpoziv(ctxRub, tx, osn.network.Private(), OpozivClanstva, "laptop-x", x.node.PublicKey(), daleko, time.Now())
 		},
 		"članstvo": func(tx *sql.Tx) error {
 			m := m

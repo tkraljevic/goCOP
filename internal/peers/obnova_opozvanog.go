@@ -72,9 +72,10 @@ type obnovaKljucem struct{ obnova, osnova izdanaPotvrda }
 // istekle i opozvane), opozivi tog ključa i obnove s ovog računala, redom
 // izdavanja
 type stanjePotvrda struct {
-	potvrde []izdanaPotvrda
-	opozivi []Opoziv
-	obnove  []obnovaKljucem
+	potvrde   []izdanaPotvrda
+	opozivi   []Opoziv
+	obnove    []obnovaKljucem
+	programom map[string]bool // oznake opoziva koje nije zadao administrator (oznaciOpoziveObnova)
 }
 
 // obnovljenoIPovuceno su potpisi povučenih obnova s ovog računala: opozvano je
@@ -131,10 +132,11 @@ func (st *stanjePotvrda) zadnjaNeopozvana(od time.Time) time.Time {
 // zadnjiOpoziv je trenutak zadnjeg opoziva koji je zadao administrator, a smio
 // ga je potpisati ključ mreže ili primatelj neke od potvrda; nula kad takvog
 // nema. Opoziv primatelja nosi trenutak članstva koje opoziva, pa mu se gleda
-// kad je potpisan. Opoziv obnove (zaObnovu) samo provodi neki od njih.
+// kad je potpisan. Opoziv koji je program napisao za svoju obnovu samo provodi
+// neki od njih.
 func (st *stanjePotvrda) zadnjiOpoziv(mreza ed25519.PublicKey) (zadnji time.Time) {
 	for _, op := range st.opozivi {
-		if zaObnovu(mreza, op) {
+		if st.programom[op.Oznaka()] {
 			continue
 		}
 		kad := op.OpozvanoAt
@@ -210,7 +212,11 @@ func (s *Service) ucitajStanja(ctx context.Context, mreza ed25519.PublicKey, obn
 		st := sp.za(o.obnova.vrsta, o.obnova.kljuc)
 		st.obnove = append(st.obnove, o)
 	}
-	return sp, s.dodajOpozive(ctx, sp)
+	if err := s.dodajOpozive(ctx, sp); err != nil {
+		return nil, err
+	}
+	sp.oznaciOpoziveObnova(mreza)
+	return sp, nil
 }
 
 // dodajPotvrde upiše u stanja članstva i ovlasti koje je potpisala mreža ili
@@ -340,10 +346,12 @@ func (s *Service) opozoviObnovuKljuca(ctx context.Context, mrezni ed25519.Privat
 }
 
 // zapisiOpoziveObnove zapiše opozive ključa s trenutkom po vrsti i makne
-// redove s površine kad glase na taj ključ
+// redove s površine kad glase na taj ključ. Opoziv je uvijek potpisan poslije
+// tog trenutka, i kad sat kasni: po tome ga druga računala razlikuju od
+// opoziva koji je zadao administrator (opozivObnove).
 func (s *Service) zapisiOpoziveObnove(ctx context.Context, tx *sql.Tx, mrezni ed25519.PrivateKey, cvor, kljuc string, izdano map[string]time.Time) error {
 	for _, vrsta := range slices.Sorted(maps.Keys(izdano)) {
-		if err := s.zapisiOpoziv(ctx, tx, mrezni, vrsta, cvor, kljuc, izdano[vrsta]); err != nil {
+		if err := s.zapisiOpoziv(ctx, tx, mrezni, vrsta, cvor, kljuc, izdano[vrsta], kasniji(s.sadOpoziva(), izdano[vrsta].Add(time.Second))); err != nil {
 			return err
 		}
 	}

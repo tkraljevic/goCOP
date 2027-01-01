@@ -1,18 +1,118 @@
 package peers
 
 import (
+	"slices"
 	"testing"
 	"time"
 
 	"gocop/internal/razmjena"
 )
 
-// opozivObnove: na računalo s stigne opoziv koji je računalo ured-vukovar samo
-// napisalo za obnovu c-a izdanu tog dana, kad je to bilo (u danima od danas)
+// opozivObnove: na računalo s stignu obnova c-a koju je ured-vukovar izdao tog
+// dana i opoziv koji je program ondje napisao za nju, kad je to bilo (u danima
+// od danas)
 func (pc povijestClana) opozivObnove(s *Service, vrsta string, izdana, kad float64) {
 	pc.t.Helper()
-	primiOpoziv(pc.t, s, Opoziv{Vrsta: vrsta, NodeID: pc.c.node.ID, PublicKey: pc.c.node.PublicKey(), IssuedAt: odDanas(izdana).UTC().Truncate(time.Second),
-		OpozvanoAt: odDanas(kad).UTC().Truncate(time.Second), Opozvao: pc.p.node.ID}.Potpisi(pc.a.network.Private()))
+	m := pc.clanstvo(izdana)
+	primiVerzijuClanstva(pc.t, s, pc.p.node.ID, pc.c.node.ID, m, false)
+	primiOpoziv(pc.t, s, pc.potpisanPoslije(vrsta, m.IssuedAt, odDanas(kad)))
+}
+
+// potpisanPoslije je opoziv c-a ključem mreže za sve izdano do tog trenutka,
+// potpisan u trenutku kad
+func (pc povijestClana) potpisanPoslije(vrsta string, izdano, kad time.Time) Opoziv {
+	return Opoziv{Vrsta: vrsta, NodeID: pc.c.node.ID, PublicKey: pc.c.node.PublicKey(), IssuedAt: izdano.UTC().Truncate(time.Second),
+		OpozvanoAt: kad.UTC().Truncate(time.Second), Opozvao: pc.p.node.ID}.Potpisi(pc.a.network.Private())
+}
+
+// Opoziv koji zada administrator nosi jedan trenutak i kad upis dugo čeka bazu
+func TestOpozivAdministratoraNosiJedanTrenutak(t *testing.T) {
+	for ime, opozovi := range map[string]func(a *Service, id string) ([]string, error){
+		"član":   func(a *Service, id string) ([]string, error) { return a.RevokeMembership(ctxRub, id) },
+		"ovlast": func(a *Service, id string) ([]string, error) { return a.OpozoviOvlast(ctxRub, id) },
+	} {
+		t.Run(ime, func(t *testing.T) {
+			sc := sKljucem(t)
+			if _, err := sc.a.IzdajOvlast(ctxRub, sc.c.node.ID); err != nil {
+				t.Fatal(err)
+			}
+			sat := time.Now().Add(time.Minute)
+			sc.a.satOpoziva = func() time.Time { sat = sat.Add(3 * time.Second); return sat }
+			if _, err := opozovi(sc.a, sc.c.node.ID); err != nil {
+				t.Fatal(err)
+			}
+			for _, vrsta := range []string{OpozivClanstva, OpozivOvlasti} {
+				opozivi, err := sc.a.opoziviKljuca(ctxRub, vrsta, sc.c.node.PublicKey())
+				if want := ime == "član" || vrsta == OpozivOvlasti; err != nil || (len(opozivi) > 0) != want {
+					t.Errorf("opoziva vrste %s: %d, %v", vrsta, len(opozivi), err)
+				}
+				for _, op := range opozivi {
+					if !op.OpozvanoAt.Equal(op.IssuedAt) {
+						t.Errorf("%s: vrijedi do %v, a potpisan je %v", vrsta, op.IssuedAt, op.OpozvanoAt)
+					}
+				}
+			}
+		})
+	}
+}
+
+// Računalo je ovdje primljeno i poslije obnovljeno, pa stigne opoziv potpisan
+// poslije trenutka koji nosi. Kad je to trenutak poznate obnove, napisao ga je
+// program na drugom računalu. Inače ga je zadao administrator: naša obnova se
+// povlači, a ako je program više ne pamti, ploča upozori.
+func TestOpozivUDvojbiJeAdministratorov(t *testing.T) {
+	for ime, sl := range map[string]struct {
+		opozovi func(pc povijestClana)
+		pamti   bool
+		ulazi   bool
+		javlja  bool
+	}{
+		"obnova je poznata": {func(pc povijestClana) { pc.opozivObnove(pc.p, OpozivClanstva, -40, 0) }, true, true, false},
+		"obnova nije poznata": {func(pc povijestClana) {
+			primiOpoziv(pc.t, pc.p, pc.potpisanPoslije(OpozivClanstva, odDanas(-40), odDanas(0)))
+		}, true, false, false},
+		"nije poznata, a naša bez traga": {func(pc povijestClana) {
+			primiOpoziv(pc.t, pc.p, pc.potpisanPoslije(OpozivClanstva, odDanas(-40), odDanas(0)))
+		}, false, true, true},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			pc := bezPovijesti(t)
+			m0 := pc.clanstvo(-200)
+			pc.stigne(m0)
+			pc.p.zapamtiPrimanje(ctxRub, m0.DeviceKey, m0.IssuedAt, OpozivClanstva)
+			pc.obnovi(-20, m0)
+			if !sl.pamti {
+				if _, err := pc.p.db.Exec(`DELETE FROM obnove_kljucem`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sl.opozovi(pc)
+			pc.ostaje(sl.ulazi)
+			var imena []string
+			if sl.javlja {
+				imena = []string{pc.c.node.ID}
+			}
+			saljeUpozorenje(t, pc.p, UpozorenjeClanNakonOpoziva, imena...)
+		})
+	}
+}
+
+// Program svoj opoziv obnove potpiše poslije nje i kad sat računala kasni, pa
+// ga drugo računalo ne uzme kao administratorov
+func TestOpozivObnovePotpisanJePoslijeNje(t *testing.T) {
+	pc := bezPovijesti(t)
+	m0 := pc.clanstvo(-200)
+	pc.stigne(m0)
+	m := pc.obnovi(-20, m0)
+	pc.opozovi(-100)
+	pc.p.satOpoziva = func() time.Time { return odDanas(-40) }
+	pc.ostaje(false)
+	opozivi, err := pc.p.opoziviKljuca(ctxRub, OpozivClanstva, pc.c.node.PublicKey())
+	if err != nil || !slices.ContainsFunc(opozivi, func(op Opoziv) bool {
+		return op.IssuedAt.Equal(m.IssuedAt) && opozivObnove(pc.a.network.Public, op, []izdanaPotvrda{potvrdaClanstva(pc.a.network.Public, m)})
+	}) {
+		t.Errorf("opoziv obnove nije prepoznat: %+v, %v", opozivi, err)
+	}
 }
 
 // Opoziv stigne na p preko posrednika, a da je a opozvano računalo u
