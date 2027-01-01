@@ -98,6 +98,16 @@ func (s *Service) pratiKanal(ctx context.Context, w Wants) (func(string) bool, e
 	return s.pretplateCvora().Prati(ctx, w.Rules)
 }
 
+// pratiOvdje javlja pokriva li kanal pretplata ovog računala. Uz grešku se ne
+// zna, pa se ništa ne nudi za brisanje i ne briše.
+func (s *Service) pratiOvdje(ctx context.Context) (func(string) bool, error) {
+	wants, err := s.CurrentWants(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.pratiKanal(ctx, wants)
+}
+
 // provjeriPravila odbije tuđu granicu s pravilima koja Pretplate ne znaju
 // pročitati
 func (s *Service) provjeriPravila(ctx context.Context, w *Wants) error {

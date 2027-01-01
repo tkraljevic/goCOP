@@ -131,30 +131,12 @@ func (s *Service) ImportFile(ctx context.Context, path string) (ImportReport, er
 	}
 	_ = in.QueryRowContext(ctx, `SELECT value FROM archive_meta WHERE key = 'node_id'`).Scan(&rep.From)
 
-	rows, err := in.QueryContext(ctx, `SELECT version_id, entity, entity_id, node_id, supersedes, archived, payload, created_at, schema_version, channel, `+potpisiUArhivi(ctx, in)+`
-		FROM record_versions ORDER BY version_id`)
-	if err != nil {
-		return rep, fmt.Errorf("čitanje arhive: %w", err)
-	}
-	var versions []ledger.Version
-	for rows.Next() {
-		var v ledger.Version
-		var archived int
-		var payload string
-		if err := rows.Scan(&v.VersionID, &v.Entity, &v.EntityID, &v.NodeID, &v.Supersedes, &archived, &payload, &v.CreatedAt, &v.SchemaVersion, &v.Channel,
-			&v.Potpis, &v.KljucAutora); err != nil {
-			rows.Close()
-			return rep, err
-		}
-		v.Archived = archived != 0
-		v.Payload = []byte(payload)
-		versions = append(versions, v)
-		rep.Channels[v.Channel]++
-	}
-	err = rows.Err()
-	rows.Close()
+	versions, err := verzijeIzArhive(ctx, in)
 	if err != nil {
 		return rep, err
+	}
+	for _, v := range versions {
+		rep.Channels[v.Channel]++
 	}
 	rep.Versions = len(versions)
 	if len(versions) == 0 {
@@ -170,6 +152,31 @@ func (s *Service) ImportFile(ctx context.Context, path string) (ImportReport, er
 	odluke := odlukeUvoza{ograda: s.ogradaSada(), cekaju: cekaju}
 	rep.Applied, err = s.uveziSRupama(ctx, versions, s.promjenaUvoza(ctx, versions, odluke, rupeIzArhive(ctx, in, versions)))
 	return rep, err
+}
+
+// verzijeIzArhive čita sve verzije iz datoteke arhive; prekinuto čitanje je
+// greška, da se ne uveze samo dio arhive.
+func verzijeIzArhive(ctx context.Context, in *sql.DB) ([]ledger.Version, error) {
+	rows, err := in.QueryContext(ctx, `SELECT version_id, entity, entity_id, node_id, supersedes, archived, payload, created_at, schema_version, channel, `+potpisiUArhivi(ctx, in)+`
+		FROM record_versions ORDER BY version_id`)
+	if err != nil {
+		return nil, fmt.Errorf("čitanje arhive: %w", err)
+	}
+	defer rows.Close()
+	var versions []ledger.Version
+	for rows.Next() {
+		var v ledger.Version
+		var archived int
+		var payload string
+		if err := rows.Scan(&v.VersionID, &v.Entity, &v.EntityID, &v.NodeID, &v.Supersedes, &archived, &payload, &v.CreatedAt, &v.SchemaVersion, &v.Channel,
+			&v.Potpis, &v.KljucAutora); err != nil {
+			return nil, err
+		}
+		v.Archived = archived != 0
+		v.Payload = []byte(payload)
+		versions = append(versions, v)
+	}
+	return versions, rows.Err()
 }
 
 // potpisiUArhivi su stupci potpisa autora za čitanje arhive: arhiva
