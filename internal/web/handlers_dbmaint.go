@@ -460,11 +460,23 @@ func (h *DBMaintHandler) HandleReplay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n, err := repository.ReplaySurface(r.Context(), h.db(), h.rec)
-	if err != nil {
-		redirectWith(w, r, "/administracija/baza", "error", fmt.Sprintf("Obnovljeno iz povijesti izmjena: %d %s; neki su zapisi preskočeni: %v", n, models.UzBrojHR(n, "zapis", "zapisa", "zapisa"), err))
-		return
+	vrsta, poruka := porukaObnoveZapisa(n, err)
+	redirectWith(w, r, "/administracija/baza", vrsta, poruka)
+}
+
+// porukaObnoveZapisa bira vrstu i poruku ishoda obnove zapisa iz povijesti
+// izmjena: sve obnovljeno, dio obnovljen ili ništa nije obnovljeno.
+func porukaObnoveZapisa(n int, err error) (vrsta, poruka string) {
+	switch {
+	case err == nil:
+		return "success", fmt.Sprintf("Zapisi su obnovljeni iz povijesti izmjena: %d %s.",
+			n, models.UzBrojHR(n, "zapis", "zapisa", "zapisa"))
+	case n == 0:
+		return "error", fmt.Sprintf("Nijedan zapis nije obnovljen iz povijesti izmjena: %v", err)
+	default:
+		return "error", fmt.Sprintf("Obnovljeno iz povijesti izmjena: %d %s; neki su zapisi preskočeni: %v",
+			n, models.UzBrojHR(n, "zapis", "zapisa", "zapisa"), err)
 	}
-	redirectWith(w, r, "/administracija/baza", "success", fmt.Sprintf("Zapisi su obnovljeni iz povijesti izmjena: %d %s.", n, models.UzBrojHR(n, "zapis", "zapisa", "zapisa")))
 }
 
 // HandleOcistiKnjigu briše iz knjige verzije koje razmjena danas ne bi

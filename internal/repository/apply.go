@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"sort"
@@ -184,7 +185,21 @@ func ReplaySurface(ctx context.Context, db *sql.DB, rec *ledger.Recorder) (int, 
 	if len(versions) == 0 {
 		return 0, nil
 	}
-	return len(versions), ApplyVersions(ctx, db, rec, versions)
+	err = ApplyVersions(ctx, db, rec, versions)
+	return obnovljenoPriPrimjeni(len(versions), err), err
+}
+
+// obnovljenoPriPrimjeni vraća koliko je zapisa stvarno obnovljeno na površini:
+// sve kad nema greške, broj primijenjenih kod djelomične primjene, inače 0.
+func obnovljenoPriPrimjeni(ukupno int, err error) int {
+	if err == nil {
+		return ukupno
+	}
+	var ned *greskaNedovrsenih
+	if errors.As(err, &ned) {
+		return ned.primijenjeno
+	}
+	return 0
 }
 
 // nedovrseni su zapisi čija se zadnja verzija nije dala primijeniti jer joj
@@ -305,7 +320,7 @@ func ApplyVersions(ctx context.Context, db *sql.DB, rec *ledger.Recorder, versio
 	}
 	nedovrseni.Unlock()
 	if len(failed) > 0 {
-		return &greskaNedovrsenih{broj: len(failed), prva: failed[0].v, err: failed[0].err}
+		return &greskaNedovrsenih{broj: len(failed), primijenjeno: len(primijenjeni), prva: failed[0].v, err: failed[0].err}
 	}
 	return nil
 }
@@ -323,14 +338,23 @@ func potvrdiPrimjenu(ctx context.Context, tx *sql.Tx, paket []ledger.Version) er
 // greskaNedovrsenih javlja da dio verzija nije prošao na površinu; ostale
 // jesu i potvrđene su, a neuspjele čekaju među nedovršenima
 type greskaNedovrsenih struct {
-	broj int
-	prva ledger.Version
-	err  error
+	broj         int
+	primijenjeno int
+	prva         ledger.Version
+	err          error
 }
 
 func (g *greskaNedovrsenih) Error() string {
-	return fmt.Sprintf("%d %s na površinu, ostale jesu i pokušat će se iznova sa sljedećom razmjenom; prva: %s/%s: %v",
-		g.broj, models.UzBrojHR(g.broj, "verzija nije primijenjena", "verzije nisu primijenjene", "verzija nije primijenjeno"), g.prva.Entity, g.prva.EntityID, g.err)
+	return fmt.Sprintf("%d %s na površinu%s i pokušat će se iznova sa sljedećom razmjenom; prva: %s/%s: %v",
+		g.broj, models.UzBrojHR(g.broj, "verzija nije primijenjena", "verzije nisu primijenjene", "verzija nije primijenjeno"), dioOstale(g.primijenjeno), g.prva.Entity, g.prva.EntityID, g.err)
+}
+
+// dioOstale dodaje napomenu da su ostale verzije primijenjene samo kad ih je bilo.
+func dioOstale(primijenjeno int) string {
+	if primijenjeno > 0 {
+		return ", ostale jesu"
+	}
+	return ""
 }
 
 // zadrziNepotvrdjeno stavlja cijeli paket među nedovršene kad transakcija
