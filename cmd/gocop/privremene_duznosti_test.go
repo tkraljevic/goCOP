@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log"
 	"path/filepath"
 	"strings"
@@ -46,5 +47,27 @@ func TestKrugPrivremenihDuznosti(t *testing.T) {
 	}
 	if n := strings.Count(zapis.String(), "privremena imenovanja:"); n < 2 {
 		t.Errorf("očekivano više krugova s greškom, zapisano %d:\n%s", n, zapis.String())
+	}
+}
+
+// Istek se računa i poslije razmjene koja je donijela dužnost, odluku o njoj, račun
+// ili akt, a zbog ostalih zapisa ne. Dok program nije spreman, ne računa se.
+func TestIstekNakonPrimjene(t *testing.T) {
+	var zapis bytes.Buffer
+	stari := log.Writer()
+	log.SetOutput(&zapis)
+	t.Cleanup(func() { log.SetOutput(stari) })
+	for entitet, racuna := range map[string]bool{repository.EntityDuties: true, repository.EntityPotvrdePrava: true,
+		repository.EntityUsers: true, repository.EntityAkti: true, repository.EntityReadings: false} {
+		n := 0
+		primljeno := []ledger.Version{{Entity: repository.EntityReadings}, {Entity: entitet}}
+		istekNakonPrimjene(primljeno, func() error {
+			n++
+			return errors.New("proba " + entitet)
+		})
+		if (n == 1) != racuna || strings.Contains(zapis.String(), "proba "+entitet) != racuna {
+			t.Errorf("%s: preračunato %d puta, a treba %v; dnevnik: %s", entitet, n, racuna, zapis.String())
+		}
+		istekNakonPrimjene(primljeno, nil)
 	}
 }

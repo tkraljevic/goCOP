@@ -742,9 +742,12 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	}
 	postaviRazmjenu(peersService, cfg)
 	spojiSpremisteRazmjene(peersService, spremiste, database)
-	var razmjenaArh *razmjenaArhive // arhiva razmjenom; postavlja se kad je poznato gdje arhiva stoji
+	var razmjenaArh *razmjenaArhive    // arhiva razmjenom; postavlja se kad je poznato gdje arhiva stoji
+	var uskladiPrivremene func() error // istek privremenih dužnosti; postavlja se kad su servisi spremni
 	peersService.OnApplied(func(ctx context.Context, versions []ledger.Version) error {
-		return primljeno(ctx, database, recorder, peersService, razmjenaArh, versions)
+		err := primljeno(ctx, database, recorder, peersService, razmjenaArh, versions)
+		istekNakonPrimjene(versions, uskladiPrivremene)
+		return err
 	})
 	// Površina se pri pokretanju obnovi iz knjige, da zapela primjena s
 	// prethodne razmjene ne ostavi čvor sa starim stanjem
@@ -889,6 +892,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	izvjescaService.SetStanjeObrane(aktService.StanjeObrane)
 	// privremeno imenovanje ističe s krajem redovne i izvanredne obrane
 	userService.SetPrestanakObrane(aktService.PrestanakObraneDuznosti)
+	uskladiPrivremene = userService.UskladiPrivremene
+	preracunajIstek(uskladiPrivremene)
 	go pratiPrivremeneDuznosti(syncCtx, userService, 10*time.Minute)
 	go pratiAkteNaSnazi(syncCtx, aktService, 10*time.Minute)
 	models.SetTema(aktService.Tema(context.Background()))
