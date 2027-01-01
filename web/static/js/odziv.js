@@ -2,8 +2,13 @@
 // pritisne opet i obrazac ode dvaput (Odluke (3. 11. 2026.)). Pritisnuti gumb
 // istog trena dobije vrtuljak, a obrazac se do odgovora ne šalje ponovno.
 // Traka pri vrhu javi se tek kad učitavanje potraje, da brze stranice ne
-// trepere; kad odgovor dugo ne stiže, kaže to riječima. Loadera preko
-// cijelog zaslona nema: kad na terenu padne veza, ne smije zarobiti stranicu.
+// trepere (odgoda je u style.css, .odziv-traka); kad odgovor dugo ne stiže,
+// kaže to riječima. Loadera preko cijelog zaslona nema: kad na terenu padne
+// veza, ne smije zarobiti stranicu.
+//
+// Safari i svi preglednici na iPhoneu prestanu crtati stranicu čim krene
+// otvaranje sljedeće. Ondje se zato prvo nacrta traka, pa se tek onda ode
+// (otidi), a traku dalje miče sam sustav, jer joj se mijenja samo transform.
 //
 // Obrazac ili poveznica koja samo preuzima datoteku (Excel, PDF, CSV)
 // ostavlja stranicu gdje jest, pa se kod njih gumb odblokira sam. Takvu
@@ -14,10 +19,11 @@
 // prekinuo i počeo ispočetka. Obrascu s datotekama gumb se zato ne odblokira
 // sam: osoba čeka ili slanje prekine gumbom u poruci.
 (function () {
-  var TRAKA_NAKON = 200;      // ms do trake pri vrhu
   var SPORO_NAKON = 15000;    // ms do poruke da traje dulje
   var ODUSTANI_NAKON = 45000; // ms do odblokiranja gumba
   var PREUZIMANJE = 3000;     // ms koliko gumb preuzimanja ostaje zauzet
+  var NACRTAJ_DO = 120;       // ms koliko se najviše čeka da se traka nacrta
+  var STAJE_PRI_ODLASKU = 'GestureEvent' in window; // Safari i iPhone
   var NASTAVAK_DATOTEKE = /\.(xlsx|pdf|csv|zip|cop|geojson|kml|gpx|txt|pem|png|jpe?g)$/i;
   var BRISANJE = /\/(delete|obrisi|brisi|brisanje|ukloni|makni|storno|ponisti|opozovi)(\/|$)/i;
 
@@ -99,7 +105,7 @@
     ocisti();
     if (!traka) traka = element('div', 'odziv-traka');
     else smjesti(traka);
-    satovi.push(setTimeout(function () { traka.classList.add('aktivna'); }, TRAKA_NAKON));
+    traka.classList.add('aktivna');
     if (trajanje) {
       satovi.push(setTimeout(function () { ocisti(); if (kraj) kraj(); }, trajanje));
       return;
@@ -114,6 +120,20 @@
       if (kraj) kraj();
       javiNakratko('Odgovor nije stigao. Provjeri vezu i pokušaj ponovno.');
     }, ODUSTANI_NAKON));
+  }
+
+  // otidi ode na drugu stranicu (kako), a gdje preglednik pri odlasku prestaje
+  // crtati, pričeka dvije sličice da se traka prije toga pojavi
+  function otidi(kako) {
+    if (!STAJE_PRI_ODLASKU) { kako(); return; }
+    var otisao = false;
+    function idi() {
+      if (otisao) return;
+      otisao = true;
+      kako();
+    }
+    requestAnimationFrame(function () { requestAnimationFrame(idi); });
+    setTimeout(idi, NACRTAJ_DO);
   }
 
   // gdjePosta daje uputu gdje provjeriti je li pismo otišlo za obrazac ili
@@ -208,7 +228,11 @@
     if (url.origin !== location.origin) return;
     // samo druga oznaka na istoj stranici
     if (url.pathname === location.pathname && url.search === location.search && url.hash) return;
-    pocni('ucitavanje', preuzima(a, href) ? PREUZIMANJE : 0);
+    var datoteka = preuzima(a, href);
+    pocni('ucitavanje', datoteka ? PREUZIMANJE : 0);
+    if (datoteka || !STAJE_PRI_ODLASKU) return;
+    e.preventDefault();
+    otidi(function () { location.href = url.href; });
   });
 
   // form.submit() iz skripte (filtar koji se šalje čim se promijeni izbor) ne
@@ -216,12 +240,15 @@
   // obrasca: izbor se smije odmah ispraviti.
   var posalji = HTMLFormElement.prototype.submit;
   HTMLFormElement.prototype.submit = function () {
-    var cilj = this.getAttribute('target') || '';
+    var cilj = this.getAttribute('target') || '', obrazac = this;
     if (!cilj || cilj === '_self') {
-      var adresa = this.getAttribute('action') || location.href;
-      pocni(vrstaSlanja(this.getAttribute('method') || '', adresa), preuzima(this, adresa) ? PREUZIMANJE : 0);
+      var adresa = this.getAttribute('action') || location.href, nacin = this.getAttribute('method') || '';
+      var datoteka = preuzima(this, adresa);
+      pocni(vrstaSlanja(nacin, adresa), datoteka ? PREUZIMANJE : 0);
+      // filtar samo otvara stranicu, pa smije pričekati traku; spremanje ne čeka
+      if (!datoteka && nacin.toLowerCase() !== 'post') { otidi(function () { posalji.call(obrazac); }); return; }
     }
-    return posalji.call(this);
+    posalji.call(this);
   };
 
   // gumb koji je upravo pritisnut, za radnje koje skripta šalje sama (fetch)
@@ -240,7 +267,7 @@
     ocisti();
     if (!traka) traka = element('div', 'odziv-traka');
     else smjesti(traka);
-    satovi.push(setTimeout(function () { traka.classList.add('aktivna'); }, TRAKA_NAKON));
+    traka.classList.add('aktivna');
     satovi.push(setTimeout(function () { javi(SPORO.obrada); }, SPORO_NAKON));
     if (gumb) {
       gumb.classList.add('odziv-ceka', 'odziv-salje');
@@ -265,8 +292,8 @@
   // sekunde, ili na zadanom (odziv.gumb(natpis, gumb), npr. nakon pitanja),
   // a odziv.traka() samo s trakom (sloj karte, popis).
   window.odziv = {
-    idi: function (adresa) { pocni('ucitavanje'); location.href = adresa; },
-    ponovno: function () { pocni('ucitavanje'); location.reload(); },
+    idi: function (adresa) { pocni('ucitavanje'); otidi(function () { location.href = adresa; }); },
+    ponovno: function () { pocni('ucitavanje'); otidi(function () { location.reload(); }); },
     gumb: function (natpis, gumb) { return cekaj(gumb || (zadnji && Date.now() - zadnjiKad < 2000 ? zadnji : null), natpis); },
     traka: function () { return cekaj(null); }
   };

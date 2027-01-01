@@ -97,6 +97,40 @@ func TestOdzivZaSkripte(t *testing.T) {
 // Fotografije na slaboj mreži putuju dulje od 45 s, a drugi pritisak bi slanje
 // počeo ispočetka. Gumb zato ostaje zauzet dok osoba slanje sama ne prekine.
 func TestGumbOstajeZauzetDokSeSaljuFotografije(t *testing.T) {
+	pustiProbuOdziva(t, "", "testdata/odziv_proba.js")
+}
+
+// Safari i preglednici na iPhoneu prestanu crtati stranicu čim krene
+// otvaranje sljedeće, pa se traka nije ni pojavila. Ondje odlazak pričeka da
+// se traka nacrta, a drugdje poveznica radi kao i prije.
+func TestTrakaSeNacrtaPrijeOdlaskaSaStranice(t *testing.T) {
+	for _, staje := range []string{"true", "false"} {
+		t.Run("staje="+staje, func(t *testing.T) {
+			pustiProbuOdziva(t, "const STAJE = "+staje+";\n", "testdata/odziv_odlazak_proba.js")
+		})
+	}
+}
+
+// Poslije odlaska Safari dalje miče samo ono što se pomiče transformom i već
+// se miče, pa traku ne smije micati left ni širina, ni smije čekati odgodu.
+func TestTrakuMiceSamoTransform(t *testing.T) {
+	css, err := fs.ReadFile(web.Files, "static/css/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, pomak, ima := strings.Cut(string(css), "@keyframes odziv-traka {")
+	pomak, _, _ = strings.Cut(pomak, "\n")
+	if !ima || strings.Count(pomak, "transform:") != 2 || strings.Contains(pomak, "left") || strings.Contains(pomak, "width") {
+		t.Errorf("pomak trake: %q", pomak)
+	}
+	if !strings.Contains(string(css), ".odziv-traka.aktivna::before { will-change: transform; animation: odziv-traka 1.1s ease-in-out infinite; }") {
+		t.Error("traka se ne miče čim se uključi")
+	}
+}
+
+// pustiProbuOdziva izvede odziv.js u probi iz testdata; uvod ide ispred nje
+func pustiProbuOdziva(t *testing.T, uvod, datoteka string) {
+	t.Helper()
 	js, err := fs.ReadFile(web.Files, "static/js/odziv.js")
 	if err != nil {
 		t.Fatal(err)
@@ -105,12 +139,12 @@ func TestGumbOstajeZauzetDokSeSaljuFotografije(t *testing.T) {
 	if err != nil {
 		t.Skip("node nije dostupan; skripta se ne izvodi")
 	}
-	proba, err := os.ReadFile("testdata/odziv_proba.js")
+	proba, err := os.ReadFile(datoteka)
 	if err != nil {
 		t.Fatal(err)
 	}
 	put := filepath.Join(t.TempDir(), "proba.js")
-	if err := os.WriteFile(put, []byte(string(proba)+"\nfunction SKRIPTA() {\n"+string(js)+"\n}\n"), 0o600); err != nil {
+	if err := os.WriteFile(put, []byte(uvod+string(proba)+"\nfunction SKRIPTA() {\n"+string(js)+"\n}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	izlaz, err := exec.Command(node, put).CombinedOutput()
