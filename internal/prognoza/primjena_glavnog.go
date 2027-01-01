@@ -71,14 +71,16 @@ func probaniGlavniNacrt(baza *sql.DB, letva string) (NacrtLetve, error) {
 }
 
 // zapisZaGlavnu je redak letve glavnog lanca za upis: definicija iz nacrta bez
-// brojeva, s poviješću. Prije prvog retka prethodni je račun iz programa.
+// brojeva, s poviješću. Prije prvog satnog retka prethodni je račun iz programa.
 func zapisZaGlavnu(z ZapisLetve, zapisi map[string]ZapisLetve, promjena PromjenaLetve) ZapisLetve {
 	z.Brojevi, z.Racun.Doseg = BrojeviLetve{}, najveciDosegZapisa
 	// dnevni blok letve ide svojim putem, pa ostaje kakav je u retku
 	z.Dnevni = zapisi[z.Letva].Dnevni
 	stari := maps.Clone(zapisi)
-	if _, ima := stari[z.Letva]; !ima {
-		stari[z.Letva], _ = ZapisIzLanca(z.Letva)
+	if prev, ima := stari[z.Letva]; !ima || prev.Metoda != MetodaLanac {
+		izLanca, _ := ZapisIzLanca(z.Letva)
+		izLanca.Promjene = prev.Promjene
+		stari[z.Letva] = izLanca
 	}
 	return zapisZaPrimjenu(z, stari, promjena)
 }
@@ -124,18 +126,30 @@ func zamijeniPromasaje(baza *sql.DB, novi map[string]map[int]Promasaj, kad strin
 }
 
 // PrethodniGlavni je račun koji je letva glavnog lanca imala prije sadašnjeg
-// retka: prethodni redak, a prije prvog retka račun iz programa. Bez retka
-// nema se na što vratiti.
+// satnog retka: prethodni redak, a prije prvog satnog retka račun iz programa.
+// Bez satnog retka nema se na što vratiti.
 func PrethodniGlavni(baza *sql.DB, letva string) (ZapisLetve, error) {
 	zapisi, _, err := ZapisiLetvi(baza)
 	if err != nil {
 		return ZapisLetve{}, err
 	}
 	sadasnji, ima := zapisi[letva]
-	var prethodni ZapisLetve
-	if !ima || !GlavnaLetva(letva) || !ImaPrethodniZapis(sadasnji) || json.Unmarshal(sadasnji.Prethodni, &prethodni) != nil || prethodni.Letva != letva {
+	prethodni, ok := prethodniSatni(sadasnji, letva)
+	if !ima || !GlavnaLetva(letva) || !ok {
 		return ZapisLetve{}, errors.New("model nema prethodnu inačicu na koju bi se vratio")
 	}
 	prethodni.Promjene, prethodni.Prethodni, prethodni.Brojevi = nil, nil, BrojeviLetve{}
 	return prethodni, nil
+}
+
+// prethodniSatni čita prethodni satni račun letve glavnog lanca iz zapisa.
+func prethodniSatni(sadasnji ZapisLetve, letva string) (ZapisLetve, bool) {
+	if sadasnji.Metoda != MetodaLanac || !ImaPrethodniZapis(sadasnji) {
+		return ZapisLetve{}, false
+	}
+	var prethodni ZapisLetve
+	if json.Unmarshal(sadasnji.Prethodni, &prethodni) != nil || prethodni.Letva != letva || prethodni.Metoda != MetodaLanac {
+		return ZapisLetve{}, false
+	}
+	return prethodni, true
 }

@@ -430,7 +430,7 @@ func (rm racuniModela) definicija(kod string) (prognoza.ZapisLetve, StanjeModela
 		return n.Zapis, oznakaNacrt
 	}
 	if z, ima := rm.zapisi[kod]; ima {
-		return z, oznakaModel
+		return zapisZaPrikaz(kod, z), oznakaModel
 	}
 	if z, ima := prognoza.ZapisIzLanca(kod); ima {
 		return z, oznakaULancu
@@ -439,6 +439,23 @@ func (rm racuniModela) definicija(kod string) (prognoza.ZapisLetve, StanjeModela
 		return prognoza.ZapisLetve{}, oznakaULancu
 	}
 	return prognoza.ZapisLetve{}, oznakaBezRac
+}
+
+// zapisZaPrikaz za letvu glavnog lanca koja u modelu nosi samo dnevni blok
+// vraća njezin satni račun iz programa, a ostale zapise ostavlja kakvi jesu.
+func zapisZaPrikaz(kod string, z prognoza.ZapisLetve) prognoza.ZapisLetve {
+	if z.Metoda == prognoza.MetodaDnevni {
+		if lanac, uLancu := prognoza.ZapisIzLanca(kod); uLancu {
+			return lanac
+		}
+	}
+	return z
+}
+
+// imaPrethodniModel javlja može li stranica za ovaj redak ponuditi povratak na
+// prethodnu inačicu; za letvu glavnog lanca to vrijedi samo kad ima satni račun.
+func imaPrethodniModel(model prognoza.ZapisLetve, glavna bool) bool {
+	return prognoza.ImaPrethodniZapis(model) && (!glavna || model.Metoda == prognoza.MetodaLanac)
 }
 
 func (rm racuniModela) stanje(kod string) StanjeModela {
@@ -523,7 +540,7 @@ func (rm racuniModela) obrazac(kod, ime string) ObrazacRacuna {
 		return o
 	}
 	if model, ima := rm.zapisi[kod]; ima {
-		o.ImaModel, o.Promjene, o.ImaPrethodni = true, slices.Clone(model.Promjene), prognoza.ImaPrethodniZapis(model)
+		o.ImaModel, o.Promjene, o.ImaPrethodni = true, slices.Clone(model.Promjene), imaPrethodniModel(model, o.Glavna)
 		slices.Reverse(o.Promjene)
 	}
 	cvorovi := o.popuniIzNacrta(rm.nacrti[kod], z.Velicina)
