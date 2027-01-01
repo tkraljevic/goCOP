@@ -468,7 +468,9 @@ func (s *Service) svjesnaPrimanja(ctx context.Context) (map[vrstaIKljuc]time.Tim
 // upozorenjaNakonOpoziva su, na računalu s ključem mreže, upozorenja o
 // računalima kojima uz opoziv članstva ili ovlasti vrijedi i potvrda
 // izdana ključem mreže, a administrator je ovdje nije potvrdio. Ovlast se
-// posebno javlja samo kad članstvo nije razlog.
+// posebno javlja samo kad članstvo nije razlog. Na sebe ovo računalo ne
+// upozorava: samo sebe ne može ni opozvati ni potvrditi, to se radi na drugom
+// računalu s ključem mreže, koje ima isto upozorenje.
 func (s *Service) upozorenjaNakonOpoziva(ctx context.Context) []Upozorenje {
 	mreza := s.kljucMrezeOvdje()
 	if mreza == nil {
@@ -482,8 +484,9 @@ func (s *Service) upozorenjaNakonOpoziva(ctx context.Context) []Upozorenje {
 	if err != nil {
 		return nil // javlja upozorenjeClanstavaNecitljivih
 	}
+	kljucevi := slices.DeleteFunc(stanja.kljucevi(), func(k string) bool { return k == s.node.PublicKey() })
 	var clanstva, ovlasti []string
-	for _, k := range stanja.kljucevi() {
+	for _, k := range kljucevi {
 		if id := stanja.za(OpozivClanstva, k).vrijediNakonOpoziva(mreza.Public, svjesna[vrstaIKljuc{OpozivClanstva, k}]); id != "" {
 			clanstva = append(clanstva, id)
 		} else if id := stanja.za(OpozivOvlasti, k).vrijediNakonOpoziva(mreza.Public, svjesna[vrstaIKljuc{OpozivOvlasti, k}]); id != "" {

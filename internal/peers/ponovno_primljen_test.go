@@ -176,3 +176,38 @@ func TestGumbObnoviBezCitanjaPotvrda(t *testing.T) {
 		}
 	}
 }
+
+// Računalo s ključem mreže koje je opozvano pa ponovno primljeno ne upozorava
+// na samo sebe, jer ondje nema gumba kojim bi to riješilo. Drugo računalo s
+// ključem mreže koje ga nije primilo upozorava dok se ne potvrdi.
+func TestRacunaloSKljucemNeUpozoravaNaSebe(t *testing.T) {
+	sc := sKljucem(t)
+	a, p, r := sc.a, sc.p, sc.d
+	kopirajKljuc(t, a, r)
+	a.satOpoziva = func() time.Time { return time.Now().Add(-10 * time.Second) }
+	prije := time.Now().Add(-time.Hour)
+	staro := potpisanoClanstvo(t, a.network.Private(), p.node.ID, p.javni(), prije, prije.Add(300*dan))
+	if _, err := a.db.Exec(`DELETE FROM record_versions WHERE entity_id = ?; DELETE FROM ovlasti; DELETE FROM memberships WHERE node_id = ?`, p.node.ID, p.node.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.saveMembership(ctxRub, staro); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.RevokeMembership(ctxRub, p.node.ID); err != nil {
+		t.Fatal(err)
+	}
+	novo := primiIzravno(t, a, p)
+	a.zapamtiPrimanje(ctxRub, novo.DeviceKey, novo.IssuedAt, OpozivClanstva)
+	if err := p.saveMembership(ctxRub, novo); err != nil {
+		t.Fatal(err)
+	}
+	moraRazmijeniti(t, a, p)
+	moraRazmijeniti(t, a, r)
+	saljeUpozorenje(t, a, UpozorenjeClanNakonOpoziva) // ovdje je primljeno
+	saljeUpozorenje(t, p, UpozorenjeClanNakonOpoziva) // to je ono samo
+	saljeUpozorenje(t, r, UpozorenjeClanNakonOpoziva, p.node.ID)
+	if _, err := r.ObnoviClana(ctxRub, p.node.ID); neuspjelaObnova(err) {
+		t.Fatal(err)
+	}
+	saljeUpozorenje(t, r, UpozorenjeClanNakonOpoziva)
+}
