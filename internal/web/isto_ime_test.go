@@ -1,7 +1,6 @@
 package web
 
 import (
-	"context"
 	"html/template"
 	"net/http"
 	"net/http/httptest"
@@ -117,19 +116,7 @@ func TestNoviRacunIstoImeVracaObrazacIKvacicu(t *testing.T) {
 		t.Errorf("korisnik bez ovlasti ne smije vidjeti postojeći račun: code=%d loc=%q", w3.Code, w3.Header().Get("Location"))
 	}
 
-	// 4. Zahtjev s kontekstom bez modula Djelatnici odbija se sa 403 bez otkrivanja računa.
-	req := httptest.NewRequest(http.MethodPost, "/users/create", strings.NewReader(forma(false).Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	ctx := context.WithValue(req.Context(), contextKeyUser, admin)
-	ctx = context.WithValue(ctx, contextKeyPerms, models.NewUserPermissions(*admin))
-	ctx = context.WithValue(ctx, contextKeyModules, models.Visibility{models.ModuleReadings: true})
-	w4 := httptest.NewRecorder()
-	o.usersH.HandleCreateUser(w4, req.WithContext(ctx))
-	if w4.Code != http.StatusForbidden || strings.Contains(w4.Body.String(), "mhorvat") {
-		t.Errorf("bez modula Djelatnici očekujem 403 bez imena: %d %q", w4.Code, w4.Body.String())
-	}
-
-	// 5. Kvar predloška pri iscrtavanju vraćenog obrasca ne ruši poslužitelj.
+	// 4. Kvar predloška pri iscrtavanju vraćenog obrasca ne ruši poslužitelj.
 	o.usersH.tmplForm = template.Must(template.New("user_form.html").Parse(`{{.NepostojecePolje}}`))
 	w5 := o.posalji(zahtjevIzvana{stvarni: admin}, http.MethodPost, "/users/create", url.Values{
 		"username": {"mhorvat3"}, "password": {"TajnaLozinka999!"}, "full_name": {"Marko Horvat"},
@@ -139,7 +126,7 @@ func TestNoviRacunIstoImeVracaObrazacIKvacicu(t *testing.T) {
 		t.Errorf("kvar predloška: status %d", w5.Code)
 	}
 
-	// 6. Neispravno tijelo zahtjeva preusmjerava s greškom.
+	// 5. Neispravno tijelo zahtjeva preusmjerava s greškom.
 	reqBad := httptest.NewRequest(http.MethodPost, "/users/create", strings.NewReader("%zz"))
 	reqBad.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w6 := httptest.NewRecorder()

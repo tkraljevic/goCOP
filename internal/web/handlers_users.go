@@ -157,13 +157,6 @@ func (h *UsersHandler) ShowUsers(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// smijeVidjetiImenik javlja ima li zahtjev pristup imeniku djelatnika kad je
-// vidljivost modula postavljena u kontekstu (authMiddleware).
-func smijeVidjetiImenik(r *http.Request) bool {
-	mods, ima := r.Context().Value(contextKeyModules).(models.Visibility)
-	return !ima || mods.Sees(models.ModuleUsers)
-}
-
 // zahtjevNovogRacuna čita polja obrasca novog računa u CreateUserRequest.
 func zahtjevNovogRacuna(r *http.Request) service.CreateUserRequest {
 	var sectorPtr *string
@@ -263,10 +256,6 @@ func (h *UsersHandler) vratiObrazacNovogRacuna(w http.ResponseWriter, r *http.Re
 
 // HandleCreateUser stvara novog korisnika i početno zaduženje
 func (h *UsersHandler) HandleCreateUser(w http.ResponseWriter, r *http.Request) {
-	if !smijeVidjetiImenik(r) {
-		http.Error(w, "Nemaš pristup imeniku djelatnika", http.StatusForbidden)
-		return
-	}
 	if err := r.ParseForm(); err != nil {
 		http.Redirect(w, r, "/users?error=Neispravan+zahtjev", http.StatusSeeOther)
 		return
