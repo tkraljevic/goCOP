@@ -73,8 +73,8 @@ func (i istekUprave) stanje(t *testing.T) (promjena, lozinka string) {
 
 // Obnova zapisa i čišćenje knjige na stranici Održavanje baze ne provode promjenu
 // koja je čekala odluku na računu kojem je u međuvremenu istekla privremena uprava:
-// računalo s ključem je prije obnove odbije. Kad usklađivanje ne uspije, stranica to
-// javi, a obnove nema.
+// računalo s ključem je prije obnove odbije. Račun koji se ne da uskladiti obnova
+// preskoči, a stranica ga navede. Kad zapne sama baza, obnove nema.
 func TestObnovaNakonIstekaUpraveNePropustaPromjenu(t *testing.T) {
 	rok := time.Now().Add(1500 * time.Millisecond)
 	putovi := map[string]func(h *DBMaintHandler) http.HandlerFunc{
@@ -104,13 +104,31 @@ func TestObnovaNakonIstekaUpraveNePropustaPromjenu(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		kvar(`CREATE TRIGGER kvar BEFORE INSERT ON record_versions BEGIN SELECT RAISE(ABORT, 'disk je pun'); END`)
-		if p := posalji("error"); !strings.Contains(p, "istekla privremena uprava nisu usklađeni") || !strings.Contains(p, "disk je pun") {
+		obnovljen := func(treba bool) {
+			t.Helper()
+			var ima bool
+			if err := i.baza.QueryRow(`SELECT EXISTS (SELECT 1 FROM sluzbe WHERE naziv = 'iz povijesti')`).Scan(&ima); err != nil || ima != treba {
+				t.Errorf("%s: služba iz povijesti je vraćena %v, %v; treba %v", put, ima, err, treba)
+			}
+		}
+		sluzba := models.Sluzba{ID: uuid.NewString(), CountyID: 14, Vrsta: "112", Naziv: "iz povijesti"}
+		if _, err := i.h.rec.Record(t.Context(), i.baza, repository.EntitySluzbe, sluzba.ID, sluzba); err != nil {
+			t.Fatal(err)
+		}
+		kvar(`ALTER TABLE prava_na_potvrdi RENAME TO sklonjeno`)
+		if p := posalji("error"); !strings.Contains(p, "istekla privremena uprava nisu usklađeni") {
+			t.Errorf("%s: %q", put, p)
+		}
+		obnovljen(false)
+		kvar(`ALTER TABLE sklonjeno RENAME TO prava_na_potvrdi`)
+		kvar(`CREATE TRIGGER kvar BEFORE INSERT ON record_versions BEGIN SELECT RAISE(ABORT, 'proba kvara'); END`)
+		if p := posalji("error"); !strings.HasSuffix(p, ". Preskočen je račun Ana Anić (ana.anic), jer na njemu promjena čeka odluku na stranici Stanje razmjene.") {
 			t.Errorf("%s: %q", put, p)
 		}
 		if stanje, lozinka := i.stanje(t); stanje != repository.PravaCeka || lozinka != "prava" {
 			t.Errorf("%s uz kvar: promjena %q, lozinka %q", put, stanje, lozinka)
 		}
+		obnovljen(true)
 		kvar(`DROP TRIGGER kvar`)
 		posalji("success")
 		if stanje, lozinka := i.stanje(t); stanje != repository.PravaOdbijeno || lozinka != "prava" {
@@ -119,8 +137,8 @@ func TestObnovaNakonIstekaUpraveNePropustaPromjenu(t *testing.T) {
 	}
 }
 
-// Zapis kojem je obrisana neispravna verzija, a usklađivanje računa nije uspjelo,
-// vrati se na stanje iz knjige sa sljedećom primjenom
+// Zapis kojem je obrisana neispravna verzija, a usklađivanje računa stalo je zbog kvara
+// baze, vrati se na stanje iz knjige sa sljedećom primjenom
 func TestObnovaNakonBrisanjaCekaPrimjenu(t *testing.T) {
 	ctx := context.Background()
 	rok := time.Now().Add(1500 * time.Millisecond)
@@ -152,7 +170,7 @@ func TestObnovaNakonBrisanjaCekaPrimjenu(t *testing.T) {
 		t.Fatalf("prije brisanja: %q", n)
 	}
 	time.Sleep(time.Until(rok.Add(10 * time.Millisecond)))
-	if _, err := i.baza.Exec(`CREATE TRIGGER kvar BEFORE INSERT ON record_versions BEGIN SELECT RAISE(ABORT, 'disk je pun'); END`); err != nil {
+	if _, err := i.baza.Exec(`ALTER TABLE prava_na_potvrdi RENAME TO sklonjeno`); err != nil {
 		t.Fatal(err)
 	}
 	w := httptest.NewRecorder()
@@ -160,7 +178,7 @@ func TestObnovaNakonBrisanjaCekaPrimjenu(t *testing.T) {
 	if _, upit := preusmjerenje(t, w); !strings.Contains(upit.Get("error"), "Obrisana je 1") {
 		t.Errorf("poruka: %v", upit)
 	}
-	if _, err := i.baza.Exec(`DROP TRIGGER kvar`); err != nil {
+	if _, err := i.baza.Exec(`ALTER TABLE sklonjeno RENAME TO prava_na_potvrdi`); err != nil {
 		t.Fatal(err)
 	}
 	if err := repository.ApplyVersions(ctx, i.baza, i.h.rec, nil); err != nil {
@@ -175,5 +193,22 @@ func TestObnovaNakonBrisanjaCekaPrimjenu(t *testing.T) {
 func TestUskladiIstekleBezRazmjene(t *testing.T) {
 	if err := NewDBMaintHandler(nil, nil, nil, nil, nil).uskladiIstekle(t.Context()); err != nil {
 		t.Errorf("računalo bez razmjene: %v", err)
+	}
+}
+
+// Poruka navodi sve preskočene račune
+func TestUzPreskocene(t *testing.T) {
+	for _, x := range []struct {
+		racuni        []string
+		vrsta, poruka string
+	}{
+		{nil, "success", "Obnovljeno."},
+		{[]string{"Ana Anić (ana.anic)"}, "error", "Obnovljeno. Preskočen je račun Ana Anić (ana.anic), jer na njemu promjena čeka odluku na stranici Stanje razmjene."},
+		{[]string{"Ana Anić (ana.anic)", "Iva Ivić (iva.ivic)"}, "error",
+			"Obnovljeno. Preskočeni su računi Ana Anić (ana.anic), Iva Ivić (iva.ivic), jer na njima promjene čekaju odluku na stranici Stanje razmjene."},
+	} {
+		if vrsta, poruka := uzPreskocene("success", "Obnovljeno.", x.racuni); vrsta != x.vrsta || poruka != x.poruka {
+			t.Errorf("%v: %s %q", x.racuni, vrsta, poruka)
+		}
 	}
 }

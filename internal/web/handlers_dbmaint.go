@@ -538,8 +538,8 @@ func (h *DBMaintHandler) HandleCompact(w http.ResponseWriter, r *http.Request) {
 
 // uskladiIstekle na računalu s ključem mreže usklađuje račune kojima je
 // privremena uprava istekla. Ide prije svake obnove iz knjige: obnova bi promjenu
-// koja na njima čeka provela bez ičije odluke. Kad usklađivanje ne uspije, ni
-// obnove nema. h.peers se gleda posebno, jer nil u sučelju nije nil.
+// koja na njima čeka provela bez ičije odluke. Što s greškom, kaže
+// bezNeuskladjenih. h.peers se gleda posebno, jer nil u sučelju nije nil.
 func (h *DBMaintHandler) uskladiIstekle(ctx context.Context) error {
 	if h.peers == nil {
 		return nil
@@ -550,23 +550,40 @@ func (h *DBMaintHandler) uskladiIstekle(ctx context.Context) error {
 	return nil
 }
 
-// obnoviIzKnjige obnavlja površinu iz zadnjih verzija u knjizi, nakon
-// uskladiIstekle
-func (h *DBMaintHandler) obnoviIzKnjige(ctx context.Context) (int, error) {
-	if err := h.uskladiIstekle(ctx); err != nil {
-		return 0, err
+// bezNeuskladjenih: račune koji se nisu dali uskladiti obnova uz vraćeni kontekst
+// preskače, a imena im idu u poruku i razlog u dnevnik. Drugu grešku usklađivanja
+// vraća; zapela je sama baza, pa obnove nema.
+func bezNeuskladjenih(ctx context.Context, err error) (uz context.Context, preskoceni []string, greska error) {
+	var n *repository.NeuskladjeniRacuni
+	if !errors.As(err, &n) {
+		return ctx, nil, err
 	}
-	return repository.ReplaySurface(ctx, h.db(), h.rec)
+	log.Printf("Obnova iz povijesti izmjena: %v", err)
+	return repository.BezNeuskladjenih(ctx, err), n.Imena(), nil
+}
+
+// obnoviIzKnjige obnavlja površinu iz zadnjih verzija u knjizi, nakon
+// uskladiIstekle. Vraća koliko je zapisa obnovljeno i koji su računi preskočeni.
+func (h *DBMaintHandler) obnoviIzKnjige(ctx context.Context) (int, []string, error) {
+	ctx, preskoceni, err := bezNeuskladjenih(ctx, h.uskladiIstekle(ctx))
+	if err != nil {
+		return 0, nil, err
+	}
+	n, err := repository.ReplaySurface(ctx, h.db(), h.rec)
+	return n, preskoceni, err
 }
 
 // obnoviNakonBrisanja obnavlja zapise obrisanih neispravnih verzija, nakon
-// uskladiIstekle. Kad usklađivanje ne uspije, ti zapisi čekaju sljedeću primjenu.
-func (h *DBMaintHandler) obnoviNakonBrisanja(ctx context.Context, obrisane []ledger.Version) (repository.ObnovaNakonBrisanja, error) {
-	if err := h.uskladiIstekle(ctx); err != nil {
+// uskladiIstekle, i vraća koji su računi preskočeni. Kad zapne sama baza, ti zapisi
+// čekaju sljedeću primjenu.
+func (h *DBMaintHandler) obnoviNakonBrisanja(ctx context.Context, obrisane []ledger.Version) (repository.ObnovaNakonBrisanja, []string, error) {
+	ctx, preskoceni, err := bezNeuskladjenih(ctx, h.uskladiIstekle(ctx))
+	if err != nil {
 		repository.OdgodiObnovu(obrisane)
-		return repository.ObnovaNakonBrisanja{}, err
+		return repository.ObnovaNakonBrisanja{}, nil, err
 	}
-	return repository.ObnoviNakonBrisanja(ctx, h.db(), h.rec, obrisane)
+	obnova, err := repository.ObnoviNakonBrisanja(ctx, h.db(), h.rec, obrisane)
+	return obnova, preskoceni, err
 }
 
 // HandleReplay obnavlja površinu iz zadnjih verzija u knjizi (obnoviIzKnjige)
@@ -575,8 +592,9 @@ func (h *DBMaintHandler) HandleReplay(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusForbidden)
 		return
 	}
-	n, err := h.obnoviIzKnjige(r.Context())
+	n, preskoceni, err := h.obnoviIzKnjige(r.Context())
 	vrsta, poruka := porukaObnoveZapisa(n, err)
+	vrsta, poruka = uzPreskocene(vrsta, poruka, preskoceni)
 	redirectWith(w, r, "/administracija/baza", vrsta, poruka)
 }
 
@@ -592,6 +610,18 @@ func porukaObnoveZapisa(n int, err error) (vrsta, poruka string) {
 	default:
 		return "error", fmt.Sprintf("Obnovljeno iz povijesti izmjena: %d %s; neki su zapisi preskočeni: %v",
 			n, models.UzBrojHR(n, "zapis", "zapisa", "zapisa"), err)
+	}
+}
+
+// uzPreskocene poruci o obnovi dodaje koji su računi preskočeni i što s njima treba
+func uzPreskocene(vrsta, poruka string, racuni []string) (string, string) {
+	switch len(racuni) {
+	case 0:
+		return vrsta, poruka
+	case 1:
+		return "error", poruka + " Preskočen je račun " + racuni[0] + ", jer na njemu promjena čeka odluku na stranici Stanje razmjene."
+	default:
+		return "error", poruka + " Preskočeni su računi " + strings.Join(racuni, ", ") + ", jer na njima promjene čekaju odluku na stranici Stanje razmjene."
 	}
 }
 
@@ -630,8 +660,9 @@ func (h *DBMaintHandler) HandleOcistiKnjigu(w http.ResponseWriter, r *http.Reque
 	if err := h.peers.PrebrojiNeispravne(ctx); err != nil {
 		log.Printf("Knjiga verzija: broj zapisa koji se ne šalju drugima nije osvježen: %v", err)
 	}
-	obnova, err := h.obnoviNakonBrisanja(ctx, obrisane)
+	obnova, preskoceni, err := h.obnoviNakonBrisanja(ctx, obrisane)
 	vrsta, poruka := porukaNakonBrisanja(len(obrisane), obnova, err)
+	vrsta, poruka = uzPreskocene(vrsta, poruka, preskoceni)
 	redirectWith(w, r, "/administracija/baza", vrsta, poruka)
 }
 
