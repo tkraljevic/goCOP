@@ -254,6 +254,7 @@ type slucajRoditelja struct {
 }
 
 func slucajeviRoditelja() []slucajRoditelja {
+	var opcinaID, zupanijaID int
 	return []slucajRoditelja{
 		{
 			ime: "područje, objekt i dužnost",
@@ -299,27 +300,31 @@ func slucajeviRoditelja() []slucajRoditelja {
 		{
 			ime: "općina i naselje",
 			roditelj: func(t *testing.T, ured *cvor) {
-				nuzno(t, NewTerritoryRepository(ured.db, ured.rec).CreateMunicipality(ctxRaz, &models.Municipality{ID: 802, CountyID: osnovaZupanija, Name: "Probna Općina Nova", Type: "OPĆINA"}))
+				m := models.Municipality{CountyID: osnovaZupanija, Name: "Probna Općina Nova", Type: "OPĆINA"}
+				nuzno(t, NewTerritoryRepository(ured.db, ured.rec).CreateMunicipality(ctxRaz, &m))
+				opcinaID = m.ID
 			},
 			dijete: func(t *testing.T, teren *cvor) []string {
-				nuzno(t, NewTerritoryRepository(teren.db, teren.rec).CreateSettlement(ctxRaz, &models.Settlement{MunicipalityID: 802, CountyID: osnovaZupanija, Name: "Probno Selo Novo"}))
-				return []string{`SELECT count(*) FROM settlements WHERE municipality_id = 802`}
+				nuzno(t, NewTerritoryRepository(teren.db, teren.rec).CreateSettlement(ctxRaz, &models.Settlement{MunicipalityID: opcinaID, CountyID: osnovaZupanija, Name: "Probno Selo Novo"}))
+				return []string{`SELECT count(*) FROM settlements WHERE municipality_id = ` + strconv.Itoa(opcinaID)}
 			},
 			obrisi: func(t *testing.T, ured *cvor) {
-				nuzno(t, NewTerritoryRepository(ured.db, ured.rec).DeleteMunicipality(ctxRaz, 802))
+				nuzno(t, NewTerritoryRepository(ured.db, ured.rec).DeleteMunicipality(ctxRaz, opcinaID))
 			},
 		},
 		{
 			ime: "županija i općina",
 			roditelj: func(t *testing.T, ured *cvor) {
-				nuzno(t, NewTerritoryRepository(ured.db, ured.rec).CreateCounty(ctxRaz, &models.County{Code: "PRN", Name: "Probna Nova", Seat: "Sjedište"}))
+				c := models.County{Code: "PRN", Name: "Probna Nova", Seat: "Sjedište"}
+				nuzno(t, NewTerritoryRepository(ured.db, ured.rec).CreateCounty(ctxRaz, &c))
+				zupanijaID = c.ID
 			},
 			dijete: func(t *testing.T, teren *cvor) []string {
-				nuzno(t, NewTerritoryRepository(teren.db, teren.rec).CreateMunicipality(ctxRaz, &models.Municipality{CountyID: 902, Name: "Probna Općina Županije", Type: "OPĆINA"}))
-				return []string{`SELECT count(*) FROM municipalities WHERE county_id = 902`}
+				nuzno(t, NewTerritoryRepository(teren.db, teren.rec).CreateMunicipality(ctxRaz, &models.Municipality{CountyID: zupanijaID, Name: "Probna Općina Županije", Type: "OPĆINA"}))
+				return []string{`SELECT count(*) FROM municipalities WHERE county_id = ` + strconv.Itoa(zupanijaID)}
 			},
 			obrisi: func(t *testing.T, ured *cvor) {
-				nuzno(t, NewTerritoryRepository(ured.db, ured.rec).DeleteCounty(ctxRaz, 902))
+				nuzno(t, NewTerritoryRepository(ured.db, ured.rec).DeleteCounty(ctxRaz, zupanijaID))
 			},
 		},
 	}

@@ -12,30 +12,31 @@ import (
 	"gocop/internal/models"
 )
 
+type probniTeritorij struct {
+	z1, z2     int
+	o1, o2     int
+	n1, n2, n3 int
+}
+
 // teritorijProbe diže bazu s područjem 34, dvjema županijama, jednom
-// općinom, gradom i trima naseljima; vraća repozitorij i bazu
-func teritorijProbe(t *testing.T) (*sql.DB, *TerritoryRepository) {
+// općinom, gradom i trima naseljima; vraća repozitorij, bazu i njihove brojeve
+func teritorijProbe(t *testing.T) (*sql.DB, *TerritoryRepository, probniTeritorij) {
 	t.Helper()
 	baza, rec := bazaSPodrucjem(t)
 	repo := NewTerritoryRepository(baza, rec)
 	ctx := context.Background()
-	for _, c := range []*models.County{
-		{Code: "OBŽ", Name: "Osječko-baranjska", Seat: "Osijek", Prefect: "Pero Perić", AreaSqKm: 4155, Population: 259481, Email: "zupan@primjer.hr", Phone: "031 000 000", Website: "primjer.hr"},
-		{Name: "Vukovarsko-srijemska", Seat: "Vukovar"},
-	} {
-		nuzno(t, repo.CreateCounty(ctx, c))
-	}
-	for _, m := range []*models.Municipality{
-		{CountyID: 1, Name: "Bilje", Type: "OPĆINA"},
-		{CountyID: 1, Name: "Belišće", Type: "GRAD"},
-	} {
-		nuzno(t, repo.CreateMunicipality(ctx, m))
-	}
-	for _, s := range []*models.Settlement{
-		{MunicipalityID: 1, CountyID: 1, Name: "Kopačevo"},
-		{MunicipalityID: 1, CountyID: 1, Name: "Lug"},
-		{MunicipalityID: 2, CountyID: 1, Name: "Gat"},
-	} {
+	c1 := &models.County{Code: "OBŽ", Name: "Osječko-baranjska", Seat: "Osijek", Prefect: "Pero Perić", AreaSqKm: 4155, Population: 259481, Email: "zupan@primjer.hr", Phone: "031 000 000", Website: "primjer.hr"}
+	c2 := &models.County{Name: "Vukovarsko-srijemska", Seat: "Vukovar"}
+	nuzno(t, repo.CreateCounty(ctx, c1))
+	nuzno(t, repo.CreateCounty(ctx, c2))
+	m1 := &models.Municipality{CountyID: c1.ID, Name: "Bilje", Type: "OPĆINA"}
+	m2 := &models.Municipality{CountyID: c1.ID, Name: "Belišće", Type: "GRAD"}
+	nuzno(t, repo.CreateMunicipality(ctx, m1))
+	nuzno(t, repo.CreateMunicipality(ctx, m2))
+	s1 := &models.Settlement{MunicipalityID: m1.ID, CountyID: c1.ID, Name: "Kopačevo"}
+	s2 := &models.Settlement{MunicipalityID: m1.ID, CountyID: c1.ID, Name: "Lug"}
+	s3 := &models.Settlement{MunicipalityID: m2.ID, CountyID: c1.ID, Name: "Gat"}
+	for _, s := range []*models.Settlement{s1, s2, s3} {
 		nuzno(t, repo.CreateSettlement(ctx, s))
 	}
 	kad := "2026-03-01 08:00:00"
@@ -43,7 +44,7 @@ func teritorijProbe(t *testing.T) (*sql.DB, *TerritoryRepository) {
 		('B.34.1', 34, 'B', 'prva', ?, ?), ('B.34.2', 34, 'B', 'druga', ?, ?)`, kad, kad, kad, kad); err != nil {
 		t.Fatal(err)
 	}
-	return baza, repo
+	return baza, repo, probniTeritorij{z1: c1.ID, z2: c2.ID, o1: m1.ID, o2: m2.ID, n1: s1.ID, n2: s2.ID, n3: s3.ID}
 }
 
 // vezaDionice upisuje vezu dionice s jedinicom; naselje 0 je veza s cijelom općinom
@@ -75,7 +76,7 @@ func TestPopisZupanijaPoIdentitetu(t *testing.T) {
 	if l, err := repo.ListCounties(ctx); err != nil || len(l) != 0 {
 		t.Fatalf("prazan popis: %v, %v", l, err)
 	}
-	_, repo = teritorijProbe(t)
+	_, repo, pt := teritorijProbe(t)
 	l, err := repo.ListCounties(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -83,13 +84,18 @@ func TestPopisZupanijaPoIdentitetu(t *testing.T) {
 	if len(l) != 2 {
 		t.Fatalf("dvije županije, dobio %d", len(l))
 	}
-	prva := models.County{ID: 1, Code: "OBŽ", Name: "Osječko-baranjska", Seat: "Osijek", Prefect: "Pero Perić", AreaSqKm: 4155, Population: 259481,
-		Email: "zupan@primjer.hr", Phone: "031 000 000", Website: "primjer.hr"}
-	if !reflect.DeepEqual(l[0], prva) {
-		t.Errorf("prva županija %+v, htio %+v", l[0], prva)
+	if l[0].ID >= l[1].ID {
+		t.Errorf("popis nije složen po broju: %d pa %d", l[0].ID, l[1].ID)
 	}
-	if l[1].ID != 2 || l[1].Name != "Vukovarsko-srijemska" || l[1].Code != "" || l[1].Prefect != "" || l[1].Population != 0 {
-		t.Errorf("druga županija %+v", l[1])
+	poID := map[int]models.County{l[0].ID: l[0], l[1].ID: l[1]}
+	prva := models.County{ID: pt.z1, Code: "OBŽ", Name: "Osječko-baranjska", Seat: "Osijek", Prefect: "Pero Perić", AreaSqKm: 4155, Population: 259481,
+		Email: "zupan@primjer.hr", Phone: "031 000 000", Website: "primjer.hr"}
+	if !reflect.DeepEqual(poID[pt.z1], prva) {
+		t.Errorf("prva županija %+v, htio %+v", poID[pt.z1], prva)
+	}
+	druga := poID[pt.z2]
+	if druga.ID != pt.z2 || druga.Name != "Vukovarsko-srijemska" || druga.Code != "" || druga.Prefect != "" || druga.Population != 0 {
+		t.Errorf("druga županija %+v", druga)
 	}
 }
 
@@ -108,7 +114,7 @@ func TestBrojTeritorijalnihJedinica(t *testing.T) {
 	if z, o, n, err := NewTerritoryRepository(baza, rec).GetTerritoryCounts(ctx); err != nil || z != 0 || o != 0 || n != 0 {
 		t.Fatalf("prazna baza: %d %d %d %v", z, o, n, err)
 	}
-	_, repo := teritorijProbe(t)
+	_, repo, _ := teritorijProbe(t)
 	z, o, n, err := repo.GetTerritoryCounts(ctx)
 	if err != nil || z != 2 || o != 2 || n != 3 {
 		t.Errorf("brojevi %d %d %d, %v; htio 2 2 3", z, o, n, err)
@@ -120,12 +126,12 @@ func TestBrojTeritorijalnihJedinica(t *testing.T) {
 
 // Teritorij dionice nosi imena jedinica; veza s cijelom općinom nema naselja
 func TestTeritorijDionice(t *testing.T) {
-	baza, repo := teritorijProbe(t)
+	baza, repo, pt := teritorijProbe(t)
 	ctx := context.Background()
-	vezaDionice(t, baza, "v1", "B.34.1", 1, 1, 2) // Lug
-	vezaDionice(t, baza, "v2", "B.34.1", 1, 2, 0) // cijeli Belišće
-	vezaDionice(t, baza, "v3", "B.34.1", 1, 1, 1) // Kopačevo
-	vezaDionice(t, baza, "v4", "B.34.2", 1, 2, 3)
+	vezaDionice(t, baza, "v1", "B.34.1", pt.z1, pt.o1, pt.n2) // Lug
+	vezaDionice(t, baza, "v2", "B.34.1", pt.z1, pt.o2, 0)     // cijeli Belišće
+	vezaDionice(t, baza, "v3", "B.34.1", pt.z1, pt.o1, pt.n1) // Kopačevo
+	vezaDionice(t, baza, "v4", "B.34.2", pt.z1, pt.o2, pt.n3)
 
 	l, err := repo.GetSectionTerritories(ctx, "B.34.1")
 	if err != nil {
@@ -145,7 +151,7 @@ func TestTeritorijDionice(t *testing.T) {
 	if l[0].SettlementID != nil || l[0].MunicipalityType != "GRAD" || l[0].CountyName != "Osječko-baranjska" {
 		t.Errorf("veza s cijelom općinom: %+v", l[0])
 	}
-	if l[1].SettlementID == nil || *l[1].SettlementID != 1 || l[1].ID != "v3" || l[1].CreatedAt.IsZero() {
+	if l[1].SettlementID == nil || *l[1].SettlementID != pt.n1 || l[1].ID != "v3" || l[1].CreatedAt.IsZero() {
 		t.Errorf("veza s naseljem: %+v", l[1])
 	}
 	if l, err := repo.GetSectionTerritories(ctx, "B.99.9"); err != nil || len(l) != 0 {
@@ -159,21 +165,21 @@ func TestTeritorijDionice(t *testing.T) {
 // Zahvaćene dionice traže se po najužoj zadanoj jedinici: naselje ima
 // prednost pred općinom, općina pred županijom; bez ijedne nema ničega
 func TestDioniceZahvaceneJedinicom(t *testing.T) {
-	baza, repo := teritorijProbe(t)
+	baza, repo, pt := teritorijProbe(t)
 	ctx := context.Background()
-	vezaDionice(t, baza, "v1", "B.34.1", 1, 1, 1)
-	vezaDionice(t, baza, "v2", "B.34.1", 1, 1, 2)
-	vezaDionice(t, baza, "v3", "B.34.2", 1, 2, 3)
+	vezaDionice(t, baza, "v1", "B.34.1", pt.z1, pt.o1, pt.n1)
+	vezaDionice(t, baza, "v2", "B.34.1", pt.z1, pt.o1, pt.n2)
+	vezaDionice(t, baza, "v3", "B.34.2", pt.z1, pt.o2, pt.n3)
 
 	slucajevi := []struct {
 		ime                       string
 		zupanija, opcina, naselje int
 		htio                      []string
 	}{
-		{"naselje Gat", 1, 1, 3, []string{"B.34.2"}},
-		{"općina Bilje bez dvostrukih", 1, 1, 0, []string{"B.34.1"}},
-		{"cijela županija", 1, 0, 0, []string{"B.34.1", "B.34.2"}},
-		{"druga županija", 2, 0, 0, nil},
+		{"naselje Gat", pt.z1, pt.o1, pt.n3, []string{"B.34.2"}},
+		{"općina Bilje bez dvostrukih", pt.z1, pt.o1, 0, []string{"B.34.1"}},
+		{"cijela županija", pt.z1, 0, 0, []string{"B.34.1", "B.34.2"}},
+		{"druga županija", pt.z2, 0, 0, nil},
 		{"ništa zadano", 0, 0, 0, nil},
 	}
 	for _, s := range slucajevi {
