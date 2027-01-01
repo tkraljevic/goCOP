@@ -82,10 +82,14 @@ func jeOpozvana(prava string) bool {
 	return d != nil && !d.IsActive
 }
 
-// verzijeOpoziva je upit za oznake svih verzija koje kažu da je dužnost opozvana, kao
-// opozivVerzija
-const verzijeOpoziva = `SELECT version_id FROM record_versions WHERE entity = '` + EntityDuties + `' AND archived = 0
+// uvjetOpoziva je uvjet retka knjige: verzija kaže da je dužnost opozvana, kao
+// opozivVerzija. Uz njega u upitu stoji zapis ili oznaka verzije, da se ne čitaju sve
+// dužnosti iz knjige.
+const uvjetOpoziva = `entity = '` + EntityDuties + `' AND archived = 0
 	AND CASE WHEN json_valid(payload) THEN payload ->> '$.is_active' = 0 END`
+
+// promjenaJeOpoziv je uvjet retka popisa promjena: čeka verzija koja dužnost opoziva
+const promjenaJeOpoziv = `EXISTS (SELECT 1 FROM record_versions o WHERE o.version_id = p.version_id AND o.` + uvjetOpoziva + `)`
 
 // opozivVerzija: verzija v kaže da je dužnost opozvana
 func opozivVerzija(v ledger.Version) bool {
@@ -376,14 +380,18 @@ func (s stanjePrava) opozivCekaPotpis(vlastite map[string]bool) *ledger.Version 
 
 // ---- bez potpisanih odluka ----
 
+// upitPrviOpoziv je upit za prviOpoziv. Računa se za svaku dužnost, pa čita samo verzije
+// i promjene te dužnosti; inače bi se pokretanje na velikoj knjizi produljilo višestruko.
+var upitPrviOpoziv = `SELECT COALESCE(MIN(version_id), '') FROM record_versions WHERE entity = ? AND entity_id = ?
+	AND ` + uvjetOpoziva + ` AND version_id NOT IN (SELECT version_id FROM prava_na_potvrdi WHERE entity = ? AND entity_id = ? AND stanje = ?)
+	AND ` + ledger.UvjetVremena("created_at")
+
 // prviOpoziv je oznaka prve verzije koja kaže da je dužnost id opozvana, a da to na
 // ovom računalu nije odbijeno; prazna kad je nema. Tako se gleda dužnost o kojoj ne
 // odlučuju potpisane odluke: izvan mreže i prije prijelaza.
 func prviOpoziv(ctx context.Context, tx *sql.Tx, id string) (string, error) {
 	var opoziv string
-	err := tx.QueryRowContext(ctx, `SELECT COALESCE(MIN(version_id), '') FROM record_versions WHERE entity = ? AND entity_id = ?
-		AND version_id IN (`+verzijeOpoziva+`) AND version_id NOT IN (SELECT version_id FROM prava_na_potvrdi WHERE stanje = ?)
-		AND `+ledger.UvjetVremena("created_at"), EntityDuties, id, PravaOdbijeno).Scan(&opoziv)
+	err := tx.QueryRowContext(ctx, upitPrviOpoziv, EntityDuties, id, EntityDuties, id, PravaOdbijeno).Scan(&opoziv)
 	return opoziv, err
 }
 

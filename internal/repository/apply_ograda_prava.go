@@ -302,13 +302,13 @@ func cekaPotvrdu(ctx context.Context, tx *sql.Tx, entitet, id string) error {
 
 // cekaOsimOpoziva je cekaPotvrdu kad se provodi opoziv dužnosti: taj na listi čeka sam
 func cekaOsimOpoziva(ctx context.Context, tx *sql.Tx, entitet, id string) error {
-	return cekaUzUvjet(ctx, tx, entitet, id, ` AND version_id NOT IN (`+verzijeOpoziva+`)`)
+	return cekaUzUvjet(ctx, tx, entitet, id, ` AND NOT `+promjenaJeOpoziv)
 }
 
 func cekaUzUvjet(ctx context.Context, tx *sql.Tx, entitet, id, uvjet string) error {
 	var ceka bool
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM prava_na_potvrdi
-		WHERE entity = ? AND entity_id = ? AND stanje = ?`+uvjet+`)`, entitet, id, PravaCeka).Scan(&ceka)
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM prava_na_potvrdi p
+		WHERE p.entity = ? AND p.entity_id = ? AND p.stanje = ?`+uvjet+`)`, entitet, id, PravaCeka).Scan(&ceka)
 	if err == nil && ceka {
 		return greskaCekanja[entitet]
 	}

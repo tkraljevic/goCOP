@@ -5,6 +5,7 @@ package repository
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -178,5 +179,30 @@ func TestRanijaOznakaIKraj(t *testing.T) {
 	a, b := time.Unix(1, 0), time.Unix(2, 0)
 	if ranijiKraj(nil, &b) != &b || ranijiKraj(&a, nil) != &a || ranijiKraj(&a, &b) != &a || ranijiKraj(&b, &a) != &a {
 		t.Error("raniji kraj")
+	}
+}
+// Opoziv jedne dužnosti traži se samo među verzijama i promjenama te dužnosti: upit se
+// pri pokretanju zove za svaku, pa ne smije svaki put čitati sve dužnosti iz knjige
+func TestUpitOpozivaCitaJednuDuznost(t *testing.T) {
+	c := noviCvor(t, "ured-proba")
+	rows, err := c.db.Query(`EXPLAIN QUERY PLAN `+upitPrviOpoziv, EntityDuties, "a", EntityDuties, "a", PravaOdbijeno)
+	nuzno(t, err)
+	defer rows.Close()
+	tablica := 0
+	for rows.Next() {
+		var a, b, n int
+		var korak string
+		nuzno(t, rows.Scan(&a, &b, &n, &korak))
+		if !strings.Contains(korak, "record_versions") && !strings.Contains(korak, "prava_na_potvrdi") {
+			continue
+		}
+		tablica++
+		if !strings.Contains(korak, "entity_id=?") {
+			t.Errorf("korak upita čita više od jedne dužnosti: %s", korak)
+		}
+	}
+	nuzno(t, rows.Err())
+	if tablica != 2 {
+		t.Errorf("upit čita %d tablica, a treba 2", tablica)
 	}
 }

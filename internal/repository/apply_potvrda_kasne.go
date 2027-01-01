@@ -108,7 +108,7 @@ func kasnePromjene(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis
 // površini ne može se opozvati novom izmjenom, pa se potvrđuje kao i svaka druga.
 func (g gledateljKasnih) opozivi(ctx context.Context, tx *sql.Tx) ([]PromjenaPrava, error) {
 	sve, err := citajPromjenePrava(ctx, tx, `p.stanje = ? AND p.entity = ? AND p.entity_id IN (SELECT id FROM duties)
-		AND p.version_id IN (`+verzijeOpoziva+`) ORDER BY p.version_id DESC`, PravaCeka, EntityDuties)
+		AND `+promjenaJeOpoziv+` ORDER BY p.version_id DESC`, PravaCeka, EntityDuties)
 	var out []PromjenaPrava
 	for _, p := range sve {
 		var iza []potvrdaIza

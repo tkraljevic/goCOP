@@ -182,7 +182,7 @@ func (n *nizDuznosti) zapamtiPotpisane() {
 func (n *nizDuznosti) provjeriOpozvane(kada string, c *cvor) {
 	n.t.Helper()
 	for _, x := range n.redci(c, `SELECT id FROM duties WHERE is_active = 1 AND id IN
-		(SELECT entity_id FROM record_versions WHERE version_id IN (`+verzijeOpoziva+`))`) {
+		(SELECT entity_id FROM record_versions WHERE `+uvjetOpoziva+`)`) {
 		if !n.uprava[x[0]] || n.potpisano[x[0]] {
 			n.greska("%s, %s: opozvana dužnost %s vrijedi", kada, c.ime, x[0])
 		}
