@@ -46,6 +46,6 @@ func (r *Recorder) RecordZadano(ctx context.Context, tx Execer, entity, entityID
 	if ima {
 		return false, nil
 	}
-	_, err := r.write(ctx, tx, "", entity, entityID, payload, false, oznakaZa(vrijemeZadanog(Sada())))
+	_, err := r.write(ctx, tx, "", entity, entityID, payload, false, oznakaZa(vrijemeZadanog(Sada())), "")
 	return err == nil, err
 }

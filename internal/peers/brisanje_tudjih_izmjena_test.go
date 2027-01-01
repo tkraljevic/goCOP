@@ -392,3 +392,132 @@ func TestBrisanjeKanalaOstavljaFotografijuListaMijenjanogNaLaptopu(t *testing.T)
 		t.Error("fotografija lista koji je ostao na laptopu obrisana je")
 	}
 }
+
+// Ivin nacrt s laptopa ured obriše, pa se za isti dan ponovno napiše nov
+// nacrt (bilo u uredu, bilo na laptopu) prije nego što laptop makne
+// praćenje i obriše kanal. Stari obrisani nacrt i njegove bilješke ne smiju
+// se vratiti ni na laptop ni u ured, a noviji list ureda ni noviji nacrt
+// napisan na laptopu ne smiju biti obrisani.
+func TestBrisanjeKanalaNeVracaObrisanPaPonovnoPisanNacrt(t *testing.T) {
+	t.Run("ured obriše pa napiše nov nacrt", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancel()
+		ured, laptop, _, spL, pravilo := laptopIUred(t, ctx)
+		kanal := ledger.ChannelFor(ledger.ChannelVodocuvar, 16, 2026)
+		rl := repository.NewVodocuvarRepository(laptop.db, laptop.rec)
+		ru := repository.NewVodocuvarRepository(ured.db, ured.rec)
+
+		// Nacrt na laptopu s bilješkom i fotografijom
+		prvi := listIve("stari nacrt s laptopa")
+		t1 := time.Date(2026, time.May, 10, 8, 0, 0, 0, time.UTC)
+		prvi.NapisanoAt = &t1
+		prvi.Upisi = []models.UpisRukovoditelja{{UserID: "ruk-1", Ime: "Ana Anić", Kad: t1, Tekst: "stara bilješka"}}
+		foto := []byte("JPEG-stari-nacrt-ive")
+		otisak, err := spL.Upisi(ctx, "image/jpeg", foto, "", sadrzaj.Veza{
+			Entitet: repository.EntityVodocuvarski, EntitetID: models.IDListaVodocuvara(vodocuvarBP16, danObilaska),
+			Uloga: "prilog:foto-stari", Kanal: kanal,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		prvi.Prilozi = []models.PrilogLista{{ID: "foto-stari", Naziv: "stari.jpg", Vrsta: "image/jpeg", Bajtova: len(foto), Sadrzaj: otisak}}
+		if err := rl.Save(ctx, prvi); err != nil {
+			t.Fatal(err)
+		}
+		razmijeni(t, ctx, laptop, ured)
+
+		// Ured obriše nacrt i zatim za isti dan upiše nov list
+		if err := ru.Delete(ctx, prvi.ID); err != nil {
+			t.Fatal(err)
+		}
+		t2 := t1.Add(time.Hour)
+		novi := listIve("novi nacrt ureda")
+		novi.NapisanoAt = &t2
+		if err := ru.Save(ctx, novi); err != nil || novi.ID != prvi.ID {
+			t.Fatalf("novi nacrt ureda: %+v %v", novi, err)
+		}
+		razmijeni(t, ctx, laptop, ured)
+		if opisi := opisiListovaIve(t, ctx, laptop); len(opisi) != 1 || opisi[0] != "novi nacrt ureda" {
+			t.Fatalf("laptop prije brisanja ima %v", opisi)
+		}
+
+		// Laptop makne praćenje i obriše kanal: pregled i brisanje se moraju slagati
+		obrisiKanalNaLaptopu(t, ctx, laptop, pravilo, kanal)
+		if imaListVodocuvara(t, ctx, laptop, vodocuvarBP16) {
+			t.Fatalf("obrisani nacrt vratio se na laptop: %v", opisiListovaIve(t, ctx, laptop))
+		}
+		ponovnoPokretanje(t, ctx, laptop)
+		if imaListVodocuvara(t, ctx, laptop, vodocuvarBP16) {
+			t.Fatalf("nakon ponovnog pokretanja obrisani nacrt vratio se na laptop: %v", opisiListovaIve(t, ctx, laptop))
+		}
+
+		// Razmjena ne smije obrisati noviji list ureda
+		razmijeni(t, ctx, laptop, ured)
+		if opisi := opisiListovaIve(t, ctx, ured); len(opisi) != 1 || opisi[0] != "novi nacrt ureda" {
+			t.Fatalf("u uredu su nakon razmjene listovi %v", opisi)
+		}
+
+		// Ponovna pretplata, razmjena pa opet brisanje ne umnožava spomenike ni ne vraća stari nacrt
+		pravilo2, err := pretplateNa(laptop).AddSubscription(ctx, pretplate.Subscription{Kind: ledger.ChannelVodocuvar, AreaID: 16, Razina: pretplate.RazinaSve})
+		if err != nil {
+			t.Fatal(err)
+		}
+		razmijeni(t, ctx, laptop, ured)
+		vlastitihPrije := verzijaAutora(t, laptop, kanal, laptop.id)
+		b2 := obrisiKanalNaLaptopu(t, ctx, laptop, pravilo2, kanal)
+		if b2.OstajeVerzija != vlastitihPrije {
+			t.Errorf("drugo brisanje dodalo je suvišan spomenik: prije %d, ostaje %d", vlastitihPrije, b2.OstajeVerzija)
+		}
+		if imaListVodocuvara(t, ctx, laptop, vodocuvarBP16) {
+			t.Fatalf("nakon drugog brisanja vratio se stari nacrt: %v", opisiListovaIve(t, ctx, laptop))
+		}
+	})
+
+	t.Run("ured obriše pa laptop napiše nov nacrt", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancel()
+		ured, laptop, _, _, pravilo := laptopIUred(t, ctx)
+		kanal := ledger.ChannelFor(ledger.ChannelVodocuvar, 16, 2026)
+		rl := repository.NewVodocuvarRepository(laptop.db, laptop.rec)
+		ru := repository.NewVodocuvarRepository(ured.db, ured.rec)
+
+		// Nacrt na laptopu s bilješkom koju ured zatim obriše
+		prvi := listIve("stari nacrt s laptopa")
+		t1 := time.Date(2026, time.May, 10, 8, 0, 0, 0, time.UTC)
+		prvi.NapisanoAt = &t1
+		prvi.Upisi = []models.UpisRukovoditelja{{UserID: "ruk-1", Ime: "Ana Anić", Kad: t1, Tekst: "obrisana bilješka"}}
+		if err := rl.Save(ctx, prvi); err != nil {
+			t.Fatal(err)
+		}
+		razmijeni(t, ctx, laptop, ured)
+		if err := ru.Delete(ctx, prvi.ID); err != nil {
+			t.Fatal(err)
+		}
+		razmijeni(t, ctx, laptop, ured)
+
+		// Na laptopu nastane nov nacrt za isti dan (s novom bilješkom, bez stare)
+		t2 := t1.Add(time.Hour)
+		novi := listIve("novi nacrt s laptopa")
+		novi.NapisanoAt = &t2
+		novi.Upisi = []models.UpisRukovoditelja{{UserID: "ruk-1", Ime: "Ana Anić", Kad: t2, Tekst: "nova bilješka"}}
+		if err := rl.Save(ctx, novi); err != nil {
+			t.Fatal(err)
+		}
+
+		obrisiKanalNaLaptopu(t, ctx, laptop, pravilo, kanal)
+		ponovnoPokretanje(t, ctx, laptop)
+
+		got, err := rl.ZaDan(ctx, vodocuvarBP16, danObilaska)
+		if err != nil || got == nil {
+			t.Fatalf("novi nacrt s laptopa nestao je nakon brisanja kanala: %+v %v", got, err)
+		}
+		if got.Opis != "novi nacrt s laptopa" || len(got.Upisi) != 1 || got.Upisi[0].Tekst != "nova bilješka" {
+			t.Fatalf("nakon brisanja na laptopu je opis=%q upisi=%+v", got.Opis, got.Upisi)
+		}
+		razmijeni(t, ctx, laptop, ured)
+		gotUred, err := ru.ZaDan(ctx, vodocuvarBP16, danObilaska)
+		if err != nil || gotUred == nil || gotUred.Opis != "novi nacrt s laptopa" || len(gotUred.Upisi) != 1 || gotUred.Upisi[0].Tekst != "nova bilješka" {
+			t.Fatalf("u uredu nakon razmjene: %+v %v", gotUred, err)
+		}
+	})
+}

@@ -130,25 +130,42 @@ func (s *Service) brisanjeUBazi(ctx context.Context, tx *sql.Tx, b *Brisanje, ko
 // zapisKnjige je jedan zapis u knjizi: entitet i oznaka
 type zapisKnjige struct{ entitet, id string }
 
-// tudjiSpomeniciVlastitih su zapisi koji imaju vlastitu verziju, a zadnja im
-// je verzija tuđi spomenik u kanalu: drugi čvor obrisao je ono što je
-// nastalo ovdje. Zadnja se traži samo među verzijama koje bi razmjena danas
-// primila (ledger.OznakeGranice): verzija s oznakom krivog oblika ili iz
-// budućnosti, primljena prije te provjere, ne broji se, pa se iza nje i ne
-// upisuje vlastiti spomenik. Brisanje je tada odnese kao i ostale tuđe.
-const tudjiSpomeniciVlastitih = `SELECT z.entity, z.entity_id, z.payload, z.version_id FROM record_versions z
+// tudjiSpomeniciVlastitih su tuđi spomenici u kanalu koji brišu živu
+// vlastitu verziju koju još ne pokriva vlastiti spomenik — i kad je nakon
+// tuđeg brisanja pod istom oznakom napisana novija verzija. Uz svaki se
+// čita prva valjana verzija iza njega, ako postoji, da vlastiti spomenik
+// stane strogo između njih (ArchiveIzmedu) i nikad ne prestigne noviju
+// verziju. U obzir idu samo verzije unutar ledger.OznakeGranice: neispravne
+// ili buduće verzije primljene prije te provjere brisanje odnese bez
+// spomenika.
+const tudjiSpomeniciVlastitih = `SELECT z.entity, z.entity_id, z.payload, z.version_id,
+	COALESCE((SELECT MIN(n.version_id) FROM record_versions n
+	          WHERE n.entity = z.entity AND n.entity_id = z.entity_id
+	            AND n.version_id > z.version_id
+	            AND n.version_id GLOB @oblik AND n.version_id <= @najvisa), '')
+	FROM record_versions z
 	WHERE z.channel = @kanal AND z.archived = 1 AND z.node_id <> @cvor
-	  AND z.version_id = (SELECT MAX(m.version_id) FROM record_versions m WHERE m.entity = z.entity AND m.entity_id = z.entity_id
-	                      AND m.version_id GLOB @oblik AND m.version_id <= @najvisa)
-	  AND EXISTS (SELECT 1 FROM record_versions o WHERE o.entity = z.entity AND o.entity_id = z.entity_id AND +o.node_id = @cvor)`
+	  AND z.version_id GLOB @oblik AND z.version_id <= @najvisa
+	  AND EXISTS (SELECT 1 FROM record_versions o
+	              WHERE o.entity = z.entity AND o.entity_id = z.entity_id
+	                AND +o.node_id = @cvor AND o.archived = 0 AND o.version_id < z.version_id
+	                AND NOT EXISTS (SELECT 1 FROM record_versions s
+	                                WHERE s.entity = z.entity AND s.entity_id = z.entity_id
+	                                  AND +s.node_id = @cvor AND s.archived = 1
+	                                  AND s.version_id > o.version_id AND s.version_id < z.version_id))
+	  AND NOT EXISTS (SELECT 1 FROM record_versions s
+	                  WHERE s.entity = z.entity AND s.entity_id = z.entity_id
+	                    AND +s.node_id = @cvor AND s.archived = 1
+	                    AND s.version_id > z.version_id AND s.payload = z.payload)
+	ORDER BY z.entity, z.entity_id, z.version_id`
 
-// vlastitoUKnjizi priprema knjigu za brisanje tuđih verzija kanala. Zapis
-// nastao ovdje koji je drugi čvor obrisao dobiva vlastiti spomenik u istom
-// kanalu, s istim sadržajem: tako ostaje obrisan i kad tuđi spomenik ode, a
-// najveća vlastita verzija kanala ostaje u knjizi. Spomenik stoji u poretku
-// odmah iza tuđeg (ArchiveNakon): s današnjim vremenom bio bi noviji od
-// onoga što je drugi čvor poslije napisao pod istom oznakom, pa bi ga
-// razmjenom obrisao i tamo.
+// vlastitoUKnjizi priprema knjigu za brisanje tuđih verzija kanala. Svaki
+// tuđi spomenik koji je obrisao živu vlastitu verziju dobiva vlastiti
+// spomenik u istom kanalu, s istim sadržajem: tako obrisani nacrt ili
+// bilješka ostaju obrisani i kad tuđi spomenik ode, a najveća vlastita
+// verzija kanala ostaje u knjizi. Spomenik stoji u poretku odmah iza tuđeg
+// i strogo ispred eventualne novije verzije (ArchiveIzmedu): ne može
+// obrisati ono što je poslije nastalo ovdje ni na drugom računalu.
 //
 // Uz obrisi=false spomenici se samo prebroje i vraćaju kao neupisani, jer
 // ih pregled broji među verzijama koje ostaju. Uz obrisi=true upišu se, pa
@@ -162,7 +179,7 @@ func (s *Service) vlastitoUKnjizi(ctx context.Context, tx *sql.Tx, kanal string,
 		return len(spomenici), nil, err
 	}
 	for _, z := range spomenici {
-		if _, err := s.rec.ArchiveNakon(ctx, tx, kanal, z.entitet, z.id, json.RawMessage(z.sadrzaj), z.verzija); err != nil {
+		if _, err := s.rec.ArchiveIzmedu(ctx, tx, kanal, z.entitet, z.id, json.RawMessage(z.sadrzaj), z.verzija, z.sljedeca); err != nil {
 			return 0, nil, err
 		}
 	}
@@ -173,14 +190,15 @@ func (s *Service) vlastitoUKnjizi(ctx context.Context, tx *sql.Tx, kanal string,
 	return 0, obnova, err
 }
 
-// zapisSadrzajem je zapis knjige s pročitanim sadržajem i oznakom verzije
+// zapisSadrzajem je zapis knjige s pročitanim sadržajem, oznakom verzije i
+// eventualnom prvom valjanom verzijom iza nje
 type zapisSadrzajem struct {
 	zapisKnjige
-	sadrzaj, verzija string
+	sadrzaj, verzija, sljedeca string
 }
 
-// citajZapise pročita zapise upita; sSadrzajem kaže da upit vraća i sadržaj
-// i oznaku verzije
+// citajZapise pročita zapise upita; sSadrzajem kaže da upit vraća i sadržaj,
+// oznaku verzije i prvu verziju iza nje
 func citajZapise(ctx context.Context, tx *sql.Tx, upit string, args []any, sSadrzajem bool) ([]zapisSadrzajem, error) {
 	rows, err := tx.QueryContext(ctx, upit, args...)
 	if err != nil {
@@ -192,7 +210,7 @@ func citajZapise(ctx context.Context, tx *sql.Tx, upit string, args []any, sSadr
 		var z zapisSadrzajem
 		polja := []any{&z.entitet, &z.id}
 		if sSadrzajem {
-			polja = append(polja, &z.sadrzaj, &z.verzija)
+			polja = append(polja, &z.sadrzaj, &z.verzija, &z.sljedeca)
 		}
 		if err := rows.Scan(polja...); err != nil {
 			return nil, err
@@ -251,28 +269,27 @@ func (s *Service) brisanjeSadrzaja(ctx context.Context, b *Brisanje, obrisi bool
 
 // trebaZapisuKojiOstaje javlja treba li dokument zapisu koji nakon
 // brisanja kanala ostaje na ovom računalu. Nakon brisanja zapis stoji po
-// vlastitim verzijama, pa dokument treba ako ga spominje neka vlastita
-// verzija: npr. fotografiju s ureda na listu koji je ovdje parafiran, a ne
-// PDF ovjere iz ureda kad je ovdje napisan drugi izvornik. Zapis ostaje
-// kad mu je zadnja vlastita verzija živa, osim kad mu je zadnja verzija
-// tuđe brisanje, koje brisanje kanala ponovi vlastitim spomenikom
-// (vlastitoUKnjizi). Odgovor je isti prije i poslije brisanja, pa pregled i
-// brisanje broje iste dokumente.
+// vlastitim verzijama (i vlastitim spomenicima koji ponavljaju tuđe
+// brisanje), pa dokument treba ako ga spominje neka vlastita verzija, a
+// najnovija među vlastitim verzijama i valjanim tuđim spomenicima je živa.
+// Odgovor je isti prije i poslije brisanja, pa pregled i brisanje broje
+// iste dokumente.
 func (s *Service) trebaZapisuKojiOstaje(ctx context.Context, otisak, entitet, id string) (bool, error) {
 	var treba bool
+	oblik, najvisa := ledger.OznakeGranice(ledger.Sada())
 	err := s.db.QueryRowContext(ctx, dokumentZapisaKojiOstaje, sql.Named("otisak", otisak), sql.Named("entitet", entitet),
-		sql.Named("id", id), sql.Named("cvor", s.rec.Cvor())).Scan(&treba)
+		sql.Named("id", id), sql.Named("cvor", s.rec.Cvor()), sql.Named("oblik", oblik), sql.Named("najvisa", najvisa)).Scan(&treba)
 	return treba, err
 }
 
-// dokumentZapisaKojiOstaje: vlastita verzija spominje otisak, zadnja
-// vlastita verzija je živa, a zadnja verzija nije tuđe brisanje
+// dokumentZapisaKojiOstaje: vlastita verzija spominje otisak, a najnovija
+// verzija među vlastitim verzijama i valjanim tuđim spomenicima je živa
 const dokumentZapisaKojiOstaje = `SELECT EXISTS (SELECT 1 FROM record_versions
 	    WHERE entity = @entitet AND entity_id = @id AND +node_id = @cvor AND instr(payload, @otisak) > 0)
 	AND COALESCE((SELECT archived = 0 FROM record_versions
-	    WHERE entity = @entitet AND entity_id = @id AND +node_id = @cvor ORDER BY version_id DESC LIMIT 1), 0)
-	AND NOT COALESCE((SELECT archived = 1 AND node_id <> @cvor FROM record_versions
-	    WHERE entity = @entitet AND entity_id = @id ORDER BY version_id DESC LIMIT 1), 0)`
+	    WHERE entity = @entitet AND entity_id = @id
+	      AND (+node_id = @cvor OR (archived = 1 AND version_id GLOB @oblik AND version_id <= @najvisa))
+	    ORDER BY version_id DESC LIMIT 1), 0)`
 
 // izvedi prebroji ili obriše tuđe retke kanala i prebroji vlastite. Brisanje
 // i brojanje dijele isti uvjet.

@@ -137,10 +137,10 @@ func TestCitajZapiseKadUpitPadne(t *testing.T) {
 	if _, err := citajZapise(ctxRub, tx, `SELECT nema FROM nigdje`, nil, false); err == nil {
 		t.Error("upit nad nepostojećom tablicom")
 	}
-	if _, err := citajZapise(ctxRub, tx, `SELECT NULL, 'p-1', 'x', 'v-1'`, nil, true); err == nil {
+	if _, err := citajZapise(ctxRub, tx, `SELECT NULL, 'p-1', 'x', 'v-1', ''`, nil, true); err == nil {
 		t.Error("redak bez entiteta")
 	}
-	if z, err := citajZapise(ctxRub, tx, `SELECT 'prijave', 'p-1', '{}', 'v-1'`, nil, true); err != nil || len(z) != 1 || z[0].sadrzaj != "{}" || z[0].verzija != "v-1" {
+	if z, err := citajZapise(ctxRub, tx, `SELECT 'prijave', 'p-1', '{}', 'v-1', 'v-2'`, nil, true); err != nil || len(z) != 1 || z[0].sadrzaj != "{}" || z[0].verzija != "v-1" || z[0].sljedeca != "v-2" {
 		t.Errorf("redak sa sadržajem: %+v %v", z, err)
 	}
 }
