@@ -49,23 +49,57 @@ func (s *JavniSpremiste) LetveZaPreuzimanje(ctx context.Context) ([]models.Stati
 	return out, rows.Err()
 }
 
-// Postojeca vraća trenutke na koje letva već ima očitanje, iz bilo kojeg izvora
+// upitObrisanihPreuzetih su vremena obrisanih preuzetih očitanja letve čiji
+// spomenik brisanja u knjizi nije nadglasan novijom živom verzijom. Ide po
+// djelomičnom indeksu idx_versions_arhivirane, pa ne prolazi sve verzije.
+const upitObrisanihPreuzetih = `SELECT json_extract(v.payload, '$.measured_at')
+	FROM record_versions v INDEXED BY idx_versions_arhivirane
+	WHERE v.entity = 'readings' AND v.archived = 1
+		AND json_extract(v.payload, '$.station_id') = ?
+		AND json_extract(v.payload, '$.source') = ?
+		AND NOT EXISTS (SELECT 1 FROM readings r WHERE r.id = v.entity_id)
+		AND NOT EXISTS (SELECT 1 FROM record_versions n
+			WHERE n.entity = 'readings' AND n.entity_id = v.entity_id AND n.version_id > v.version_id AND n.archived = 0)`
+
+// Postojeca vraća trenutke na koje letva već ima očitanje iz bilo kojeg
+// izvora, kao i trenutke obrisanih preuzetih očitanja iz zadanog razdoblja,
+// da ih satno preuzimanje ne upiše ponovno dok ih izvor drži.
 func (s *JavniSpremiste) Postojeca(ctx context.Context, stationID string, od, do time.Time) (map[int64]bool, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT measured_at FROM readings
 		WHERE station_id = ? AND measured_at BETWEEN ? AND ?`, stationID, od.UTC(), do.UTC())
+	out := map[int64]bool{}
+	err = zaRedove(rows, err, func() error {
+		var t time.Time
+		if err := rows.Scan(&t); err != nil {
+			return err
+		}
+		out[t.UTC().Unix()] = true
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := map[int64]bool{}
-	for rows.Next() {
-		var t time.Time
-		if err := rows.Scan(&t); err != nil {
-			return nil, err
+	return out, s.dodajObrisanaPreuzeta(ctx, stationID, od, do, out)
+}
+
+// dodajObrisanaPreuzeta dopunjuje out trenucima preuzetih očitanja letve koja
+// su obrisana u razdoblju od–do (lokalno ili razmjenom s drugog računala).
+func (s *JavniSpremiste) dodajObrisanaPreuzeta(ctx context.Context, stationID string, od, do time.Time, out map[int64]bool) error {
+	rows, err := s.db.QueryContext(ctx, upitObrisanihPreuzetih, stationID, models.ReadingSourceImport)
+	return zaRedove(rows, err, func() error {
+		var tekst string
+		if err := rows.Scan(&tekst); err != nil {
+			return err
 		}
-		out[t.UTC().Unix()] = true
-	}
-	return out, rows.Err()
+		kad, err := time.Parse(time.RFC3339Nano, tekst)
+		if err != nil {
+			return err
+		}
+		if !kad.Before(od) && !kad.After(do) {
+			out[kad.UTC().Unix()] = true
+		}
+		return nil
+	})
 }
 
 // Razine vraća vodostaje (cm) koje letva već ima u razdoblju i zadnji prije
