@@ -182,6 +182,18 @@ type PrintSheet struct {
 	Entries []models.JournalEntry
 }
 
+// ispisUpisa povezuje upis s njegovim listom kako bi predložak ispisa mogao
+// provjeriti je li stanje naloga mijenjano poslije potvrde lista.
+type ispisUpisa struct {
+	models.JournalEntry
+	Sheet models.JournalSheet
+}
+
+// Upis vraća upis uz njegov list za predložak ispisa.
+func (p PrintSheet) Upis(e models.JournalEntry) ispisUpisa {
+	return ispisUpisa{JournalEntry: e, Sheet: p.Sheet}
+}
+
 func (h *JournalsHandler) base(r *http.Request) (*models.User, *models.UserPermissions) {
 	u, _ := r.Context().Value(contextKeyUser).(*models.User)
 	p, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)

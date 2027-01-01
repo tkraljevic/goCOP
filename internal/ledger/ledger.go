@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -191,23 +192,23 @@ var ErrNoVersion = errors.New("zapis nema nijednu verziju")
 // Record upisuje novu verziju zapisa u zajednički kanal i vraća njezin
 // identifikator. Poziva se unutar transakcije u kojoj se mijenja i površina.
 func (r *Recorder) Record(ctx context.Context, tx Execer, entity, entityID string, payload any) (string, error) {
-	return r.write(ctx, tx, "", entity, entityID, payload, false, "")
+	return r.write(ctx, tx, "", entity, entityID, payload, false, "", "")
 }
 
 // RecordIn upisuje novu verziju u zadani kanal
 func (r *Recorder) RecordIn(ctx context.Context, tx Execer, channel, entity, entityID string, payload any) (string, error) {
-	return r.write(ctx, tx, channel, entity, entityID, payload, false, "")
+	return r.write(ctx, tx, channel, entity, entityID, payload, false, "", "")
 }
 
 // Archive upisuje verziju koja zapis uklanja s površine. Sadržaj se čuva —
 // arhivirani zapis se može vratiti kao i svaka starija verzija.
 func (r *Recorder) Archive(ctx context.Context, tx Execer, entity, entityID string, payload any) (string, error) {
-	return r.write(ctx, tx, "", entity, entityID, payload, true, "")
+	return r.write(ctx, tx, "", entity, entityID, payload, true, "", "")
 }
 
 // ArchiveIn uklanja zapis s površine, u zadanom kanalu
 func (r *Recorder) ArchiveIn(ctx context.Context, tx Execer, channel, entity, entityID string, payload any) (string, error) {
-	return r.write(ctx, tx, channel, entity, entityID, payload, true, "")
+	return r.write(ctx, tx, channel, entity, entityID, payload, true, "", "")
 }
 
 // ArchiveNakon uklanja zapis s površine verzijom koja u poretku stoji odmah
@@ -221,11 +222,30 @@ func (r *Recorder) ArchiveNakon(ctx context.Context, tx Execer, channel, entity,
 	if nakon == "" {
 		return "", fmt.Errorf("brisanje %s/%s: nije zadana verzija iza koje se upisuje", entity, entityID)
 	}
-	return r.write(ctx, tx, channel, entity, entityID, payload, true, nakon)
+	return r.write(ctx, tx, channel, entity, entityID, payload, true, nakon, "")
+}
+
+// ArchiveIzmedu je ArchiveNakon koji, kad iza zadane verzije već postoji
+// novija verzija prije, upisuje spomenik strogo između nakon i prije da ne
+// prestigne tu noviju verziju ni kad su nastale u istoj milisekundi.
+func (r *Recorder) ArchiveIzmedu(ctx context.Context, tx Execer, channel, entity, entityID string, payload any, nakon, prije string) (string, error) {
+	if nakon == "" {
+		return "", fmt.Errorf("brisanje %s/%s: nije zadana verzija iza koje se upisuje", entity, entityID)
+	}
+	return r.write(ctx, tx, channel, entity, entityID, payload, true, nakon, prije)
 }
 
 // najvecaMs je najveće vrijeme koje stane u oznaku (48 bita)
 const najvecaMs = 1<<48 - 1
+
+// parsirajV7 provjerava da je oznaka kanonski UUIDv7 i vraća je parsiranu.
+func parsirajV7(id string) (uuid.UUID, error) {
+	u, err := uuid.Parse(id)
+	if err != nil || u.Version() != 7 {
+		return uuid.UUID{}, fmt.Errorf("verzija %s ne nosi vrijeme nastanka, pa se iza nje ne može upisati nova", id)
+	}
+	return u, nil
+}
 
 // oznakaVerzije je oznaka nove verzije: UUIDv7 s današnjim vremenom, a kad
 // je zadana verzija nakon, UUIDv7 s vremenom milisekundu iza nje. Ostatak
@@ -237,9 +257,9 @@ func oznakaVerzije(nakon string) (string, error) {
 		zapamtiOznaku(id, err)
 		return id.String(), err
 	}
-	prije, err := uuid.Parse(nakon)
-	if err != nil || prije.Version() != 7 {
-		return "", fmt.Errorf("verzija %s ne nosi vrijeme nastanka, pa se iza nje ne može upisati nova", nakon)
+	prije, err := parsirajV7(nakon)
+	if err != nil {
+		return "", err
 	}
 	// Vrijeme je 48 bita: iza najvećeg nema mjesta, a zbrajanje bi ga
 	// vratilo na 1970. i nova bi verzija stala ispred svih
@@ -253,7 +273,99 @@ func oznakaVerzije(nakon string) (string, error) {
 	return id.String(), nil
 }
 
-func (r *Recorder) write(ctx context.Context, tx Execer, channel, entity, entityID string, payload any, archived bool, nakon string) (string, error) {
+// oznakaIzmedu daje oznaku iza nakon, a kad je zadana verzija prije, strogo
+// između nakon i prije, najviše jednu milisekundu iza nakon.
+func oznakaIzmedu(nakon, prije string) (string, error) {
+	if prije == "" {
+		return oznakaVerzije(nakon)
+	}
+	a, err := parsirajV7(nakon)
+	if err != nil {
+		return "", err
+	}
+	b, err := parsirajV7(prije)
+	if err != nil {
+		return "", err
+	}
+	if msOznake(b) >= msOznake(a)+2 {
+		return oznakaVerzije(nakon)
+	}
+	return slucajnaIzmedu(a, b)
+}
+
+// slucajnaIzmedu bira slučajni kanonski UUIDv7 strogo između a i b.
+func slucajnaIzmedu(a, b uuid.UUID) (string, error) {
+	va, vb := uuid7Broj(a), uuid7Broj(b)
+	raspon := new(big.Int).Sub(vb, va)
+	raspon.Sub(raspon, big.NewInt(1))
+	if raspon.Sign() <= 0 {
+		return "", fmt.Errorf("između verzija %s i %s nema mjesta za novu oznaku", a, b)
+	}
+	slucajni, err := uuid.NewV7()
+	if err != nil {
+		return "", err
+	}
+	pomak := new(big.Int).Mod(uuid7Broj(slucajni), raspon)
+	mid := new(big.Int).Add(va, big.NewInt(1))
+	mid.Add(mid, pomak)
+	return brojUuid7(mid).String(), nil
+}
+
+// uuid7Broj izvlači 122 promjenjiva bita iz UUIDv7 u redoslijedu usporedbe
+// oznaka (48 bita vremena, 12 bita rand_a, 62 bita rand_b).
+func uuid7Broj(u uuid.UUID) *big.Int {
+	hi := msOznake(u)<<12 | uint64(u[6]&0x0f)<<8 | uint64(u[7])
+	lo := uint64(u[8]&0x3f) << 56
+	for i := 9; i < 16; i++ {
+		lo |= uint64(u[i]) << (8 * (15 - i))
+	}
+	n := new(big.Int).SetUint64(hi)
+	n.Lsh(n, 62)
+	return n.Or(n, new(big.Int).SetUint64(lo))
+}
+
+// brojUuid7 slaže kanonski UUIDv7 iz 122 promjenjiva bita (obrnuto od uuid7Broj).
+func brojUuid7(n *big.Int) uuid.UUID {
+	var u uuid.UUID
+	hi := new(big.Int).Rsh(n, 62).Uint64()
+	lo := n.Uint64() & ((1 << 62) - 1)
+	var b [8]byte
+	binary.BigEndian.PutUint64(b[:], hi>>12)
+	copy(u[:6], b[2:])
+	u[6] = 0x70 | byte((hi>>8)&0x0f)
+	u[7] = byte(hi & 0xff)
+	u[8] = 0x80 | byte((lo>>56)&0x3f)
+	for i := 9; i < 16; i++ {
+		u[i] = byte(lo >> (8 * (15 - i)))
+	}
+	return u
+}
+
+// prethodnaVerzija traži prethodnicu novog upisa: za običan upis najnoviju
+// verziju zapisa, a za upis iza zadane verzije najnoviju do nje uključivo.
+func prethodnaVerzija(ctx context.Context, tx Execer, entity, entityID, do string) (supersedes, prethodna string, shema int, err error) {
+	var row *sql.Row
+	if do != "" {
+		row = tx.QueryRowContext(ctx, `
+			SELECT version_id, payload, schema_version FROM record_versions
+			WHERE entity = ? AND entity_id = ? AND version_id <= ?
+			ORDER BY version_id DESC LIMIT 1
+		`, entity, entityID, do)
+	} else {
+		row = tx.QueryRowContext(ctx, `
+			SELECT version_id, payload, schema_version FROM record_versions
+			WHERE entity = ? AND entity_id = ?
+			ORDER BY version_id DESC LIMIT 1
+		`, entity, entityID)
+	}
+	err = row.Scan(&supersedes, &prethodna, &shema)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", 0, nil
+	}
+	return supersedes, prethodna, shema, err
+}
+
+func (r *Recorder) write(ctx context.Context, tx Execer, channel, entity, entityID string, payload any, archived bool, nakon, prije string) (string, error) {
 	if strings.TrimSpace(entity) == "" || strings.TrimSpace(entityID) == "" {
 		return "", fmt.Errorf("verzija bez entiteta ili identifikatora")
 	}
@@ -263,7 +375,7 @@ func (r *Recorder) write(ctx context.Context, tx Execer, channel, entity, entity
 		return "", fmt.Errorf("sadržaj verzije se ne može zapisati: %w", err)
 	}
 
-	id, err := oznakaVerzije(nakon)
+	id, err := oznakaIzmedu(nakon, prije)
 	if err != nil {
 		return "", err
 	}
@@ -271,14 +383,8 @@ func (r *Recorder) write(ctx context.Context, tx Execer, channel, entity, entity
 	// Verzija koja je bila na površini — bilo čijeg čvora — postaje
 	// prethodnica. Iz nje se prepisuju polja koja ovaj program ne poznaje, a
 	// zapis koji je zadnji izmijenio noviji program ovaj ne smije prepisati.
-	var supersedes, prethodna string
-	var prethodnaShema int
-	err = tx.QueryRowContext(ctx, `
-		SELECT version_id, payload, schema_version FROM record_versions
-		WHERE entity = ? AND entity_id = ?
-		ORDER BY version_id DESC LIMIT 1
-	`, entity, entityID).Scan(&supersedes, &prethodna, &prethodnaShema)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	supersedes, prethodna, prethodnaShema, err := prethodnaVerzija(ctx, tx, entity, entityID, nakon)
+	if err != nil {
 		return "", fmt.Errorf("greška pri traženju prethodne verzije: %w", err)
 	}
 	shema := ShemaEntiteta(entity)

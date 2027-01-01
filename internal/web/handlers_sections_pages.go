@@ -54,6 +54,8 @@ type SectionPageData struct {
 	Gauge              *models.Station // letva po kojoj se dionica vodi
 	LetveNecitljive    bool
 	UgrozenoNecitljivo bool
+	SukobNoveDionice   *models.SukobNoveDionice
+	SukobNecitljiv     bool
 	CanEdit            bool
 	// Sazetak kaže koji dijelovi trake na vrhu nose nešto što se ne vidi niže.
 	Sazetak SazetakDionice
@@ -164,9 +166,25 @@ func (h *SectionsHandler) ShowSection(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	h.ucitajSukobDionice(r.Context(), &data)
 	if err := h.tmplDetail.ExecuteTemplate(w, "section_detail.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// ucitajSukobDionice za upravu provjerava je li dionica upisana nezavisno na
+// više računala prije razmjene.
+func (h *SectionsHandler) ucitajSukobDionice(ctx context.Context, data *SectionPageData) {
+	if !h.sectionService.CanCreateSectionInArea(data.Permissions, data.Section.SectorID, data.Section.AreaID) {
+		return
+	}
+	sukob, err := h.sectionService.SukobNoveDionice(ctx, data.Section.Code)
+	if err != nil {
+		h.greske.zapisi(time.Now(), "dionica_sukob", "dionica %s: provjera nezavisnih upisa: %v", data.Section.Code, err)
+		data.SukobNecitljiv = true
+		return
+	}
+	data.SukobNoveDionice = sukob
 }
 
 // napuniDionicu skuplja dionicu sa svime što se na nju veže — isto za

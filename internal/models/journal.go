@@ -443,6 +443,33 @@ func (s JournalSheet) IsConfirmed() bool {
 	return s.ContractorConfirmedAt != nil && s.SupervisorConfirmedAt != nil
 }
 
+// PotvrdenoAt vraća vrijeme kad je list potvrđen s obje strane (kasniju
+// potvrdu izvođača i nadzora), ili nil dok list nije potvrđen.
+func (s JournalSheet) PotvrdenoAt() *time.Time {
+	if !s.IsConfirmed() {
+		return nil
+	}
+	if s.SupervisorConfirmedAt.After(*s.ContractorConfirmedAt) {
+		return s.SupervisorConfirmedAt
+	}
+	return s.ContractorConfirmedAt
+}
+
+// PromjenaStanjaNaloga vraća kratak natpis s vremenom zadnje izmjene naloga
+// poslije potvrde lista, ili prazno kad list nije potvrđen ili nalog nije
+// mijenjan poslije potvrde. Natpis ne kaže da je promijenjeno baš stanje:
+// isto vrijeme pomiče i odgovor davatelja na nalog.
+func (s JournalSheet) PromjenaStanjaNaloga(e JournalEntry) string {
+	if !e.IsTask() || e.Voided {
+		return ""
+	}
+	potvrda := s.PotvrdenoAt()
+	if potvrda == nil || !e.UpdatedAt.After(*potvrda) || !e.UpdatedAt.After(e.CreatedAt) {
+		return ""
+	}
+	return "zadnja izmjena naloga " + e.UpdatedAt.In(Zagreb).Format("2. 1. 2006. 15:04")
+}
+
 // Count je jedna stavka strukture osoblja ili strojeva
 type Count struct {
 	Name string

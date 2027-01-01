@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
 
 	"gocop/internal/ledger"
 )
@@ -130,25 +132,42 @@ func (s *Service) brisanjeUBazi(ctx context.Context, tx *sql.Tx, b *Brisanje, ko
 // zapisKnjige je jedan zapis u knjizi: entitet i oznaka
 type zapisKnjige struct{ entitet, id string }
 
-// tudjiSpomeniciVlastitih su zapisi koji imaju vlastitu verziju, a zadnja im
-// je verzija tuđi spomenik u kanalu: drugi čvor obrisao je ono što je
-// nastalo ovdje. Zadnja se traži samo među verzijama koje bi razmjena danas
-// primila (ledger.OznakeGranice): verzija s oznakom krivog oblika ili iz
-// budućnosti, primljena prije te provjere, ne broji se, pa se iza nje i ne
-// upisuje vlastiti spomenik. Brisanje je tada odnese kao i ostale tuđe.
-const tudjiSpomeniciVlastitih = `SELECT z.entity, z.entity_id, z.payload, z.version_id FROM record_versions z
+// tudjiSpomeniciVlastitih su tuđi spomenici u kanalu koji brišu živu
+// vlastitu verziju koju još ne pokriva vlastiti spomenik — i kad je nakon
+// tuđeg brisanja pod istom oznakom napisana novija verzija. Uz svaki se
+// čita prva valjana verzija iza njega, ako postoji, da vlastiti spomenik
+// stane strogo između njih (ArchiveIzmedu) i nikad ne prestigne noviju
+// verziju. U obzir idu samo verzije unutar ledger.OznakeGranice: neispravne
+// ili buduće verzije primljene prije te provjere brisanje odnese bez
+// spomenika.
+const tudjiSpomeniciVlastitih = `SELECT z.entity, z.entity_id, z.payload, z.version_id,
+	COALESCE((SELECT MIN(n.version_id) FROM record_versions n
+	          WHERE n.entity = z.entity AND n.entity_id = z.entity_id
+	            AND n.version_id > z.version_id
+	            AND n.version_id GLOB @oblik AND n.version_id <= @najvisa), '')
+	FROM record_versions z
 	WHERE z.channel = @kanal AND z.archived = 1 AND z.node_id <> @cvor
-	  AND z.version_id = (SELECT MAX(m.version_id) FROM record_versions m WHERE m.entity = z.entity AND m.entity_id = z.entity_id
-	                      AND m.version_id GLOB @oblik AND m.version_id <= @najvisa)
-	  AND EXISTS (SELECT 1 FROM record_versions o WHERE o.entity = z.entity AND o.entity_id = z.entity_id AND +o.node_id = @cvor)`
+	  AND z.version_id GLOB @oblik AND z.version_id <= @najvisa
+	  AND EXISTS (SELECT 1 FROM record_versions o
+	              WHERE o.entity = z.entity AND o.entity_id = z.entity_id
+	                AND +o.node_id = @cvor AND o.archived = 0 AND o.version_id < z.version_id
+	                AND NOT EXISTS (SELECT 1 FROM record_versions s
+	                                WHERE s.entity = z.entity AND s.entity_id = z.entity_id
+	                                  AND +s.node_id = @cvor AND s.archived = 1
+	                                  AND s.version_id > o.version_id AND s.version_id < z.version_id))
+	  AND NOT EXISTS (SELECT 1 FROM record_versions s
+	                  WHERE s.entity = z.entity AND s.entity_id = z.entity_id
+	                    AND +s.node_id = @cvor AND s.archived = 1
+	                    AND s.version_id > z.version_id AND s.payload = z.payload)
+	ORDER BY z.entity, z.entity_id, z.version_id`
 
-// vlastitoUKnjizi priprema knjigu za brisanje tuđih verzija kanala. Zapis
-// nastao ovdje koji je drugi čvor obrisao dobiva vlastiti spomenik u istom
-// kanalu, s istim sadržajem: tako ostaje obrisan i kad tuđi spomenik ode, a
-// najveća vlastita verzija kanala ostaje u knjizi. Spomenik stoji u poretku
-// odmah iza tuđeg (ArchiveNakon): s današnjim vremenom bio bi noviji od
-// onoga što je drugi čvor poslije napisao pod istom oznakom, pa bi ga
-// razmjenom obrisao i tamo.
+// vlastitoUKnjizi priprema knjigu za brisanje tuđih verzija kanala. Svaki
+// tuđi spomenik koji je obrisao živu vlastitu verziju dobiva vlastiti
+// spomenik u istom kanalu, s istim sadržajem: tako obrisani nacrt ili
+// bilješka ostaju obrisani i kad tuđi spomenik ode, a najveća vlastita
+// verzija kanala ostaje u knjizi. Spomenik stoji u poretku odmah iza tuđeg
+// i strogo ispred eventualne novije verzije (ArchiveIzmedu): ne može
+// obrisati ono što je poslije nastalo ovdje ni na drugom računalu.
 //
 // Uz obrisi=false spomenici se samo prebroje i vraćaju kao neupisani, jer
 // ih pregled broji među verzijama koje ostaju. Uz obrisi=true upišu se, pa
@@ -157,12 +176,12 @@ const tudjiSpomeniciVlastitih = `SELECT z.entity, z.entity_id, z.payload, z.vers
 func (s *Service) vlastitoUKnjizi(ctx context.Context, tx *sql.Tx, kanal string, obrisi bool) (neupisanih int, obnova []zapisKnjige, err error) {
 	args := []any{sql.Named("kanal", kanal), sql.Named("cvor", s.rec.Cvor())}
 	oblik, najvisa := ledger.OznakeGranice(ledger.Sada())
-	spomenici, err := citajZapise(ctx, tx, tudjiSpomeniciVlastitih, append(args, sql.Named("oblik", oblik), sql.Named("najvisa", najvisa)), true)
+	spomenici, err := s.spomeniciZaCuvanje(ctx, tx, kanal, oblik, najvisa)
 	if err != nil || !obrisi {
 		return len(spomenici), nil, err
 	}
 	for _, z := range spomenici {
-		if _, err := s.rec.ArchiveNakon(ctx, tx, kanal, z.entitet, z.id, json.RawMessage(z.sadrzaj), z.verzija); err != nil {
+		if _, err := s.rec.ArchiveIzmedu(ctx, tx, kanal, z.entitet, z.id, json.RawMessage(z.sadrzaj), z.verzija, z.sljedeca); err != nil {
 			return 0, nil, err
 		}
 	}
@@ -173,14 +192,178 @@ func (s *Service) vlastitoUKnjizi(ctx context.Context, tx *sql.Tx, kanal string,
 	return 0, obnova, err
 }
 
-// zapisSadrzajem je zapis knjige s pročitanim sadržajem i oznakom verzije
-type zapisSadrzajem struct {
-	zapisKnjige
-	sadrzaj, verzija string
+// spomeniciZaCuvanje skuplja tuđe spomenike u kanalu koje brisanje mora
+// ponoviti vlastitim spomenicima: spomenike nad vlastitim verzijama i
+// spomenike obrisanih roditelja uz živa vlastita djeca (VezeRoditelja).
+func (s *Service) spomeniciZaCuvanje(ctx context.Context, tx *sql.Tx, kanal, oblik, najvisa string) ([]zapisSadrzajem, error) {
+	args := []any{
+		sql.Named("kanal", kanal), sql.Named("cvor", s.rec.Cvor()),
+		sql.Named("oblik", oblik), sql.Named("najvisa", najvisa),
+	}
+	spomenici, err := citajZapise(ctx, tx, tudjiSpomeniciVlastitih, args, true)
+	if err != nil {
+		return nil, err
+	}
+	roditelji, err := s.tudjiSpomeniciRoditelja(ctx, tx, kanal, oblik, najvisa, spomenici)
+	if err != nil {
+		return nil, err
+	}
+	return append(spomenici, roditelji...), nil
 }
 
-// citajZapise pročita zapise upita; sSadrzajem kaže da upit vraća i sadržaj
-// i oznaku verzije
+// tudjiSpomeniciRoditelja nalazi tuđe spomenike obrisanih roditelja u kanalu
+// kojima na ovom računalu pripada živo vlastito dijete iz VezeRoditelja.
+func (s *Service) tudjiSpomeniciRoditelja(ctx context.Context, tx *sql.Tx, kanal, oblik, najvisa string, vec []zapisSadrzajem) ([]zapisSadrzajem, error) {
+	veze := s.prijavaBrisanja().VezeRoditelja
+	if len(veze) == 0 {
+		return nil, nil
+	}
+	kandidati, err := s.roditeljiVlastiteDjece(ctx, tx, kanal, oblik, najvisa, veze)
+	if err != nil || len(kandidati) == 0 {
+		return nil, err
+	}
+	imaVec := skupZapisa(vec)
+	var out []zapisSadrzajem
+	for _, r := range kandidati {
+		if imaVec[r] {
+			continue
+		}
+		z, ok, err := s.tudjiSpomenikRoditelja(ctx, tx, kanal, oblik, najvisa, r)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, z)
+		}
+	}
+	return out, nil
+}
+
+// skupZapisa slaže skup već izabranih zapisa knjige da se isti roditelj ne
+// obradi dvaput.
+func skupZapisa(vec []zapisSadrzajem) map[zapisKnjige]bool {
+	out := make(map[zapisKnjige]bool, len(vec))
+	for _, z := range vec {
+		out[z.zapisKnjige] = true
+	}
+	return out
+}
+
+// roditeljiVlastiteDjece vraća jedinstvene roditelje živih vlastitih zapisa
+// djece u kanalu prema zadanim vezama, poredane po entitetu i oznaci.
+func (s *Service) roditeljiVlastiteDjece(ctx context.Context, tx *sql.Tx, kanal, oblik, najvisa string, veze []VezaRoditelja) ([]zapisKnjige, error) {
+	poDjetetu := map[string][]VezaRoditelja{}
+	var entiteti []string
+	for _, v := range veze {
+		if len(poDjetetu[v.Dijete]) == 0 {
+			entiteti = append(entiteti, "'"+strings.ReplaceAll(v.Dijete, "'", "''")+"'")
+		}
+		poDjetetu[v.Dijete] = append(poDjetetu[v.Dijete], v)
+	}
+	upit := `SELECT r.entity, r.payload FROM record_versions r
+		WHERE r.node_id = @cvor AND r.channel = @kanal AND r.archived = 0
+		  AND r.entity IN (` + strings.Join(entiteti, ", ") + `)
+		  AND NOT EXISTS (SELECT 1 FROM record_versions a
+		                  WHERE a.entity = r.entity AND a.entity_id = r.entity_id
+		                    AND a.archived = 1 AND a.version_id > r.version_id
+		                    AND a.version_id GLOB @oblik AND a.version_id <= @najvisa)`
+	rows, err := tx.QueryContext(ctx, upit,
+		sql.Named("cvor", s.rec.Cvor()), sql.Named("kanal", kanal),
+		sql.Named("oblik", oblik), sql.Named("najvisa", najvisa))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return procitajRoditeljeDjece(rows, poDjetetu)
+}
+
+// procitajRoditeljeDjece iz redaka živih vlastitih verzija djece izdvaja
+// jedinstvene roditelje (entitet i oznaku), poredane radi stalnog redoslijeda.
+func procitajRoditeljeDjece(rows *sql.Rows, poDjetetu map[string][]VezaRoditelja) ([]zapisKnjige, error) {
+	vidjeni := map[zapisKnjige]bool{}
+	var out []zapisKnjige
+	for rows.Next() {
+		var entitet, sadrzaj string
+		if err := rows.Scan(&entitet, &sadrzaj); err != nil {
+			return nil, err
+		}
+		for _, r := range roditeljiIzSadrzaja(sadrzaj, poDjetetu[entitet]) {
+			if !vidjeni[r] {
+				vidjeni[r] = true
+				out = append(out, r)
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].entitet != out[j].entitet {
+			return out[i].entitet < out[j].entitet
+		}
+		return out[i].id < out[j].id
+	})
+	return out, rows.Err()
+}
+
+// roditeljiIzSadrzaja čita oznake roditelja iz JSON sadržaja verzije djeteta.
+func roditeljiIzSadrzaja(sadrzaj string, veze []VezaRoditelja) []zapisKnjige {
+	var polja map[string]json.RawMessage
+	if json.Unmarshal([]byte(sadrzaj), &polja) != nil {
+		return nil
+	}
+	var out []zapisKnjige
+	for _, v := range veze {
+		var id string
+		if json.Unmarshal(polja[v.Stupac], &id) == nil && id != "" {
+			out = append(out, zapisKnjige{entitet: v.Roditelj, id: id})
+		}
+	}
+	return out
+}
+
+// roditeljNaPovrsini javlja postoji li roditelj r još uvijek na površini.
+func roditeljNaPovrsini(ctx context.Context, tx *sql.Tx, r zapisKnjige) (bool, error) {
+	var ziv bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM `+r.entitet+` WHERE id = ?)`, r.id).Scan(&ziv)
+	return ziv, err
+}
+
+// tudjiSpomenikRoditelja vraća najnoviji valjani tuđi spomenik roditelja u
+// kanalu kad roditelja više nema na površini; inače false.
+func (s *Service) tudjiSpomenikRoditelja(ctx context.Context, tx *sql.Tx, kanal, oblik, najvisa string, r zapisKnjige) (zapisSadrzajem, bool, error) {
+	if ziv, err := roditeljNaPovrsini(ctx, tx, r); err != nil || ziv {
+		return zapisSadrzajem{}, false, err
+	}
+	var ch, nodeID string
+	var arhiviran bool
+	z := zapisSadrzajem{zapisKnjige: r}
+	err := tx.QueryRowContext(ctx, `SELECT z.channel, z.node_id, z.archived, z.payload, z.version_id,
+		COALESCE((SELECT MIN(n.version_id) FROM record_versions n
+		          WHERE n.entity = z.entity AND n.entity_id = z.entity_id
+		            AND n.version_id > z.version_id
+		            AND n.version_id GLOB @oblik AND n.version_id <= @najvisa), '')
+		FROM record_versions z
+		WHERE z.entity = @entitet AND z.entity_id = @id
+		  AND z.version_id GLOB @oblik AND z.version_id <= @najvisa
+		ORDER BY z.version_id DESC LIMIT 1`,
+		sql.Named("entitet", r.entitet), sql.Named("id", r.id),
+		sql.Named("oblik", oblik), sql.Named("najvisa", najvisa)).Scan(&ch, &nodeID, &arhiviran, &z.sadrzaj, &z.verzija, &z.sljedeca)
+	if errors.Is(err, sql.ErrNoRows) {
+		return zapisSadrzajem{}, false, nil
+	}
+	if err != nil {
+		return zapisSadrzajem{}, false, err
+	}
+	return z, arhiviran && ch == kanal && nodeID != s.rec.Cvor(), nil
+}
+
+// zapisSadrzajem je zapis knjige s pročitanim sadržajem, oznakom verzije i
+// eventualnom prvom valjanom verzijom iza nje
+type zapisSadrzajem struct {
+	zapisKnjige
+	sadrzaj, verzija, sljedeca string
+}
+
+// citajZapise pročita zapise upita; sSadrzajem kaže da upit vraća i sadržaj,
+// oznaku verzije i prvu verziju iza nje
 func citajZapise(ctx context.Context, tx *sql.Tx, upit string, args []any, sSadrzajem bool) ([]zapisSadrzajem, error) {
 	rows, err := tx.QueryContext(ctx, upit, args...)
 	if err != nil {
@@ -192,7 +375,7 @@ func citajZapise(ctx context.Context, tx *sql.Tx, upit string, args []any, sSadr
 		var z zapisSadrzajem
 		polja := []any{&z.entitet, &z.id}
 		if sSadrzajem {
-			polja = append(polja, &z.sadrzaj, &z.verzija)
+			polja = append(polja, &z.sadrzaj, &z.verzija, &z.sljedeca)
 		}
 		if err := rows.Scan(polja...); err != nil {
 			return nil, err
@@ -251,28 +434,27 @@ func (s *Service) brisanjeSadrzaja(ctx context.Context, b *Brisanje, obrisi bool
 
 // trebaZapisuKojiOstaje javlja treba li dokument zapisu koji nakon
 // brisanja kanala ostaje na ovom računalu. Nakon brisanja zapis stoji po
-// vlastitim verzijama, pa dokument treba ako ga spominje neka vlastita
-// verzija: npr. fotografiju s ureda na listu koji je ovdje parafiran, a ne
-// PDF ovjere iz ureda kad je ovdje napisan drugi izvornik. Zapis ostaje
-// kad mu je zadnja vlastita verzija živa, osim kad mu je zadnja verzija
-// tuđe brisanje, koje brisanje kanala ponovi vlastitim spomenikom
-// (vlastitoUKnjizi). Odgovor je isti prije i poslije brisanja, pa pregled i
-// brisanje broje iste dokumente.
+// vlastitim verzijama (i vlastitim spomenicima koji ponavljaju tuđe
+// brisanje), pa dokument treba ako ga spominje neka vlastita verzija, a
+// najnovija među vlastitim verzijama i valjanim tuđim spomenicima je živa.
+// Odgovor je isti prije i poslije brisanja, pa pregled i brisanje broje
+// iste dokumente.
 func (s *Service) trebaZapisuKojiOstaje(ctx context.Context, otisak, entitet, id string) (bool, error) {
 	var treba bool
+	oblik, najvisa := ledger.OznakeGranice(ledger.Sada())
 	err := s.db.QueryRowContext(ctx, dokumentZapisaKojiOstaje, sql.Named("otisak", otisak), sql.Named("entitet", entitet),
-		sql.Named("id", id), sql.Named("cvor", s.rec.Cvor())).Scan(&treba)
+		sql.Named("id", id), sql.Named("cvor", s.rec.Cvor()), sql.Named("oblik", oblik), sql.Named("najvisa", najvisa)).Scan(&treba)
 	return treba, err
 }
 
-// dokumentZapisaKojiOstaje: vlastita verzija spominje otisak, zadnja
-// vlastita verzija je živa, a zadnja verzija nije tuđe brisanje
+// dokumentZapisaKojiOstaje: vlastita verzija spominje otisak, a najnovija
+// verzija među vlastitim verzijama i valjanim tuđim spomenicima je živa
 const dokumentZapisaKojiOstaje = `SELECT EXISTS (SELECT 1 FROM record_versions
 	    WHERE entity = @entitet AND entity_id = @id AND +node_id = @cvor AND instr(payload, @otisak) > 0)
 	AND COALESCE((SELECT archived = 0 FROM record_versions
-	    WHERE entity = @entitet AND entity_id = @id AND +node_id = @cvor ORDER BY version_id DESC LIMIT 1), 0)
-	AND NOT COALESCE((SELECT archived = 1 AND node_id <> @cvor FROM record_versions
-	    WHERE entity = @entitet AND entity_id = @id ORDER BY version_id DESC LIMIT 1), 0)`
+	    WHERE entity = @entitet AND entity_id = @id
+	      AND (+node_id = @cvor OR (archived = 1 AND version_id GLOB @oblik AND version_id <= @najvisa))
+	    ORDER BY version_id DESC LIMIT 1), 0)`
 
 // izvedi prebroji ili obriše tuđe retke kanala i prebroji vlastite. Brisanje
 // i brojanje dijele isti uvjet.

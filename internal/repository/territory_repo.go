@@ -2,8 +2,12 @@ package repository
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/binary"
+	"encoding/json"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -302,6 +306,117 @@ func (r *TerritoryRepository) GetTerritoryCounts(ctx context.Context) (int, int,
 	return counties, munis, settlements, nil
 }
 
+const (
+	// Raspon izvedenih brojeva novih županija, općina i naselja: odvojen od
+	// postojećih malih brojeva i stane u 32-bitni predznačeni cijeli broj.
+	minBrojTeritorija     = 100_000_000
+	rasponBrojaTeritorija = uint64(math.MaxInt32 - minBrojTeritorija + 1)
+)
+
+var provjeraPovrsineTeritorija = map[string]string{
+	EntityCounties:       `SELECT EXISTS (SELECT 1 FROM counties WHERE id = ?)`,
+	EntityMunicipalities: `SELECT EXISTS (SELECT 1 FROM municipalities WHERE id = ?)`,
+	EntitySettlements:    `SELECT EXISTS (SELECT 1 FROM settlements WHERE id = ?)`,
+}
+
+type zapisTeritorija struct {
+	Name           string `json:"name"`
+	CountyID       int    `json:"county_id"`
+	MunicipalityID int    `json:"municipality_id"`
+}
+
+// brojTeritorija računa deterministički broj nove teritorijalne jedinice iz
+// vrste, broja roditelja, normaliziranog naziva i rednog pokušaja.
+func brojTeritorija(entitet string, roditelj int, naziv string, pokusaj int) int {
+	kljuc := entitet + "\x00" + strconv.Itoa(roditelj) + "\x00" + normalizirajIme(naziv)
+	if pokusaj > 0 {
+		kljuc += "\x00" + strconv.Itoa(pokusaj)
+	}
+	h := sha256.Sum256([]byte(kljuc))
+	return minBrojTeritorija + int(binary.BigEndian.Uint64(h[:8])%rasponBrojaTeritorija)
+}
+
+// odaberiBrojTeritorija u tekućoj transakciji bira prvi slobodan izvedeni
+// broj za novu županiju, općinu ili naselje.
+func odaberiBrojTeritorija(ctx context.Context, tx *sql.Tx, entitet string, roditelj int, naziv string) (int, error) {
+	cilj := normalizirajIme(naziv)
+	for pokusaj := 0; ; pokusaj++ {
+		id := brojTeritorija(entitet, roditelj, naziv, pokusaj)
+		zauzet, err := brojTeritorijaZauzet(ctx, tx, entitet, id, roditelj, cilj)
+		if err != nil {
+			return 0, err
+		}
+		if !zauzet {
+			return id, nil
+		}
+	}
+}
+
+// brojTeritorijaZauzet javlja je li broj id već upisan na površini ili ga u
+// povijesti izmjena drži druga teritorijalna jedinica.
+func brojTeritorijaZauzet(ctx context.Context, tx *sql.Tx, entitet string, id, roditelj int, cilj string) (bool, error) {
+	var ima bool
+	if err := tx.QueryRowContext(ctx, provjeraPovrsineTeritorija[entitet], id).Scan(&ima); err != nil || ima {
+		return ima, err
+	}
+	return brojZauzetUPovijesti(ctx, tx, entitet, id, roditelj, cilj)
+}
+
+// brojZauzetUPovijesti provjerava pripada li broj id u knjizi verzija
+// drugoj jedinici (uključujući obrisane); prazan ili nečitljiv zapis bez
+// starijeg naziva smatra zauzetim.
+func brojZauzetUPovijesti(ctx context.Context, tx *sql.Tx, entitet string, id, roditelj int, cilj string) (bool, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT payload FROM record_versions
+		WHERE entity = ? AND entity_id = ? ORDER BY version_id DESC`, entitet, strconv.Itoa(id))
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	imaRedak := false
+	for rows.Next() {
+		imaRedak = true
+		var sadrzaj string
+		if err := rows.Scan(&sadrzaj); err != nil {
+			return false, err
+		}
+		z, ok := citajZapisTeritorija(sadrzaj)
+		if !ok {
+			continue
+		}
+		return !istiIdentitetTeritorija(entitet, z, roditelj, cilj), nil
+	}
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	return imaRedak, nil
+}
+
+// citajZapisTeritorija čita naziv i roditelja teritorijalne jedinice iz
+// sadržaja verzije u knjizi; vraća false kad sadržaj nema naziv.
+func citajZapisTeritorija(sadrzaj string) (zapisTeritorija, bool) {
+	var z zapisTeritorija
+	if json.Unmarshal([]byte(sadrzaj), &z) != nil || normalizirajIme(z.Name) == "" {
+		return zapisTeritorija{}, false
+	}
+	return z, true
+}
+
+// istiIdentitetTeritorija javlja opisuje li zapis iz povijesti istu
+// teritorijalnu jedinicu po normaliziranom nazivu i broju roditelja.
+func istiIdentitetTeritorija(entitet string, z zapisTeritorija, roditelj int, cilj string) bool {
+	if normalizirajIme(z.Name) != cilj {
+		return false
+	}
+	switch entitet {
+	case EntityMunicipalities:
+		return z.CountyID == roditelj
+	case EntitySettlements:
+		return z.MunicipalityID == roditelj
+	default:
+		return true
+	}
+}
+
 // CreateCounty dodaje novu županiju
 func (r *TerritoryRepository) CreateCounty(ctx context.Context, c *models.County) error {
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -310,16 +425,18 @@ func (r *TerritoryRepository) CreateCounty(ctx context.Context, c *models.County
 	}
 	defer tx.Rollback()
 
-	res, err := tx.ExecContext(ctx, `
-		INSERT INTO counties (code, name, seat, prefect, area_sqkm, population, email, phone, website)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, c.Code, c.Name, c.Seat, c.Prefect, c.AreaSqKm, c.Population, c.Email, c.Phone, c.Website)
+	id, err := odaberiBrojTeritorija(ctx, tx, EntityCounties, 0, c.Name)
 	if err != nil {
 		return fmt.Errorf("greška pri dodavanju županije: %w", err)
 	}
-	if id, err := res.LastInsertId(); err == nil {
-		c.ID = int(id)
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO counties (id, code, name, seat, prefect, area_sqkm, population, email, phone, website)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, id, c.Code, c.Name, c.Seat, c.Prefect, c.AreaSqKm, c.Population, c.Email, c.Phone, c.Website)
+	if err != nil {
+		return fmt.Errorf("greška pri dodavanju županije: %w", err)
 	}
+	c.ID = id
 	if err := zabiljeziSDjecom(ctx, tx, r.rec, EntityCounties, strconv.Itoa(c.ID), c); err != nil {
 		return err
 	}
@@ -376,16 +493,18 @@ func (r *TerritoryRepository) CreateMunicipality(ctx context.Context, m *models.
 	}
 	defer tx.Rollback()
 
-	res, err := tx.ExecContext(ctx, `
-		INSERT INTO municipalities (county_id, name, type, head_title, head_name, postal_code, area_sqkm, population, email, phone, website)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, m.CountyID, m.Name, m.Type, m.HeadTitle, m.HeadName, m.PostalCode, m.AreaSqKm, m.Population, m.Email, m.Phone, m.Website)
+	id, err := odaberiBrojTeritorija(ctx, tx, EntityMunicipalities, m.CountyID, m.Name)
 	if err != nil {
 		return fmt.Errorf("greška pri dodavanju grada/općine: %w", err)
 	}
-	if id, err := res.LastInsertId(); err == nil {
-		m.ID = int(id)
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO municipalities (id, county_id, name, type, head_title, head_name, postal_code, area_sqkm, population, email, phone, website)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, id, m.CountyID, m.Name, m.Type, m.HeadTitle, m.HeadName, m.PostalCode, m.AreaSqKm, m.Population, m.Email, m.Phone, m.Website)
+	if err != nil {
+		return fmt.Errorf("greška pri dodavanju grada/općine: %w", err)
 	}
+	m.ID = id
 	if err := zabiljeziSDjecom(ctx, tx, r.rec, EntityMunicipalities, strconv.Itoa(m.ID), m); err != nil {
 		return err
 	}
@@ -577,16 +696,18 @@ func (r *TerritoryRepository) CreateSettlement(ctx context.Context, s *models.Se
 	}
 	defer tx.Rollback()
 
-	res, err := tx.ExecContext(ctx, `
-		INSERT INTO settlements (municipality_id, county_id, name, postal_code, population)
-		VALUES (?, ?, ?, ?, ?)
-	`, s.MunicipalityID, s.CountyID, s.Name, s.PostalCode, s.Population)
+	id, err := odaberiBrojTeritorija(ctx, tx, EntitySettlements, s.MunicipalityID, s.Name)
 	if err != nil {
 		return fmt.Errorf("greška pri dodavanju naselja: %w", err)
 	}
-	if id, err := res.LastInsertId(); err == nil {
-		s.ID = int(id)
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO settlements (id, municipality_id, county_id, name, postal_code, population)
+		VALUES (?, ?, ?, ?, ?, ?)
+	`, id, s.MunicipalityID, s.CountyID, s.Name, s.PostalCode, s.Population)
+	if err != nil {
+		return fmt.Errorf("greška pri dodavanju naselja: %w", err)
 	}
+	s.ID = id
 	if _, err := r.rec.Record(ctx, tx, EntitySettlements, strconv.Itoa(s.ID), s); err != nil {
 		return err
 	}

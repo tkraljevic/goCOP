@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Sector je ustrojstvena jedinica sa svojim centrom obrane. Razina 1 je
@@ -110,6 +111,31 @@ type Section struct {
 	AreaName        string           `json:"area_name,omitempty"`
 	SectorName      string           `json:"sector_name,omitempty"`
 	Personnel       []SectionOfficer `json:"personnel,omitempty"`
+}
+
+// PrviUpisDionice je jedan od nezavisnih prvih upisa ili prvih izmjena iste
+// šifre dionice s različitih računala prije razmjene.
+type PrviUpisDionice struct {
+	NodeID      string
+	Description string
+	CreatedAt   time.Time
+}
+
+// SukobNoveDionice opisuje dionicu čija je prva verzija u knjizi nastala
+// nezavisno na dva ili više računala prije razmjene (nov upis ili prva
+// izmjena dionice iz početnih podataka).
+type SukobNoveDionice struct {
+	Code      string
+	PrviUpisi []PrviUpisDionice
+}
+
+// RanijiUpisi vraća ranije nezavisne upise iste šifre preko kojih je ostao
+// noviji upis.
+func (s SukobNoveDionice) RanijiUpisi() []PrviUpisDionice {
+	if len(s.PrviUpisi) <= 1 {
+		return nil
+	}
+	return s.PrviUpisi[:len(s.PrviUpisi)-1]
 }
 
 // SectionPart je poddionica: jedna voda s jednim obuhvatom, i sve što se na

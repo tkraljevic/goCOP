@@ -34,6 +34,18 @@ func (s *SectionService) ListSections(sectorID string, areaID int, search string
 	return s.sectionRepo.ListSections(sectorID, areaID, search)
 }
 
+// SukobiNovihDionica vraća aktivne sukobe dionica koje je prije razmjene
+// nezavisno upisalo ili mijenjalo više računala.
+func (s *SectionService) SukobiNovihDionica(ctx context.Context) ([]models.SukobNoveDionice, error) {
+	return s.sectionRepo.SukobiNovihDionica(ctx)
+}
+
+// SukobNoveDionice vraća podatke o nezavisnim prvim upisima dionice zadane
+// šifre s više računala, ili nil kad sukoba nema.
+func (s *SectionService) SukobNoveDionice(ctx context.Context, code string) (*models.SukobNoveDionice, error) {
+	return s.sectionRepo.SukobNoveDionice(ctx, code)
+}
+
 // GetSectionWithDetails dohvaća dionicu i sve pripadajuće djelatnike na dionici i branjenom području
 func (s *SectionService) GetSectionWithDetails(code string) (*models.Section, error) {
 	sec, err := s.sectionRepo.GetSectionByCode(code)

@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
@@ -545,4 +546,124 @@ func spojiDuznosti(officers []models.SectionOfficer) []models.SectionOfficer {
 		out = append(out, o)
 	}
 	return out
+}
+
+// uvjetPrvogUpisaDionice prepoznaje živu prvu verziju dionice bez prethodnice
+// s poznatim računalom; koristi se na jednom mjestu za oba upita sukoba.
+const uvjetPrvogUpisaDionice = `archived = 0 AND supersedes = '' AND node_id <> ''`
+
+// upitAktivnogSukobaDionica vraća SQL upit za šifre dionica koje imaju
+// nezavisne prve upise s najmanje dva računala, a nakon zadnjeg takvog upisa
+// nema nijedne novije verzije te dionice (ni izmjene ni brisanja).
+func upitAktivnogSukobaDionica(jednaDionica bool) string {
+	where := `WHERE entity = ?`
+	order := ` ORDER BY entity_id`
+	if jednaDionica {
+		where = `WHERE entity = ? AND entity_id = ?`
+		order = ``
+	}
+	return `
+		SELECT entity_id
+		FROM record_versions
+		` + where + `
+		GROUP BY entity_id
+		HAVING MIN(CASE WHEN ` + uvjetPrvogUpisaDionice + ` THEN node_id END)
+			<> MAX(CASE WHEN ` + uvjetPrvogUpisaDionice + ` THEN node_id END)
+		   AND MAX(version_id) = MAX(CASE WHEN ` + uvjetPrvogUpisaDionice + ` THEN version_id END)` + order
+}
+
+// SukobiNovihDionica vraća aktivne sukobe dionica čija je prva verzija nastala
+// nezavisno na dva ili više računala, bez novije verzije poslije zadnjeg prvog upisa.
+func (r *SectionRepository) SukobiNovihDionica(ctx context.Context) ([]models.SukobNoveDionice, error) {
+	rows, err := r.db.QueryContext(ctx, upitAktivnogSukobaDionica(false), EntitySections)
+	if err != nil {
+		return nil, err
+	}
+	kandidati, err := kandidatiSukobaDionica(rows)
+	if err != nil {
+		return nil, err
+	}
+	var out []models.SukobNoveDionice
+	for _, code := range kandidati {
+		s, err := r.SukobNoveDionice(ctx, code)
+		if err != nil {
+			return nil, err
+		}
+		if s != nil {
+			out = append(out, *s)
+		}
+	}
+	return out, nil
+}
+
+// kandidatiSukobaDionica čita šifre kandidata iz rezultata grupiranog upita.
+func kandidatiSukobaDionica(rows *sql.Rows) ([]string, error) {
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		out = append(out, code)
+	}
+	return out, rows.Err()
+}
+
+// SukobNoveDionice vraća nezavisne prve upise dionice zadane šifre kad
+// postoje s dva ili više različitih računala i poslije zadnjeg nema novije
+// verzije, ili nil kad takvog sukoba nema.
+func (r *SectionRepository) SukobNoveDionice(ctx context.Context, code string) (*models.SukobNoveDionice, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT node_id, payload, created_at
+		FROM record_versions
+		WHERE entity = ? AND entity_id = ? AND `+uvjetPrvogUpisaDionice+`
+		  AND entity_id IN (`+upitAktivnogSukobaDionica(true)+`)
+		ORDER BY version_id ASC
+	`, EntitySections, code, EntitySections, code)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	upisi, err := procitajPrveUpiseDionice(rows, code)
+	if err != nil || len(upisi) < 2 {
+		return nil, err
+	}
+	return &models.SukobNoveDionice{Code: code, PrviUpisi: upisi}, nil
+}
+
+// procitajPrveUpiseDionice skuplja po jedan valjani prvi upis dionice za
+// svako računalo, redom nastanka.
+func procitajPrveUpiseDionice(rows *sql.Rows, code string) ([]models.PrviUpisDionice, error) {
+	vidjeni := map[string]bool{}
+	var out []models.PrviUpisDionice
+	for rows.Next() {
+		var nodeID, payload string
+		var kad time.Time
+		if err := rows.Scan(&nodeID, &payload, &kad); err != nil {
+			return nil, err
+		}
+		if vidjeni[nodeID] {
+			continue
+		}
+		if u, ok := prviUpisIzSadrzaja(code, nodeID, payload, kad); ok {
+			vidjeni[nodeID] = true
+			out = append(out, u)
+		}
+	}
+	return out, rows.Err()
+}
+
+// prviUpisIzSadrzaja čita dionicu iz JSON-a prve verzije i odbacuje verziju
+// čiji sadržaj ne nosi istu šifru.
+func prviUpisIzSadrzaja(code, nodeID, payload string, kad time.Time) (models.PrviUpisDionice, bool) {
+	var sec models.Section
+	if json.Unmarshal([]byte(payload), &sec) != nil || sec.Code != code {
+		return models.PrviUpisDionice{}, false
+	}
+	return models.PrviUpisDionice{
+		NodeID:      nodeID,
+		Description: sec.EffectiveDescription(),
+		CreatedAt:   kad,
+	}, true
 }

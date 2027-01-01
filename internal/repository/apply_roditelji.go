@@ -72,15 +72,23 @@ var vezeNaRoditelje = []vezaNaRoditelja{
 	vezaPotvrdeIzmjene,
 }
 
+// vezeBezStranogKljuca su veze na roditelja bez stranog ključa u tablici
+// baze: dijete svejedno pripada roditelju i odlazi s njegovim brisanjem.
+var vezeBezStranogKljuca = []vezaNaRoditelja{
+	{EntityDezurstva, "journal_id", EntityJournals},
+}
+
 // vezeDjeteta i vezeRoditelja su iste veze, po entitetu djeteta i po
 // entitetu roditelja
-var vezeDjeteta, vezeRoditelja = slozVeze(vezeNaRoditelje)
+var vezeDjeteta, vezeRoditelja = slozVeze(vezeNaRoditelje, vezeBezStranogKljuca)
 
-func slozVeze(veze []vezaNaRoditelja) (poDjetetu, poRoditelju map[string][]vezaNaRoditelja) {
+func slozVeze(skupine ...[]vezaNaRoditelja) (poDjetetu, poRoditelju map[string][]vezaNaRoditelja) {
 	poDjetetu, poRoditelju = map[string][]vezaNaRoditelja{}, map[string][]vezaNaRoditelja{}
-	for _, r := range veze {
-		poDjetetu[r.dijete] = append(poDjetetu[r.dijete], r)
-		poRoditelju[r.roditelj] = append(poRoditelju[r.roditelj], r)
+	for _, veze := range skupine {
+		for _, r := range veze {
+			poDjetetu[r.dijete] = append(poDjetetu[r.dijete], r)
+			poRoditelju[r.roditelj] = append(poRoditelju[r.roditelj], r)
+		}
 	}
 	return poDjetetu, poRoditelju
 }
