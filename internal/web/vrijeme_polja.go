@@ -22,7 +22,21 @@ func minutaPolja(s string) string {
 	return s
 }
 
-// vrijemeIzPolja čita polje datuma i vremena po zagrebačkom vremenu
+// vrijemeIzPolja čita polje datuma i vremena po zagrebačkom vremenu.
 func vrijemeIzPolja(s string) (time.Time, error) {
-	return time.ParseInLocation(oblikPolja, minutaPolja(s), models.Zagreb)
+	return vrijemeIzPoljaUz(s, time.Now())
+}
+
+// vrijemeIzPoljaUz čita polje datuma i vremena prema trenutku sad: u
+// jesenskom satu koji dolazi dvaput bira raniji (ljetni) dok kasniji
+// (zimski) još nije došao.
+func vrijemeIzPoljaUz(s string, sad time.Time) (time.Time, error) {
+	t, err := time.ParseInLocation(oblikPolja, minutaPolja(s), models.Zagreb)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if prvi, drugi, dvaput := dvaPuta(t); dvaput && drugi.After(sad) {
+		return prvi, nil
+	}
+	return t, nil
 }

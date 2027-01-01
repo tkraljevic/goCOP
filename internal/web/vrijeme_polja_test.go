@@ -38,3 +38,31 @@ func TestRucnoOcitanjeSaSekundama(t *testing.T) {
 		t.Fatalf("ručno očitanje = %v u %v", z.RucniCm, z.RucnoKad)
 	}
 }
+
+// U jesenskom satu koji dolazi dvaput polje nema pomak vremenske zone: dok
+// zimski sat još nije došao, upisana minuta pripada ljetnom vremenu, a kad
+// zimski sat prođe, zimskom.
+func TestVrijemeIzPoljaPonovljeniSat(t *testing.T) {
+	utc := func(dan, sat, min int) time.Time {
+		return time.Date(2028, time.October, dan, sat, min, 0, 0, time.UTC)
+	}
+	for _, x := range []struct {
+		ime   string
+		polje string
+		sad   time.Time
+		want  time.Time
+	}{
+		{"u ljetnom satu, 15 min ranije", "2028-10-29T02:15", utc(29, 0, 30), utc(29, 0, 15)},
+		{"u ljetnom satu, ista minuta", "2028-10-29T02:30", utc(29, 0, 30), utc(29, 0, 30)},
+		{"u ljetnom satu, 15 min unaprijed", "2028-10-29T02:45", utc(29, 0, 30), utc(29, 0, 45)},
+		{"u zimskom satu, 10 min ranije", "2028-10-29T02:05", utc(29, 1, 15), utc(29, 1, 5)},
+		{"u zimskom satu, 30 min ranije iz ljetnog", "2028-10-29T02:45", utc(29, 1, 15), utc(29, 0, 45)},
+		{"nakon pomaka sata", "2028-10-29T02:15", utc(29, 5, 0), utc(29, 1, 15)},
+		{"običan sat", "2028-10-29T03:15", utc(29, 2, 0), utc(29, 2, 15)},
+	} {
+		got, err := vrijemeIzPoljaUz(x.polje, x.sad)
+		if err != nil || !got.Equal(x.want) {
+			t.Errorf("%s: dobiveno %v (%v), želim %v", x.ime, got.UTC(), err, x.want)
+		}
+	}
+}
