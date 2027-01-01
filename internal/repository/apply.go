@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	dbpkg "gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
@@ -177,14 +180,12 @@ func PoznatiEntiteti() []string {
 // površinu. Služi kad je primjena primljenih verzija jednom zapela: knjiga je
 // istina, površina se iz nje uvijek može obnoviti.
 func ReplaySurface(ctx context.Context, db *sql.DB, rec *ledger.Recorder) (int, error) {
+	ostaci := makniOstatke(ctx, db) // ne zaustavlja obnovu ostalih zapisa
 	versions, err := rec.LatestOf(ctx, SurfaceEntities)
-	if err != nil {
-		return 0, err
+	if err == nil && len(versions) > 0 {
+		err = ApplyVersions(ctx, db, rec, versions)
 	}
-	if len(versions) == 0 {
-		return 0, nil
-	}
-	return len(versions), ApplyVersions(ctx, db, rec, versions)
+	return len(versions), errors.Join(ostaci, err)
 }
 
 // nedovrseni su zapisi čija se zadnja verzija nije dala primijeniti jer joj
@@ -250,10 +251,6 @@ func ApplyVersions(ctx context.Context, db *sql.DB, rec *ledger.Recorder, versio
 	// nastanka ne jamči da je oslonac primijenjen prije (općina može biti
 	// upisana poslije svojih naselja), pa se neuspjele pokušavaju iznova dok
 	// god u prolazu prođe barem jedna.
-	type neuspjeh struct {
-		v   ledger.Version
-		err error
-	}
 	var failed []neuspjeh
 	var primijenjeni []string
 	ostaje := ordered
@@ -304,16 +301,37 @@ func ApplyVersions(ctx context.Context, db *sql.DB, rec *ledger.Recorder, versio
 		nedovrseni.kljucevi[f.v.Entity+"|"+f.v.EntityID] = true
 	}
 	nedovrseni.Unlock()
-	if len(failed) > 0 {
-		return &greskaNedovrsenih{broj: len(failed), prva: failed[0].v, err: failed[0].err}
+	return greskaZa(failed)
+}
+
+// neuspjeh je verzija koja nije prošla na površinu, i zašto
+type neuspjeh struct {
+	v   ledger.Version
+	err error
+}
+
+// greskaZa javlja koji zapisi nisu prošli (*greskaNedovrsenih); nil kad su
+// prošli svi
+func greskaZa(failed []neuspjeh) error {
+	if len(failed) == 0 {
+		return nil
 	}
-	return nil
+	g := &greskaNedovrsenih{broj: len(failed), prva: failed[0].v}
+	for _, f := range failed {
+		g.zapisi = append(g.zapisi, f.v.Entity+"|"+f.v.EntityID)
+		g.greske = append(g.greske, f.err)
+	}
+	return g
 }
 
 // potvrdiPrimjenu primijeni potvrde ključem mreže koje su stigle poslije
-// verzije koja čeka (primijeniPotpisane) i potvrdi transakciju površine
+// verzije koja čeka (primijeniPotpisane), uskladi račune s dužnostima uprave
+// (obnoviRacunePaketa) i potvrdi transakciju površine
 func potvrdiPrimjenu(ctx context.Context, tx *sql.Tx, paket []ledger.Version) error {
 	err := primijeniPotpisane(ctx, tx, paket)
+	if err == nil {
+		err = obnoviRacunePaketa(ctx, tx, paket)
+	}
 	if err == nil {
 		err = tx.Commit()
 	}
@@ -323,14 +341,25 @@ func potvrdiPrimjenu(ctx context.Context, tx *sql.Tx, paket []ledger.Version) er
 // greskaNedovrsenih javlja da dio verzija nije prošao na površinu; ostale
 // jesu i potvrđene su, a neuspjele čekaju među nedovršenima
 type greskaNedovrsenih struct {
-	broj int
-	prva ledger.Version
-	err  error
+	broj   int
+	zapisi []string // ključevi neuspjelih, kao u nedovrseni
+	prva   ledger.Version
+	greske []error // za svaku neuspjelu verziju, prva je za prva
+}
+
+// ErrBezRoditelja: sve je primijenjeno osim zapisa kojima nedostaje zapis
+// na koji se oslanjaju, npr. upisa čiji dnevnik nije na ovom računalu
+var ErrBezRoditelja = errors.New("nedostaje zapis na koji se zapis oslanja")
+
+// Is javlja da je greška ErrBezRoditelja: svim neuspjelim verzijama
+// nedostaje zapis na koji se oslanjaju
+func (g *greskaNedovrsenih) Is(cilj error) bool {
+	return cilj == ErrBezRoditelja && !slices.ContainsFunc(g.greske, func(err error) bool { return !dbpkg.BezRoditelja(err) })
 }
 
 func (g *greskaNedovrsenih) Error() string {
 	return fmt.Sprintf("%d %s na površinu, ostale jesu i pokušat će se iznova sa sljedećom razmjenom; prva: %s/%s: %v",
-		g.broj, models.UzBrojHR(g.broj, "verzija nije primijenjena", "verzije nisu primijenjene", "verzija nije primijenjeno"), g.prva.Entity, g.prva.EntityID, g.err)
+		g.broj, models.UzBrojHR(g.broj, "verzija nije primijenjena", "verzije nisu primijenjene", "verzija nije primijenjeno"), g.prva.Entity, g.prva.EntityID, g.greske[0])
 }
 
 // zadrziNepotvrdjeno stavlja cijeli paket među nedovršene kad transakcija

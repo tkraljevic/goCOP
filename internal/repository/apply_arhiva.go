@@ -139,9 +139,7 @@ func najnoviji(zivi []zivNaTrenutku) zivNaTrenutku {
 // ponovnom pokretanju (ObnoviPovrsinu). primijeni stavlja zapis na površinu.
 func makniSTrenutka(ctx context.Context, tx *sql.Tx, tablica string, v ledger.Version,
 	primijeni func(context.Context, *sql.Tx, []byte) error) error {
-	var t trenutakNiza
-	err := tx.QueryRowContext(ctx, `SELECT letva, velicina, korak, vrijeme FROM `+tablica+` WHERE id = ?`,
-		v.EntityID).Scan(&t.letva, &t.velicina, &t.korak, &t.vrijeme)
+	t, err := trenutakNaPovrsini(ctx, tx, tablica, v.EntityID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil // nije na površini: trenutak drži drugi zapis ili nitko
 	}
@@ -156,6 +154,51 @@ func makniSTrenutka(ctx context.Context, tx *sql.Tx, tablica string, v ledger.Ve
 		return err
 	}
 	return primijeni(ctx, tx, najnoviji(zivi).sadrzaj)
+}
+
+// trenutakNaPovrsini je trenutak na kojem bilješka ili ispravak stoji na
+// površini; sql.ErrNoRows kad ga ondje nema
+func trenutakNaPovrsini(ctx context.Context, tx *sql.Tx, tablica, id string) (t trenutakNiza, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT letva, velicina, korak, vrijeme FROM `+tablica+` WHERE id = ?`,
+		id).Scan(&t.letva, &t.velicina, &t.korak, &t.vrijeme)
+	return t, err
+}
+
+// vratiDrugiNaTrenutak: bilješka ili ispravak iz obrisane verzije v, kojeg u
+// knjizi više nema, ustupa trenutak drugom koji je u knjizi na njemu živ, i
+// javlja je li se to dogodilo. Bez drugoga ostaje kakav jest, kao i svaki
+// zapis bez verzije.
+func vratiDrugiNaTrenutak(ctx context.Context, db *sql.DB, v ledger.Version) (bool, error) {
+	if v.Entity != EntityIspravci && v.Entity != EntityBiljeske {
+		return false, nil
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	ima, err := imaDrugiNaTrenutku(ctx, tx, v)
+	if err != nil || !ima {
+		return false, err
+	}
+	if err := primjene[v.Entity].brisanje(ctx, tx, v); err != nil {
+		return false, err
+	}
+	return true, tx.Commit()
+}
+
+// imaDrugiNaTrenutku: bilješka ili ispravak iz verzije v stoji na površini, a
+// na istom trenutku u knjizi je živ drugi
+func imaDrugiNaTrenutku(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
+	t, err := trenutakNaPovrsini(ctx, tx, v.Entity, v.EntityID) // tablica se zove kao entitet
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	zivi, err := ziviNaTrenutku(ctx, tx, v.Entity, t)
+	return len(zivi) > 0, err
 }
 
 // primijeniBiljesku stavlja primljenu bilješku arhive na površinu

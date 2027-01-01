@@ -381,13 +381,15 @@ func (s *ZidService) skupi(ctx context.Context, perms *models.UserPermissions, f
 			break
 		}
 	}
+	PoVremenu(sk.out)
 	return StranicaZida{Dogadjaji: sk.out, Dalje: sk.prije, PregledanoDo: sk.zadnjiDatum}, nil
 }
 
 // Izvezi čita knjigu u komadima do kraja izabranog razdoblja i svaki vidljivi
 // događaj predaje funkciji obradi bez držanja svih verzija u memoriji. Staje
 // kad dosegne granicu redaka ili vremena (IshodIzvoza.Skraceno = true) ili kad
-// se zahtjev prekine (ctx).
+// se zahtjev prekine (ctx). Događaje predaje redom knjige; po vremenu ih slaže
+// onaj tko ih prima (PoVremenu).
 func (s *ZidService) Izvezi(ctx context.Context, perms *models.UserPermissions, f FiltarZida, g GraniceIzvoza, obradi func(Dogadjaj) error) (IshodIzvoza, error) {
 	g = normirajGraniceIzvoza(g)
 	f.Prije = ""
@@ -425,6 +427,13 @@ func normirajGraniceIzvoza(g GraniceIzvoza) GraniceIzvoza {
 		g.Rok = NajduljeIzvoz
 	}
 	return g
+}
+
+// PoVremenu slaže događaje po vremenu koje piše uz redak, najnoviji prvi.
+// Knjiga ih daje redom oznaka, a verzija koja stoji iza druge kojoj je sat
+// bio naprijed ima oznaku ispred svog vremena.
+func PoVremenu(d []Dogadjaj) {
+	slices.SortStableFunc(d, func(a, b Dogadjaj) int { return b.Kad.Compare(a.Kad) })
 }
 
 // skupljacZida skuplja vidljive događaje kroz komade knjige
@@ -1536,6 +1545,7 @@ func (c *opisivac) verzijePrijave(id string) (objava, rjesenje string) {
 // verziju objave i verziju rješenja: verziju u kojoj je prijava postala
 // objavljena, odnosno riješena, prema verziji prije nje (prethodnicaPrijave)
 func dogadjajiPrijave(povijest []ledger.Version) (objava, rjesenje string) {
+	povijest = bezNezavrijedjelih(povijest)
 	verzije := make(map[string]*models.PrijavaSTerena, len(povijest))
 	for _, v := range povijest {
 		var p models.PrijavaSTerena
@@ -1565,12 +1575,32 @@ func dogadjajiPrijave(povijest []ledger.Version) (objava, rjesenje string) {
 	return objava, rjesenje
 }
 
+// bezNezavrijedjelih je povijest bez ispravaka koji nikad nisu vrijedili:
+// verzija je u poretku ispred one koju zamjenjuje, jer je onoj sat bio
+// naprijed, pa ne nosi događaj i ne govori ništa o sažimanju. Najnovija
+// verzija vrijedi, i ona na koju se nastavlja druga: tada zamijenjene ovdje
+// nema.
+func bezNezavrijedjelih(povijest []ledger.Version) []ledger.Version {
+	zamijenjena := map[string]bool{}
+	for _, v := range povijest {
+		zamijenjena[v.Supersedes] = true
+	}
+	var out []ledger.Version
+	for i, v := range povijest {
+		if i == 0 || zamijenjena[v.VersionID] || v.Supersedes <= v.VersionID {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 // prethodnicaPrijave je verzija prema kojoj se gleda prijelaz u verziji i:
 // verzija koju je zamijenila. Kad nje nema, a mogla je nestati sažimanjem
 // knjige (prazninaSazimanja), to je prva starija verzija koja je ostala, a
 // kad ni nje nema, prijelaz nosi i (povijest sažeta od početka). Inače je
 // nedostajuća verzija obrisana s oglasne ploče na ovom čvoru, a s njom i
-// događaj, pa ga i ne smije ponoviti s kasnijim vremenom (ok=false). Nil
+// događaj, pa ga i ne smije ponoviti s kasnijim vremenom (ok=false).
+// Prethodnica iz budućnosti nije obrisana: računala je nisu primila. Nil
 // znači da prethodnice nema ili se ne može pročitati.
 func prethodnicaPrijave(povijest []ledger.Version, i int, verzije map[string]*models.PrijavaSTerena, sazeta map[string]bool) (*models.PrijavaSTerena, bool) {
 	v := povijest[i]
@@ -1580,7 +1610,7 @@ func prethodnicaPrijave(povijest []ledger.Version, i int, verzije map[string]*mo
 	if p, ima := verzije[v.Supersedes]; ima {
 		return p, true
 	}
-	if !sazeta[v.VersionID] {
+	if !sazeta[v.VersionID] && v.Supersedes < v.VersionID {
 		return nil, false
 	}
 	if i+1 < len(povijest) {
@@ -1957,7 +1987,26 @@ func (s *ZidService) ObrisiDogadjaj(ctx context.Context, perms *models.UserPermi
 	if len(v) > 0 && (modulEntiteta(v[0].Entity) == "" || modulEntiteta(v[0].Entity) == ModulDjelatnici) {
 		return ErrNijeSPloce
 	}
+	if len(v) > 0 {
+		if err := s.zadnjaSeNeBrise(ctx, v[0]); err != nil {
+			return err
+		}
+	}
 	return s.rec.DeleteVersionUz(ctx, versionID, func(tx *sql.Tx, ver ledger.Version) error {
 		return repository.ProvjeriBrisanjeVerzije(ctx, tx, ver)
 	})
+}
+
+// zadnjaSeNeBrise odbija brisanje zadnje verzije zapisa koju program
+// pokazuje, i kad je u knjizi iza nje verzija koju ne pokazuje. Razlozi su
+// isti kao u ledger.Recorder.DeleteVersion.
+func (s *ZidService) zadnjaSeNeBrise(ctx context.Context, v ledger.Version) error {
+	zadnja, err := repository.ZadnjaZaPovrsinu(ctx, s.rec, v)
+	switch {
+	case err != nil || !zadnja:
+		return err
+	case v.Archived:
+		return ledger.ErrZapisOBrisanju
+	}
+	return ledger.ErrVazecaVerzija
 }

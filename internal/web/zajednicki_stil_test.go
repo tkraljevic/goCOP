@@ -75,3 +75,13 @@ func TestKarticeNaMobiteluPostujuHidden(t *testing.T) {
 		t.Error("pravilo za skrivene retke mora stajati iza pravila s display")
 	}
 }
+
+// Veza koja skoči na dio stranice ne smije mu naslov ostaviti iza gornje
+// trake. Pravilo vrijedi za svako takvo mjesto, a :where mu ne daje prednost
+// pred razmakom koji neki dio ima sam.
+func TestMjestoSkokaIspodGornjeTrake(t *testing.T) {
+	pravilo := regexp.MustCompile(`(?m)^:where\(main :target\) \{ scroll-margin-top: calc\(var\(--vrh-visina, 4rem\) \+ 1rem\); \}`)
+	if !pravilo.MatchString(procitajStil(t)) {
+		t.Error("style.css nema razmak do gornje trake za mjesto na koje veza skoči")
+	}
+}

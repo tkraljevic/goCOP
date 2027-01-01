@@ -6,7 +6,8 @@ import (
 )
 
 // Za razdoblje starije od 90 dana baza očitanja više ne drži sve, a prazan
-// odgovor ne smije značiti da podataka nema: upućuje na historijat letve.
+// odgovor ne smije značiti da podataka nema: upućuje na get_archive_series i
+// na historijat letve.
 func TestGetReadingsStarijeJeUArhivi(t *testing.T) {
 	o := novaOkolinaOcitanja(t)
 	s, k := o.servis(t, nil), izmisljeni("aanic", vodocuvar())
@@ -22,8 +23,9 @@ func TestGetReadingsStarijeJeUArhivi(t *testing.T) {
 		if r.Total != x.ukupno || !strings.Contains(r.Note, x.ima) || strings.Contains(r.Note, x.nema) {
 			t.Errorf("%s: %d, %q", naziv, r.Total, r.Note)
 		}
-		if x.ima == "to ne znači da podataka nema" && !strings.Contains(r.Note, "/stations/"+r.Station.ID+"/historijat") {
-			t.Errorf("%s: nema historijata letve: %q", naziv, r.Note)
+		if x.ima == "to ne znači da podataka nema" && (!strings.Contains(r.Note, "Zovi get_archive_series") ||
+			!strings.Contains(r.Note, "/stations/"+r.Station.ID+"/historijat")) {
+			t.Errorf("%s: ne upućuje na arhivu: %q", naziv, r.Note)
 		}
 	}
 	// i kad baza za staro razdoblje nešto ima, popis može biti nepotpun

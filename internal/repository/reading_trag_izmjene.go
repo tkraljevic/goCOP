@@ -188,7 +188,7 @@ func procitajTrag(ctx context.Context, tx *sql.Tx, id string) (*models.OdbacenaV
 }
 
 // upisanoUTragu je stupac upita sa zadnjom verzijom traga t u knjizi.
-const upisanoUTragu = `COALESCE((SELECT payload FROM record_versions WHERE entity = ? AND entity_id = t.id ORDER BY version_id DESC LIMIT 1), '{}')`
+var upisanoUTragu = `COALESCE((SELECT payload FROM record_versions WHERE entity = ? AND entity_id = t.id AND ` + ledger.UvjetVremena("created_at") + ` ORDER BY version_id DESC LIMIT 1), '{}')`
 
 // procitajUpisano čita iz verzije traga što je čovjek upisao; nil kad trag to
 // ne kaže.

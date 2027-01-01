@@ -105,7 +105,7 @@ func ocitanjaObjekataZaPrijepis(ctx context.Context, tx *sql.Tx, cvor string) ([
 			AND (r.vrsta_biljeske NOT IN (`+popisSQL(models.PouzdaneVrsteRucnog)+`)
 				OR r.quality NOT IN (`+popisSQL(models.PouzdaneKvalitete)+`))
 			AND (SELECT v.node_id FROM record_versions v WHERE v.entity = ? AND v.entity_id = r.id
-				ORDER BY v.version_id DESC LIMIT 1) = ?
+				AND `+ledger.UvjetVremena("v.created_at")+` ORDER BY v.version_id DESC LIMIT 1) = ?
 		ORDER BY r.id`, EntityReadings, cvor)
 	if err != nil {
 		return nil, err
@@ -187,7 +187,7 @@ func isteOznake(a, b *models.Reading) bool {
 func zadnjaVerzijaOvdje(ctx context.Context, tx *sql.Tx, id, cvor string) (bool, error) {
 	var autor string
 	err := tx.QueryRowContext(ctx, `SELECT node_id FROM record_versions WHERE entity = ? AND entity_id = ?
-		ORDER BY version_id DESC LIMIT 1`, EntityReadings, id).Scan(&autor)
+		AND `+ledger.UvjetVremena("created_at")+` ORDER BY version_id DESC LIMIT 1`, EntityReadings, id).Scan(&autor)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}

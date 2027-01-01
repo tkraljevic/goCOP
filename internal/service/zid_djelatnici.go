@@ -234,13 +234,13 @@ func dosegZaduzenja(z models.Duty) []string {
 	return out
 }
 
-// rokZaduzenja je „do 15. 12. 2026.”, „dok traje obrana” ili „privremeno”;
-// prazno za stalno zaduženje
+// rokZaduzenja je „do 15. 12. 2026.”, „dok traje obrana” ili „privremeno”,
+// i kad se rok ne da pročitati; prazno za stalno zaduženje
 func rokZaduzenja(z models.Duty) string {
 	switch r := z.ZadaniRok(); {
 	case z.IsticeSObranom:
 		return "dok traje obrana"
-	case r != nil:
+	case r != nil && ledger.IspravnoVrijeme(*r):
 		return "do " + models.ZadnjiDanVazenja(*r).Format("2. 1. 2006.")
 	case z.IsTemporary:
 		return "privremeno"

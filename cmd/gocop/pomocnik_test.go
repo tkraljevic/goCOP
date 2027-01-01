@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"strings"
@@ -49,12 +50,15 @@ func TestPokreniPomocnika(t *testing.T) {
 	if strings.Join(imena, ",") != "search_knowledge,whoami,read_help,calculate,list_stations,get_station,get_readings,get_latest_readings,get_device_status,"+
 		"get_forecast,get_forecasts_summary,compare_forecasts,get_rain,get_snow,get_ice,"+
 		"list_sections,get_section,read_section_rows,list_structures,get_structure,get_defense_status,list_events,list_watercourses,list_areas,check_completeness,get_geometry,check_sections,"+
-		"get_history,get_longitudinal_profile,search_regulations,get_regulation_part,get_regulation_history,get_node_status,"+
+		"get_history,get_archive_series,get_longitudinal_profile,search_regulations,get_regulation_part,get_regulation_history,get_node_status,"+
 		"list_bug_reports,update_station,set_watercourse_line,correct_journal_entries,record_manual_readings,correct_station_readings" {
 		t.Errorf("alati na čvoru: %v", imena)
 	}
 	if _, ok, err := zadnjeIzdanjeServera(&web.Server{})(); ok || err != nil {
 		t.Error("izdanje prognoze bez baze prognoza")
+	}
+	if a := nizoviServera(&web.Server{})(); a != nil {
+		t.Errorf("nizovi bez otvorene arhive: %v", a) // alat tada javi da arhive nema
 	}
 	if w := p.Web(); w.MCP == nil || w.Kljucevi == nil {
 		t.Errorf("web bez MCP-a ili ključeva: %+v", w)
@@ -96,5 +100,35 @@ func TestPokreniPomocnika(t *testing.T) {
 	}
 	if err := p.Zatvori(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Čitač arhive uzima se pri svakom pozivu alata: arhiva otvorena poslije
+// pokretanja pomoćnika odmah je na raspolaganju.
+func TestNizoviServeraCitajuOtvorenuArhivu(t *testing.T) {
+	put := filepath.Join(t.TempDir(), "vodostaji.db")
+	baza, err := sql.Open("sqlite", put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`CREATE TABLE nizovi (id INTEGER PRIMARY KEY)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := baza.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s := &web.Server{}
+	nizovi := nizoviServera(s)
+	if a := nizovi(); a != nil {
+		t.Fatalf("nizovi prije otvaranja arhive: %v", a)
+	}
+	arhiva, err := repository.OpenArhiva(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer arhiva.Close()
+	s.SetArhiva(arhiva)
+	if a := nizovi(); a != pomocnik.NizoviArhive(arhiva) {
+		t.Errorf("čitač nije otvorena arhiva: %v", a)
 	}
 }

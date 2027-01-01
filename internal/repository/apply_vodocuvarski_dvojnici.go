@@ -111,11 +111,10 @@ func upisiDvojnike(ctx context.Context, tx *sql.Tx, id string, s slozeniListovi)
 }
 
 // upisiDvojnika upisuje ili briše list pod izvedenom oznakom. List koji pod
-// tom oznakom ima svoje verzije u knjizi (izveden iz lista koji nema oznaku
+// tom oznakom ima svoj zapis u knjizi (vlastitiZapis; izveden iz lista koji nema oznaku
 // osobe i dana, pa se u njegov zapis ne upisuje) ravna se po njima.
 func upisiDvojnika(ctx context.Context, tx *sql.Tx, y string, d *models.VodocuvarskiList) error {
-	var vlastitih int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM record_versions WHERE entity = ? AND entity_id = ?`, EntityVodocuvarski, y).Scan(&vlastitih); err != nil || vlastitih > 0 {
+	if ima, err := vlastitiZapis(ctx, tx, EntityVodocuvarski, y); err != nil || ima {
 		return err
 	}
 	return upisiSlozeni(ctx, tx, y, d)

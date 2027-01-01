@@ -11,12 +11,16 @@ package ulaganje
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"time"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/repository"
 )
 
 // ZaUpospremanje je jedna letva s očitanjima koja su uložena a još stoje u
@@ -99,31 +103,40 @@ func ulozenoPoLetvi(ctx context.Context, baza *sql.DB) ([]ZaPospremanje, error) 
 }
 
 // ostajuUBazi broji po letvi uložena očitanja koja pospremanje ne briše
-// (izvanArhive), da se letva s njima ne nudi za pospremanje zauvijek.
-// Takva su samo sumnjiva, ručna i ona s kotom vode, pa se čitaju samo ona.
+// (izvanArhive ili s nepregledanim ispravkom), da se letva s njima ne nudi
+// za pospremanje zauvijek. Izvan arhive su samo sumnjiva, ručna i ona s
+// kotom vode, pa se uz ona s ispravkom čitaju samo ona.
 func ostajuUBazi(ctx context.Context, baza *sql.DB) (map[string]int, error) {
+	nepregledana, err := ledger.NepregledaniZapisi(ctx, baza, repository.EntityReadings)
+	if err != nil {
+		return nil, err
+	}
+	oznake, err := json.Marshal(slices.Collect(maps.Keys(nepregledana)))
+	if err != nil {
+		return nil, err
+	}
 	rows, err := baza.QueryContext(ctx, `
-		SELECT r.station_id, r.level_cm, r.kota_cm, r.temp_c, r.flow_m3s, r.quality, r.source, r.vrsta_biljeske
+		SELECT r.id, r.station_id, r.level_cm, r.kota_cm, r.temp_c, r.flow_m3s, r.quality, r.source, r.vrsta_biljeske
 		FROM readings r
-		WHERE `+zaZaboravljanje+` AND (r.quality = ? OR r.source = ? OR r.kota_cm IS NOT NULL)`,
-		append(mladoRucno(), models.QualityUncertain, models.ReadingSourceManual)...)
+		WHERE `+zaZaboravljanje+` AND (r.quality = ? OR r.source = ? OR r.kota_cm IS NOT NULL OR r.id IN (SELECT value FROM json_each(?)))`,
+		append(mladoRucno(), models.QualityUncertain, models.ReadingSourceManual, string(oznake))...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := map[string]int{}
 	for rows.Next() {
-		var id string
+		var id, letva string
 		var r models.Reading
 		var level, kota sql.NullInt64
 		var temp, flow sql.NullFloat64
-		if err := rows.Scan(&id, &level, &kota, &temp, &flow, &r.Quality, &r.Source, &r.VrstaBiljeske); err != nil {
+		if err := rows.Scan(&id, &letva, &level, &kota, &temp, &flow, &r.Quality, &r.Source, &r.VrstaBiljeske); err != nil {
 			return nil, err
 		}
 		r.KotaCm = brojIliNil(kota)
 		r.LevelCm, r.TempC, r.FlowM3s = brojIliNil(level), decimalniIliNil(temp), decimalniIliNil(flow)
-		if izvanArhive(r) {
-			out[id]++
+		if izvanArhive(r) || nepregledana[id] {
+			out[letva]++
 		}
 	}
 	return out, rows.Err()
@@ -173,11 +186,16 @@ type IshodPospremanja struct {
 // nakon što je svaka vrijednost ponovno nađena u arhivi. Ako i jedna nedostaje,
 // ne briše se ništa: bolje da baza ostane velika nego da mjerenje nestane.
 // Ručno očitanje mlađe od NeZaboravljajRucnoDana ostaje, a ostaje i
-// očitanje koje ne ide u arhivu (izvanArhive).
+// očitanje koje ne ide u arhivu (izvanArhive) i ono s ispravkom koji se ne
+// vidi, a nitko ga nije pregledao (ledger.NepregledaniZapisi).
 func Zaboravi(ctx context.Context, baza *sql.DB, arhivaPut, stationID string,
 	zapisi io.Writer) (*IshodPospremanja, error) {
 	if zapisi == nil {
 		zapisi = io.Discard
+	}
+	nepregledana, err := ledger.NepregledaniZapisi(ctx, baza, repository.EntityReadings)
+	if err != nil {
+		return nil, err
 	}
 	// Čita se i podrijetlo, jer se po njemu zna u kojem nizu vrijednost mora
 	// biti. Brisanje se ne smije osloniti na to da je negdje u arhivi nešto s
@@ -205,8 +223,8 @@ func Zaboravi(ctx context.Context, baza *sql.DB, arhivaPut, stationID string,
 		letva = code
 		r.KotaCm = brojIliNil(kota)
 		r.LevelCm, r.TempC, r.FlowM3s = brojIliNil(level), decimalniIliNil(temp), decimalniIliNil(flow)
-		if izvanArhive(r) {
-			continue // nije u arhivi, pa ostaje u bazi
+		if izvanArhive(r) || nepregledana[id] {
+			continue // nije u arhivi ili čeka pregled, pa ostaje u bazi
 		}
 		ids = append(ids, id)
 		ocitanja = append(ocitanja, r)

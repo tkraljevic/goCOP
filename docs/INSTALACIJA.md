@@ -1,7 +1,8 @@
 # Postavljanje i održavanje goCOP čvora
 
 Administratorske upute. Pregledane 15. 10. 2026., odjeljak o nadogradnji
-dopunjen 17. 11. 2026., natpisi usklađeni s programom 4. 12. 2026.
+dopunjen 17. 11. 2026., natpisi usklađeni s programom 4. 12. 2026.,
+dopunjene za 0.0.101-alfa 1. 1. 2027.
 Kratki pregled projekta: [README](../README.md). Korisnički postupci su u Pomoći aplikacije.
 
 Operativni program za obranu od poplava Hrvatskih voda: povezuje organizaciju,
@@ -10,7 +11,7 @@ i bez interneta; kopije na različitim računalima međusobno se usklađuju.
 Repozitorij nosi program i praznu shemu baze, a podatke unosi ili uvozi
 organizacija koja ga koristi.
 
-> **Status: alfa, izdanje 0.0.100-alfa (29. 12. 2026.), za testiranje i daljnji
+> **Status: alfa, izdanje 0.0.101-alfa (1. 1. 2027.), za testiranje i daljnji
 > razvoj.** Nije za operativnu upotrebu. Sve se još mijenja. Što je u kojem
 > izdanju, piše u [popisu izmjena](../CHANGELOG.md).
 >
@@ -36,7 +37,7 @@ prva računala. Kaže što program radi na računalu i mreži, što ne radi, i
 - **Službeni dokumenti:** PDF i Excel obrasci, ovjera akata u goCOP-u, osobni
   PAdES potpisi, vlastoručni potpis i žig, sken potpisanog akta sa žigom kao
   izvornik, slanje izvornika e-poštom te Exchange sandučić i adresar tvrtke.
-- **Podaci i razmjena:** knjiga verzija, selektivna sinkronizacija između
+- **Podaci i razmjena:** povijest izmjena, selektivna sinkronizacija između
   čvorova iste mreže, izravno ili kroz web tunel, uloge čvora (preuzima
   vodostaje, izdaje prognozu), prognoza i kiša razmjenom, spremište velikih
   sadržaja po SHA-256 otisku te odvojena hidrološka arhiva s potpisanim `.cop`
@@ -67,7 +68,7 @@ Detaljni postupci i ovlasti opisani su u ugrađenoj stranici **Pomoć**.
 
   | datoteka | što je |
   |---|---|
-  | `gocop.db` (+ `-wal`, `-shm`) | SQLite baza — operativa, registri, korisnici i knjiga verzija |
+  | `gocop.db` (+ `-wal`, `-shm`) | SQLite baza — operativa, registri, korisnici i povijest izmjena |
   | `sadrzaj.db` (+ `-wal`, `-shm`) | popis PDF-ova, fotografija i paketa arhive: vrsta, veličina i uz koji su zapis vezani |
   | `sadrzaj\` (mapa) | sami PDF-ovi, fotografije i paketi arhive, složeni po vrsti i mjesecu (`pdf\2026-11\`, `slike\`, `paketi-arhive\`); ime datoteke je njezin SHA-256 otisak; datoteke se nikad ne mijenjaju, briše ih samo program |
   | `vodostaji.db` (+ `-wal`, `-shm`) | obnovljiva hidrološka arhiva i evidencija primljenih izdanja |
@@ -243,9 +244,10 @@ računala, i ništa drugo. `stun = []` isključuje te upite.
 Bez tih veza osnovni rad ostaje dostupan.
 
 **Pomoćnik preko MCP-a.** Program s modelom (LM Studio, goose, Claude Code
-i drugi koji znaju MCP) može čitati goCOP u ime jednog korisnika. Spaja se
-na adresu `/mcp` istog web porta, npr. `http://ime-racunala/mcp`, kao MCP
-poslužitelj preko Streamable HTTP-a, a uz svaki upit šalje zaglavlje
+i drugi koji znaju MCP) može čitati goCOP u ime jednog korisnika, a uz ključ
+s uključenim upisom i potvrdu korisnika može i upisivati odabrane podatke.
+Spaja se na adresu `/mcp` istog web porta, npr. `http://ime-racunala/mcp`,
+kao MCP poslužitelj preko Streamable HTTP-a, a uz svaki upit šalje zaglavlje
 `Authorization: Bearer <ključ>`. Ključ korisnik sam izradi u Profilu
 („Ključevi za pomoćnika”); vidi se samo jednom, u bazi ostaje samo njegov
 sažetak, a vrijedi samo na računalu na kojem je izrađen (ne putuje
@@ -332,7 +334,7 @@ Portovi se mijenjaju u `gocop.toml`.
   ide kao i prije.
   PIN ide na adresu u dopuštenoj domeni
   (zadano `voda.hr`) ili na adresu izvan nje koju je globalni administrator
-  potvrdio na tuđem računu, svojim očima (Korisnici → Uredi → *Adresa je
+  potvrdio na tuđem računu, svojim očima (Djelatnici → Uredi → *Adresa je
   provjerena*, npr. za djelatnike tvrtke izvođača). Potvrda putuje razmjenom
   s imenom i danom, vrijedi samo dok je adresa ista, a vlastita promjena adrese je briše; na
   adresu koju ima još jedan aktivni račun PIN ne ide ni potvrđenu. PIN
@@ -382,8 +384,9 @@ Portovi se mijenjaju u `gocop.toml`.
   iza HTTPS-a i HSTS. Privici i slike iz e-pošte i s terena poslužuju se u
   pješčaniku; u pregledniku se otvaraju samo PNG, JPEG, GIF i WebP.
 - **Ograničenja.** Obična stranica ima minutu za zahtjev i pet minuta za
-  odgovor, uvozi i izvozi 30 minuta; tijelo zahtjeva je zadano do 2 MB, a
-  rute s datotekama imaju svoje granice. Poruka razmjene ima granicu po
+  odgovor, uvozi, izvozi te „Razmijeni” i „Dodaj i preuzmi” 30 minuta;
+  tijelo zahtjeva je zadano do 2 MB, a rute s datotekama imaju svoje
+  granice. Poruka razmjene ima granicu po
   vrsti (sadržaj do 128 MiB, verzije do 64 MiB, ostale poruke manje).
   Dok se računalo ne predstavi ključem čvora, port razmjene i tunel broje
   veze po adresi s koje dolaze, a veza koja ne započne rukovanje u 2 s (kroz
@@ -398,7 +401,8 @@ Portovi se mijenjaju u `gocop.toml`.
   na nasumičan broj prije nego što vidi broj druge strane), pa ga napadač u
   sredini ne može namjestiti traženjem ključa. Razmjenu dobiva samo član mreže: računalo upareno s onim koje drži
   ključ mreže ili ovlast za primanje dobije potpisano članstvo, koje vrijedi
-  godinu dana i obnavlja se ponovnim primanjem. Svaka kasnija veza dokazuje
+  godinu dana i obnavlja se automatski mjesec dana prije isteka ili gumbom
+  Obnovi članstvo. Svaka kasnija veza dokazuje
   ključ unutar TLS-a; ključ bez važećeg članstva u mreži odbija se na vratima,
   i kad je računalo upareno.
 - **Članstvo pri spajanju (od 0.0.33-alfa).** Čvor u certifikatu razmjene
@@ -526,10 +530,14 @@ Portovi se mijenjaju u `gocop.toml`.
   lozinku ili uključenost računa globalnog administratora, ona ne vrijedi
   dok je ne potvrdi globalni administrator. Potvrđuje je ili odbija jednom
   za cijelu mrežu, na računalu koje drži ključ mreže, na stranici Stanje
-  razmjene. Odluka se potpiše ključem mreže i vrijedi na svakom računalu
-  čim do njega stigne razmjenom. Izmjena prava napravljena na računalu s
-  ključem mreže ne čeka potvrdu. Računalo koje još nije u mreži odlučuje
-  samo za sebe.
+  razmjene. Odluka se potpiše ključem mreže i vrijedi jednako na svim
+  računalima čim do njih stigne razmjenom, bez obzira na red kojim promjene
+  stignu. Promjena nakon koje mreža ne bi imala nijednog trajnog globalnog
+  administratora ne može se potvrditi (dužnost s rokom ne broji se). Prijava
+  na drugom računalu mijenja samo vrijeme zadnje prijave, pa isključen račun
+  i nova lozinka ostaju kako su upisani. Izmjena prava napravljena na
+  računalu s ključem mreže ne čeka potvrdu. Računalo koje još nije u mreži
+  odlučuje samo za sebe.
 - **Izvana neke radnje traže lozinku vlastitog računa (od 0.0.47-alfa).** Kroz
   tunel ili s javne adrese uz radnju se ponovno upisuje lozinka vlastitog
   računa: osnivanje mreže, zaborav čvora, obnova članstva, adrese i oznaka
@@ -867,21 +875,34 @@ koliko računala odgovara, s kim je zadnja razmjena uspjela, tko zaostaje i
 šute zovu se sve rjeđe. Ondje globalni administrator ručno pokreće razmjenu,
 pretražuje lokalnu mrežu i provjerava vezu, a na računalu s ključem mreže
 ondje potvrđuje promjene prava koje čekaju potvrdu. **Održavanje baze** pokazuje koliko je baza velika
-i od čega, sažima knjigu verzija (svaki zapis zadržava zadnju verziju, a
+i od čega, sažima povijest izmjena (svaki zapis zadržava zadnju verziju, a
 obrisani svoj nadgrobni spomenik; starije verzije brišu se nakon zadanog
 roka; od 0.0.24-alfa čuva i zadnju verziju
 koju je svaki čvor upisao u kanal, a akt i zadnju verziju svake svoje
-ovjere), vraća prostor na disku, te izdaje kanal
+ovjere; računi i dužnosti se ne sažimaju), vraća prostor na disku, te izdaje kanal
 kao potpisan `.cop` paket (npr. `gocop-ocitanja-bp16-2024_v1.cop`, po izboru s PDF-ovima i slikama;
 stari oblik `.db` i dalje se može izvesti) i ugrađuje ga u računalo iste
 mreže: arhiva na disku ili prijenos bez mreže. Pakete ugrađuje globalni
 administrator. Računalo koje još nije u mreži ugrađuje samo vlastite `.cop`
 pakete, i to samo s tog računala ili iz lokalne mreže. Stari `.db` oblik
 nema potpis, pa se uvozi samo na računalu koje je već u mreži, i to samo s
-tog računala ili iz lokalne mreže. Kad u knjizi ima zapisa koje razmjena
-danas ne bi primila, npr. s vremenom iz budućnosti, stranica to kaže i
-nudi gumb *Obriši neispravne zapise*; briše samo globalni administrator, s
-tog računala ili iz lokalne mreže, a zapisi se zatim obnove iz knjige. U
+tog računala ili iz lokalne mreže. Na istoj stranici stoje i pregledi
+*Zapisi s neispravnim vremenom*, *Ispravci koji se ne vide* (zbog razlike
+sata na drugom računalu) te *Računi s vraćenim izmjenama* nakon nadogradnje.
+Kad u povijesti izmjena ima zapisa koje razmjena
+ne prima, npr. s vremenom više od jednog dana u budućnosti, stranica to
+kaže i nudi gumb *Obriši neispravne zapise*; briše samo globalni
+administrator, s tog računala ili iz lokalne mreže. Program zatim te zapise
+vrati na zadnje ispravno stanje iz povijesti izmjena. Ako neki ne može vratiti, poruka
+kaže koliko ih je, pa njih provjeri. Prije brisanja provjeri sat računala, koji piše uz gumb: ako
+kasni, i uredni zapisi izgledaju kao da su iz budućnosti. Kad program ne
+može znati jesu li krivi zapisi ili sat, prvi klik ne briše ništa. Stranica
+tada pokaže što sat pokazuje, koliko je takvih zapisa, na kojim su
+računalima napisani i iz kojeg su vremena. Briše tek druga potvrda, *Provjerio
+sam, sat je točan. Obriši zapise*. Brisanjem nestaje i ono što je u tim
+zapisima upisano, pa što treba ostati, upiši ponovno. Kad je sat vraćen
+unatrag, a program nije ponovno pokrenut, stranica najprije traži da ga
+ponovno pokreneš i dotad ne nudi brisanje. U
 dijelu *Pohrana* je rok čuvanja fotografija s terena. Na stranici prijave stoji kontakt
 za pomoć iz *Administracija › Nazivi*, a dok nije upisan, glavni administrator
 iz registra (mobitel, e-pošta). Uz njega stoji centar iz `gocop.toml`
@@ -1033,11 +1054,12 @@ ništa ne mijenja. Naredba postavi privremenu lozinku od četiri skupine po
 četiri znaka i ispiše je jednom; nigdje se ne zapisuje, a pri prvoj prijavi
 traži se nova. U dnevnik
 naredbe ide samo da je lozinka računa poništena s konzole, a trajni trag je
-nova verzija računa u knjizi verzija. Poništenje radi isto što i Djelatnici →
+nova verzija računa u povijesti izmjena. Poništenje radi isto što i Djelatnici →
 Poništi lozinku: na tom čvoru gasi otvorene prijave osobe, zapamćena
 računala, prijave koje čekaju PIN i privremene kodove (rezervni kodovi
-ostaju), a sažetak nove lozinke razmjenom stiže na druge čvorove. Prijave na
-drugim čvorovima traju do isteka. Privremena lozinka vrijedi i izvana, ali
+ostaju), a sažetak nove lozinke razmjenom stiže na druge čvorove. Na drugim
+čvorovima otvorene prijave i prijave koje čekaju PIN gase se čim im nova
+lozinka stigne razmjenom. Privremena lozinka vrijedi i izvana, ali
 uz uključen PIN izvana nakon nje treba i PIN sa službene e-pošte ili kod; iz
 lokalne mreže dovoljna je lozinka. Prava računa se ne mijenjaju: isključen
 račun dobije lozinku, ali se ne prijavljuje dok ga netko ne uključi, a s
@@ -1164,10 +1186,11 @@ PDF-ove ni fotografije, jer ih novo izdanje pet minuta nakon pokretanja
 počinje seliti iz popisa u mapu `sadrzaj`. Sve upisano nakon nadogradnje
 vraćanjem kopije nestaje s tog računala.
 
-Nadograđuje se redom: najprije stalni čvor, odmah zatim ostala računala. Dok
-sva ne rade na istom izdanju, ne dodavati, mijenjati ni brisati djelatnike i
-zaduženja. Na kojem izdanju radi koje računalo, pokazuju pločica „Razmjena s
-računalima” na Naslovnoj i stranica Stanje razmjene.
+Nadogradnja na 0.0.101-alfa ide redom: prvo nadogradi računalo s ključem
+mreže, a ostala isti dan (među njima i stalni čvor). Dok sva računala nisu
+na 0.0.101-alfa, ne mijenjaj djelatnike i dužnosti. Na kojem izdanju radi
+koje računalo, pokazuju pločica „Razmjena s računalima” na Naslovnoj i
+stranica Stanje razmjene.
 
 0.0.59-alfa dodaje stupce u dvije tablice Sredstava: `mts_promet` pamti kamo
 roba ide (`prema_*`), a `mts_skladista` kratko ime skladišta. Baza se dopuni
@@ -1619,6 +1642,19 @@ takve snimke, jer je stalno dostupno i napadaču.
 Mapu `data/` kopirati često, npr. svaki dan, kako je opisano gore. Paket
 arhive vodostaja (`.cop`) dovoljno je kopirati jednom: svako izdanje paketa
 je nova datoteka, koja se poslije ne mijenja.
+
+### Povrat izgubljene baze
+
+Kad se baza računala izgubi ili pokvari, treba je vratiti iz sigurnosne
+kopije ili iz mape `kopije` i ostaviti uz nju dosadašnji ključ računala.
+Zatim prvo pokrenuti razmjenu, a tek onda na tom računalu opet upisivati.
+Ono što je nakon kopije upisano i razmijenjeno tada se vrati s drugih
+računala.
+
+Nova prazna baza i ponovno uparivanje ne zamjenjuju kopiju. Razmjena donese
+zapise drugih računala, ali ne i račune, dužnosti i ostale zajedničke zapise
+koje je upisalo samo to računalo. Nema ih ni u izvozu s drugog računala, jer
+se izvoze samo zapisi po području i godini, npr. očitanja i dnevnici.
 
 ## 8. Verzije
 

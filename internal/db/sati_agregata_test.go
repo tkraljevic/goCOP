@@ -8,7 +8,8 @@ import (
 
 // Računalo je na starijem programu primilo očitanje sa satima četvrtog
 // agregata: u knjizi su, a na površini nisu. Nadogradnja doda stupac i popuni
-// ga zadnjom verzijom. Očitanja bez tih sati, s nečitljivom verzijom i bez
+// ga zadnjom verzijom; ona s vremenom nastanka koje se ne da pročitati ne
+// broji se. Očitanja bez tih sati, s nečitljivom verzijom i bez
 // verzije ostaju prazna, a program svejedno krene. Drugo pokretanje ne vraća
 // sate koje je netko poslije obrisao.
 func TestMigracijaSatiAgregataIzKnjige(t *testing.T) {
@@ -21,6 +22,7 @@ func TestMigracijaSatiAgregataIzKnjige(t *testing.T) {
 			('r-kriva', 'cs-1', '2026-03-04 06:00:00', 5, '2026-03-04', '2026-03-04'),
 			('r-nije-popis', 'cs-1', '2026-03-05 06:00:00', 5, '2026-03-05', '2026-03-05'),
 			('r-nisu-brojevi', 'cs-1', '2026-03-05 07:00:00', 5, '2026-03-05', '2026-03-05'),
+			('r-nemoguca', 'cs-1', '2026-03-05 08:00:00', 5, '2026-03-05', '2026-03-05'),
 			('r-bez-verzije', 'cs-1', '2026-03-06 06:00:00', 5, '2026-03-06', '2026-03-06')`,
 		`INSERT INTO record_versions (version_id, entity, entity_id, node_id, payload, created_at) VALUES
 			('v1', 'readings', 'r-jedna', 'cop', '{"ag_hours_1":5,"ag_hours_dalje":[7]}', '2026-03-01'),
@@ -31,6 +33,8 @@ func TestMigracijaSatiAgregataIzKnjige(t *testing.T) {
 			('v6', 'readings', 'r-kriva', 'cop', '{"ag_hours_1":', '2026-03-04'),
 			('v7', 'readings', 'r-nije-popis', 'cop', '{"ag_hours_dalje":"[7"}', '2026-03-05'),
 			('v7a', 'readings', 'r-nisu-brojevi', 'cop', '{"ag_hours_dalje":[7,"x"]}', '2026-03-05'),
+			('v7b', 'readings', 'r-nemoguca', 'cop', '{"ag_hours_dalje":[7]}', '2026-03-05'),
+			('v7c', 'readings', 'r-nemoguca', 'cop', '{"ag_hours_dalje":[99]}', '10000-03-05 00:00:00 +0000 UTC'),
 			('v8', 'journals', 'r-bez-verzije', 'cop', '{"ag_hours_dalje":[7]}', '2026-03-06')`,
 		`ALTER TABLE readings DROP COLUMN ag_hours_dalje`,
 	)
@@ -38,13 +42,13 @@ func TestMigracijaSatiAgregataIzKnjige(t *testing.T) {
 		t.Fatal(err)
 	}
 	for id, zelim := range map[string]string{
-		"r-jedna": "[7]", "r-vise": "[null,9]", "r-maknuti": "", "r-kriva": "", "r-nije-popis": "", "r-nisu-brojevi": "", "r-bez-verzije": "",
+		"r-jedna": "[7]", "r-vise": "[null,9]", "r-maknuti": "", "r-kriva": "", "r-nije-popis": "", "r-nisu-brojevi": "", "r-nemoguca": "[7]", "r-bez-verzije": "",
 	} {
 		if got := tekst(t, database, `SELECT ag_hours_dalje FROM readings WHERE id = ?`, id); got != zelim {
 			t.Errorf("%s: %q, želim %q", id, got, zelim)
 		}
 	}
-	if n := tekst(t, database, `SELECT COUNT(*) FROM record_versions`); n != "9" {
+	if n := tekst(t, database, `SELECT COUNT(*) FROM record_versions`); n != "11" {
 		t.Errorf("u knjizi je %s verzija; popunjavanje ne smije stvoriti novu", n)
 	}
 

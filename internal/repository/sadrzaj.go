@@ -205,9 +205,10 @@ func kanalDnevnikaIz(ctx context.Context, db *sql.DB, id string) string {
 
 // PreseliSadrzaj seli PDF-ove i fotografije iz tablica otprije spremišta
 // sadržaja u spremište i prepisuje njihove verzije u knjizi tako da nose
-// samo otisak. Jedina iznimka od pravila da se knjiga ne prepisuje: radi se
-// jednom, na svakom čvoru, i verzija zadržava isti version_id. Vraća
-// koliko je datoteka preseljeno i koliko bajtova.
+// samo otisak. Uz popravak vremena nastanka (ledger.Recorder.PopraviNastanak)
+// jedina iznimka od pravila da se knjiga ne prepisuje: radi se jednom, na
+// svakom čvoru, i verzija zadržava isti version_id. Vraća koliko je datoteka
+// preseljeno i koliko bajtova.
 func PreseliSadrzaj(ctx context.Context, db *sql.DB) (int, int64, error) {
 	var ukupno int
 	var bajtova int64

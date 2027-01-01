@@ -159,7 +159,7 @@ func (h *SettingsHandler) HandlePairListen(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if err := h.peers.StartListening(); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, razmjenarijecima.Greska(err), http.StatusBadRequest)
 		return
 	}
 	writeJSON(w, stanjeUparivanja(r, h.peers.PairStatus()))
@@ -200,7 +200,8 @@ func (h *SettingsHandler) HandlePairDial(w http.ResponseWriter, r *http.Request)
 // HandlePairConfirm je odluka o kodu uparivanja. Potvrda upisuje poznati
 // čvor i njegove adrese, na računalu koje prima u mrežu prima i drugo
 // računalo, a na računalu izvan mreže ovo ulazi u tuđu, pa izvana uvijek
-// traži lozinku računa. Odbijanje lozinku ne traži.
+// traži lozinku računa. Uz potvrdu ide kod koji je na stranici pisao kad je
+// čovjek potvrdio (sas). Odbijanje ne traži ni lozinku ni kod.
 func (h *SettingsHandler) HandlePairConfirm(w http.ResponseWriter, r *http.Request) {
 	if err := requireAdminSvojimOcima(r); err != nil {
 		http.Error(w, err.Error(), http.StatusForbidden)
@@ -208,6 +209,7 @@ func (h *SettingsHandler) HandlePairConfirm(w http.ResponseWriter, r *http.Reque
 	}
 	var req struct {
 		Approved      bool   `json:"approved"`
+		SAS           string `json:"sas"`
 		LozinkaRacuna string `json:"lozinka_racuna"`
 	}
 	if err := decodeBody(r, &req); err != nil {
@@ -217,14 +219,13 @@ func (h *SettingsHandler) HandlePairConfirm(w http.ResponseWriter, r *http.Reque
 	if req.Approved && !h.uzLozinkuIzvana(w, r, req.LozinkaRacuna) {
 		return
 	}
-	racunalo := h.peers.PairStatus().Peer.DeviceID
-	outcome, err := h.peers.ConfirmPair(r.Context(), req.Approved, true) // administrator svojim očima, gore
+	outcome, err := h.peers.ConfirmPair(r.Context(), req.SAS, req.Approved, true) // administrator svojim očima, gore
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, razmjenarijecima.Greska(err), http.StatusBadRequest)
 		return
 	}
 	if outcome.Primljen {
-		zapisiClanstvo(r, prijavljeni(r), "primio je u mrežu računalo %q uparivanjem", racunalo)
+		zapisiClanstvo(r, prijavljeni(r), "primio je u mrežu računalo %q uparivanjem", outcome.Racunalo)
 	}
 	writeJSON(w, odgovorPotvrde(outcome))
 }
@@ -426,7 +427,7 @@ func (h *SettingsHandler) HandleSyncNow(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	nodeID := r.PathValue("node")
-	ctx, cancel := contextWithTimeout(r, 60*time.Second)
+	ctx, cancel := kontekstRazmjene(r)
 	defer cancel()
 
 	if nodeID == "" || nodeID == "all" {

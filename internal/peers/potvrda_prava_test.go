@@ -92,7 +92,7 @@ func zastavica(t *testing.T, s *Service, id uuid.UUID) bool {
 
 func cekaNa(t *testing.T, s *Service) []repository.PromjenaPrava {
 	t.Helper()
-	ceka, _, err := repository.PromjenePrava(ctxRub, s.db, s.rec, 10)
+	ceka, _, err := repository.PromjenePrava(ctxRub, s.db, s.rec, nil, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,6 +144,58 @@ func TestPotvrdaPravaKrozRazmjenu(t *testing.T) {
 	razgovaraj(t, b, c)
 	if !zastavica(t, b, naB.ID) {
 		t.Error("laptop je izgubio vlastitu izmjenu")
+	}
+}
+
+// Potvrda vrijedi po potpisu ključem mreže: kad je oznaka njezine verzije na
+// drugom računalu već zauzeta, računalo koje potvrde prijavi razmjeni primi je
+// svejedno, i ona ide dalje. Isto je i kad pod oznakom potvrde stoji zapis
+// novije sheme. Bez prijave promjena čeka.
+func TestPotvrdaPravaKadJeOznakaZauzeta(t *testing.T) {
+	for _, p := range []struct{ prijavljeno, novijaShema bool }{{true, false}, {true, true}, {false, false}} {
+		prijavljeno := p.prijavljeno
+		cv := mrezaSKljucem(t, nil, "cop-osijek", "laptop-baranja", "windows-ured")
+		k, b, c := cv[0], cv[1], cv[2]
+		if prijavljeno {
+			if err := b.PrijaviSamostalne(repository.EntityPotvrdePrava, repository.ProvjeraPotvrde(b.db)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		u := adminRacun("mmarkic")
+		if err := racuniNa(k).CreateUser(&u, nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := k.db.Exec(`ATTACH ? AS drugo`, putBaze(b)); err != nil {
+			t.Fatal(err)
+		}
+		r, err := k.db.Exec(`INSERT INTO drugo.record_versions (version_id, entity, entity_id, node_id, payload, created_at, schema_version, channel)
+			SELECT version_id, 'probni', 'zauzeto', 'laptop-dalj', '{"id":"zauzeto"}', created_at, 1, '' FROM record_versions WHERE entity = ? AND entity_id LIKE ?`,
+			repository.EntityPotvrdePrava, "%:"+u.ID.String()+":%")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n, err := r.RowsAffected(); n != 1 || err != nil {
+			t.Fatalf("zauzeto oznaka: %d, %v", n, err)
+		}
+		if p.novijaShema {
+			var potvrda string
+			if err := k.db.QueryRow(`SELECT entity_id FROM record_versions WHERE entity = ? AND entity_id LIKE ?`,
+				repository.EntityPotvrdePrava, "%:"+u.ID.String()+":%").Scan(&potvrda); err != nil {
+				t.Fatal(err)
+			}
+			novija := potpisanaProbe(t, nil, "laptop-dalj", repository.EntityPotvrdePrava, potvrda, `{"novo":1}`)
+			novija.SchemaVersion = 99
+			if n, err := b.rec.Apply(ctxRub, []ledger.Version{novija}); n != 1 || err != nil {
+				t.Fatalf("zapis novije sheme: %d, %v", n, err)
+			}
+		}
+		razgovaraj(t, b, k)
+		razgovaraj(t, c, b)
+		for _, s := range []*Service{b, c} {
+			if zastavica(t, s, u.ID) != prijavljeno || (len(cekaNa(t, s)) == 0) != prijavljeno {
+				t.Errorf("%+v, %s: zastavica %v, čeka %d", p, s.node.ID, zastavica(t, s, u.ID), len(cekaNa(t, s)))
+			}
+		}
 	}
 }
 

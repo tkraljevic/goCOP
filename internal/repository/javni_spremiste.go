@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -165,15 +166,15 @@ var upitNepouzdanih = `SELECT measured_at FROM readings
 // ima sada (prazno za obrisano). Mijenjanih i obrisanih je malo, pa se čitaju
 // samo njihove verzije: obrisana imaju svoj indeks, bez kojeg upit prolazi
 // sve verzije očitanja, a CROSS JOIN drži taj redoslijed.
-const upitNapustenihRucnih = `WITH dirana AS (
+var upitNapustenihRucnih = `WITH dirana AS (
 		SELECT id FROM readings WHERE station_id = ?1 AND source = ?2 AND updated_at >= ?3 AND updated_at <> created_at
 		UNION SELECT entity_id FROM record_versions INDEXED BY idx_versions_arhivirane
 			WHERE entity = 'readings' AND archived = 1 AND json_extract(payload, '$.station_id') = ?1
-				AND json_extract(payload, '$.source') = ?2)
+				AND json_extract(payload, '$.source') = ?2 AND ` + ledger.UvjetVremena("created_at") + `)
 	SELECT DISTINCT json_extract(v.payload, '$.measured_at'), r.measured_at
 	FROM dirana CROSS JOIN record_versions v ON v.entity = 'readings' AND v.entity_id = dirana.id
 	LEFT JOIN readings r ON r.id = dirana.id
-	WHERE json_extract(v.payload, '$.station_id') = ?1 AND json_extract(v.payload, '$.source') = ?2`
+	WHERE json_extract(v.payload, '$.station_id') = ?1 AND json_extract(v.payload, '$.source') = ?2 AND ` + ledger.UvjetVremena("v.created_at")
 
 // ponistenaRucna su ručna očitanja letve iz razdoblja koja za ispravak više
 // ne vrijede: nepouzdana, ostala bez vodostaja, obrisana i ona kojima je

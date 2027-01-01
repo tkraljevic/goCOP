@@ -25,58 +25,181 @@ import (
 // vodočuvara složene iz povijesti upiše kao nove verzije; uz to čuva i
 // verzije koje traže pravilaSazimanja (ovjere akta). Zapis lista koji
 // drži dva potpisa (isti list predan na dva čvora) ne sažima se: oba
-// predana lista su potpisani dokumenti. Kad upis ne uspije, knjiga se ne
-// sažima.
+// predana lista su potpisani dokumenti. Ne sažima se ni list s ispravkom
+// koji se ne vidi dok ga administrator ne pregleda, ni zapis kojem bi
+// neispravna verzija istisnula ispravnu (zapisiSNeispravnima). Kad upis ne
+// uspije, knjiga se ne sažima.
 func SazmiKnjigu(ctx context.Context, db *sql.DB, rec *ledger.Recorder, olderThan time.Time) (int64, error) {
 	_, cuvaj, err := NewVodocuvarRepository(db, rec).pripremiSazimanje(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("dnevni listovi vodočuvara prije sažimanja: %w", err)
 	}
-	return rec.CompactOsim(ctx, olderThan, cuvaj, pravilaSazimanja...)
+	neispravni, err := zapisiSNeispravnima(ctx, db)
+	if err != nil {
+		return 0, fmt.Errorf("neispravne verzije prije sažimanja: %w", err)
+	}
+	return rec.CompactOsim(ctx, olderThan, append(cuvaj, neispravni...), pravilaSazimanja...)
 }
 
 // UpisiSlozeneListove upisuje kao novu verziju svaki dnevni list vodočuvara
 // čija se površina, složena iz povijesti, razlikuje od zadnje verzije u
-// knjizi; vraća koliko ih je upisano. Takav može biti samo list čije su
-// verzije pisala barem dva čvora.
+// knjizi; vraća koliko ih je upisano. Takav može biti svaki list s više
+// verzija: i list jednog čvora, kad mu je sat neko vrijeme bio naprijed.
 func (r *VodocuvarRepository) UpisiSlozeneListove(ctx context.Context) (int, error) {
 	n, _, err := r.pripremiSazimanje(ctx)
 	return n, err
 }
 
-// pripremiSazimanje je UpisiSlozeneListove koji vraća i oznake zapisa koji
-// drže dva potpisa, da ih sažimanje ne dira; uz zapis lista to je i zapis
-// njegovih izvornika, koji ima istu oznaku
+// pripremiSazimanje je UpisiSlozeneListove koji vraća i oznake zapisa koje
+// sažimanje ne dira (listoviZaSazimanje)
 func (r *VodocuvarRepository) pripremiSazimanje(ctx context.Context) (int, []string, error) {
+	nepregledani, err := nepregledaniListova(ctx, r.rec)
+	if err != nil {
+		return 0, nil, err
+	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, nil, err
 	}
 	defer tx.Rollback()
-	ids, err := idsOf(ctx, tx, `SELECT entity_id FROM record_versions WHERE entity = ?
-		GROUP BY entity_id HAVING COUNT(DISTINCT node_id) > 1 ORDER BY entity_id`, EntityVodocuvarski)
+	listovi, cuvaj, err := listoviZaSazimanje(ctx, tx, nepregledani)
+	if err == nil {
+		err = r.upisiListove(ctx, tx, listovi)
+	}
 	if err != nil {
 		return 0, nil, err
 	}
-	n := 0
-	var cuvaj []string
+	return len(listovi), cuvaj, tx.Commit()
+}
+
+// ZaSazimanje broji verzije koje bi SazmiKnjigu obrisala, za pregled prije
+// radnje. Broji se samo čitanjem. Tek kad bi sažimanje prije brisanja upisalo
+// složene listove vodočuvara, i ovdje se upišu, da se zna što bi poslije njih
+// bilo višak, a na kraju se sve poništi.
+func ZaSazimanje(ctx context.Context, db *sql.DB, rec *ledger.Recorder, olderThan time.Time) (int, error) {
+	nepregledani, err := nepregledaniListova(ctx, rec)
+	if err != nil {
+		return 0, err
+	}
+	r := NewVodocuvarRepository(db, rec)
+	n, listova, err := r.brojZaSazimanje(ctx, olderThan, nepregledani, true)
+	if err == nil && listova > 0 {
+		n, _, err = r.brojZaSazimanje(ctx, olderThan, nepregledani, false)
+	}
+	return n, err
+}
+
+// brojZaSazimanje vraća broj verzija za ZaSazimanje i broj listova koje bi
+// sažimanje upisalo; uz samoCitanje ih ne upiše, pa broj uz njih ne vrijedi
+func (r *VodocuvarRepository) brojZaSazimanje(ctx context.Context, olderThan time.Time, nepregledani map[string][]ledger.Version, samoCitanje bool) (int, int, error) {
+	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: samoCitanje})
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback()
+	listovi, cuvaj, err := listoviZaSazimanje(ctx, tx, nepregledani)
+	if samoCitanje && len(listovi) > 0 || err != nil {
+		return 0, len(listovi), err
+	}
+	if err := r.upisiListove(ctx, tx, listovi); err != nil {
+		return 0, 0, err
+	}
+	neispravni, err := zapisiSNeispravnima(ctx, tx)
+	if err != nil {
+		return 0, 0, err
+	}
+	n, err := r.rec.CompactableIn(ctx, tx, olderThan, append(cuvaj, neispravni...), pravilaSazimanja...)
+	return n, len(listovi), err
+}
+
+// listoviZaSazimanje su listovi koje prije sažimanja treba upisati kakvi
+// vrijede, i oznake zapisa koji moraju ostati cijeli, da ih sažimanje ne dira;
+// uz zapis lista to je i zapis njegovih izvornika, koji ima istu oznaku
+func listoviZaSazimanje(ctx context.Context, tx *sql.Tx, nepregledani map[string][]ledger.Version) (listovi []*models.VodocuvarskiList, cuvaj []string, err error) {
+	ids, err := idsOf(ctx, tx, `SELECT entity_id FROM record_versions WHERE entity = ?
+		GROUP BY entity_id HAVING COUNT(*) > 1 ORDER BY entity_id`, EntityVodocuvarski)
 	for _, id := range ids {
-		s, upisati, err := slozeniZaSazimanje(ctx, tx, id)
+		upisati, cijeli, err := zapisListaZaSazimanje(ctx, tx, id, nepregledani[id])
 		if err != nil {
-			return 0, nil, err
+			return nil, nil, err
 		}
-		if len(s.dvojnici) > 0 {
+		if cijeli {
 			cuvaj = append(cuvaj, id)
 		}
-		if !upisati {
-			continue
+		if upisati != nil {
+			listovi = append(listovi, upisati)
 		}
-		if err := r.upisiList(ctx, tx, s.glavni); err != nil {
-			return 0, nil, err
-		}
-		n++
 	}
-	return n, cuvaj, tx.Commit()
+	return listovi, cuvaj, err
+}
+
+func (r *VodocuvarRepository) upisiListove(ctx context.Context, tx *sql.Tx, listovi []*models.VodocuvarskiList) error {
+	for _, l := range listovi {
+		if err := r.upisiList(ctx, tx, l); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// zapisListaZaSazimanje je list kakav vrijedi kad ga prije sažimanja treba
+// upisati, jer zadnja verzija nije takva, i javlja mora li zapis ostati
+// cijeli: takav je zapis s dva potpisa, onaj koji se ne upisuje
+// (ostajeKakavJest) i onaj kojem bi od verzija koje razmjena danas prima ostao
+// drukčiji list (trebaPrimljive)
+func zapisListaZaSazimanje(ctx context.Context, tx *sql.Tx, id string, ispravci []ledger.Version) (upisati *models.VodocuvarskiList, cijeli bool, err error) {
+	s, treba, err := slozeniZaSazimanje(ctx, tx, id)
+	if err != nil {
+		return nil, false, err
+	}
+	ostaje, err := ostajeKakavJest(s, treba, ispravci)
+	if err != nil {
+		return nil, false, err
+	}
+	cijeli = ostaje || len(s.dvojnici) > 0 || trebaPrimljive(id, s.verzije)
+	if ostaje || !treba {
+		return nil, cijeli, nil
+	}
+	return s.glavni, cijeli, nil
+}
+
+// ostajeKakavJest javlja da se zapis lista ne smije ili ne može upisati kao
+// nova verzija: ona bi ispravak koji nitko nije pregledao prikazala kao
+// riješen (nestaloSLista), a iza verzije iz dalekog vremena ne bi bila
+// zadnja, pa bi je svako sažimanje pisalo iznova
+func ostajeKakavJest(s slozeniListovi, upisati bool, ispravci []ledger.Version) (bool, error) {
+	if upisati && !ledger.StaneIza(s.verzije[len(s.verzije)-1].verzija) {
+		return true, nil
+	}
+	return jeLiNestaloSLista(ispravci, s.glavni)
+}
+
+// trebaPrimljive javlja da se list složen iz verzija koje bi razmjena danas
+// primila razlikuje od zadnje takve verzije, a zadnju u knjizi danas ne bi
+// primila. Dok je tako, drugo računalo dobije samo te verzije, a kad se
+// verzija iz budućnosti obriše, samo one i ostanu. Sažimanje bi od njih
+// ostavilo zadnju, a predaja ili bilješka mogu stajati na starijoj.
+func trebaPrimljive(id string, verzije []verzijaLista) bool {
+	sada := time.Now()
+	var primljive []verzijaLista
+	for _, v := range verzije {
+		if v.primljiva(id, sada) {
+			primljive = append(primljive, v)
+		}
+	}
+	if len(primljive) == 0 || verzije[len(verzije)-1].primljiva(id, sada) {
+		return false
+	}
+	s := slozi(id, primljive)
+	return len(s.dvojnici) > 0 || s.glavni != nil && !jednakZadnjoj(s.glavni, primljive[len(primljive)-1])
+}
+
+// primljiva javlja bi li razmjena danas primila ovu verziju lista id
+// (ledger.ProvjeriPrimljenu). Vrijeme nastanka joj se da pročitati, jer
+// druge u slaganje i ne ulaze (verzijeListaTx).
+func (v verzijaLista) primljiva(id string, sada time.Time) bool {
+	return ledger.ProvjeriPrimljenu(ledger.Version{VersionID: v.verzija, Entity: EntityVodocuvarski, EntityID: id,
+		NodeID: v.cvor, Channel: v.kanal, CreatedAt: sada}, "", sada) == nil
 }
 
 // slozeniZaSazimanje slaže listove zapisa iz povijesti i javlja treba li

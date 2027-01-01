@@ -25,6 +25,7 @@ import (
 	"slices"
 	"time"
 
+	"gocop/internal/ledger"
 	"gocop/internal/razmjena"
 )
 
@@ -46,6 +47,8 @@ const (
 
 // ErrOpozvano: potvrda je opozvana
 var ErrOpozvano = errors.New("potvrda je opozvana")
+
+var errNemaMreze = errors.New("ovaj čvor nije ni u jednoj mreži")
 
 // vjerodajniceCvora su ono što čvor pokazuje u certifikatu razmjene
 type vjerodajniceCvora struct {
@@ -75,26 +78,75 @@ const stupciOpoziva = `id, vrsta, node_id, public_key, issued_at, opozvano_at, o
 
 func scanOpoziv(sc interface{ Scan(...any) error }) (Opoziv, error) {
 	var op Opoziv
-	err := sc.Scan(&op.ID, &op.Vrsta, &op.NodeID, &op.PublicKey, &op.IssuedAt, &op.OpozvanoAt, &op.Opozvao, &op.Potpisnik, &op.Potpis)
+	izdano, opozvano := ledger.VrijemeIzBaze{T: &op.IssuedAt}, ledger.VrijemeIzBaze{T: &op.OpozvanoAt}
+	err := sc.Scan(&op.ID, &op.Vrsta, &op.NodeID, &op.PublicKey, &izdano, &opozvano, &op.Opozvao, &op.Potpisnik, &op.Potpis)
+	if err == nil {
+		err = citljivo(EntityOpozivi, op.ID, izdano, opozvano)
+	}
 	return op, err
 }
 
 // ListOpozivi vraća sve opozive, najnovije prve
 func (s *Service) ListOpozivi(ctx context.Context) ([]Opoziv, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+stupciOpoziva+` FROM opozivi ORDER BY opozvano_at DESC, id`)
+	return s.redoviOpoziva(ctx, `SELECT `+stupciOpoziva+` FROM opozivi ORDER BY opozvano_at DESC, id`)
+}
+
+// redoviOpoziva su redovi tablice opoziva iz upita. Redak s vremenom koje se
+// ne da pročitati preskoči samo kad ispravan opoziv iste oznake stoji u
+// knjizi, odakle se ionako čita. Inače je to greška: ne zna se što je
+// opozvano, pa potvrda ne smije vrijediti.
+func (s *Service) redoviOpoziva(ctx context.Context, upit string, args ...any) ([]Opoziv, error) {
+	rows, err := s.db.QueryContext(ctx, upit, args...)
 	if err != nil {
 		return nil, err
 	}
+	out, necitljivi, err := procitajOpozive(rows)
+	for _, n := range necitljivi {
+		if err == nil {
+			err = s.zamijenjenKnjigom(ctx, n)
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// procitajOpozive pročita retke do kraja i zatvori ih; oni s vremenom koje
+// se ne da pročitati idu posebno
+func procitajOpozive(rows *sql.Rows) (out []Opoziv, necitljivi []*necitljivoVrijeme, err error) {
 	defer rows.Close()
-	var out []Opoziv
-	for rows.Next() {
-		op, err := scanOpoziv(rows)
-		if err != nil {
-			return nil, err
+	for err == nil && rows.Next() {
+		var op Opoziv
+		var n *necitljivoVrijeme
+		if op, err = scanOpoziv(rows); errors.As(err, &n) {
+			necitljivi, err = append(necitljivi, n), nil
+			continue
 		}
 		out = append(out, op)
 	}
-	return out, rows.Err()
+	return out, necitljivi, errors.Join(err, rows.Err())
+}
+
+// zamijenjenKnjigom je nil kad ispravan opoziv iste oznake stoji u knjizi,
+// pa se redak s nečitljivim vremenom smije preskočiti
+func (s *Service) zamijenjenKnjigom(ctx context.Context, n *necitljivoVrijeme) error {
+	uKnjizi, err := s.opozivUKnjizi(ctx, n.id, "1")
+	if err == nil && !uKnjizi {
+		err = n
+	}
+	if err == nil {
+		s.javiNecitljiv(n)
+	}
+	return err
+}
+
+// opozivUKnjizi: knjiga ima ispravan opoziv te oznake u verziji koja
+// zadovoljava uvjet nad retkom ("1": u bilo kojoj). Pod istom oznakom zapisa
+// može stajati i nešto drugo.
+func (s *Service) opozivUKnjizi(ctx context.Context, id, uvjet string) (bool, error) {
+	verzije, err := sadrzajiVerzija[Opoziv](ctx, s.db, `SELECT payload FROM record_versions WHERE entity = ? AND entity_id = ? AND `+uvjet, EntityOpozivi, id)
+	return slices.ContainsFunc(verzije, func(op Opoziv) bool { return op.ID == id && op.Ispravan() }), err
 }
 
 // zapisiOpoziv potpiše opoziv zadanim ključem, upiše ga i ostavi verziju.
@@ -106,6 +158,17 @@ func (s *Service) zapisiOpoziv(ctx context.Context, tx *sql.Tx, priv ed25519.Pri
 		Vrsta: vrsta, NodeID: nodeID, PublicKey: kljuc, IssuedAt: izdano.UTC().Truncate(time.Second),
 		OpozvanoAt: s.sadOpoziva().UTC().Truncate(time.Second), Opozvao: s.node.ID,
 	}.Potpisi(priv)
+	return s.upisiOpoziv(ctx, tx, op)
+}
+
+// upisiOpoziv upiše potpisan opoziv u tablicu i ostavi verziju. Vremena
+// idu u UTC-u (potpis pokriva sekunde, ne zonu): iz druge zone baza ih ne bi
+// znala pročitati, a nečitljiv opoziv poništava svaku potvrdu tog ključa.
+func (s *Service) upisiOpoziv(ctx context.Context, tx *sql.Tx, op Opoziv) error {
+	if !vremenaOpoziva(op) {
+		return fmt.Errorf("opoziv %s: %w", op.ID, ledger.ErrVrijemeIzvan)
+	}
+	op.IssuedAt, op.OpozvanoAt = op.IssuedAt.UTC(), op.OpozvanoAt.UTC()
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO opozivi (`+stupciOpoziva+`)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -116,7 +179,7 @@ func (s *Service) zapisiOpoziv(ctx context.Context, tx *sql.Tx, priv ed25519.Pri
 	`, op.ID, op.Vrsta, op.NodeID, op.PublicKey, op.IssuedAt, op.OpozvanoAt, op.Opozvao, op.Potpisnik, op.Potpis); err != nil {
 		return err
 	}
-	_, err := s.rec.Record(ctx, tx, EntityOpozivi, op.ID, op)
+	_, err := s.rec.RecordPotpisan(ctx, tx, EntityOpozivi, op.ID, op)
 	return err
 }
 
@@ -168,20 +231,7 @@ func rasponOznaka(vrsta, kljuc string) (od, do string) {
 
 // opoziviUTablici su redovi tablice opoziva s oznakom u rasponu [od, do)
 func (s *Service) opoziviUTablici(ctx context.Context, od, do string) ([]Opoziv, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+stupciOpoziva+` FROM opozivi WHERE id >= ? AND id < ?`, od, do)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Opoziv
-	for rows.Next() {
-		op, err := scanOpoziv(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, op)
-	}
-	return out, rows.Err()
+	return s.redoviOpoziva(ctx, `SELECT `+stupciOpoziva+` FROM opozivi WHERE id >= ? AND id < ?`, od, do)
 }
 
 // provjeriClanstvo: potpis i rok (i lanac kroz ovlast primatelja), te da
@@ -197,13 +247,19 @@ func (s *Service) provjeriClanstvo(ctx context.Context, networkPub ed25519.Publi
 // opozivClanstva je greška ErrOpozvano kad je članstvo m opozvano, ili
 // ovlast njegova primatelja; inače nil. Rok i potpis se ovdje ne gledaju.
 func (s *Service) opozivClanstva(ctx context.Context, networkPub ed25519.PublicKey, m razmjena.Membership) error {
-	if s.opozvano(ctx, OpozivClanstva, m.DeviceKey, pokrivenoOd(m), opozivateljiClanstva(networkPub, m)...) {
+	if s.clanstvoOpozvano(ctx, networkPub, m) {
 		return fmt.Errorf("%w: članstvo čvora %s", ErrOpozvano, m.DeviceID)
 	}
 	if o := m.Primatelj; o != nil && s.opozvano(ctx, OpozivOvlasti, o.DeviceKey, o.IssuedAt, networkPub) {
 		return fmt.Errorf("%w: ovlast primatelja %s, koji je primio %s", ErrOpozvano, o.DeviceID, m.DeviceID)
 	}
 	return nil
+}
+
+// clanstvoOpozvano: opozvano je samo članstvo m. Ovlast njegova primatelja
+// se ne gleda.
+func (s *Service) clanstvoOpozvano(ctx context.Context, networkPub ed25519.PublicKey, m razmjena.Membership) bool {
+	return s.opozvano(ctx, OpozivClanstva, m.DeviceKey, pokrivenoOd(m), opozivateljiClanstva(networkPub, m)...)
 }
 
 // pokrivenoOd je trenutak od kojeg opoziv pokriva članstvo m. Članstvo
@@ -246,15 +302,19 @@ const stupciOvlasti = `node_id, public_key, network, issued_by, issued_at, expir
 
 func scanOvlast(sc interface{ Scan(...any) error }) (razmjena.Ovlast, error) {
 	var o razmjena.Ovlast
-	err := sc.Scan(&o.DeviceID, &o.DeviceKey, &o.Network, &o.IssuedBy, &o.IssuedAt, &o.ExpiresAt, &o.Signature)
-	return o, err
+	izdano, istice := ledger.VrijemeIzBaze{T: &o.IssuedAt}, ledger.VrijemeIzBaze{T: &o.ExpiresAt}
+	if err := sc.Scan(&o.DeviceID, &o.DeviceKey, &o.Network, &o.IssuedBy, &izdano, &istice, &o.Signature); err != nil {
+		return o, err
+	}
+	return o, citljivo(EntityOvlasti, o.DeviceID, izdano, istice)
 }
 
 func (s *Service) getOvlast(ctx context.Context, nodeID string) (*razmjena.Ovlast, error) {
 	return ovlastIz(ctx, s.db, nodeID)
 }
 
-// ovlastIz je red ovlasti računala nodeID u bazi ili transakciji q, ili nil
+// ovlastIz je red ovlasti računala nodeID u bazi ili transakciji q, ili nil.
+// Vremena koja se ne daju pročitati ostanu prazna.
 func ovlastIz(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, nodeID string) (*razmjena.Ovlast, error) {
@@ -262,7 +322,8 @@ func ovlastIz(ctx context.Context, q interface {
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
-	if err != nil {
+	var n *necitljivoVrijeme
+	if err != nil && !errors.As(err, &n) {
 		return nil, err
 	}
 	return &o, nil
@@ -275,6 +336,9 @@ func (s *Service) saveOvlast(ctx context.Context, o razmjena.Ovlast) error {
 
 // upisiOvlast je saveOvlast u transakciji koju vodi pozivatelj
 func (s *Service) upisiOvlast(ctx context.Context, tx *sql.Tx, o razmjena.Ovlast) error {
+	if !vremenaOvlasti(o) {
+		return fmt.Errorf("ovlast čvora %s: %w", o.DeviceID, ledger.ErrVrijemeIzvan)
+	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO ovlasti (node_id, public_key, network, issued_by, issued_at, expires_at, signature, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -284,7 +348,7 @@ func (s *Service) upisiOvlast(ctx context.Context, tx *sql.Tx, o razmjena.Ovlast
 	`, o.DeviceID, o.DeviceKey, o.Network, o.IssuedBy, o.IssuedAt.UTC(), o.ExpiresAt.UTC(), o.Signature, time.Now().UTC()); err != nil {
 		return err
 	}
-	_, err := s.rec.Record(ctx, tx, EntityOvlasti, o.DeviceID, o)
+	_, err := s.rec.RecordPotpisan(ctx, tx, EntityOvlasti, o.DeviceID, o)
 	return err
 }
 
@@ -310,7 +374,7 @@ func (s *Service) izdajClanstvo(ctx context.Context, id string, kljuc ed25519.Pu
 	network := s.network
 	s.mu.Unlock()
 	if network == nil {
-		return razmjena.Membership{}, fmt.Errorf("ovaj čvor nije ni u jednoj mreži")
+		return razmjena.Membership{}, errNemaMreze
 	}
 	sada := time.Now()
 	od, err := s.nakonOpoziva(ctx, OpozivClanstva, razmjena.PublicKeyString(kljuc), sada, network.Public, s.node.key.Public().(ed25519.PublicKey))
@@ -331,16 +395,50 @@ func (s *Service) izdajKaoPrimatelj(ctx context.Context, mreza ed25519.PublicKey
 	if s.opozvano(ctx, OpozivClanstva, razmjena.PublicKeyString(kljuc), time.Time{}, mreza, s.node.key.Public().(ed25519.PublicKey)) {
 		return razmjena.Membership{}, fmt.Errorf("članstvo računala %s je opozvano; ponovno ga može primiti samo računalo s ključem mreže", id)
 	}
+	o, err := s.ovlastZaPrijem(ctx, sada)
+	if err != nil {
+		return razmjena.Membership{}, err
+	}
+	return razmjena.AdmitAsOd(s.node.key, *o, id, kljuc, sada, MembershipValidity)
+}
+
+// smijePrimati javlja može li ovaj čvor sad primiti novog člana: drži ključ
+// mreže, ili ima ovlast i vlastito članstvo izvan pričuve
+func (s *Service) smijePrimati(ctx context.Context) bool { return s.smijePrimiti(ctx, true) == nil }
+
+// smijePrimiti je greška kad uz potvrdu čovjeka novi član ne smije biti
+// primljen: ne smije ga primiti ovaj čvor (smijePrimati), ili ne smije
+// čovjek (osoba)
+func (s *Service) smijePrimiti(ctx context.Context, osoba bool) error {
+	s.mu.Lock()
+	network := s.network
+	s.mu.Unlock()
+	if network == nil {
+		return errNemaMreze
+	}
+	if !network.CanSign() {
+		if _, err := s.ovlastZaPrijem(ctx, time.Now()); err != nil {
+			return err
+		}
+	}
+	if !osoba {
+		return errors.New("ovo računalo smije primati članove, ali ne uz potvrdu ove osobe; neka uparivanje ponovi osoba koja smije primati u mrežu")
+	}
+	return nil
+}
+
+// ovlastZaPrijem je vlastita ovlast s kojom ovaj čvor smije primati
+func (s *Service) ovlastZaPrijem(ctx context.Context, sada time.Time) (*razmjena.Ovlast, error) {
 	o := s.mojaOvlast(ctx)
 	if o == nil {
-		return razmjena.Membership{}, fmt.Errorf("ovaj čvor ne smije primati članove: nema ključ mreže ni ovlast za primanje")
+		return nil, fmt.Errorf("ovaj čvor ne smije primati članove: nema ključ mreže ni ovlast za primanje")
 	}
 	// Odluke (23. 10. 2026.): uz ovlast treba i vlastito članstvo koje nije
 	// isteklo; u pričuvi računalo ne prima i ne obnavlja druge
 	if m, err := s.izabranoClanstvo(ctx, s.node.ID); err != nil || m.DeviceKey != s.node.PublicKey() || rokZa(m.ExpiresAt, sada, true).Stanje == RokPricuva {
-		return razmjena.Membership{}, fmt.Errorf("ovaj čvor ne smije primati članove: njegovo članstvo u mreži je isteklo; obnovi ga (Ovo računalo i mreža, pod Mreža: Obnovi članstvo)")
+		return nil, fmt.Errorf("ovaj čvor ne smije primati članove: njegovo članstvo u mreži je isteklo; obnovi ga (Ovo računalo i mreža, pod Mreža: Obnovi članstvo)")
 	}
-	return razmjena.AdmitAsOd(s.node.key, *o, id, kljuc, sada, MembershipValidity)
+	return o, nil
 }
 
 // IzdajOvlast daje članu ovlast da prima druge, za ključ iz članstva koje
@@ -351,7 +449,7 @@ func (s *Service) IzdajOvlast(ctx context.Context, nodeID string) (razmjena.Ovla
 	network := s.network
 	s.mu.Unlock()
 	if network == nil {
-		return razmjena.Ovlast{}, fmt.Errorf("ovaj čvor nije ni u jednoj mreži")
+		return razmjena.Ovlast{}, errNemaMreze
 	}
 	if nodeID == s.node.ID {
 		return razmjena.Ovlast{}, fmt.Errorf("ovaj čvor drži ključ mreže; ovlast mu ne treba")
@@ -389,12 +487,17 @@ func (s *Service) OpozoviOvlast(ctx context.Context, nodeID string) ([]string, e
 	if len(ovlasti) == 0 {
 		return nil, fmt.Errorf("čvor %s nema ovlast za primanje", nodeID)
 	}
-	var pogodjeni []string
-	err = s.uTransakciji(ctx, func(tx *sql.Tx) error {
-		pogodjeni, err = s.opozoviOvlastiTx(ctx, tx, nodeID, kljuceviZaOpoziv(nil, ovlasti), ovlasti, network.Private())
-		return err
-	})
-	return pogodjeni, err
+	kljucevi := kljuceviZaOpoziv(nil, ovlasti)
+	pogodjeni, err := s.primljeniKljucevima(ctx, kljucevi)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.uTransakciji(ctx, func(tx *sql.Tx) error {
+		return s.opozoviOvlastiTx(ctx, tx, nodeID, kljucevi, ovlasti, network.Private())
+	}); err != nil {
+		return nil, err
+	}
+	return pogodjeni, nil
 }
 
 // ovlastiCvora su ovlasti za primanje računala nodeID koje vrijede
@@ -413,7 +516,7 @@ func (s *Service) vazeceOvlasti(ctx context.Context, koje func(razmjena.Ovlast) 
 	network := s.network
 	s.mu.Unlock()
 	if network == nil {
-		return nil, fmt.Errorf("ovaj čvor nije ni u jednoj mreži")
+		return nil, errNemaMreze
 	}
 	sve, err := sadrzajiVerzija[razmjena.Ovlast](ctx, s.db, `SELECT payload FROM record_versions WHERE entity = ? ORDER BY version_id`, EntityOvlasti)
 	if err != nil {
@@ -466,19 +569,18 @@ func kljuceviZaOpoziv(clanstva []razmjena.Membership, ovlasti []razmjena.Ovlast)
 // ovlast izdana kasnije (sat računala koje ju je izdalo ide naprijed),
 // trenutak te ovlasti (trenutakOpoziva). Tako vrijedi za svaku ovlast tih
 // ključeva izdanu do sada, i za onu koju ovaj čvor ne zna. Ovlast računala
-// nodeID miče s površine i arhivira. Vraća čvorove koje su ti ključevi
-// primili.
-func (s *Service) opozoviOvlastiTx(ctx context.Context, tx *sql.Tx, nodeID string, kljucevi []string, ovlasti []razmjena.Ovlast, mrezni ed25519.PrivateKey) ([]string, error) {
+// nodeID miče s površine i arhivira.
+func (s *Service) opozoviOvlastiTx(ctx context.Context, tx *sql.Tx, nodeID string, kljucevi []string, ovlasti []razmjena.Ovlast, mrezni ed25519.PrivateKey) error {
 	if err := s.makniOvlast(ctx, tx, nodeID, ovlasti); err != nil {
-		return nil, err
+		return err
 	}
 	izdano := trenutakOpoziva(s.sadOpoziva(), ovlasti)
 	for _, k := range kljucevi {
 		if err := s.zapisiOpoziv(ctx, tx, mrezni, OpozivOvlasti, nodeID, k, izdano); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	return primljeniKljucevima(ctx, tx, kljucevi)
+	return nil
 }
 
 // sadOpoziva je „sada” koje nosi opoziv: trenutak opoziva članstva i ovlasti
@@ -512,7 +614,7 @@ func (s *Service) makniOvlast(ctx context.Context, tx *sql.Tx, nodeID string, ov
 	if _, err := tx.ExecContext(ctx, `DELETE FROM ovlasti WHERE node_id = ?`, nodeID); err != nil {
 		return err
 	}
-	_, err = s.rec.Archive(ctx, tx, EntityOvlasti, nodeID, *zadnja)
+	_, err = s.rec.ArchivePotpisan(ctx, tx, EntityOvlasti, nodeID, *zadnja)
 	return err
 }
 
@@ -523,27 +625,6 @@ func ovlastZaSpomenik(ctx context.Context, tx *sql.Tx, nodeID string, ovlasti []
 		return &ovlasti[len(ovlasti)-1], nil
 	}
 	return ovlastIz(ctx, tx, nodeID)
-}
-
-// primljeniKljucevima su čvorovi čija je članstva potpisao primatelj s
-// jednim od zadanih ključeva: s opozivom njegovih ovlasti ne vrijede
-func primljeniKljucevima(ctx context.Context, tx *sql.Tx, kljucevi []string) ([]string, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT `+stupciClanstva+` FROM memberships WHERE primatelj != '' ORDER BY node_id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var pogodjeni []string
-	for rows.Next() {
-		m, err := scanMembership(rows)
-		if err != nil {
-			return nil, err
-		}
-		if slices.Contains(kljucevi, m.Primatelj.DeviceKey) {
-			pogodjeni = append(pogodjeni, m.DeviceID)
-		}
-	}
-	return pogodjeni, rows.Err()
 }
 
 // Primatelj je član s ovlašću za primanje, za prikaz
@@ -579,7 +660,8 @@ func (s *Service) ListOvlasti(ctx context.Context) ([]Primatelj, error) {
 }
 
 // sveOvlasti su redovi tablice ovlasti; čitaju se do kraja prije ocjene,
-// jer ocjena čita opozive iz iste baze
+// jer ocjena čita opozive iz iste baze. Redak s vremenom koje se ne da
+// pročitati preskoči (javiNecitljiv).
 func (s *Service) sveOvlasti(ctx context.Context) ([]razmjena.Ovlast, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+stupciOvlasti+` FROM ovlasti ORDER BY node_id`)
 	if err != nil {
@@ -589,6 +671,9 @@ func (s *Service) sveOvlasti(ctx context.Context) ([]razmjena.Ovlast, error) {
 	var ovlasti []razmjena.Ovlast
 	for rows.Next() {
 		o, err := scanOvlast(rows)
+		if s.javiNecitljiv(err) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}

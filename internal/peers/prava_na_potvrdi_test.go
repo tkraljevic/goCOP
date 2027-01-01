@@ -55,7 +55,7 @@ func TestUvozPromjenePravaCekaPotvrdu(t *testing.T) {
 	if u, err := naUredu.GetUserByID(admin.ID); err == nil && u != nil {
 		t.Fatal("račun sa zastavicom globalnog administratora stigao je bez potvrde")
 	}
-	ceka, _, err := repository.PromjenePrava(ctxRub, ured.db, ured.rec, 1)
+	ceka, _, err := repository.PromjenePrava(ctxRub, ured.db, ured.rec, nil, 1)
 	if err != nil || len(ceka) != 1 || ceka[0].Cvor != "laptop-baranja" {
 		t.Fatalf("čeka %+v %v", ceka, err)
 	}

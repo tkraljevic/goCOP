@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gocop/internal/arhiva"
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -100,7 +101,7 @@ func (u *Ulagac) zaboravljeno() (zaboravljeno, error) {
 // njega upit prolazi sve verzije očitanja.
 var upitObrisanih = `SELECT v.entity_id, s.code, json_extract(v.payload, '$.origin'), json_extract(v.payload, '$.measured_at')
 	FROM record_versions v INDEXED BY idx_versions_arhivirane JOIN stations s ON s.id = json_extract(v.payload, '$.station_id')
-	WHERE v.entity = 'readings' AND v.archived = 1 AND json_extract(v.payload, '$.source') = ?
+	WHERE v.entity = 'readings' AND v.archived = 1 AND ` + ledger.UvjetVremena("v.created_at") + ` AND json_extract(v.payload, '$.source') = ?
 		AND json_extract(v.payload, '$.origin') IN (` + mjesta(len(IzvoriUzivo)) + `)
 		AND NOT EXISTS (SELECT 1 FROM readings r WHERE r.id = v.entity_id)`
 

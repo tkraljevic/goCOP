@@ -45,6 +45,8 @@ type izvoriPomocnika struct {
 	prognoze  pomocnik.Prognoze
 	registri  pomocnik.IzvoriRegistara
 	povijest  pomocnik.Povijest
+	arhiva    func() pomocnik.NizoviArhive
+	oznake    pomocnik.OznakeKvara
 	profili   pomocnik.Profili
 	propisi   pomocnik.Propisi
 	racunalo  pomocnik.IzvoriRacunala
@@ -63,7 +65,8 @@ var alatiPomocnika = func(iz izvoriPomocnika, znanje *pomocnik.Znanje) []pomocni
 		pomocnik.AlatiPrognoze(pomocnik.IzvoriPrognoze{Letve: iz.letve, Prognoze: iz.prognoze, Obrana: &iz.registri,
 			Skupine: skupineIz(iz.prognoze)}),
 		pomocnik.AlatiRegistara(iz.registri),
-		pomocnik.AlatiPovijesti(pomocnik.IzvoriPovijesti{Letve: iz.letve, Povijest: iz.povijest, Profili: iz.profili}),
+		pomocnik.AlatiPovijesti(pomocnik.IzvoriPovijesti{Letve: iz.letve, Povijest: iz.povijest, Profili: iz.profili,
+			Arhiva: iz.arhiva, Oznake: iz.oznake}),
 		pomocnik.AlatiPropisa(pomocnik.IzvoriPropisa{Propisi: iz.propisi}),
 		pomocnik.AlatiRacunala(iz.racunalo),
 		pomocnik.AlatiPrijava(pomocnik.IzvoriPrijava{Prijave: iz.prijave}),
@@ -114,6 +117,17 @@ func (p *pomocnikCvora) Zatvori() error {
 		return nil
 	}
 	return p.znanje.Zatvori()
+}
+
+// nizoviServera je čitač arhive poslužitelja; nil dok arhiva nije otvorena.
+// Čita se pri pozivu alata, jer se arhiva za rada programa zamijeni novom.
+func nizoviServera(s *web.Server) func() pomocnik.NizoviArhive {
+	return func() pomocnik.NizoviArhive {
+		if a := s.Arhiva(); a != nil {
+			return a
+		}
+		return nil
+	}
 }
 
 // zadnjeIzdanjeServera je sat zadnjeg izdanja prognoze u bazi prognoza

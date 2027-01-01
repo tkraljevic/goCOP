@@ -54,7 +54,7 @@ type PairHandler struct {
 	// primaClanove javlja drži li čvor ključ mreže ili ovlast za primanje
 	primaClanove func() bool
 	// potvrdi prenosi odluku o kodu uparivanja; zadano razmjena čvorova
-	potvrdi func(ctx context.Context, approved, primi bool) (peers.PairOutcome, error)
+	potvrdi func(ctx context.Context, kod string, approved, primi bool) (peers.PairOutcome, error)
 	// kodPostavljanja provjerava osobu za računalom: izravno s njega ili
 	// jednokratni kod iz dnevnika (PostavljanjeHandler.dopusteno)
 	kodPostavljanja func(r *http.Request, kod string) bool
@@ -96,8 +96,8 @@ func NewPairHandler(peersSvc *peers.Service, auth *service.AuthService, users *s
 		n := h.peers.NetworkInfo()
 		return n != nil && n.CanAdmit
 	}
-	h.potvrdi = func(ctx context.Context, approved, primi bool) (peers.PairOutcome, error) {
-		return h.peers.ConfirmPair(ctx, approved, primi)
+	h.potvrdi = func(ctx context.Context, kod string, approved, primi bool) (peers.PairOutcome, error) {
+		return h.peers.ConfirmPair(ctx, kod, approved, primi)
 	}
 	if auth != nil {
 		h.lozinkaRacuna = auth.ProvjeriLozinku
@@ -285,7 +285,7 @@ func (h *PairHandler) HandleStatus(w http.ResponseWriter, r *http.Request) {
 
 func (h *PairHandler) HandleListen(w http.ResponseWriter, r *http.Request) {
 	if err := h.peers.StartListening(); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, razmjenarijecima.Greska(err), http.StatusBadRequest)
 		return
 	}
 	h.HandleStatus(w, r)
@@ -325,8 +325,12 @@ const (
 	oznakaGreskeBiljeske = "greška: "
 )
 
-// porukaPoziva je odgovor na neuspio poziv drugog računala
+// porukaPoziva je odgovor na neuspio poziv drugog računala. Greška o
+// stanju uparivanja na ovom računalu ne nosi adresu, pa je ista i izvana.
 func porukaPoziva(r *http.Request, err error) string {
+	if recenica, ok := razmjenarijecima.GreskaUparivanja(err); ok {
+		return recenica
+	}
 	return porukaVeze(r, err, opcaPorukaPoziva)
 }
 
@@ -374,17 +378,12 @@ func (h *PairHandler) primaIzvana(r *http.Request, o ovlastUparivanja) bool {
 	return o.korisnik != nil && klijentIz(r).Izvana()
 }
 
-// uparuje je oznaka računala koje čeka odluku o kodu, za dnevnik programa
-func (h *PairHandler) uparuje() string {
-	if h.peers == nil {
-		return ""
-	}
-	return h.peers.PairStatus().Peer.DeviceID
-}
-
+// HandleConfirm je odluka o kodu uparivanja iz čarobnjaka. Uz potvrdu ide
+// kod koji je na stranici pisao kad je čovjek potvrdio (sas).
 func (h *PairHandler) HandleConfirm(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Approved      bool   `json:"approved"`
+		SAS           string `json:"sas"`
 		LozinkaRacuna string `json:"lozinka_racuna"`
 	}
 	if err := decodeBody(r, &req); err != nil {
@@ -400,14 +399,13 @@ func (h *PairHandler) HandleConfirm(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	racunalo := h.uparuje()
-	outcome, err := h.potvrdi(r.Context(), req.Approved, o.korisnik != nil)
+	outcome, err := h.potvrdi(r.Context(), req.SAS, req.Approved, o.korisnik != nil)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, razmjenarijecima.Greska(err), http.StatusBadRequest)
 		return
 	}
 	if outcome.Primljen {
-		zapisiClanstvo(r, o.korisnik, "primio je u mrežu računalo %q uparivanjem", racunalo)
+		zapisiClanstvo(r, o.korisnik, "primio je u mrežu računalo %q uparivanjem", outcome.Racunalo)
 	}
 	writeJSON(w, odgovorPotvrde(outcome))
 }
@@ -435,7 +433,7 @@ func (h *PairHandler) HandleDiscover(w http.ResponseWriter, r *http.Request) {
 // HandleSync razmjenjuje podatke sa svim poznatim čvorovima; nakon prvog
 // uparivanja time stižu imenik i registri
 func (h *PairHandler) HandleSync(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := contextWithTimeout(r, 120*time.Second)
+	ctx, cancel := kontekstRazmjene(r)
 	defer cancel()
 	results := rezultatiRazmjene(r, razmjenarijecima.IshodiRazmjene(h.peers.SyncAll(ctx)))
 	writeJSON(w, map[string]any{"success": true, "results": results, "fresh": h.Fresh()})

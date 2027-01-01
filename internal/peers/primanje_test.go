@@ -43,13 +43,13 @@ func uparenUz(t *testing.T, ctx context.Context, a, b *node, primi bool) (outA, 
 	}
 	done := make(chan peers.PairOutcome, 1)
 	go func() {
-		out, err := a.svc.ConfirmPair(ctx, true, primi)
+		out, err := a.svc.ConfirmPair(ctx, a.svc.PairStatus().SAS, true, primi)
 		if err != nil {
 			t.Errorf("potvrda na %s: %v", a.id, err)
 		}
 		done <- out
 	}()
-	outB, err := b.svc.ConfirmPair(ctx, true, true)
+	outB, err := b.svc.ConfirmPair(ctx, b.svc.PairStatus().SAS, true, true)
 	if err != nil {
 		t.Fatalf("potvrda na %s: %v", b.id, err)
 	}

@@ -4,6 +4,67 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.101-alfa — 1. 1. 2027.
+
+Isključen račun i nova lozinka vrijede na svim računalima i kad se osoba prijavi
+na računalu koje za promjenu još ne zna. Veliko preuzimanje prolazi i sporom
+vezom. Kad se satovi računala razlikuju, na oba piše koliko.
+
+- **Prijava i stari podaci računa.** Prijava mijenja samo vrijeme zadnje prijave.
+  Isključen račun i nova lozinka ostaju kako su upisani. Pri prvom pokretanju
+  program vrati izmjene koje su prije tako nestale. Popis tih računa je u
+  Održavanju baze, pod „Računi s vraćenim izmjenama”.
+- **Isključen račun.** Ostaje isključen i kad mu istekne ili se opozove uprava, i
+  kad se odbije druga promjena istog računa.
+- **Promjene prava.** Odluka na računalu s ključem mreže vrijedi jednako na svim
+  računalima, bez obzira na red kojim promjene stignu. Na popisu za potvrdu je i
+  oduzimanje prava koje je stiglo kasno. Izmjena napravljena na računalu s ključem
+  mreže odmah je i na njegovu popisu zadnjih odluka.
+- **Zadnji globalni administrator.** Promjena nakon koje mreža ne bi imala
+  globalnog administratora ne može se potvrditi. Poruka kaže da prava najprije
+  daš još nekome. Dužnost s rokom ne broji se.
+- **Dužnosti.** Dužnost vrijedi i kad je obrisan račun koji ju je dodijelio.
+- **Različiti satovi.** Kad se satovi dvaju računala razlikuju, na oba piše koji
+  ide naprijed i koliko.
+- **Ispravak i sat koji ide naprijed.** Ispravak vrijedi i kad je drugom računalu
+  sat bio nekoliko minuta naprijed. Ispravci koji se ipak ne vide su u Održavanju
+  baze, pod „Ispravci koji se ne vide”. Zapis ondje ispravi ponovno ili označi
+  ispravak pregledanim.
+- **Zapis s nemogućim datumom.** Ne zaustavlja razmjenu ni druge zapise. Kad se
+  da, program mu datum popravi pri pokretanju.
+- **Spora veza.** Velika razmjena ne prekida se dok podaci stižu. Razmjena s jednim
+  sporim računalom ne zadržava ostala. „Razmijeni” i „Dodaj i preuzmi” rade do 30
+  minuta. Za najveće razmjene novo izdanje treba na oba računala.
+- **Uparivanje.** Potvrda vrijedi za kod koji vidiš na ekranu. Drugi klik na
+  „Nazovi” ne prekida poziv koji traje, a kad poziv ne uspije, piše zašto.
+- **Sažimanje povijesti izmjena.** Računi i dužnosti zadržavaju cijelu povijest.
+  Broj zapisa koji će se obrisati je točan.
+- **Brisanje neispravnih zapisa.** Prije brisanja piše što se gubi i traži se
+  potvrda da je sat računala točan. Zapisi kojih se brisanje tiče zatim se sami
+  obnove.
+- **Brisanje podataka koje računalo više ne prati.** Što je drugo računalo obrisalo
+  ostaje obrisano, osim npr. ovjerenog dnevnika koji je obrisalo računalo bez te
+  ovjere. Prije brisanja piše koliko zapisa ostaje.
+- **Dežurstva u dnevniku COP-a.** Plan dežurstava isti je na svim računalima, bez
+  obzira na red kojim zapisi stignu.
+- **Uvoz arhive i COP paketa.** Oštećena arhiva se ne uvozi. Kad se podaci mreže
+  trenutačno ne daju pročitati, uvoz stane. Poruka kaže je li dio zapisa već
+  upisan. Tada istu datoteku uvezi ponovno, pa se upiše i ostatak.
+- **Pomoć: Održavanje baze.** Piše što znače ispravci koji se ne vide, računi s
+  vraćenim izmjenama i gumb „Obriši neispravne zapise”, i što ondje napraviti.
+- **Pomoćnik: stari vodostaji i protoci.** Na pitanje kao „koliki je bio vodostaj u
+  lipnju 2013.” pomoćnik sad pročita arhivu po danima ili satima. Kaže i odakle su
+  vrijednosti i za koje dane podatka nema.
+- **Očitanja: jutarnji vodostaji u Excelu.** Do izvoza sad vodi i ikona Excela na
+  Očitanjima.
+
+**Uz nadogradnju:** prvo nadogradi računalo s ključem mreže, a ostala isti dan. Dok sva
+nisu na ovom izdanju, ne mijenjaj djelatnike i dužnosti.
+
+Poznato: kad se isti račun promijeni na dva računala prije nego što se razmijene,
+vrijedi kasnija izmjena. Zato nakon isključenja računa pokreni razmjenu sa svima,
+pa provjeri je li račun i dalje isključen.
+
 ## 0.0.100-alfa — 29. 12. 2026.
 
 Jutarnji vodostaji više letava mogu se preuzeti u jednoj Excel tablici. Na akumulacijama

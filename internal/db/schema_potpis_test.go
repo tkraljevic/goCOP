@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
+
+	"gocop/internal/ledger"
 )
 
 // knjigaIzdanja0068 je tablica knjige verzija kakvu je napravilo izdanje
@@ -95,6 +98,29 @@ func TestMigracijaStupciPotpisaAutora(t *testing.T) {
 		VALUES ('0190a1b2-0000-7000-8000-000000000004', 'users', 'u2', 'cvor-a', '', 0, '{}', '2026-11-26 07:00:00+00:00', 1, '')`)
 	if got := tekst(t, database, `SELECT quote(potpis) || quote(kljuc_autora) || quote(primljeno) FROM record_versions WHERE version_id = '0190a1b2-0000-7000-8000-000000000004'`); got != "''''NULL" {
 		t.Errorf("zadane vrijednosti novog upisa: %s", got)
+	}
+	naknadniPotpisNakonMigracije(t, database)
+}
+
+// naknadniPotpisNakonMigracije: u bazi nadograđenoj sa starijeg izdanja
+// naknadni potpis dobiju samo stare verzije ovog računala (cvor-a). Tuđe,
+// one koje nisu prava ni mreža i one pod njegovim imenom koje su stigle
+// nakon nadogradnje ostaju bez potpisa.
+func naknadniPotpisNakonMigracije(t *testing.T, database *sql.DB) {
+	t.Helper()
+	rec := ledger.New(database, "cvor-a")
+	stigla := ledger.Version{VersionID: "0190a1b2-0000-7000-8000-000000000005", Entity: "users", EntityID: "u3", NodeID: "cvor-a",
+		Payload: []byte(`{"full_name":"Iva Babić"}`), CreatedAt: time.Date(2026, 11, 23, 7, 0, 0, 0, time.UTC), SchemaVersion: 1}
+	if n, err := rec.Apply(t.Context(), []ledger.Version{stigla}); err != nil || n != 1 {
+		t.Fatalf("primanje: %d, %v", n, err)
+	}
+	rec.PostaviPotpisnika(func(ledger.Version) (string, string, error) { return "UA==", "Sw==", nil })
+	if n, err := rec.PotpisiVlastiteStare(t.Context(), []string{"users"}, func(ledger.Version) {}); err != nil || n != 2 {
+		t.Errorf("naknadno potpisano %d od 2, %v", n, err)
+	}
+	const potpisane = `SELECT group_concat(substr(version_id, -1), ' ') FROM (SELECT version_id FROM record_versions WHERE potpis <> '' ORDER BY version_id)`
+	if got := tekst(t, database, potpisane); got != "1 4" {
+		t.Errorf("potpisane su verzije %s, a trebaju 1 4", got)
 	}
 }
 

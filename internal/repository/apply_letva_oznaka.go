@@ -51,7 +51,7 @@ func letvaNaPovrsini(ctx context.Context, tx *sql.Tx, id, sifra string) (string,
 	return id, nil
 }
 
-// jednaLetva vraća oznaku letve koju nađe upit; prazno kad je nema
+// jednaLetva vraća oznaku ili šifru letve koju nađe upit; prazno kad je nema
 func jednaLetva(ctx context.Context, tx *sql.Tx, upit, arg string) (string, error) {
 	var id string
 	err := tx.QueryRowContext(ctx, upit, arg).Scan(&id)
@@ -102,20 +102,51 @@ func letvaPoPovijestiSifara(ctx context.Context, tx *sql.Tx, id, _ string) (stri
 	return db.LetvaPoPovijestiSifara(ctx, tx, id)
 }
 
+// Uvjeti za verzije letve novije od zadane: pod zadanom oznakom, i sa zadanom
+// šifrom pod oznakom koja na površini nije zasebna letva. To su dva upita jer
+// SQLite uz „ili” kazala ne koristi. Entitet je upisan u uvjet da vrijedi
+// kazalo po šifri (db.SifraVerzijeLetve).
+const (
+	novijaPodOznakom = `entity = '` + EntityStations + `' AND entity_id = ? AND version_id > ?`
+	novijaPoSifri    = `entity = '` + EntityStations + `' AND ` + db.SifraVerzijeLetve + ` = ? AND version_id > ?
+		AND entity_id NOT IN (SELECT id FROM stations)`
+)
+
 // letvaZaVerziju vraća letvu na površini na koju ide verzija letve s oznakom
-// id i šifrom. preskoci je istina kad bi verzija išla na letvu pod drugom
-// oznakom koja u knjizi već ima noviju verziju: starija verzija koja stigne
-// kasno ne vraća površinu unatrag, ni pod drugom oznakom.
+// id i šifrom. preskoci je istina kad letva na površini u knjizi već ima
+// noviju verziju koja ide na površinu, pod svojom ili pod drugom oznakom iste
+// šifre: starija verzija koja stigne kasno ne vraća površinu unatrag.
 func letvaZaVerziju(ctx context.Context, tx *sql.Tx, v ledger.Version, id, sifra string) (cilj string, preskoci bool, err error) {
 	cilj, err = letvaNaPovrsini(ctx, tx, id, sifra)
-	if err != nil || cilj == id {
+	if err != nil {
 		return cilj, false, err
 	}
-	err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM record_versions
-		WHERE entity = ? AND version_id > ? AND (entity_id = ?
-			OR CASE WHEN json_valid(payload) THEN json_extract(payload, '$.code') END = (SELECT code FROM stations WHERE id = ?)))`,
-		EntityStations, v.VersionID, cilj, cilj).Scan(&preskoci)
+	preskoci, err = imaIspravnu(ctx, tx, novijaPodOznakom, cilj, v.VersionID)
+	if err != nil || preskoci {
+		return cilj, preskoci, err
+	}
+	trazi, err := sifraZaTrazenje(ctx, tx, cilj, id, sifra)
+	if err != nil || trazi == "" {
+		return cilj, false, err
+	}
+	preskoci, err = imaIspravnu(ctx, tx, novijaPoSifri, trazi, v.VersionID)
 	return cilj, preskoci, err
+}
+
+// sifraZaTrazenje je šifra po kojoj se traži novija verzija letve cilj za
+// verziju s oznakom id i šifrom. Prazna je kad letva na površini ima drugu
+// šifru od one iz verzije: verzija joj šifru tek mijenja, pa novija verzija s
+// tom šifrom još nije na površini i ovu mora čekati. Ni zasebna letva koja tu
+// šifru preuzima ne zaustavlja brisanje letve koja ju je dotad imala.
+func sifraZaTrazenje(ctx context.Context, tx *sql.Tx, cilj, id, sifra string) (string, error) {
+	naPovrsini, err := jednaLetva(ctx, tx, `SELECT code FROM stations WHERE id = ?`, cilj)
+	if err != nil || cilj != id {
+		return naPovrsini, err
+	}
+	if naPovrsini != "" && naPovrsini != sifra {
+		return "", nil
+	}
+	return sifra, nil
 }
 
 // letveNaPovrsini preslika oznake letava iz sadržaja verzije na letve koje

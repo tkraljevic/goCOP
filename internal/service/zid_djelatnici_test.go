@@ -2,6 +2,8 @@ package service_test
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -23,6 +25,8 @@ type djelatniciZaZid struct {
 	usluga *service.UserService
 	zid    *service.ZidService
 	admin  *models.UserPermissions
+	baza   *sql.DB
+	rec    *ledger.Recorder
 }
 
 func noviDjelatniciZaZid(t *testing.T) djelatniciZaZid {
@@ -49,7 +53,7 @@ func noviDjelatniciZaZid(t *testing.T) djelatniciZaZid {
 	}
 	usluga := service.NewUserService(repo, service.NewAuthService(repo, repository.NewSessionRepository(baza)), service.NewSSEBroker())
 	zid := service.NewZidService(rec, nil, nil, nil, repo, nil, nil)
-	return djelatniciZaZid{repo: repo, usluga: usluga, zid: zid, admin: &models.UserPermissions{IsGlobalAdmin: true, User: *glavna}}
+	return djelatniciZaZid{baza: baza, rec: rec, repo: repo, usluga: usluga, zid: zid, admin: &models.UserPermissions{IsGlobalAdmin: true, User: *glavna}}
 }
 
 // redci su naslovi redaka modula Djelatnici, najnoviji prvi, s tekstom i
@@ -230,5 +234,59 @@ func TestOdlazakIzSluzbeDosegIUprava(t *testing.T) {
 	err = d.usluga.OdlazakIzSluzbe(d.admin, service.OdlazakRequest{UserID: sef.ID, Razlog: models.OdlazakMirovina, TudjimOcima: true})
 	if err == nil || !strings.Contains(err.Error(), "ne možeš opozvati") {
 		t.Errorf("tuđim očima odlazak uprave: %v", err)
+	}
+}
+
+// Prijava s računala koje novije stanje računa nema ne ponavlja u Događanjima
+// promjenu koju je netko već napravio: izmjena telefona poslije nje nije redak.
+func TestZidPrijavaSaStarimStanjemNijePromjena(t *testing.T) {
+	for naslov, izmjena := range map[string]func(*models.User){
+		"Dana oznaka globalnog administratora": func(u *models.User) { u.IsGlobalAdmin = true },
+		"Isključena prijava":                   func(u *models.User) { u.IsActive = false },
+	} {
+		d, ctx := noviDjelatniciZaZid(t), context.Background()
+		uredi := func(id uuid.UUID, izmjena func(*models.User)) {
+			t.Helper()
+			time.Sleep(2 * time.Millisecond)
+			u, err := d.repo.GetUserByID(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			izmjena(u)
+			if err := d.repo.UpdateUser(u); err != nil {
+				t.Fatal(err)
+			}
+		}
+		id := d.noviVodocuvar(t).ID
+		staro, err := d.rec.Latest(ctx, repository.EntityUsers, id.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		uredi(id, izmjena)
+		time.Sleep(2 * time.Millisecond)
+		var sadrzaj map[string]any
+		if err := json.Unmarshal(staro.Payload, &sadrzaj); err != nil {
+			t.Fatal(err)
+		}
+		sadrzaj["last_login_at"] = time.Now().UTC()
+		prijava := *staro
+		prijava.VersionID, prijava.NodeID, prijava.Supersedes = uuid.Must(uuid.NewV7()).String(), "teren", staro.VersionID
+		if prijava.Payload, err = json.Marshal(sadrzaj); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.rec.Apply(ctx, []ledger.Version{prijava}); err != nil {
+			t.Fatal(err)
+		}
+		if err := repository.ApplyVersions(ctx, d.baza, d.rec, []ledger.Version{prijava}); err != nil {
+			t.Fatal(err)
+		}
+		prije := naslovi(d.redci(t, d.admin))
+		if prije[0] != naslov {
+			t.Fatalf("prvi redak %q, a treba %q", prije[0], naslov)
+		}
+		uredi(id, func(u *models.User) { u.Phone = "031/200-200" })
+		if poslije := naslovi(d.redci(t, d.admin)); len(poslije) != len(prije) {
+			t.Errorf("%s: izmjena telefona dala je redak %v", naslov, poslije)
+		}
 	}
 }

@@ -93,6 +93,7 @@ func TestOpisOdbijenog(t *testing.T) {
 	for razlog, want := range map[string]string{
 		"nije-clan":             "računalo nije član mreže ili je opozvano",
 		"oznaka web/1":          "oznaka mogućnosti web/1",
+		"zapis-ispred":          "zapis nosi vrijeme kasnije od svog nastanka",
 		"nepoznat-zapis ustave": "vrsta zapisa koju program ne poznaje: ustave",
 		"kod 0x0999":            "kod 0x0999",
 	} {

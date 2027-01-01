@@ -25,6 +25,37 @@
 
 {{template "trakaPonovnogPokretanja" .Postavke}}
 
+{{with .Popravljeno}}
+<section class="adm-kartica" id="popravljena-vremena" aria-labelledby="baz-popravljeno">
+  <h2 id="baz-popravljeno">Zapisi s neispravnim vremenom <span class="rac-doseg" title="Vrijedi samo na ovom računalu i ne ide razmjenom.">R</span></h2>
+  <p class="form-help">U bazi su bili zapisi s vremenom koje se ne da pročitati, npr. s godinom 10000. Program ih je pri pokretanju popravio, a mjerenja i dnevne listove bez ispravnog vremena maknuo. Pogledaj što treba ponovno upisati.</p>
+  <div class="table-responsive"><table class="data-table">
+    <thead><tr><th>Zapis</th><th>Osoba</th><th>Vrijeme kako je pisalo</th><th>Što sada</th></tr></thead>
+    <tbody>
+    {{range .}}<tr>
+      <td>{{if .Racun}}Račun{{else if .Duznost}}Dužnost: {{.Vrijednost}}{{else}}{{with .Letva}}{{.}}: {{end}}{{.Vrijednost}}{{end}}</td>
+      <td>{{if .RacunID}}<a href="/users/{{.RacunID}}">{{.Tko}}</a>{{else if or .Racun .Duznost}}račun više ne postoji{{else}}{{or .Tko "nije zapisano"}}{{end}}</td>
+      <td>{{or .Vrijeme "—"}}</td>
+      <td>{{if and .Duznost .Vrijeme (eq .Stanje "ceka")}}Rok se nije dao pročitati, pa dužnost čeka odluku. Potvrdi prestanak na stranici <a href="/sinkronizacija#prava-ceka">Sinkronizacija</a> ili <a href="/users/duties/{{.Zapis}}/edit">upiši novi rok</a>. To može globalni administrator.
+        {{- else if eq .Stanje "ceka"}}Promjena čeka potvrdu na stranici <a href="/sinkronizacija#prava-ceka">Sinkronizacija</a>.
+        {{- else if .Racun}}{{if eq .Stanje "nema"}}Račun je u međuvremenu obrisan.{{else if .PravaIsta}}Popravljeno je samo vrijeme. Prava i lozinka su isti.{{else}}Vrijeme je popravljeno. Otvori račun i provjeri je li aktivan i kakva prava ima.{{end}}
+        {{- else if .Duznost}}{{if .Drugdje}}Rok se nije dao pročitati, pa dužnost na ovom računalu ne vrijedi, a na drugima može još vrijediti. Zato <a href="/users/duties/{{.Zapis}}/edit">upiši novi rok</a>. Ako više ne treba, upiši jučerašnji dan. To može globalni administrator.{{else if eq .Stanje "isteklo"}}Dužnost ne vrijedi jer joj je rok istekao ili se nije dao pročitati. Ako i dalje treba, <a href="/users/duties/{{.Zapis}}/edit">upiši novi rok</a>. To može globalni administrator.{{else if eq .Stanje "nema"}}Dužnost je u međuvremenu ukinuta.{{else}}Dužnost vrijedi.{{end}}
+        {{- else if .List}}{{if eq .Stanje "nema"}}Dnevni list je maknut. Vodočuvar ga treba ponovno upisati.{{else}}Dnevni list je ponovno upisan.{{end}}
+        {{- else if eq .Stanje "bezkraja"}}Kvar je i dalje označen, bez kraja. Ako uređaj opet radi, označi to na stranici letve. Ako još ne radi, ondje odaberi „Oznaka je pogrešna” i označi kvar ponovno, jer ovu oznaku druga računala možda nemaju.
+        {{- else if eq .Stanje "nema"}}Zapis je maknut. Ako znaš pravo vrijeme, upiši ga ponovno.
+        {{- else}}Vraćen je raniji upis s ispravnim vremenom. Provjeri je li to prava vrijednost.{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  <div class="adm-dno">
+    <p class="form-help">Kad potvrdiš, popis se više ne prikazuje. Zapisi se time ne mijenjaju.</p>
+    <form method="POST" action="/administracija/baza/popravljena-vremena">
+      <button type="submit" class="btn btn-primary">{{icon "check"}} Potvrdi da je pregledano</button>
+    </form>
+  </div>
+</section>
+{{end}}
+
 <div class="baz-plocice">
   <div class="baz-plocica"><span class="n">{{if .VelicinaNeprocitana}}—{{else}}{{humanBytes .SizeBytes}}{{end}}</span><span class="l">baza na disku</span></div>
   <div class="baz-plocica"><span class="n">{{if .StatsNeprocitani}}—{{else}}{{.Stats.Versions}}{{end}}</span><span class="l">verzija u povijesti</span></div>
@@ -66,7 +97,7 @@
 
 <section class="adm-kartica" aria-labelledby="baz-knjiga">
   <h2 id="baz-knjiga">Povijest izmjena <span class="rac-doseg" title="Vrijedi samo na ovom računalu i ne ide razmjenom.">R</span></h2>
-  <p class="form-help">Svaka izmjena je nova verzija iznad prethodne; to se razmjenjuje. Svaki zapis zadržava svoju zadnju verziju, a obrisani zapisi svoj spomenik, da ih zakašnjelo računalo ne vrati. Sažimanje briše samo stariju povijest izmjena. Akt zadržava i zadnju verziju svake svoje ovjere. Dnevni list vodočuvara koji su pisala dva računala prije sažimanja se upisuje kao nova verzija kakav vrijedi, a list predan na dva računala se ne sažima.</p>
+  <p class="form-help">Svaka izmjena je nova verzija iznad prethodne; to se razmjenjuje. Svaki zapis zadržava svoju zadnju verziju, a obrisani zapisi svoj spomenik, da ih zakašnjelo računalo ne vrati. Sažimanje briše samo stariju povijest izmjena. Računi i dužnosti se ne sažimaju, jer se po njihovoj povijesti odlučuje o pravima. Akt zadržava i zadnju verziju svake svoje ovjere. Kad zadnja verzija dnevnog lista vodočuvara nije ona koja vrijedi, program prije sažimanja upiše onu koja vrijedi kao novu. List predan na dva računala se ne sažima.</p>
   {{if or .StatsNeprocitani .SazimanjeNeprocitano}}
   <p class="baz-recenica">Podaci o povijesti izmjena trenutačno se ne daju pročitati, pa sažimanje i čišćenje nisu ponuđeni.</p>
   {{else}}
@@ -75,11 +106,11 @@
     <div class="form-group list-polje">{{icon "history"}}<label class="form-label" for="days">Ostavi povijest zadnjih (dana)</label><input type="text" inputmode="numeric" id="days" name="days" class="form-control" value="{{.KeepDays}}"></div>
     <button type="submit" class="btn btn-link">Preračunaj</button>
   </form>
-  <p class="baz-recenica">Uz rok od <b>{{.KeepDays}}</b> dana sažimanje bi obrisalo <b>{{.Compactable}}</b> {{uzBroj .Compactable "verziju" "verzije" "verzija"}}.{{if .BrisanjePovijesti}} Prekidač <em>Brisanje povijesti verzija</em> je uključen: rok 0 briše svu povijest odmah. <em>Obriši spomenike</em> briše spomenik samo kad obrisani zapis u povijesti izmjena više nema nijednu stariju verziju, inače bi se zapis vratio pri idućem pokretanju; zato najprije sažmi povijest.{{else}} Prekidač <em>Brisanje povijesti verzija</em> u <a href="/administracija/opcije">Opcijama</a> otključava rok 0 i brisanje spomenika. Uključuje se samo pri čišćenju testnog računala.{{end}}</p>
+  <p class="baz-recenica">Uz rok od <b>{{.KeepDays}}</b> dana sažimanje bi obrisalo <b>{{.Compactable}}</b> {{uzBroj .Compactable "verziju" "verzije" "verzija"}}.{{if .BrisanjePovijesti}} Prekidač <em>Brisanje povijesti verzija</em> je uključen: uz rok 0 briše se i današnja povijest, osim povijesti računa i dužnosti. <em>Obriši spomenike</em> briše spomenik samo kad obrisani zapis u povijesti izmjena više nema nijednu stariju verziju, inače bi se zapis vratio pri idućem pokretanju; zato najprije sažmi povijest. Povijest računa i dužnosti se ne sažima, pa njihov spomenik obično ostaje. Obriše se samo ako im je stariju povijest već obrisala ranija inačica programa.{{else}} Prekidač <em>Brisanje povijesti verzija</em> u <a href="/administracija/opcije">Opcijama</a> otključava rok 0 i brisanje spomenika. Uključuje se samo pri čišćenju testnog računala.{{end}}</p>
   {{if .Permissions.IsGlobalAdmin}}
   <div class="adm-dno">
     <p class="form-help">Obnova iz povijesti izmjena ponovno upisuje zadnje stanje svakog zapisa. Treba samo kad ugradnja paketa ili arhive javi „površina nije osvježena”.</p>
-    <form method="POST" action="/administracija/baza/sazmi" onsubmit="return confirm('Obrisati {{.Compactable}} {{uzBroj .Compactable "stariju verziju" "starije verzije" "starijih verzija"}}? Zadnje verzije i spomenici ostaju; povijest izmjena starija od {{.KeepDays}} dana nestaje s ovog računala.')">
+    <form method="POST" action="/administracija/baza/sazmi" onsubmit="return confirm('Obrisati {{.Compactable}} {{uzBroj .Compactable "stariju verziju" "starije verzije" "starijih verzija"}}? Zadnje verzije i spomenici ostaju; povijest izmjena starija od {{.KeepDays}} dana nestaje s ovog računala, osim povijesti računa i dužnosti.')">
       <input type="hidden" name="days" value="{{.KeepDays}}">
       <button type="submit" class="btn btn-primary" {{if not .Compactable}}disabled{{end}}>{{icon "trash"}} Sažmi povijest</button>
     </form>
@@ -91,16 +122,65 @@
     <form method="POST" action="/administracija/baza/obnovi" onsubmit="return confirm('Ponovno upisati zadnje stanje svih zapisa iz povijesti izmjena? To može potrajati.')">
       <button type="submit" class="btn btn-secondary">{{icon "history"}} Obnovi zapise iz povijesti</button>
     </form>
-    {{if and .Neispravnih (not .NeispravniNeprocitani)}}
-    <form method="POST" action="/administracija/baza/ocisti-knjigu" onsubmit="return confirm('Obrisati neispravne zapise iz povijesti izmjena? To se ne da vratiti.')">
+    {{if and .Neispravnih (not .NeispravniNeprocitani) (not .PonovnoPokreni)}}
+    <form method="POST" action="/administracija/baza/ocisti-knjigu" onsubmit="return confirm('Trajno obrisati neispravne zapise iz povijesti izmjena? Sat ovog računala pokazuje {{.SatRacunala}}. Ako to nije točno, ne briši ih, nego najprije namjesti sat.')">
       <button type="submit" class="btn btn-danger">{{icon "trash"}} Obriši neispravne zapise</button>
     </form>
     {{end}}
   </div>
-  {{if .NeispravniNeprocitani}}<div class="form-help">Provjera neispravnih zapisa u povijesti izmjena trenutačno se ne da pročitati.</div>{{else if .Neispravnih}}<div class="form-help">Neispravnih zapisa u povijesti izmjena: {{.Neispravnih}}. Razmjena ih danas ne bi primila, npr. zbog vremena iz budućnosti. Razmjena ih ne šalje dalje; brisanje ih makne iz povijesti i obnovi zapise. Briše samo globalni administrator, s ovog računala ili iz lokalne mreže.</div>{{end}}
+  {{if .NeispravniNeprocitani}}<div class="form-help">Provjera neispravnih zapisa u povijesti izmjena trenutačno se ne da pročitati.</div>
+  {{else if and .Neispravnih .PonovnoPokreni}}<div class="alert alert-warning">
+    <p><b>Najprije ponovno pokreni program.</b> Neispravnih zapisa u povijesti izmjena: {{.Neispravnih}}. Sat ovog računala vraćen je unatrag, a program još piše po vremenu prije toga, pa se zasad ne mogu obrisati. Sat sada pokazuje {{.SatRacunala}}. Provjeri je li to točno, ponovno pokreni program i vrati se na ovu stranicu.</p>
+  </div>
+  {{else if .Neispravnih}}<div class="form-help">Neispravnih zapisa u povijesti izmjena: {{.Neispravnih}}. Razmjena ih ne prima, npr. zato što im je vrijeme više od jednog dana u budućnosti. Sat ovog računala sada pokazuje {{.SatRacunala}}. Ako to nije točno, ne briši ih, nego najprije namjesti sat. Brisanje ih trajno makne iz povijesti izmjena, a program zatim te zapise vrati na zadnje ispravno stanje iz te povijesti. Briše samo globalni administrator, s ovog računala ili iz lokalne mreže.</div>{{end}}
+  {{with .ProvjeraSata}}
+  <div class="alert alert-warning" id="baz-provjera-sata">
+    <p><b>Prije brisanja provjeri sat ovog računala.</b> Sada pokazuje {{$.SatRacunala}}. Zapisa s vremenom više od jednog dana poslije toga: {{.Broj}}, od {{.Od}} do {{.Do}}. Napisana su na računalima: {{.Racunala}}.</p>
+    <p>Sat možda kasni ili je prije išao naprijed. Ako nije točan, ne briši ništa, jer bi nestali i ispravni zapisi. Namjesti ga i ponovno pokreni program. Ako je točan, ti zapisi imaju krivo vrijeme. Brisanjem nestaje i ono što je u njima upisano, a druga računala to možda još nemaju. Što treba ostati, upiši ponovno.</p>
+    <form method="POST" action="/administracija/baza/ocisti-knjigu">
+      <input type="hidden" name="sat" value="tocan">
+      <button type="submit" class="btn btn-danger">{{icon "trash"}} Provjerio sam, sat je točan. Obriši zapise</button>
+    </form>
+  </div>
   {{end}}
+  {{end}}
+  {{end}}
+  {{if .Ispravci.Redci}}
+  <h3 id="baz-ispravci">Ispravci koji se ne vide</h3>
+  <p class="form-help">Ovi su ispravci i brisanja spremljeni, ali se u programu ne vide jer sat na jednom od računala nije bio točan. Program ih ne vraća sam. Usporedi što se sada vidi i što je pisalo u ispravku. Ako ispravak treba vrijediti, ispravi zapis ponovno i nestat će s ovog popisa. Ako ne treba, označi ga pregledanim. Dotad ga sažimanje ne briše. Pregledava se na svakom računalu zasebno, a označava ga globalni administrator s tog računala ili iz lokalne mreže. Popis ne mora biti potpun.</p>
+  {{if gt .Ispravci.Ukupno (len .Ispravci.Redci)}}<p class="form-help">Prikazano je najnovijih {{len .Ispravci.Redci}} od ukupno {{.Ispravci.Ukupno}}.</p>{{end}}
+  <div class="table-responsive">
+  <table class="data-table">
+    <thead><tr><th>Zapis</th><th>Sada se vidi</th><th>U ispravku je pisalo</th><th>Kada i na kojem računalu</th><th></th></tr></thead>
+    <tbody>
+    {{range .Ispravci.Redci}}<tr>
+      <td>{{.Vrsta}}{{with .Ime}}<br><b>{{.}}</b>{{end}}</td>
+      <td>{{range .Vidi}}<div>{{.}}</div>{{end}}</td>
+      <td>{{range .Pisalo}}<div>{{.}}</div>{{end}}</td>
+      <td>{{.Kad}}<br>{{.Cvor}}</td>
+      <td>{{if .SatNaprijed}}<span class="form-help">Zapis koji se sada vidi ima vrijeme više od jednog dana ispred sata ovog računala. {{if $.PonovnoPokreni}}Najprije ponovno pokreni program, kako piše gore.{{else}}Provjeri je li taj sat točan. Ako jest, pokreni Obriši neispravne zapise i ovaj će ispravak ponovno vrijediti.{{end}}</span>{{else}}<form method="POST" action="/administracija/baza/ispravak-pregledan" onsubmit="return confirm('Označiti ispravak pregledanim? Zapis se time ne mijenja, a program poslije smije trajno obrisati ovaj ispravak.')">
+        <input type="hidden" name="version_id" value="{{.VersionID}}">
+        <button type="submit" class="btn btn-secondary">Označi pregledanim</button>
+      </form>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  </div>
   {{end}}
 </section>
+
+{{if and .Permissions.IsGlobalAdmin .Vraceni}}
+<section class="adm-kartica" id="vraceni-racuni" aria-labelledby="baz-vraceni">
+  <h2 id="baz-vraceni">Računi s vraćenim izmjenama <span class="rac-doseg" title="Vrijedi samo na ovom računalu i ne ide razmjenom.">R</span></h2>
+  <p class="form-help">Prijava na računalu koje još nije primilo izmjenu računa znala je vratiti stare podatke. Nakon nadogradnje opet vrijedi zadnja izmjena. Gdje piše da vrijedi zadnja postavljena lozinka, osoba se prijavljuje njome; ako je ne zna, postavi joj novu.</p>
+  <table class="data-table">
+    <thead><tr><th scope="col">Datum</th><th scope="col">Osoba</th><th scope="col">Što se promijenilo</th></tr></thead>
+    <tbody>
+    {{range .Vraceni}}<tr><td>{{datumDana .Kad}}</td><td>{{.Ime}}</td><td>{{range $i, $v := .Vraceno}}{{if $i}}, {{end}}{{$v}}{{end}}{{if .Pregledati}}{{if .Vraceno}}. {{end}}Prava su potvrđena prema starijim podacima. Provjeri ih na stranici Djelatnici i dežurstva.{{end}}</td></tr>
+    {{end}}</tbody>
+  </table>
+</section>
+{{end}}
 
 <section class="adm-kartica" id="pohrana" aria-labelledby="baz-pohrana">
   <h2 id="baz-pohrana">Pohrana <span class="rac-doseg" title="Vrijedi na svim računalima u mreži; promjena ide razmjenom.">M</span></h2>

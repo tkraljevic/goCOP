@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"gocop/internal/arhiva"
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -128,7 +129,7 @@ func upitPovijesti(n int) string {
 			json_extract(v.payload, '$.temp_c'), s.umjerenje_odsjecak, s.umjerenje_nagib,
 			COALESCE(json_extract(v.payload, '$.updated_at') = json_extract(v.payload, '$.created_at'), 0)
 		FROM record_versions v LEFT JOIN stations s ON s.id = json_extract(v.payload, '$.station_id')
-		WHERE v.entity = 'readings' AND v.entity_id IN (` + mjesta(n) + `)
+		WHERE v.entity = 'readings' AND v.entity_id IN (` + mjesta(n) + `) AND ` + ledger.UvjetVremena("v.created_at") + `
 		UNION ALL SELECT CASE WHEN o.polje = '` + models.PoljeIspravakVodostaja + `' THEN CAST(o.vrijednost AS INTEGER) END, o.sirovo_cm,
 			CASE WHEN o.polje = '` + models.PoljeIspravakProtoka + `' THEN o.vrijednost END, '', '', NULL,
 			s.umjerenje_odsjecak, s.umjerenje_nagib, 0

@@ -464,7 +464,7 @@ func TestRazgovorOgradaBrojaElemenata(t *testing.T) {
 	// druga strana je vidjela samo kraj veze
 	odbijenica := cita(`{"kind":"odbijeno","reason":"poruka je imala više zapisa nego što ih ovaj čvor prima odjednom; razmjena je prekinuta","kod":264}`)
 	popis := func(n int) string { return "[" + strings.TrimSuffix(strings.Repeat("{},", n), ",") + "]" }
-	velikaDelta := razmjena.Envelope{Kind: kindDelta, Payload: json.RawMessage(`{"versions":` + popis(1<<20) + `}`)}
+	velikaDelta := razmjena.Envelope{Kind: kindDelta, Payload: json.RawMessage(`{"versions":` + popis(1_000_000) + `}`)}
 	velikiSadrzaj := razmjena.Envelope{Kind: kindSadrzaj, Payload: json.RawMessage(`{"stavke":` + popis(najviseSadrzajaPoRazmjeni+1) + `}`)}
 	greskaDelte := fmt.Sprintf("poruka razmjene ima popis ili mapu s više od %d elemenata", najviseElemenata(kindDelta))
 	greskaSadrzaja := fmt.Sprintf("poruka razmjene ima popis ili mapu s više od %d elemenata", najviseSadrzajaPoRazmjeni)

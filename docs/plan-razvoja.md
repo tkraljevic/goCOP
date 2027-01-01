@@ -92,10 +92,16 @@ Proširenja su:
   mjerenjem. Od 0.0.69-alfa računalo koje izdaje prognozu svake subote samo
   pripremi satni lanac, isproba ga i primijeni samo ako nije lošiji.
 
-  Još dolazi ispravak prognoze koji uči koliko model griješi pri kojem
-  stanju vode. Danas je ispravak jedan broj po letvi, pa ne vidi da model na
-  vrlo niskoj vodi griješi drukčije nego na srednjoj. Ispravak se uči na
-  jednim valovima, a ispituje na drugima, koje nije vidio.
+  Još dolazi:
+
+  - **Novi model prognoze, jedan umjesto dosadašnja dva.** Umjesto odvojenog
+    satnog i dnevnog modela, koji se danas spajaju, jedan model računa cijelu
+    prognozu. Uči se na jednim valovima, a ispituje na drugima, koje nije
+    vidio.
+  - **Stranica o točnosti prognoze.** Svatko će moći pogledati koliko je
+    prognoza griješila na prošlim valovima.
+- Arhiva vodostaja. Dolazi stranica na kojoj se krive vrijednosti u arhivi
+  pregledaju i isprave u programu, bez izvoza i ponovnog uvoza datoteka.
 - Ustave i crpne stanice. Dio je gotov (0.0.48-alfa do 0.0.72-alfa):
   - zapornica se uz očitanje upisuje kao otvorena, zatvorena ili otvorena
     koliko posto;
@@ -120,12 +126,14 @@ Proširenja su:
 - Mobilna aplikacija za teren (goCOP-mobile, Flutter), kao pojednostavljen
   goCOP za mobitel: svima prognoza, stanje letvi i upis očitanja, vodočuvaru
   dnevni zadaci i dnevni list, rukovoditelju dionice dnevno izvješće. Nije
-  čvor: s čvorom razgovara preko sučelja (API), a na mobitelu drži samo
-  upise spremljene dok nema veze i zadnje dohvaćeno. Dolazi tek nakon bete
-  (Odluke (31. 10. 2026.)): do tada mobitel pokriva web u novom izgledu, a
-  rad bez veze za očitanja dobiva web, kao red upisa u pregledniku koji se
-  pošalje kad se veza vrati. Sučelje (API) nastaje uz dovršene ekrane weba,
-  prvo za očitanja i dnevnik, pa ga mobilna aplikacija preuzme gotovo.
+  zasebno računalo mreže: s računalom razgovara preko sučelja (API), a na
+  mobitelu drži samo upise spremljene dok nema veze i zadnje dohvaćeno.
+  Dolazi tek nakon bete (Odluke (31. 10. 2026.)): do tada mobitel pokriva
+  web u novom izgledu. Od 0.0.95-alfa upisano u obrascu već ostaje u kartici
+  kad na terenu nestane signala, a još dolazi red upisa u pregledniku za
+  očitanja koji se pošalje čim se veza vrati. Sučelje (API) nastaje uz
+  dovršene ekrane weba, prvo za očitanja i dnevnik, pa ga mobilna aplikacija
+  preuzme gotovo.
 - Akti: rješenje o privremenom imenovanju kao akt, čijom ovjerom privremena
   dužnost počinje, a stornom prestaje; QR kod na aktu za provjeru izvornika,
   kad program dobije javnu adresu; dopis županu uz proglašenje izvanrednog
@@ -147,7 +155,7 @@ postojeći mijenjaju svoje stranice:
 Novi izvor i dalje ulazi kao zaseban dio programa i isključen, dok ga netko
 ne pogleda.
 
-Uz poliranje dolazi i pregled knjige verzija, jer je knjiga jedini pravi
+Uz poliranje dolazi i pregled povijesti izmjena, jer je ona jedini pravi
 zapis o tome tko je što radio:
 
 - na stranici svakog zapisa njegova povijest: tko je i kada što promijenio
@@ -184,13 +192,21 @@ sročeno od teksta. S priručnicima program izlazi kao beta.
 
 ## Za stabilnu inačicu
 
-Digitalni pomoćnik u programu. Prvi dio postoji od 0.0.72-alfa: program s
-modelom, izvan goCOP-a, čita goCOP preko MCP-a u ime jednog korisnika,
-samo s njegovim pravima i samo čitanjem (ključ se izrađuje u Profilu, pod
-Ključevi za pomoćnika). Od tada su dodani alati za propise, prognozu leda,
-kišu i snijeg, a alati kažu koliko je staro zadnje očitanje. Od
-0.0.81-alfa globalni administrator pitanje poslano kukcem, s odgovorom,
-može uvrstiti u Najčešća pitanja i izvesti ga za učenje pomoćnika.
+Digitalni pomoćnik u programu. Prvi dio postoji od 0.0.72-alfa: vanjski
+program s modelom spaja se na goCOP preko MCP-a u ime jednog korisnika, samo
+s njegovim pravima (ključ se izrađuje u Profilu, pod Ključevi za pomoćnika).
+Novi ključ samo čita. Od 0.0.82-alfa i 0.0.84-alfa korisnik na svom ključu
+može uključiti i upis, pa program s modelom dobiva odabrane alate za upis
+(popis je u [Alatima pomoćnika (MCP)](mcp-alati.md)). Svaki upis ide u dva
+koraka: alat najprije složi prijedlog „sada → poslije”, a upisuje tek kad ga
+korisnik potvrdi, samo u okviru njegovih prava. Od 0.0.72-alfa do
+0.0.101-alfa dodani su i alati za propise, prognozu leda, kišu, snijeg,
+geometriju, provjeru dionica, stanje mjernih uređaja i čitanje arhive
+vodostaja, a alati kažu koliko je staro zadnje očitanje. Od 0.0.81-alfa
+globalni administrator pitanje poslano kukcem, s odgovorom, može uvrstiti u
+Najčešća pitanja i izvesti ga za učenje pomoćnika. Od 0.0.86-alfa ugrađeni
+pomoćnik (Letvica) u kodu već zna pozivati alate za čitanje s pravima
+korisnika, ali se na stranicama programa još ne prikazuje.
 
 Ugrađeni pomoćnik pomaže na četiri načina:
 
@@ -206,15 +222,19 @@ Ugrađeni pomoćnik pomaže na četiri načina:
 
 Pravila:
 
-- Pomoćnik samo čita. Ne mijenja zapise, ne ovjerava i ne šalje; može
-  predložiti radnju, a nju napravi čovjek.
+- Ugrađeni pomoćnik (Letvica) samo čita. Ne mijenja zapise, ne ovjerava i
+  ne šalje; može predložiti radnju, a nju napravi operater ili drugi
+  ovlašteni korisnik. Vanjski program s modelom preko MCP-a zadano također
+  samo čita, a uz ključ s uključenim upisom može upisati samo predviđene
+  izmjene, uvijek nakon korisnikove potvrde prijedloga i samo u okviru
+  njegovih prava.
 - Vidi samo ono što smije vidjeti osoba koja pita.
 - Upozorenja daju pravila u programu, uvijek ista. Pomoćnik ih ne
   odlučuje, nego objašnjava.
 - Svaki broj dolazi iz baze, a uz odgovor ide poveznica na izvor: akt,
   list, izvješće ili redak dnevnika.
 - Sažetak je pomoć, a ne službeno izvješće. Službeno izvješće i dalje
-  piše i ovjerava čovjek.
+  piše i ovjerava ovlaštena osoba.
 - Pregled toga tko je što radio smiju tražiti samo uloge koje to i danas
   vide, a upiti pomoćnika se bilježe.
 - Stvarni podaci ne ulaze u učenje. Pomoćnik ih čita u trenutku pitanja.
@@ -231,8 +251,14 @@ vrijeme obrane miruje, a svatko je može isključiti.
 Ovi poslovi nisu vezani uz redoslijed koraka 1–6, ali svi moraju biti
 gotovi prije nego program izađe iz alfa faze:
 
-- Uredno gašenje. Program pri gašenju danas samo kratko pričeka. Treba
-  pričekati da započeti zahtjevi i upisi završe.
+- Uredno gašenje. Prvi dio izašao je u 0.0.91-alfa: web pri gašenju prvo
+  prestane primati nove zahtjeve, a započeti imaju pet sekundi da završe.
+  Još treba pričekati da se uredno završe i pozadinski poslovi i upisi u
+  bazu.
+- Zabrana upisa za vrijeme nadogradnje i nadogradnja računala s jednog
+  mjesta. Dok traje nadogradnja mreže, program će moći privremeno zabraniti
+  upise da se starija i novija izdanja ne raziđu. Uz to dolazi nadogradnja
+  računala s jednog mjesta, umjesto zasebnog pokretanja na svakom računalu.
 - Testove i na Windowsu i na macOS-u. Danas se automatski testovi pokreću
   samo na Linuxu, a programi za Windows i macOS samo se grade, iako
   računala u mreži rade i na Windowsu.
@@ -255,17 +281,24 @@ Ovo je smjer, bez redoslijeda unutar popisa:
 
 - Stanje podatka uz vrijednost: odakle je, kad je izmjeren, koliko je star i
   je li sporan. „Vodostaj je 521 cm” navodi na odluku, a „posljednji poznati
-  vodostaj je 521 cm, ali podatak je star 47 minuta” na provjeru. Stanje se
-  računa pri prikazu, a ne sprema, jer spremljeno stanje tiho zastari. Prag
-  starosti ovisi o nizu: 47 minuta uredno je za dnevno očitanje, a previše
-  za satno za vrijeme vala.
+  vodostaj je 521 cm, ali podatak je star 47 minuta” na provjeru. Dio je već
+  u programu (0.0.79-alfa do 0.0.99-alfa: starost očitanja u alatima
+  pomoćnika, oznaka kvara mjernog uređaja, „nije izmjereno”, „samo
+  procjena” i „nije potvrđeno” uz vodostaj i prognozu). Još dolazi jedinstven
+  prikaz starosti za svaki niz: računa se pri prikazu, a prag starosti ovisi
+  o nizu (47 minuta uredno je za dnevno očitanje, a previše za satno za
+  vrijeme vala).
 - Sukobi: kad dva izvora daju različitu vrijednost za isto mjerenje, čuvaju
-  se obje i sukob se označi. Tiho prepisan prag u obrani je operativni
-  problem.
-- Potpisani zapisi i poništavanje po računalu i vremenu. Kad se otkrije da
-  je računalo bilo zaraženo ili preuzeto, mora se moći reći „sve što je ono
-  upisalo od tog trenutka je sumnjivo” i to ukloniti bez ručnog čišćenja
-  svake baze.
+  se obje i sukob se označi. Dio je gotov: obrasci dnevnog lista, prijava s
+  terena, izvješća i akata već javljaju kad netko istodobno spremi izmjenu
+  (0.0.94-alfa i 0.0.97-alfa), ručno očitanje ima prednost pred uređajem u
+  kvaru, a ispravci koji se ne vide zbog razlike sata stoje u Održavanju baze
+  (0.0.101-alfa). Još dolazi opće označavanje sukoba u svim usklađenim
+  zapisima.
+- Poništavanje zapisa po računalu i vremenu. Od 0.0.70-alfa računalo
+  potpisuje svaku svoju promjenu. Još dolazi da se, kad se otkrije da je
+  računalo bilo zaraženo ili preuzeto, sve što je ono upisalo od tog trenutka
+  može označiti i ukloniti bez ručnog čišćenja svake baze.
 - Ovlast za izdavanje prognoze i arhive, potpisana kao članstvo, da drugo
   računalo zna da izdanje dolazi od računala koje ga smije izdati.
 - Trenutačan opoziv. Danas opoziv vrijedi na drugom računalu tek kad mu
@@ -284,11 +317,11 @@ Ovo je smjer, bez redoslijeda unutar popisa:
   očitanja sadrži. Brisanje je zapis koji putuje, inače bi ih drugo računalo pri
   idućoj razmjeni tiho vratilo. Svako računalo prije brisanja samo provjeri
   svoju arhivu.
-- Umirovljenje računala. Odluku donosi čovjek, a ne istek vremena, jer bi
-  automatsko izbacivanje nakon duge tišine izbacilo i računalo djelatnika
-  koji je bio na bolovanju. Prije umirovljenja program kaže što se gubi:
-  kad je računalo zadnji put razmijenilo, što drži i ima li zapisa koje
-  nitko drugi nema. Računalo koje se vrati prima se iznova, kao novo.
+- Umirovljenje računala. Odluku donosi administrator, a ne istek vremena,
+  jer bi automatsko izbacivanje nakon duge tišine izbacilo i računalo
+  djelatnika koji je bio na bolovanju. Prije umirovljenja program kaže što
+  se gubi: kad je računalo zadnji put razmijenilo, što drži i ima li zapisa
+  koje nitko drugi nema. Računalo koje se vrati prima se iznova, kao novo.
   Program na vrijeme upozori na računalo koje dugo ne potvrđuje paket
   arhive, jer bi zbog njega brisanje stalo.
 
@@ -297,8 +330,6 @@ Ovo je smjer, bez redoslijeda unutar popisa:
 - Uži opseg prije prvog vanjskog sudionika. Kad u mrežu uđu izvođači,
   općine i službe, svako računalo smije dobiti samo svoj dio podataka. Lakše
   je suziti prije nego oduzeti poslije.
-- Ulazak novog računala u mrežu bez putovanja do njega, za udaljene
-  lokacije. To traži zasebnu odluku.
 - Razmjena s ograničenim brojem susjeda, kad u mreži budu deseci računala.
 - SERVER sync i preko drugih poslužitelja organizacije.
 - Lakša instalacija: brže namještanje novog računala, paketi za Linux i

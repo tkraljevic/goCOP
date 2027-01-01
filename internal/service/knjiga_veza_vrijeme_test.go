@@ -22,6 +22,8 @@ func TestVezaSDionicomPoZaduzenjuNaDanLista(t *testing.T) {
 	vs := k.o.vs
 	prijave := &PrijavaService{vodocuvar: vs}
 	sad := time.Now()
+	// sat servisa je pravi: 1. siječnja jučerašnji list je iz prošle godine
+	vs.sad = func() time.Time { return sad }
 	danas := sad.In(models.Zagreb)
 	jucer := time.Date(danas.Year(), danas.Month(), danas.Day()-1, 0, 0, 0, 0, models.Zagreb)
 	sutra := time.Date(danas.Year(), danas.Month(), danas.Day()+1, 0, 0, 0, 0, models.Zagreb)

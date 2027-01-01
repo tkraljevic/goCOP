@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -142,4 +143,93 @@ func verzijeUKnjizi(t *testing.T, n *cvor) int {
 	var broj int
 	nuzno(t, n.db.QueryRow(`SELECT count(*) FROM record_versions`).Scan(&broj))
 	return broj
+}
+
+// List koji je pisao samo jedan čvor: predan je dok je sat bio naprijed, a
+// nacrt poslije njega ima raniju oznaku. Prije sažimanja upisuje se kakav
+// vrijedi, s onim što stoji samo na ranijoj verziji.
+func TestSazimanjeListaJednogCvoraSaSatomNaprijed(t *testing.T) {
+	a := noviCvor(t, "laptop")
+	repo := NewVodocuvarRepository(a.db, a.rec)
+	predajIvu(t, a, "obilazak nasipa")
+	id := models.IDListaVodocuvara(ivoIvic, danIve)
+	predan, err := a.rec.Latest(ctxRaz, EntityVodocuvarski, id)
+	nuzno(t, err)
+	nacrt := *predan
+	nacrt.VersionID, nacrt.Supersedes = oznakaU(time.Now().Add(time.Minute), 40), predan.VersionID
+	nacrt.Payload = []byte(strings.Replace(string(sadrzajNacrta(t, predan.Payload)), "obilazak nasipa", "nacrt", 1))
+	nuzno(t, primiPaket(t, a, nacrt))
+	if n, err := repo.UpisiSlozeneListove(ctxRaz); err != nil || n != 1 {
+		t.Fatalf("upisano %d, %v; očekivan 1 list", n, err)
+	}
+	if l := jedanListIve(t, a); !l.Predan() || l.Opis != "obilazak nasipa" {
+		t.Errorf("list nakon upisa: %+v", l)
+	}
+}
+
+// sadrzajNacrta je sadržaj predanog lista bez predaje
+func sadrzajNacrta(t *testing.T, predan []byte) []byte {
+	t.Helper()
+	var l models.VodocuvarskiList
+	nuzno(t, json.Unmarshal(predan, &l))
+	l.PredanoAt = nil
+	b, err := json.Marshal(l)
+	nuzno(t, err)
+	return b
+}
+
+// Najava kaže točno koliko će sažimanje obrisati i kad isti list pišu dva
+// računala: list predan na oba ostaje cijel, a uz nacrt s drugog računala
+// prije brisanja upiše se složen list. Najava sama ništa ne upiše.
+func TestNajavaSazimanjaListova(t *testing.T) {
+	rok := time.Now().AddDate(0, 0, -90)
+	for ime, s := range map[string]struct {
+		drugi func(b *cvor)
+		treba []int // što briše prvo, drugo i treće sažimanje
+	}{
+		"predan na oba": {func(b *cvor) { predajIvu(t, b, "drugi obilazak") }, []int{0, 0, 0}},
+		"predan i nacrt": {func(b *cvor) {
+			nacrtSUpisom(t, b, "pojačati ophodnju", time.Date(2026, time.October, 14, 22, 0, 0, 0, models.Zagreb))
+		}, []int{2, 0, 0}},
+	} {
+		a, b := noviCvor(t, "laptop"), noviCvor(t, "posluzitelj")
+		predajIvu(t, a, "obilazak nasipa Batina")
+		s.drugi(b)
+		for i, n := range []*cvor{a, b} { // da list nije zadnja verzija nijednog računala
+			l := listIve("drugi dan")
+			l.Datum = danIve.AddDate(0, 0, i+1)
+			nuzno(t, NewVodocuvarRepository(n.db, n.rec).Save(ctxRaz, l))
+		}
+		posalji(t, a, b)
+		ostariVerzije(t, b)
+		for i, treba := range s.treba {
+			if ima := sazmiSNajavom(t, b, rok); ima != treba {
+				t.Errorf("%s, %d. put: obrisano %d, a treba %d", ime, i+1, ima, treba)
+			}
+		}
+	}
+}
+
+// Kad se podaci za najavu ne daju pročitati ili složen list upisati, broja
+// nema
+func TestNajavaSazimanjaGreskeBaze(t *testing.T) {
+	for _, kvar := range []string{
+		`DROP TABLE record_versions`,
+		`ALTER TABLE record_versions RENAME COLUMN channel TO x`,
+		`CREATE TRIGGER kvar BEFORE INSERT ON record_versions BEGIN SELECT RAISE(ABORT, 'kvar'); END`,
+	} {
+		a, b := noviCvor(t, "laptop"), noviCvor(t, "posluzitelj")
+		predajIvu(t, a, "obilazak nasipa Batina")
+		nacrtSUpisom(t, b, "pojačati ophodnju", time.Date(2026, time.October, 14, 22, 0, 0, 0, models.Zagreb))
+		posalji(t, a, b)
+		uBazi(t, b, kvar)
+		if n, err := ZaSazimanje(ctxRaz, b.db, b.rec, time.Now()); err == nil {
+			t.Errorf("%s: najavljeno %d bez greške", kvar, n)
+		}
+	}
+	c := noviCvor(t, "laptop")
+	nuzno(t, c.db.Close())
+	if _, err := ZaSazimanje(ctxRaz, c.db, c.rec, time.Now()); err == nil {
+		t.Error("zatvorena baza: nema greške")
+	}
 }

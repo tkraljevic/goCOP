@@ -78,7 +78,7 @@ func TestPotvrdaUparivanjaNosiOtisakMreze(t *testing.T) {
 	o := novaOkolinaUparivanja(t)
 	o.pair.primaClanove = func() bool { return false }
 	ishod := peers.PairOutcome{Paired: true, Member: true, OtisakMreze: "8A02 A260 EFDF", Ishod: peers.IshodUsaoUMrezu, Mreza: "Hrvatske vode"}
-	o.pair.potvrdi = func(context.Context, bool, bool) (peers.PairOutcome, error) { return ishod, nil }
+	o.pair.potvrdi = func(context.Context, string, bool, bool) (peers.PairOutcome, error) { return ishod, nil }
 
 	h := (&Server{}).klijentSloj(o.pair.Gate(http.HandlerFunc(o.pair.HandleConfirm)))
 	r := izravnoSKodom(httptest.NewRequest(http.MethodPost, "/api/uparivanje/confirm", strings.NewReader(`{"approved":true}`)))

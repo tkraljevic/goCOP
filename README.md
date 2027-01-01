@@ -1,90 +1,130 @@
 # goCOP — Centar obrane od poplava
 
-goCOP je program za obranu od poplava. Namijenjen je Hrvatskim vodama i
-drugim vodoprivrednim organizacijama. Na jednom mjestu drži teren,
-vodostaje, prognozu, dnevnike, akte, registre, ljude i sredstva. Kod je
-otvoren, a program je neprofitan.
+goCOP je neprofitan program otvorenog koda za obranu od poplava, namijenjen
+Hrvatskim vodama i drugim vodoprivrednim organizacijama. Na jednom mjestu
+drži teren, vodostaje, prognozu, dnevnike, akte, registre, ljude i sredstva.
+Svako računalo radi sa svojim podacima i bez interneta, a kad ima veze,
+računala iste mreže međusobno se usklađuju.
 
-Svako računalo s goCOP-om radi sa svojim podacima, pa radi i bez interneta.
-Kad ima veze, računala iste mreže međusobno se usklađuju.
-
-> **Alfa: zadnje izdanje je 0.0.100-alfa, od 29. 12. 2026.** Program je za
+> **Alfa: zadnje izdanje je 0.0.101-alfa, od 1. 1. 2027.** Program je za
 > razvoj i testiranje, ne za operativni rad. Prognoza pomaže stručnoj
-> procjeni. Ne zamjenjuje službene prognoze ni odluke odgovornih osoba. Što
-> je u kojem izdanju, piše u [popisu izmjena](CHANGELOG.md).
+> procjeni i ne zamjenjuje službene prognoze ni odluke odgovornih osoba.
+
+## Novo u 0.0.101-alfa
+
+- Prijava, prava i razmjena rade pouzdanije: isključen račun i nova lozinka
+  vrijede na svim računalima, a odluke o pravima svugdje su jednake.
+- Zadnjem globalnom administratoru prava se ne mogu oduzeti dok ih ne dobije
+  još netko.
+- Velika razmjena prolazi i sporom vezom, a jedno sporo računalo ne zadržava
+  ostala.
+- Kad se satovi dvaju računala razlikuju, na oba piše koliko; ispravak
+  vrijedi i uz manju razliku sata.
+- Pomoćnik na pitanja o starim vodostajima i protocima čita arhivu po danima
+  ili satima, a do izvoza jutarnjih vodostaja u Excel vodi i ikona na
+  Očitanjima.
+
+Sve izmjene i uputa za nadogradnju su u [popisu izmjena](CHANGELOG.md).
+
+## Kako izgleda
+
+Naslovna stranica slaže se prema dužnosti. Lijevo je vidi dežurni operater, a
+desno rukovoditelj branjenog područja:
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/static/img/pomoc/naslovna-uloga-dezurni-tamna.webp">
+    <img src="web/static/img/pomoc/naslovna-uloga-dezurni-svijetla.webp" width="400" align="top" alt="Naslovna dežurnog operatera: dežurstvo, što ga čeka, stanje obrane sektora, dnevnik COP-a, vodostaji, vrijeme i jača kiša">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/static/img/pomoc/naslovna-uloga-bp-tamna.webp">
+    <img src="web/static/img/pomoc/naslovna-uloga-bp-svijetla.webp" width="400" align="top" alt="Naslovna rukovoditelja branjenog područja: pripremno stanje, akti i prijave koje čekaju, zadaci vodočuvarima, crpne stanice, ustave, nalozi, vodostaji i jača kiša">
+  </picture>
+</p>
+
+Vodostaj s prognozom, a ispod na mobitelu naslovna, dnevni list vodočuvara i
+prijava s terena:
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/static/img/pomoc/ocitanja-graf-tamna.webp">
+    <img src="web/static/img/pomoc/ocitanja-graf-svijetla.webp" width="800" alt="Graf vodostaja za 30 dana s prognozom, rasponom nesigurnosti i pragovima obrane">
+  </picture>
+</p>
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/static/img/pomoc/naslovna-bp-tamna.webp">
+    <img src="web/static/img/pomoc/naslovna-bp-svijetla.webp" width="260" align="top" alt="Naslovna stranica branjenog područja sa stanjem obrane, prijavama koje čekaju i zadacima vodočuvarima">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/static/img/pomoc/vodocuvar-list-vrh-tamna.webp">
+    <img src="web/static/img/pomoc/vodocuvar-list-vrh-svijetla.webp" width="260" align="top" alt="Vodočuvarski dnevni list s radnim vremenom, vremenskim prilikama i naredbama rukovoditelja">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/static/img/pomoc/prijave-fotografija-tamna.webp">
+    <img src="web/static/img/pomoc/prijave-fotografija-svijetla.webp" width="260" align="top" alt="Fotografija s terena uz prijavu, s vremenom snimanja, koordinatama i otiskom datoteke">
+  </picture>
+</p>
+
+*Svi podaci na slikama su izmišljeni.*
 
 ## Što goCOP radi
 
-- Obrana: akti o stadijima obrane, rješenja i obavijesti, dnevnik COP-a,
-  dežurstva, dnevna izvješća i događanja. Stanje obrane dionice program
-  računa iz ovjerenih akata.
+- Obrana: akti o stadijima obrane, dnevnik COP-a, dežurstva, dnevna izvješća
+  i događanja. Stanje obrane dionice program računa iz ovjerenih akata.
 - Teren: vodočuvarski dnevnik, prijave s terena s fotografijama i očitanja
   letvi.
-- Vodostaji i prognoza: arhiva vodostaja, satna i dnevna prognoza s
-  rasponom, uzdužni profil vala, kiša i snijeg na slivovima. Globalni
-  administrator račun letve mijenja u programu i prije primjene ga isproba
-  na arhivi.
-- Led: procjena leda na Dunavu i Dravi iz zbroja hladnih dana, s
-  temperaturom vode, ledene pojave uz očitanje letve i akti o obrani od
-  leda.
+- Vodostaji i prognoza: arhiva vodostaja, satna i dnevna prognoza s rasponom,
+  uzdužni profil vala, kiša i snijeg na slivovima te uređivanje računa letve
+  u programu.
+- Led: procjena leda na Dunavu i Dravi iz zbroja hladnih dana, temperatura
+  vode, ledene pojave uz očitanje letve i akti o obrani od leda.
 - Dokumenti: PDF i Excel obrasci, ovjera, osobni potpis i žig, slanje
   e-poštom.
-- Registri i sredstva: ustroj, dionice, letve, objekti, vodotoci,
-  djelatnici, održavanje s dnevnicima usluga A.02 i A.03, skladišta i
-  inventura.
-- Karta: objekti, vodotoci, letve i granice na jednoj karti, i bez
-  interneta.
-- Propisi i pomoćnik: propisi s izmjenama na jednom mjestu, s pročišćenim
-  tekstom koji se može izvesti u PDF. Program s modelom može preko MCP-a
-  čitati goCOP u ime jednog korisnika, samo s njegovim pravima.
+- Registri i sredstva: ustroj, dionice, letve, objekti, vodotoci, djelatnici,
+  održavanje (dnevnici usluga A.02 i A.03), skladišta i inventura.
+- Karta: objekti, vodotoci, letve i granice na jednoj karti, i bez interneta.
+- Propisi i pomoćnik: propisi s izmjenama i izvozom pročišćenog teksta u PDF.
+  Program s modelom može preko MCP-a čitati goCOP u ime korisnika s njegovim
+  pravima, a uz ključ s dopuštenim upisom i potvrdu korisnika može i
+  upisivati ([alati pomoćnika](docs/mcp-alati.md)).
 
-Kako se što radi, piše u samom programu, na stranici **Pomoć**. Grešku,
-prijedlog ili pitanje šalješ kukcem u gornjoj traci, s bilo koje stranice.
+Upute za rad su u programu, na stranici **Pomoć**. Grešku, prijedlog ili
+pitanje šalješ kukcem u gornjoj traci.
 
 ## Kako početi
 
 Program se preuzima sa [stranice izdanja](https://github.com/tkraljevic/goCOP/releases).
 
-- Windows: preuzmi `goCOP-postava-….exe` i pokreni ga. Administratorska
-  prava ne trebaju. Postava preuzme zadnje potpisano izdanje, drži ikonu u
-  traci i nudi nadogradnju na novije izdanje.
-- Linux: skripta iz izdanja postavi goCOP kao uslugu sustava, a uz nju i
-  Postavu. Upute su u dokumentu [goCOP na Linuxu](docs/linux.md).
-- macOS i ručno pokretanje: uz svako izdanje stoji program za Windows,
-  Linux i macOS. Pokreni ga i otvori `http://localhost`. Kad port 80
-  nije slobodan, program radi na `http://localhost:8080`.
-- Spremnik za Linux (Docker): `ghcr.io/tkraljevic/gocop`, s oznakom izdanja
-  ili `latest`. Mape `/data` i `/arhiva` montiraj trajno, na lokalni disk.
+- Windows: pokreni `goCOP-postava-….exe` (bez administratorskih prava);
+  Postava preuzima potpisano izdanje, drži ikonu u traci i nudi nadogradnju.
+- Linux: skripta iz izdanja postavlja uslugu sustava i Postavu
+  ([goCOP na Linuxu](docs/linux.md)).
+- macOS i ručno pokretanje: pokreni program iz izdanja i otvori
+  `http://localhost` (ili `http://localhost:8080`).
+- Docker (Linux): `ghcr.io/tkraljevic/gocop`, trajno montiraj `/data` i
+  `/arhiva` na lokalni disk.
 
-Kako se postavlja prvo računalo, kako djelatnici iz imenika dobiju
-privremene lozinke i kako se pridružuju ostala računala, piše u uputi
-[Prvo pokretanje](docs/prvo-pokretanje.md). Portovi, vatrozid, uloge
-računala, sigurnosna kopija i nadogradnja opisani su u
-[uputama administratoru](docs/INSTALACIJA.md).
-
-Prije nadogradnje napravi kopiju podataka. Kad je redoslijed nadogradnje
-računala važan, piše u popisu izmjena, uz izdanje na koje se nadograđuje.
+Postavljanje prvog računala, privremene lozinke iz imenika i pridruživanje
+ostalih računala opisani su u [Prvom pokretanju](docs/prvo-pokretanje.md), a
+mreža, sigurnosna kopija i nadogradnja u
+[uputama administratoru](docs/INSTALACIJA.md). Prije nadogradnje napravi
+kopiju podataka i provjeri redoslijed u [popisu izmjena](CHANGELOG.md).
 
 ## Kako se računala usklađuju
 
-Računala dijele podatke samo s uparenim članovima iste mreže, i to
-šifrirano. Danas to ide u istoj lokalnoj mreži (LAN sync), preko stalnog
-računala s javnom adresom (SERVER sync) ili preko Tailscalea, kad ga imaju
-oba računala. Izravna veza dvaju računala preko interneta (WEB sync)
-postoji, ali se još dorađuje i zadano je isključena. Uključuje se za svako
-računalo posebno, na stranici Ovo računalo i mreža.
-
-Kako to radi i zašto nijedan poslužitelj nije nužan, piše u dokumentu
+Računala razmjenjuju podatke šifrirano, samo s uparenim članovima iste mreže:
+u lokalnoj mreži (LAN sync), preko stalnog računala s javnom adresom (SERVER
+sync) ili preko Tailscalea. Izravna veza preko interneta (WEB sync) još se
+dorađuje i zadano je isključena. Pojedinosti su u dokumentu
 [Kako goCOP radi](docs/kako-radi.md).
 
-## Plan razvoja i kvaliteta koda
+## Plan razvoja, kod i dokumentacija
 
-Što dolazi, kojim redom i zašto, piše u [planu razvoja](docs/plan-razvoja.md).
-Koji je cilj kvalitete koda i gdje smo danas, piše u dokumentu
-[Kvaliteta koda](docs/CODE_QUALITY.md).
-
-Program se prevodi iz izvora. Verzija Go-a zadana je u `go.mod`, a C
-prevoditelj ne treba:
+Što dolazi i kojim redom piše u [planu razvoja](docs/plan-razvoja.md), cilj
+i stanje koda u [Kvaliteti koda](docs/CODE_QUALITY.md), a popis svih
+dokumenata u [kazalu dokumentacije](docs/README.md). Program se prevodi iz
+izvora (verzija Go-a u `go.mod`, bez C prevoditelja):
 
 ```sh
 go build -o bin/gocop ./cmd/gocop
@@ -94,25 +134,19 @@ go vet ./...
 
 ## Sigurnost
 
-Ranjivost prijavi privatno, kako piše u [SECURITY.md](SECURITY.md). Ondje
-piše i što program štiti, a što ne. Izdanja su potpisana ključem izdanja, a
-Postava taj potpis provjerava. Potpisa za Windows još nema. Kako će raditi,
-piše u [pravilima potpisivanja](docs/CODE_SIGNING.md), na engleskom.
-
-## Dokumentacija
-
-Svi dokumenti, složeni po temama, navedeni su u
-[kazalu dokumentacije](docs/README.md).
+Ranjivost prijavi privatno, kako piše u [SECURITY.md](SECURITY.md), gdje
+stoji i što program štiti, a što ne. Izdanja su potpisana ključem izdanja, a
+Postava potpis provjerava. Potpisa za Windows još nema; pravila su u
+[docs/CODE_SIGNING.md](docs/CODE_SIGNING.md), na engleskom.
 
 ## Licenca i zahvale
 
-Program je pod licencom EUPL-1.2 ([LICENSE](LICENSE); hrvatski tekst je u
-[LICENSE_hr.txt](LICENSE_hr.txt)). Nositelj prava su Hrvatske vode. Program
-je osmislio i izgradio Tomislav Kraljević. Prava nad podacima i znakovima
-te iznimke od licence navedene su u [NOTICE](NOTICE). Licenca programa ne
-daje prava nad poslovnim podacima. Licence korištenog otvorenog koda i
-podataka navedene su u Pomoći, u poglavlju „O programu”. Tko je pomogao,
-piše u [zahvalama](ZAHVALE.md).
+Program je pod licencom EUPL-1.2 ([LICENSE](LICENSE); hrvatski tekst u
+[LICENSE_hr.txt](LICENSE_hr.txt)). Nositelj prava su Hrvatske vode, a program
+je osmislio i izgradio Tomislav Kraljević. Prava nad podacima i znakovima te
+iznimke navedeni su u [NOTICE](NOTICE); licenca ne daje prava nad poslovnim
+podacima. Licence otvorenog koda i podataka su u Pomoći („O programu”), a
+popis suradnika u [zahvalama](ZAHVALE.md).
 
 Dijelovi programa razvijeni su uz pomoć alata umjetne inteligencije. Sav
 kod prije ulaska u program prolazi ručni pregled i automatske testove, a

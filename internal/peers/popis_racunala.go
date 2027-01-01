@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"gocop/internal/ledger"
 	"gocop/internal/razmjena"
 )
 
@@ -44,7 +45,7 @@ func (s *Service) maknutoSPopisa(ctx context.Context, id string, clanOd time.Tim
 	var obrisan bool
 	var kad time.Time
 	err := s.db.QueryRowContext(ctx, `SELECT archived, created_at FROM record_versions
-		WHERE entity = ? AND entity_id = ? ORDER BY version_id DESC LIMIT 1`, EntityPeers, id).Scan(&obrisan, &kad)
+		WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+` ORDER BY version_id DESC LIMIT 1`, EntityPeers, id).Scan(&obrisan, &kad)
 	if err != nil {
 		return !errors.Is(err, sql.ErrNoRows)
 	}

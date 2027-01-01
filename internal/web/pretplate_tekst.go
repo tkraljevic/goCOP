@@ -37,6 +37,16 @@ func (k KanalStranice) BriseSe() string {
 	return recenicaBriseSe(*k.Brisanje)
 }
 
+// Nepregledani je rečenica o ispravcima koji se ne vide, a brisanje bi ih
+// odnijelo prije nego što ih je itko pregledao; prazna kad takvih nema
+func (k KanalStranice) Nepregledani() string {
+	if k.Brisanje == nil || k.Brisanje.Nepregledanih == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Broj ispravaka koji se ne vide jer sat na jednom od računala nije bio točan, a nitko ih nije pregledao: %s. Pregledaj ih prije brisanja na stranici Održavanje baze.",
+		brojHR(k.Brisanje.Nepregledanih))
+}
+
 // Ostaje je rečenica o tome što brisanje ostavlja jer je nastalo ovdje;
 // prazna kad takvoga nema
 func (k KanalStranice) Ostaje() string {
@@ -59,6 +69,26 @@ func (k KanalStranice) NijePonudjeno() string {
 	return porukaBezPregleda
 }
 
+// Vraca je rečenica o zapisima koje je drugo računalo obrisalo, a na ovom
+// će nakon brisanja kanala biti; prazna kad takvih nema
+func (k KanalStranice) Vraca() string {
+	if k.Brisanje == nil {
+		return ""
+	}
+	return recenicaVraca(*k.Brisanje, "Na ovom će računalu biti i ono što je drugo računalo obrisalo: %s %s.")
+}
+
+// recenicaVraca: zapisi pod imenom ovog računala koje je drugo računalo
+// obrisalo, a s kanalom odlazi i to brisanje. Neki se tada opet pojave, a
+// neki nisu ni nestali jer brisanje za njih nije vrijedilo (npr. ovjeren
+// dnevnik), pa rečenica kaže samo da će ih biti.
+func recenicaVraca(b peers.Brisanje, recenica string) string {
+	if b.VracaSeZapisa == 0 {
+		return ""
+	}
+	return fmt.Sprintf(recenica, brojHR(b.VracaSeZapisa), zapisa(b.VracaSeZapisa))
+}
+
 // Potvrda je pitanje prije brisanja, s istim brojevima kao u tablici;
 // prazna bez pregleda brisanja, jer se tada brisanje ne nudi
 func (k KanalStranice) Potvrda() string {
@@ -69,8 +99,15 @@ func (k KanalStranice) Potvrda() string {
 	if o := k.OgradaPovratka(); o != "" {
 		povratak = o
 	}
-	return fmt.Sprintf("Brisanje s ovog računala: %s, %s %d, %d.\n\n%s %s\n\n%s Obrisati?",
-		strings.ToLower(k.Naziv), models.Terms().Get("bp"), k.AreaID, k.Year, k.BriseSe(), k.Ostaje(), povratak)
+	if v := k.Vraca(); v != "" {
+		povratak = v + "\n\n" + povratak
+	}
+	sto := k.BriseSe() + " " + k.Ostaje()
+	if n := k.Nepregledani(); n != "" {
+		sto += "\n\n" + n
+	}
+	return fmt.Sprintf("Brisanje s ovog računala: %s, %s %d, %d.\n\n%s\n\n%s Obrisati?",
+		strings.ToLower(k.Naziv), models.Terms().Get("bp"), k.AreaID, k.Year, sto, povratak)
 }
 
 // OgradaPovratka je rečenica za kanal očitanja na računalu koje prima samo
@@ -171,6 +208,9 @@ func porukaObrisano(b peers.Brisanje) string {
 	poruka := recenicaObrisano(b)
 	if ostalo := recenicaOstalo(b); ostalo != "" {
 		poruka += " " + ostalo
+	}
+	if vraca := recenicaVraca(b, "Na ovom je računalu i ono što je drugo računalo obrisalo: %s %s."); vraca != "" {
+		poruka += " " + vraca
 	}
 	return poruka
 }

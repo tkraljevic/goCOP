@@ -115,6 +115,10 @@ type RazmjenaStanje struct {
 	// Disk su upozorenja da na disku čvora ostaje malo mjesta; vide se i kad
 	// čvor nije u mreži, a na „sve je usklađeno” ne utječu
 	Disk []DiskRazmjene
+	// NevidljivihIspravaka je koliko ispravaka čeka pregled u Održavanju
+	// baze; puni se samo za karticu Sustav, koju vide glavni rukovoditelj, voditelj
+	// Glavnog centra i zamjenici
+	NevidljivihIspravaka int
 }
 
 // DiskRazmjene je disk čvora na kojem ostaje malo mjesta

@@ -163,7 +163,7 @@ Napomene:
   promijeniti pri prvoj prijavi. Popis lozinki pokaže se jednom, na
   `/postavljanje/lozinke` (dnevnik pri pokretanju kaže gdje). Ispišite ga i
   predajte svakome njegovu. Nakon preuzimanja popisa više nema; kome lozinka
-  nedostaje, administrator daje novu u Korisnicima (Poništi lozinku). Ako se
+  nedostaje, administrator daje novu u Djelatnicima (Poništi lozinku). Ako se
   čvor ponovno pokrene prije preuzimanja, svi dobiju nove lozinke i novi
   popis. Popis vrijedi 24 sata od prvog punjenja, a nakon toga se lozinke
   daju samo poništenjem. Ako u imeniku nema računa `admin`, program ga doda sam. Prije nego

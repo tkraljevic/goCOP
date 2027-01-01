@@ -59,7 +59,7 @@ func (r *racunaloKvara) posalji(t *testing.T, drugo *racunaloKvara) {
 	if _, err := drugo.rec.Apply(ctx, verzije); err != nil {
 		t.Fatal(err)
 	}
-	if err := primljeno(ctx, drugo.baza, drugo.rec, nil, verzije); err != nil {
+	if err := primljeno(ctx, drugo.baza, drugo.rec, nil, nil, verzije); err != nil {
 		t.Fatal(err)
 	}
 }

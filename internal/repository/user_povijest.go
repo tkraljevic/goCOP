@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -31,7 +32,7 @@ func (r *UserRepository) verzijeZaduzenja(userID uuid.UUID) ([]models.VerzijaZad
 	rows, err := r.db.Query(`
 		SELECT v.payload, v.created_at FROM record_versions v
 		JOIN duties d ON d.id = v.entity_id
-		WHERE v.entity = ? AND d.user_id = ?
+		WHERE v.entity = ? AND d.user_id = ? AND `+ledger.UvjetVremena("v.created_at")+`
 		ORDER BY v.entity_id, v.version_id`, EntityDuties, userID.String())
 	if err != nil {
 		return nil, err
@@ -59,7 +60,7 @@ func (r *UserRepository) ImaoUlogu(userID uuid.UUID, uloga models.Role) (bool, e
 	var imao bool
 	err := r.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM duties WHERE user_id = ? AND role = ?)
 		OR EXISTS (SELECT 1 FROM record_versions v JOIN duties d ON d.id = v.entity_id
-			WHERE v.entity = ? AND d.user_id = ? AND json_extract(v.payload, '$.role') = ?)`,
+			WHERE v.entity = ? AND d.user_id = ? AND json_extract(v.payload, '$.role') = ? AND `+ledger.UvjetVremena("v.created_at")+`)`,
 		userID.String(), string(uloga), EntityDuties, userID.String(), string(uloga)).Scan(&imao)
 	return imao, err
 }
@@ -74,7 +75,7 @@ func (r *UserRepository) MjestaVodocuvara() (map[string][]models.Duty, error) {
 		UNION
 		SELECT d.user_id, json_extract(v.payload, '$.sector_id'), json_extract(v.payload, '$.area_id')
 		FROM record_versions v JOIN duties d ON d.id = v.entity_id
-		WHERE v.entity = ? AND json_extract(v.payload, '$.role') = ?`,
+		WHERE v.entity = ? AND json_extract(v.payload, '$.role') = ? AND `+ledger.UvjetVremena("v.created_at"),
 		string(models.RoleWaterGuard), EntityDuties, string(models.RoleWaterGuard))
 	if err != nil {
 		return nil, err

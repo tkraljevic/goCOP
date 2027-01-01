@@ -440,7 +440,7 @@ type kljucPokusaja struct{}
 type zabranaCvora struct {
 	postavke, ponovno, kljuc, provjera, pretplate, uloge string
 	izvori, povijest, staraArhiva, neprovjeren, starije  string
-	knjiga, potrosnja                                    string
+	knjiga, ispravci, potrosnja                          string
 }
 
 var (
@@ -457,6 +457,7 @@ var (
 		neprovjeren: "Paket s diska uvozi samo globalni administrator.",
 		starije:     "Starije izdanje dopušta samo globalni administrator, s ovog računala ili iz lokalne mreže.",
 		knjiga:      "Neispravne zapise iz knjige briše samo globalni administrator, s ovog računala ili iz lokalne mreže.",
+		ispravci:    "Ispravke koji se ne vide pregledava samo globalni administrator, s ovog računala ili iz lokalne mreže.",
 		potrosnja:   "Potrošnju resursa gleda samo globalni administrator.",
 	}
 	zabranaTudjimOcima = &zabranaCvora{
@@ -472,6 +473,7 @@ var (
 		neprovjeren: "Paket koji ovo računalo ne može provjeriti ne uvozi se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
 		starije:     "Starije izdanje ne dopušta se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
 		knjiga:      "Zapisi iz knjige ne brišu se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
+		ispravci:    "Ispravak se ne označava pregledanim tuđim očima. Vrati se sebi pa pokušaj ponovno.",
 		potrosnja:   "Potrošnja resursa ne gleda se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
 	}
 	zabranaIzvana = &zabranaCvora{
@@ -488,8 +490,9 @@ var (
 			"a ne izvana ni kroz tunel. Odavde se uvozi potpisani .cop paket.",
 		neprovjeren: "Ovo računalo još nije u mreži, pa ne može provjeriti čiji je potpis na paketu. Zato se paket s diska " +
 			"dotad uvozi samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
-		starije: "Starije izdanje dopušta se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
-		knjiga:  "Neispravni zapisi iz knjige brišu se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
+		starije:  "Starije izdanje dopušta se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
+		knjiga:   "Neispravni zapisi iz povijesti izmjena brišu se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
+		ispravci: "Ispravak se označava pregledanim samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
 	}
 )
 

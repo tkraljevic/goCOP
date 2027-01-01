@@ -1637,6 +1637,8 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("POST /administracija/baza/vacuum", s.authMiddleware(http.HandlerFunc(dbH.HandleVacuum)))
 	s.mux.Handle("POST /administracija/baza/obnovi", s.authMiddleware(http.HandlerFunc(dbH.HandleReplay)))
 	s.mux.Handle("POST /administracija/baza/ocisti-knjigu", s.authMiddleware(samoNaCvoru(zaKnjigu, http.HandlerFunc(dbH.HandleOcistiKnjigu))))
+	s.mux.Handle("POST /administracija/baza/ispravak-pregledan", s.authMiddleware(samoNaCvoru(zaIspravke, http.HandlerFunc(dbH.HandleIspravakPregledan))))
+	s.mux.Handle("POST /administracija/baza/popravljena-vremena", s.samoAdmin(http.HandlerFunc(dbH.HandlePopravljenoPregledano)))
 	s.mux.Handle("POST /administracija/baza/spomenici", s.authMiddleware(http.HandlerFunc(dbH.HandlePurgeTombstones)))
 	dbH.SetOpcije(s.procitajOpcije)
 	dbH.SetPregledPaketa(s.templates["baza_paket.html"])
@@ -1655,6 +1657,7 @@ func (s *Server) setupRoutes() {
 	syncH.gumbProvjere = s.gumbProvjereVeze
 	syncH.mjeriMrezu = s.mjeriMrezu
 	syncH.prava = s.potvrdePrava()
+	syncH.ispravaka = func(ctx context.Context) int { return brojIspravaka(ctx, s.db, s.recorder) }
 	syncH.znanjeKarte = func() *vektorskakarta.ZnanjeKarte { return s.prijenosKarte.Znanje() }
 	s.mux.Handle("GET /sinkronizacija", s.authMiddleware(http.HandlerFunc(syncH.ShowDashboard)))
 	s.mux.Handle("POST /sinkronizacija/provjeri-vezu", s.samoAdmin(http.HandlerFunc(syncH.handleProvjeriRacunalo)))

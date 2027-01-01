@@ -84,7 +84,10 @@ func pravaRacunaSPovrsine(ctx context.Context, tx *sql.Tx, id string) (string, b
 func racunSPravima(v ledger.Version, prava string) (ledger.Version, error) {
 	var uv userVersion
 	var p pravaRacuna
-	err := json.Unmarshal(v.Payload, &uv)
+	v, err := sIspravnimVremenima(v)
+	if err == nil {
+		err = json.Unmarshal(v.Payload, &uv)
+	}
 	if err == nil {
 		err = json.Unmarshal([]byte(prava), &p)
 	}
@@ -107,16 +110,18 @@ func identitetRacuna(v ledger.Version) string {
 }
 
 // promjenaRacunaOd je promjena prava u verziji računa prema pravima koja
-// vrijede (prazno: računa nema); ime i uprava organizacije s površine
-func promjenaRacunaOd(ctx context.Context, tx *sql.Tx, id, prava string, v ledger.Version) (promjenaPrava, error) {
-	c, err := citajRacun(ctx, tx, id)
-	if err != nil {
-		return promjenaPrava{}, err
-	}
+// vrijede (prazno: računa nema); ime je s površine. Uz zastavicu je račun
+// uprava i bez dužnosti, pa se dužnosti (uprava) tada ne gledaju.
+func promjenaRacunaOd(ctx context.Context, tx *sql.Tx, id, prava string, v ledger.Version, uprava func() (bool, error)) (promjenaPrava, error) {
+	u, err := getUserTx(ctx, tx, id)
+	err = bezRetka(err)
 	var p pravaRacuna
-	c.ima = zivaPrava(prava) && json.Unmarshal([]byte(prava), &p) == nil
+	c := racunNaPovrsini{ime: imeRacuna(u), ima: zivaPrava(prava) && json.Unmarshal([]byte(prava), &p) == nil}
 	c.zastavica, c.aktivan, c.lozinka, c.obaveznaPromjena = p.Zastavica, p.Aktivan, p.Lozinka, p.ObaveznaPromjena
-	return promjenaRacunaProtiv(c, v), nil
+	if err == nil && c.ima && !c.zastavica {
+		c.uprava, err = uprava()
+	}
+	return promjenaRacunaProtiv(c, v), err
 }
 
 // promjenaRacunaProtiv je promjena prava u verziji računa prema računu c
@@ -126,7 +131,7 @@ func promjenaRacunaProtiv(c racunNaPovrsini, v ledger.Version) promjenaPrava {
 		if !c.globalni() {
 			return promjenaPrava{}
 		}
-		return promjenaPrava{racun: c.ime, promjene: []string{"briše račun globalnog administratora"}, otisak: otisakPrava(prava)}
+		return promjenaPrava{racun: c.ime, promjene: []string{opisObrisan}, otisak: otisakPrava(prava)}
 	}
 	var uv userVersion
 	if json.Unmarshal(v.Payload, &uv) != nil {
@@ -174,8 +179,8 @@ func sekunde(t *time.Time) *int64 {
 	return &s
 }
 
-// pravaVerzijeDuznosti su prava u verziji dužnosti; false kad se sadržaj ne
-// da pročitati
+// pravaVerzijeDuznosti su prava u verziji dužnosti, a uz nečitljiv istek
+// prava istekle; false kad se sadržaj ne da pročitati
 func pravaVerzijeDuznosti(v ledger.Version) (string, bool) {
 	if v.Archived {
 		return pravaObrisanog, true
@@ -184,6 +189,7 @@ func pravaVerzijeDuznosti(v ledger.Version) (string, bool) {
 	if json.Unmarshal(v.Payload, &d) != nil {
 		return "", false
 	}
+	popraviVremenaDuznosti(&d, v.VersionID)
 	return pravaDuznosti(d), true
 }
 
@@ -227,10 +233,16 @@ func trenutak(s *int64, bio *time.Time) *time.Time {
 	return &t
 }
 
-// duznostSPravima je verzija dužnosti s poljima prava iz zapisa prava
+// duznostSPravima je verzija dužnosti s poljima prava iz zapisa prava. Istek
+// iz potvrde koju je potpisao raniji program može biti izvan godina od 1. do
+// 9999.; dužnost je tada istekla, kao i kad je takav u verziji.
 func duznostSPravima(v ledger.Version, prava string) (ledger.Version, error) {
 	var d models.Duty
-	if err := json.Unmarshal(v.Payload, &d); err != nil {
+	v, err := sIspravnimVremenima(v)
+	if err == nil {
+		err = json.Unmarshal(v.Payload, &d)
+	}
+	if err != nil {
 		return v, err
 	}
 	p := duznostIzPrava(prava)
@@ -239,7 +251,10 @@ func duznostSPravima(v ledger.Version, prava string) (ledger.Version, error) {
 	}
 	d.UserID, d.Role, d.IsActive, d.IsTemporary, d.IsticeSObranom, d.OvisiO = p.UserID, p.Role, p.IsActive, p.IsTemporary, p.IsticeSObranom, p.OvisiO
 	d.ExpiresAt, d.Rok = trenutak(sekunde(p.ExpiresAt), d.ExpiresAt), trenutak(sekunde(p.Rok), d.Rok)
-	v, _, err := sDrugimSadrzajem(v, d)
+	if necitljivIstek(d) {
+		istekniDuznost(&d, istekPoOznaci(v.VersionID))
+	}
+	v, _, err = sDrugimSadrzajem(v, d)
 	return v, err
 }
 
@@ -256,7 +271,7 @@ func identitetDuznosti(v ledger.Version) string {
 // vrijede (prazno: dužnosti nema): nova uprava organizacije, prenesena na
 // drugi račun, s drukčijim trajanjem, ili oduzeta (ugašena, obrisana,
 // istekla). Uspoređuju se polja prava, pa djelići sekunde ne broje.
-func promjenaDuznostiOd(ctx context.Context, tx *sql.Tx, _ string, prava string, v ledger.Version) (promjenaPrava, error) {
+func promjenaDuznostiOd(ctx context.Context, tx *sql.Tx, _ string, prava string, v ledger.Version, _ func() (bool, error)) (promjenaPrava, error) {
 	nova, citljivo := pravaVerzijeDuznosti(v)
 	if !citljivo {
 		return promjenaPrava{}, nil // primjena javi grešku sadržaja

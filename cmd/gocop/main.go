@@ -38,7 +38,6 @@ import (
 	"gocop/internal/posta"
 	"gocop/internal/potrosnja"
 	"gocop/internal/pravilocuvanja"
-	"gocop/internal/prognoza"
 	"gocop/internal/propisi"
 	"gocop/internal/razmjenarijecima"
 	"gocop/internal/repository"
@@ -51,7 +50,7 @@ import (
 
 // verzijaPrograma je izdanje goCOP-a. Alfa traje dok se ne zaokruže
 // funkcionalnosti koje program treba imati; mijenja se pri izdavanju.
-const verzijaPrograma = "0.0.100-alfa"
+const verzijaPrograma = "0.0.101-alfa"
 
 // version se može zadati pri prevođenju (-ldflags "-X main.version=…");
 // prazno znači verzijaPrograma, s oznakom commita iz kojega je prevedeno.
@@ -639,15 +638,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// Knjiga verzija: svaki upis ostavlja verziju u ime ovog čvora
 	recorder := ledger.New(database, *nodeID)
 	recorder.PostaviImeAplikacije("goCOP")
-	// Što ovaj program zna: verzija nepoznatog entiteta ili novije sheme se
-	// sprema i prenosi dalje, ali se javlja da treba nadogradnja. Potvrdama
-	// članstva i paketima prognoze polja se ne prenose iz starih verzija
-	// (potpis pokriva samo ono što je potpisano, paket je neproziran).
-	ledger.PoznatiEntiteti(append(repository.PoznatiEntiteti(),
-		peers.EntityPeers, peers.EntityMemberships, peers.EntityZahtjeviObnove, peers.EntityObavijestiRoka, peers.EntityDogadjajiKljuca,
-		prognoza.EntitetIzdanja, prognoza.EntitetModela, EntitetArhive)...)
-	ledger.BezPrijenosaPolja(peers.EntityMemberships, peers.EntityZahtjeviObnove, prognoza.EntitetIzdanja, prognoza.EntitetModela,
-		repository.EntityPotvrdePrava)
+	postaviEntitete()
 	recorder.NaNovost(func(n ledger.Novost) {
 		log.Printf("razmjena: %s — nadogradi goCOP", n)
 	})
@@ -662,11 +653,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		postaviPraviloCuvanja(context.Background(), followRepo.Keys, cfg.Readings.HistoryMonths)
 	}
 	applyReadingPolicy()
-	// javna očitanja obrisana jer ih drži arhiva ne vraćaju se razmjenom,
-	// obnovom površine ni uvozom
-	if err := repository.UcitajZaboravljeno(context.Background(), database); err != nil {
-		log.Printf("Vodostaji: obrisana javna očitanja nisu pročitana: %v", err)
-	}
+	ucitajObrisanaOcitanja(context.Background(), database)
 	mjerilo.korak("pravilo čuvanja i obrisana javna očitanja")
 
 	// Identitet čvora (ključ uz bazu). Učitava se prije prvog upisa u
@@ -678,6 +665,11 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	}
 	recorder.PostaviPotpisnika(node.PotpisnikVerzija(cfg.Sync.Protokol))
 	mjerilo.korak("ključ čvora")
+
+	// prije svega što čita zapise: redak s nečitljivim vremenom zaustavio bi ga
+	if err := popraviVremena(context.Background(), database, recorder); err != nil {
+		log.Fatalf("Program se nije pokrenuo, jer bi se računima i dužnostima moglo vratiti ranije stanje. Provjeri ima li mjesta na disku i smije li program pisati u bazu, pa ga pokreni ponovno. Razlog: %v", err)
+	}
 
 	// Jednokratni popravci podataka koji moraju ostaviti verziju u knjizi
 	if err := repository.RunFixups(context.Background(), database, recorder); err != nil {
@@ -697,9 +689,9 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// pretplate računala: bez njih razmjena traži samo zajednički kanal
 	pretplateRacunala := postaviPretplate(peersService, database)
 	// koraci brisanja kanala: bez njih se na Pretplatama nijedan kanal ne
-	// da obrisati
-	if err := prijaviBrisanje(peersService); err != nil {
-		log.Fatalf("Kritična greška (brisanje kanala): %v", err)
+	// da obrisati; i potvrde prava, koje vrijede po potpisu ključem mreže
+	if err := errors.Join(prijaviBrisanje(peersService), prijaviPotvrdePrava(peersService, database)); err != nil {
+		log.Fatalf("Kritična greška (prijave razmjeni): %v", err)
 	}
 	// izdanje putuje u razmjeni, da drugi čvorovi vide tko radi na starijem
 	peersService.PostaviProgram(verzijaPrograma, punaVerzija())
@@ -709,19 +701,22 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// (G7); zamjenjuje dnevnik postavljen gore, pa ono što je u knjizi već
 	// bilo pri pokretanju ide samo u dnevnik i ne broji se iznova
 	peersService.PratiNovosti(recorder)
-	// Prava i mreža: nepotpisana verzija tuđeg autora koji već potpisuje ne
-	// ulazi u knjigu kad stigne od računala koje potpis prenosi (Odluke
-	// (26. 11. 2026.), 7)
+	// Prava i mreža: nepotpisana verzija autora koji već potpisuje, i ovog
+	// računala, ne ulazi u knjigu kad stigne od računala koje potpis prenosi
+	// (Odluke (26. 11. 2026.), 7)
 	peersService.PostaviStrogePotpise(repository.EntityUsers, repository.EntityDuties, repository.EntityRoleModules,
 		repository.EntityUserModules, repository.EntityPotvrdePrava, peers.EntityMemberships, peers.EntityOvlasti,
 		peers.EntityOpozivi, peers.EntityZahtjeviObnove)
+	// Računu i dužnosti nemoguće vrijeme nastanka popravi se i pri primanju,
+	// jednako kao u knjizi (popraviVremena), umjesto da se verzija odbije
+	peersService.PostaviPopravakNastanka(repository.EntitetiPrava()...)
 	// Stare vlastite verzije tih entiteta, napisane bez potpisa, potpišu se
 	// jednom, da ih novo računalo može primiti (Odluke (27. 11. 2026.)).
 	// Popis je onaj iz PostaviStrogePotpise, a poziv ide prije razmjene.
 	if n, err := peersService.PotpisiVlastiteStare(context.Background()); err != nil {
 		log.Printf("Potpis starih zapisa prava i mreže nije potpun (potpisano %d): %v", n, err)
 	} else if n > 0 {
-		log.Printf("Potpisano %d starih zapisa prava i mreže koje je napisalo ovo računalo", n)
+		log.Printf("Naknadno potpisano %d zapisa prava i mreže pod imenom ovog računala", n)
 	}
 	// Paketi se potpisuju ključem čvora. Nepotpisan paket je samo tvrdnja o
 	// tome tko ga je izdao — svaki koji danas izađe nepotpisan ostaje takav,
@@ -744,12 +739,12 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	peersService.SetSpremiste(spremiste)
 	var razmjenaArh *razmjenaArhive // arhiva razmjenom; postavlja se kad je poznato gdje arhiva stoji
 	peersService.OnApplied(func(ctx context.Context, versions []ledger.Version) error {
-		return primljeno(ctx, database, recorder, razmjenaArh, versions)
+		return primljeno(ctx, database, recorder, peersService, razmjenaArh, versions)
 	})
 	// Površina se pri pokretanju obnovi iz knjige, da zapela primjena s
 	// prethodne razmjene ne ostavi čvor sa starim stanjem
 	mjerilo.korak("uloge i razmjena")
-	obnovaPriPokretanju(context.Background(), database, recorder)
+	obnovaPriPokretanju(context.Background(), database, recorder, peersService)
 	mjerilo.korak("obnova površine iz knjige")
 	go javiNeispravneUKnjizi(ctx, recorder, ledger.Sada())
 
@@ -1099,7 +1094,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 			Vode: watercourseService, Letve: stationService, Ocitanja: readingService, Obrana: aktService, Epizode: episodeService,
 			Imenik: userService, Zid: zid, Ustroj: orgService, Rukovodstvo: orgService, Moduli: moduleService,
 			Granice: server.GranicePomocnika()},
-		povijest: server.PovijestPomocnika(), krajnosti: server.KrajnostiPomocnika(), profili: server.PrognozePomocnika(), propisi: propisiService,
+		povijest: server.PovijestPomocnika(), arhiva: nizoviServera(server), oznake: kvarRepo, krajnosti: server.KrajnostiPomocnika(), profili: server.PrognozePomocnika(), propisi: propisiService,
 		racunalo: pomocnik.IzvoriRacunala{Razmjena: peersService, ZadnjeIzdanje: zadnjeIzdanjeServera(server),
 			Dnevnik: filepath.Join(filepath.Dir(*dbPath), "gocop.log")},
 		prijave: prijaveGresaka,
@@ -1290,6 +1285,21 @@ func prijaviBrisanje(s *peers.Service) error {
 	return brisanjekanala.Prijavi(s)
 }
 
+// ucitajObrisanaOcitanja: javna očitanja obrisana jer ih drži arhiva ne
+// vraćaju se razmjenom, obnovom površine ni uvozom
+func ucitajObrisanaOcitanja(ctx context.Context, baza *sql.DB) {
+	if err := repository.UcitajZaboravljeno(ctx, baza); err != nil {
+		log.Printf("Vodostaji: obrisana javna očitanja nisu pročitana: %v", err)
+	}
+}
+
+// prijaviPotvrdePrava prijavljuje razmjeni potvrde prava. Odluka potpisana
+// ključem mreže tada vrijedi čim stigne, i kad verzija koja je nosi ne može u
+// knjigu (repository.ProvjeraPotvrde).
+func prijaviPotvrdePrava(s *peers.Service, baza *sql.DB) error {
+	return s.PrijaviSamostalne(repository.EntityPotvrdePrava, repository.ProvjeraPotvrde(baza))
+}
+
 // potpisStanjaPrava potpisuje stanje prava ključem mreže, kad ga ovo
 // računalo drži (repository.PotpisiStanjePrava), i javlja ishod u dnevnik
 func potpisStanjaPrava(baza *sql.DB, rec *ledger.Recorder, potpis repository.PotpisMreze) func(context.Context) {
@@ -1338,10 +1348,10 @@ func nakonPopisaLozinki(database *sql.DB, upisi func(context.Context) (int, erro
 // zabiljeziPotpisStanja upisuje u dnevnik koliko je potvrda stanja prava
 // potpisano, ili zašto nisu
 func zabiljeziPotpisStanja(n int, err error) {
-	switch {
-	case err != nil:
-		log.Printf("razmjena: potvrde stanja prava ključem mreže nisu potpisane: %v", err)
-	case n > 0:
+	if err != nil {
+		log.Printf("razmjena: potvrde stanja prava ključem mreže nisu sve potpisane: %v", err)
+	}
+	if n > 0 {
 		log.Printf("razmjena: potpisano %d potvrda stanja prava ključem mreže", n)
 	}
 }

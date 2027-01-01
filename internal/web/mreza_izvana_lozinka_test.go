@@ -128,7 +128,7 @@ func TestOsnivanjeIUlazakIzvanaUzLozinku(t *testing.T) {
 		"izvana odbijanje":  m.izvana.zovi(t, samotnjak.HandlePairConfirm, "", potvrda(false, "")),
 		"lokalno":           m.lokalno.zovi(t, samotnjak.HandlePairConfirm, "", potvrda(true, "")),
 	} {
-		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "nema uparivanja") {
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Nema uparivanja za potvrdu") {
 			t.Errorf("ulazak %s: %d %q", ime, w.Code, w.Body.String())
 		}
 	}
@@ -174,7 +174,7 @@ func TestOsnivanjeIUlazakIzvanaUzLozinku(t *testing.T) {
 		"izvana odbijanje":  m.izvana.zovi(t, clanH.HandlePairConfirm, "", potvrda(false, "")),
 		"lokalno":           m.lokalno.zovi(t, clanH.HandlePairConfirm, "", potvrda(true, "")),
 	} {
-		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "nema uparivanja") {
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Nema uparivanja za potvrdu") {
 			t.Errorf("član %s: %d %q", ime, w.Code, w.Body.String())
 		}
 	}
@@ -192,7 +192,7 @@ func TestCarobnjakUlazakIzvanaUzLozinku(t *testing.T) {
 	sef := o.sesija("sef", "sefova-lozinka")
 	tunel := krozTunel("198.51.100.7")
 	potvrdi := func(porijeklo func(*http.Request) *http.Request, tijelo string) int {
-		o.pair.potvrdi = func(_ context.Context, approved, _ bool) (peers.PairOutcome, error) {
+		o.pair.potvrdi = func(_ context.Context, _ string, approved, _ bool) (peers.PairOutcome, error) {
 			return peers.PairOutcome{Paired: approved}, nil
 		}
 		r := porijeklo(httptest.NewRequest(http.MethodPost, "/api/uparivanje/confirm", strings.NewReader(tijelo)))

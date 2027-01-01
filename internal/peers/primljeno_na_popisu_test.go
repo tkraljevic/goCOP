@@ -122,6 +122,14 @@ func TestPrimljenoNaDaljinuJeNaPopisu(t *testing.T) {
 	if a.maknutoSPopisa(ctxRub, b.node.ID, time.Now().Add(time.Hour)) {
 		t.Error("maknuto prije novog članstva i dalje se ne pokazuje")
 	}
+	// brisanje s nemogućim vremenom nastanka ne miče računalo s popisa
+	if _, err := a.db.Exec(`INSERT INTO record_versions (version_id, entity, entity_id, node_id, archived, payload, created_at, channel)
+		VALUES ('0190a000-0000-7000-8000-000000000001', ?, 'ured-ilok', 'x', 1, '{}', '10000-01-01 00:00:00+00:00', '')`, EntityPeers); err != nil {
+		t.Fatal(err)
+	}
+	if a.maknutoSPopisa(ctxRub, "ured-ilok", time.Now()) {
+		t.Error("računalo je maknuto brisanjem s nemogućim vremenom")
+	}
 	pokvariTablicu(t, a, "record_versions")
 	if !a.maknutoSPopisa(ctxRub, "ured-vukovar", time.Now()) {
 		t.Error("uz nečitljivu knjigu računalo se pokazuje")
@@ -251,7 +259,7 @@ func TestUparivanjeBezNazivaZadrziPoznati(t *testing.T) {
 	if err := s.SavePeer(ctxRub, Peer{NodeID: "ured-vukovar", Name: "Ured Vukovar", PublicKey: b.node.PublicKey()}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.spremiUparenog(ctxRub, &razmjena.PairResult{Peer: razmjena.Hello{DeviceID: "ured-vukovar"}, PeerKey: b.javni()}); err != nil {
+	if _, err := s.spremiUparenog(ctxRub, &razmjena.PairResult{Peer: razmjena.Hello{DeviceID: "ured-vukovar"}, PeerKey: b.javni()}); err != nil {
 		t.Fatal(err)
 	}
 	if p, err := s.GetPeer(ctxRub, "ured-vukovar"); err != nil || p.Name != "Ured Vukovar" {
@@ -295,7 +303,7 @@ func TestRacunaloBezNazivaUPostaviZadrziNaziv(t *testing.T) {
 		t.Fatal(err)
 	}
 	iz.Cvorovi[0].Name = ""
-	if upisani, err := b.upisiCvoroveIzPotvrde(ctxRub, mrezni, iz.Cvorovi); err != nil || len(upisani) != 1 {
+	if upisani, _, err := b.upisiCvoroveIzPotvrde(ctxRub, mrezni, iz.Cvorovi); err != nil || len(upisani) != 1 {
 		t.Fatalf("upisana računala: %v %v", upisani, err)
 	}
 	if p, err := b.GetPeer(ctxRub, a.node.ID); err != nil || p.Name != "Ured Primjerovo" {

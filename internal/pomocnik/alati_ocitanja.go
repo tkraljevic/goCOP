@@ -43,7 +43,7 @@ func alatGetReadings(iz IzvoriOcitanja) Alat {
 		Ime: "get_readings",
 		Opis: "Zovi za tijek jedne letve kroz razdoblje do 31 dan (zadano 7), najnovije prvo; najviši i najniži u razdoblju i " +
 			"po danima, promjenu za 24 h i trend već daje summary (bez vrijednosti uređaja u kvaru; fault_excluded kaže koliko ih je izostavljeno), ne računaj ih iz redaka. Ne za sadašnji vodostaj s vremenom " +
-			"očitanja (get_station) ni za rekorde i stare valove (get_history).",
+			"očitanja (get_station), ni za očitanja starija od 90 dana (get_archive_series), ni za stare valove (get_history).",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"station":{"type":"string","description":"šifra ili ime letve"},` +
@@ -216,7 +216,7 @@ type OcitanjeJa struct {
 }
 
 // danaUBazi je koliko dana baza sigurno drži sva očitanja. Starija javna
-// očitanja program briše čim ih preuzme arhiva, a ovaj alat arhivu ne čita.
+// očitanja program briše čim ih preuzme arhiva; nju čita get_archive_series.
 const danaUBazi = 90
 
 // getReadings: očitanja letve za razdoblje, kao stranica letve
@@ -302,7 +302,7 @@ func napomenaOcitanja(out OdgovorOcitanja) string {
 
 // starijeUArhivi kaže gdje su očitanja koja baza više ne drži
 func starijeUArhivi(l LetvaKratko) string {
-	return fmt.Sprintf("očitanja starija od %d dana su u arhivi, koju ovaj alat ne čita. Najviše i najniže vodostaje i valove daje get_history, a korisnika uputi na historijat letve: /stations/%s/historijat.", danaUBazi, l.ID)
+	return fmt.Sprintf("očitanja starija od %d dana su u arhivi. Zovi get_archive_series za istu letvu i razdoblje, a korisnika možeš uputiti i na historijat letve: /stations/%s/historijat.", danaUBazi, l.ID)
 }
 
 // napomenaSkupaOcitanja je napomena o praznom ili skraćenom popisu očitanja.

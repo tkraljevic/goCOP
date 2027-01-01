@@ -44,8 +44,9 @@ type SubscriptionsHandler struct {
 }
 
 // rokRazmjenePretplate je gornji rok pozadinske razmjene pokrenute s gumba
-// „Dodaj i preuzmi”; var, da ga test skrati.
-var rokRazmjenePretplate = 5 * time.Minute
+// „Dodaj i preuzmi”, isti kao za ostale razmjene pokrenute gumbom: prvo
+// preuzimanje područja sporom vezom traje dugo. var, da ga test skrati.
+var rokRazmjenePretplate = rokDugogPosla
 
 func NewSubscriptionsHandler(peersSvc *peers.Service, tablica func() *pretplate.Tablica, org *service.OrgService, tmpl *template.Template) *SubscriptionsHandler {
 	return &SubscriptionsHandler{peers: peersSvc, pretplate: tablica, org: org, tmpl: tmpl}
