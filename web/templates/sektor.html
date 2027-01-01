@@ -70,6 +70,8 @@
     <div>
       {{if .Zig}}
       <p class="sek-zig-stanje">Žig je skeniran</p>
+      {{else if .ZigGreska}}
+      <p class="sek-zig-stanje">{{.ZigGreska}}</p>
       {{else}}
       <p class="sek-zig-stanje">Žig još nije skeniran, pa se akti ovog sektora izdaju bez otiska.</p>
       {{end}}
@@ -83,7 +85,7 @@
       {{end}}
     </div>
   </div>
-  <details class="sek-zig-sken"{{if not .Zig}} open{{end}}>
+  <details class="sek-zig-sken"{{if and (not .Zig) (not .ZigGreska)}} open{{end}}>
     <summary>{{if .Zig}}Zamijeni sken{{else}}Učitaj sken žiga{{end}}</summary>
     <form method="POST" action="/organizacija/sektori/{{.Sektor.ID}}/zig" enctype="multipart/form-data" data-max-datoteka="{{granicaDatoteke "/organizacija/sektori/{id}/zig"}}">
       <div class="form-group">

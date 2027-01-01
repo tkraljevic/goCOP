@@ -369,7 +369,7 @@ func (h *AktiHandler) HandlePosalji(w http.ResponseWriter, r *http.Request) {
 	por := porukaAkta(a, ust.Sektor, u)
 	// privitak je izvornik; crtež bez skena potpisa šalje se samo kad akt
 	// izvornika nema, a izvornik koji nije ovdje servis crtežom ne zamjenjuje
-	por.PDF = PDFAktaSaZigom(a, models.Terms(), ust, s.OtisciIspisa(r.Context(), a))
+	pripremiPDFAkta(r.Context(), s, a, ust, &por)
 	dodatne, krive := posta.DodatneAdrese(r.FormValue("dodatne"))
 	proba := r.FormValue("proba") == "1"
 	kopija := r.FormValue("kopija") == "1" || proba
@@ -384,6 +384,17 @@ func (h *AktiHandler) HandlePosalji(w http.ResponseWriter, r *http.Request) {
 	ishod, err := s.PosaljiNaZnanje(r.Context(), perms, u, a.ID, adrese, dodatne, kopija, por)
 	kamo, vrsta, poruka := stranicaPoslijeSlanja(natrag, a.Oznaka(), proba, kopija, ishod, err)
 	redirectWith(w, r, kamo+"#slanje", vrsta, poruka)
+}
+
+// pripremiPDFAkta slaže zamjenski PDF za akt bez izvornika; ako se žig
+// sektora ne da pročitati, pamti grešku pa slanje bez izvornika staje
+func pripremiPDFAkta(ctx context.Context, s *service.AktService, a *models.Akt, ust UstrojAkta, por *service.PorukaAkta) {
+	otisci, err := s.OtisciIspisa(ctx, a)
+	if err != nil {
+		por.GreskaPDF = err
+		return
+	}
+	por.PDF = PDFAktaSaZigom(a, models.Terms(), ust, otisci)
 }
 
 // stranicaPoslijeSlanja vraća adresu na koju se ide poslije slanja, vrstu i

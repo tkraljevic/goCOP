@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"html/template"
 	"log"
 	"net/http"
@@ -98,12 +99,14 @@ type UserPageData struct {
 	Prijasnja    []models.PrijasnjeZaduzenje // opozvana i istekla zaduženja, povijest profila
 	IzvoriIsteka map[uuid.UUID]string        // odakle je istek privremene dužnosti (prestanak obrane i akt)
 
-	ModuleRows     []ModuleOverrideRow // vidljivost modula za ovaj račun (samo globalni administrator)
-	Planovi        []models.PlanOsobe  // planovi dežurstava u kojima osoba ima sate
-	ImaPotpisSliku bool                // sken vlastoručnog potpisa je spremljen
-	Kljuc          PodaciKljuca        // osobni potpisni ključ, ako ga ima
-	PostaRacun     string              // korisničko ime računa e-pošte, prazno kad lozinka nije upisana
-	PostaKad       time.Time
+	ModuleRows              []ModuleOverrideRow // vidljivost modula za ovaj račun (samo globalni administrator)
+	Planovi                 []models.PlanOsobe  // planovi dežurstava u kojima osoba ima sate
+	ImaPotpisSliku          bool                // sken vlastoručnog potpisa je spremljen i čitljiv
+	PotpisSlikaGreska       string              // poruka kad se sken potpisa ne da pročitati ili otključati
+	PotpisSlikaNeotkljucana bool                // sken postoji na disku, ali ga ključ čvora ne otvara
+	Kljuc                   PodaciKljuca        // osobni potpisni ključ, ako ga ima
+	PostaRacun              string              // korisničko ime računa e-pošte, prazno kad lozinka nije upisana
+	PostaKad                time.Time
 	// MojePrijave su prijave grešaka i prijedlozi ove osobe, s odgovorima
 	MojePrijave       []models.PrijavaGreske
 	MojePrijaveGreska bool
@@ -192,8 +195,8 @@ func (h *UsersHandler) SetPotpisniKljuc(f func(ctx context.Context, userID strin
 	h.potpisniKljuc = f
 }
 
-// SetPotpisSlika daje rukovatelju uvid ima li osoba sken potpisa
-func (h *UsersHandler) SetPotpisSlika(f func(ctx context.Context, userID string) bool) {
+// SetPotpisSlika daje rukovatelju uvid ima li osoba čitljiv sken potpisa
+func (h *UsersHandler) SetPotpisSlika(f func(ctx context.Context, userID string) (bool, error)) {
 	h.potpisSlika = f
 }
 
@@ -516,9 +519,7 @@ func (h *UsersHandler) prikaziProfil(w http.ResponseWriter, r *http.Request, jed
 	if h.postaRacun != nil {
 		data.PostaRacun, data.PostaKad = h.postaRacun(r.Context(), data.User.ID.String())
 	}
-	if h.potpisSlika != nil {
-		data.ImaPotpisSliku = h.potpisSlika(r.Context(), data.User.ID.String())
-	}
+	h.popuniPotpisSlikuProfila(r.Context(), &data)
 	if h.potpisniKljuc != nil {
 		data.Kljuc = h.potpisniKljuc(r.Context(), data.User.ID.String())
 	}
@@ -532,6 +533,21 @@ func (h *UsersHandler) prikaziProfil(w http.ResponseWriter, r *http.Request, jed
 	if err := h.tmplProfile.ExecuteTemplate(w, "profile.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// popuniPotpisSlikuProfila čita stanje skena potpisa za profil; kad se sken
+// ne da pročitati ili otključati, zapisuje poruku da profil ne kaže da ga nema
+func (h *UsersHandler) popuniPotpisSlikuProfila(ctx context.Context, data *UserPageData) {
+	if h.potpisSlika == nil {
+		return
+	}
+	ima, err := h.potpisSlika(ctx, data.User.ID.String())
+	if err != nil {
+		data.PotpisSlikaGreska = err.Error()
+		data.PotpisSlikaNeotkljucana = errors.Is(err, service.ErrPotpisNeotkljucan)
+		return
+	}
+	data.ImaPotpisSliku = ima
 }
 
 // domenaPINa je domena na koju ide PIN bez potvrde administratora

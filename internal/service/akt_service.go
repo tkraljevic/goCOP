@@ -1165,6 +1165,18 @@ func (s *AktService) Ovjeri(ctx context.Context, perms *models.UserPermissions, 
 	if err := potvrdeOvjere(u, a, p, s.PitanjeKvaraZaOvjeru(ctx, a), s.PregledPrimatelja(ctx, a), time.Now()); err != nil {
 		return nil, nil, err
 	}
+	return s.dovrsiOvjeru(ctx, perms, u, a, p)
+}
+
+// dovrsiOvjeru provjerava da se žig sektora i sken potpisa ovjeritelja
+// daju pročitati prije upisa ovjere, da izvornik ne ostane bez otisaka
+func (s *AktService) dovrsiOvjeru(ctx context.Context, perms *models.UserPermissions, u *models.User, a *models.Akt, p PotvrdaOvjere) (*models.Akt, []string, error) {
+	if _, err := s.Zig(ctx, a.Sektor); err != nil {
+		return nil, nil, err
+	}
+	if _, err := s.PotpisSlika(ctx, u.ID.String()); err != nil {
+		return nil, nil, err
+	}
 	return s.zakljuciOvjeruSaSkenom(ctx, perms, u, a, time.Now(), nil, ocekivaniOtisakNacrta(a, p))
 }
 
@@ -1908,13 +1920,24 @@ func (s *AktService) ObrisiPrimatelja(ctx context.Context, perms *models.UserPer
 
 // ---- žig centra ----
 
-// Zig vraća skenirani žig sektora; nil kad ga nema
-func (s *AktService) Zig(ctx context.Context, sektor string) *models.Zig {
+// ErrZigNeprocitan javlja da se žig sektora nije dao pročitati iz baze
+var ErrZigNeprocitan = errors.New("žig sektora nije se dao pročitati iz baze; pokušaj ponovno, a ako se ponavlja, provjeri žig na stranici sektora")
+
+// ErrPotpisNeprocitan javlja da se sken potpisa nije dao pročitati iz baze
+var ErrPotpisNeprocitan = errors.New("sken potpisa nije se dao pročitati iz baze; pokušaj ponovno ili ga provjeri u profilu")
+
+// ErrPotpisNeotkljucan javlja da se sken potpisa ne da otključati ključem ovog računala
+var ErrPotpisNeotkljucan = errors.New("sken potpisa ne da se otključati na ovom računalu; učitaj ga ponovno u profilu ili ga ondje ukloni")
+
+// Zig vraća skenirani žig sektora; nil bez greške kad nije spremljen, a
+// ErrZigNeprocitan kad se ne da pročitati iz baze
+func (s *AktService) Zig(ctx context.Context, sektor string) (*models.Zig, error) {
 	z, err := s.repo.GetZig(ctx, sektor)
 	if err != nil {
-		return nil
+		log.Printf("žig sektora %s nije se dao pročitati: %v", sektor, err)
+		return nil, ErrZigNeprocitan
 	}
-	return z
+	return z, nil
 }
 
 // SpremiZig sprema sken žiga sektora: PNG ili JPEG do 2 MB; smije uprava sektora
@@ -1983,36 +2006,54 @@ func (s *AktService) kljucSlika() []byte {
 	return posta.Kljuc(append([]byte("sken potpisa\x00"), s.kljuc.Seed()...))
 }
 
-// PotpisSlika vraća sken potpisa korisnika, otključan; nil kad ga na ovom
-// čvoru nema ili je šifriran drugim ključem
-func (s *AktService) PotpisSlika(ctx context.Context, userID string) *models.PotpisSlika {
+// PotpisSlika vraća sken potpisa korisnika, otključan; nil bez greške kad
+// ga na ovom čvoru nema, a ErrPotpisNeprocitan ili ErrPotpisNeotkljucan kad
+// se ne da pročitati ili otključati
+func (s *AktService) PotpisSlika(ctx context.Context, userID string) (*models.PotpisSlika, error) {
 	z, err := s.repo.GetPotpisSlika(ctx, userID)
-	if err != nil || z == nil {
-		return nil
+	if err != nil {
+		log.Printf("sken potpisa korisnika %s nije se dao pročitati: %v", userID, err)
+		return nil, ErrPotpisNeprocitan
+	}
+	if z == nil {
+		return nil, nil
 	}
 	slika, err := posta.Otkljucaj(s.kljucSlika(), z.Slika)
 	if err != nil {
-		return nil
+		log.Printf("sken potpisa korisnika %s nije se dao otključati: %v", userID, err)
+		return nil, ErrPotpisNeotkljucan
 	}
 	z.Slika = []byte(slika)
-	return z
+	return z, nil
 }
 
 // OtisciIspisa su slike za PDF akta koji se crta iznova (akt bez
 // izvornika, npr. iz ranije evidencije ili s drugog čvora): samo žig
 // sektora. Sken potpisa ovjeritelja ide samo u izvornik, u trenutku ovjere.
-func (s *AktService) OtisciIspisa(ctx context.Context, a *models.Akt) models.OtisciAkta {
-	return models.OtisciAkta{Zig: s.Zig(ctx, a.Sektor)}
+func (s *AktService) OtisciIspisa(ctx context.Context, a *models.Akt) (models.OtisciAkta, error) {
+	zig, err := s.Zig(ctx, a.Sektor)
+	if err != nil {
+		return models.OtisciAkta{}, err
+	}
+	return models.OtisciAkta{Zig: zig}, nil
 }
 
 // OtisciAkta skuplja slike za izvornik akta pri ovjeri: žig sektora i
-// potpis ovjeritelja
-func (s *AktService) OtisciAkta(ctx context.Context, a *models.Akt) models.OtisciAkta {
-	o := models.OtisciAkta{Zig: s.Zig(ctx, a.Sektor)}
-	if a.Ovjeren() && a.OvjerioID != "" {
-		o.Potpis = s.PotpisSlika(ctx, a.OvjerioID)
+// potpis ovjeritelja; grešku čitanja ili otključavanja vraća umjesto da
+// akt ostane bez otiska
+func (s *AktService) OtisciAkta(ctx context.Context, a *models.Akt) (models.OtisciAkta, error) {
+	zig, err := s.Zig(ctx, a.Sektor)
+	if err != nil {
+		return models.OtisciAkta{}, err
 	}
-	return o
+	o := models.OtisciAkta{Zig: zig}
+	if a.Ovjeren() && a.OvjerioID != "" {
+		o.Potpis, err = s.PotpisSlika(ctx, a.OvjerioID)
+		if err != nil {
+			return models.OtisciAkta{}, err
+		}
+	}
+	return o, nil
 }
 
 // SpremiPotpisSliku sprema sken vlastitog potpisa: PNG ili JPEG do 1 MB.

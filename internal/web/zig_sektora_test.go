@@ -93,8 +93,8 @@ func TestUpravaSektoraSpremaZigSaStraniceSektora(t *testing.T) {
 	if w := zig("uprava sektora"); w.Code != http.StatusSeeOther || !strings.Contains(mustUnescape(w.Header().Get("Location")), "success=") {
 		t.Fatalf("spremanje žiga: %d %s", w.Code, mustUnescape(w.Header().Get("Location")))
 	}
-	if z := o.akti.Zig(t.Context(), "P"); z == nil || z.Uredio != "Petra Pavić" {
-		t.Fatalf("žig nije spremljen: %+v", z)
+	if z, err := o.akti.Zig(t.Context(), "P"); err != nil || z == nil || z.Uredio != "Petra Pavić" {
+		t.Fatalf("žig nije spremljen: %+v %v", z, err)
 	}
 	if w := posalji("uprava sektora", httptest.NewRequest(http.MethodGet, "/organizacija/sektori/P", nil)); !strings.Contains(w.Body.String(), "/organizacija/sektori/P/zig/slika?t=") {
 		t.Error("stranica sektora ne pokazuje spremljeni žig")
@@ -174,11 +174,17 @@ func TestUpravaSektoraSpremaZigSaStraniceSektora(t *testing.T) {
 	if loc := obrazac("uprava sektora", nil); !strings.Contains(loc, "error=Odaberi sliku žiga") || !strings.HasPrefix(loc, "/organizacija/sektori/P?") {
 		t.Errorf("obrazac bez slike: %s", loc)
 	}
-	if loc := obrazac("rukovoditelj", map[string]string{"obrisi": "1"}); !strings.Contains(loc, "error=") || o.akti.Zig(t.Context(), "P") == nil {
+	if loc := obrazac("rukovoditelj", map[string]string{"obrisi": "1"}); !strings.Contains(loc, "error=") {
 		t.Errorf("rukovoditelj područja uklonio je žig: %s", loc)
 	}
-	if loc := obrazac("uprava sektora", map[string]string{"obrisi": "1"}); !strings.Contains(loc, "success=Žig je uklonjen") || o.akti.Zig(t.Context(), "P") != nil {
+	if z, err := o.akti.Zig(t.Context(), "P"); err != nil || z == nil {
+		t.Errorf("žig je uklonjen bez ovlasti: %+v %v", z, err)
+	}
+	if loc := obrazac("uprava sektora", map[string]string{"obrisi": "1"}); !strings.Contains(loc, "success=Žig je uklonjen") {
 		t.Errorf("uklanjanje žiga: %s", loc)
+	}
+	if z, err := o.akti.Zig(t.Context(), "P"); err != nil || z != nil {
+		t.Errorf("žig nije uklonjen: %+v %v", z, err)
 	}
 	if w := posalji("uprava sektora", httptest.NewRequest(http.MethodGet, "/organizacija/sektori/P/zig/slika", nil)); w.Code != http.StatusNotFound {
 		t.Errorf("slika uklonjenog žiga: %d", w.Code)

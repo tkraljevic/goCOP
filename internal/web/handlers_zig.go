@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"html/template"
 	"io"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/service"
 )
 
 // Žig centra: sken žiga po sektoru; ide na PDF ovjerenog akta. Mijenja ga
@@ -30,6 +32,7 @@ type SektorData struct {
 	SmijeZig     bool            // uprava sektora: vidi i mijenja žig
 	DrugiSektori []models.Sector // svi sektori kojima korisnik smije mijenjati žig
 	Zig          *models.Zig
+	ZigGreska    string
 	Kad          time.Time
 }
 
@@ -84,12 +87,23 @@ func (h *AktiHandler) ShowSektor(w http.ResponseWriter, r *http.Request) {
 		SuccessMessage: base.SuccessMessage, ErrorMessage: base.ErrorMessage, Sektor: sektori[i]}
 	if s := h.akti(); s != nil && perms.CanAdminister(d.Sektor.ID, 0) {
 		d.SmijeZig, d.DrugiSektori = true, h.sektoriZaZig(perms, sektori)
-		if d.Zig = s.Zig(r.Context(), d.Sektor.ID); d.Zig != nil {
-			d.Kad = d.Zig.UpdatedAt
-		}
+		ucitajZigSektora(r.Context(), s, &d)
 	}
 	if err := h.tmplZig.ExecuteTemplate(w, "sektor.html", d); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// ucitajZigSektora čita žig sektora za stranicu sektora; grešku čitanja
+// bilježi u ZigGreska da stranica ne tvrdi da žig nije skeniran
+func ucitajZigSektora(ctx context.Context, s *service.AktService, d *SektorData) {
+	z, err := s.Zig(ctx, d.Sektor.ID)
+	if err != nil {
+		d.ZigGreska = err.Error()
+		return
+	}
+	if z != nil {
+		d.Zig, d.Kad = z, z.UpdatedAt
 	}
 }
 
@@ -158,7 +172,11 @@ func (h *AktiHandler) ZigSlika(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "žig smije pregledati samo uprava sektora", http.StatusForbidden)
 		return
 	}
-	z := s.Zig(r.Context(), sektor)
+	z, err := s.Zig(r.Context(), sektor)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	if z == nil {
 		http.NotFound(w, r)
 		return
@@ -208,7 +226,11 @@ func (h *AktiHandler) PotpisSlika(w http.ResponseWriter, r *http.Request) {
 	if s == nil || u == nil {
 		return
 	}
-	z := s.PotpisSlika(r.Context(), u.ID.String())
+	z, err := s.PotpisSlika(r.Context(), u.ID.String())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	if z == nil {
 		http.NotFound(w, r)
 		return
