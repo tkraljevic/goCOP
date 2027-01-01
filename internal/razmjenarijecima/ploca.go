@@ -96,6 +96,10 @@ var upozorenjaSPodacima = map[peers.VrstaUpozorenja]func(peers.Upozorenje) strin
 		return "Računalo je ovdje dobilo ovlast za primanje, a zatim ju je oduzelo drugo računalo koje za to nije znalo: " + popisImena(u) +
 			". Ako je treba imati, daj mu je još jednom. Ako ne treba, upozorenje će nestati za najviše 30 dana."
 	},
+	peers.UpozorenjeOpozvaniOstao: func(u peers.Upozorenje) string {
+		return "Na ovom računalu je opozvano, a i dalje je u mreži jer ima članstvo izdano ključem mreže: " + popisImena(u) +
+			". Ako ne smije u mrežu, opozovi ga na računalu s ključem mreže. Ako smije, upozorenje će nestati za najviše 30 dana."
+	},
 	peers.UpozorenjeUpisiNeStizu: func(u peers.Upozorenje) string {
 		return "Novi upisi s ovog računala ne stižu na: " + popisImena(u) + ". Ondje su već zapisi ovog računala s kasnijim vremenom, do " +
 			u.Do.In(models.Zagreb).Format("2. 1. 2006. u 15:04") + ". Provjeri sat ovog računala, a kad ovo upozorenje nestane, ponovno spremi što je dotad ovdje upisano."

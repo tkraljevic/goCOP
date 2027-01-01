@@ -150,6 +150,12 @@ func (st *stanjePotvrda) vrijediNakonOpoziva(mreza ed25519.PublicKey, svjesno ti
 	if !st.zadnjiOpoziv(mreza).After(svjesno) {
 		return ""
 	}
+	return st.vrijediKljucemMreze()
+}
+
+// vrijediKljucemMreze je ime računala kojem vrijedi potvrda izdana ključem
+// mreže; prazno kad takve nema
+func (st *stanjePotvrda) vrijediKljucemMreze() string {
 	for _, p := range st.potvrde {
 		if p.mrezna && p.traje(time.Now()) && !p.opozvana(st.opozivi) {
 			return p.cvor

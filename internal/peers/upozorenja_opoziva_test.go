@@ -3,6 +3,8 @@ package peers
 import (
 	"testing"
 	"time"
+
+	"gocop/internal/razmjena"
 )
 
 // opozivObnove: na računalo s stigne opoziv koji je računalo ured-vukovar samo
@@ -126,4 +128,79 @@ func TestDanaOvlastPokrivenaOpozivomSeJavlja(t *testing.T) {
 		t.Fatal(err)
 	}
 	saljeUpozorenje(t, pc.a, UpozorenjeDanaOvlastOpozvana)
+}
+
+// Dva računala s ključem mreže obnove istog člana prije nego što ga njegov
+// primatelj opozove, pa on ostaje u mreži. To piše i kod primatelja, dok ga
+// računalo s ključem mreže ne opozove.
+func TestOpozvaniKojiJeOstaoJavljaSeIKodPrimatelja(t *testing.T) {
+	brziScrypt(t)
+	a := rubnaMreza(t, "cop-osijek")
+	p, r, c := rubniCvor(t, "ured-vukovar"), rubniCvor(t, "ured-treci"), rubniCvor(t, "laptop-baranja")
+	primateljUMrezi(t, a, p)
+	primateljUMrezi(t, a, r)
+	o := potpisanaOvlast(t, a.network.Private(), r.node.ID, r.javni(), odDanas(-300), odDanas(430))
+	mc := clanstvoPrimateljaOd(t, r, o, c.node.ID, c.javni(), odDanas(-290))
+	uMrezuS(t, r, c, mc)
+	mrezaNaPetlji(t, []*Service{a, p, r, c}, clanstvoKod(t, a, a.node.ID), clanstvoKod(t, a, p.node.ID), clanstvoKod(t, a, r.node.ID), mc)
+	kopirajKljuc(t, a, p)
+	obnove := map[*Service]razmjena.Membership{}
+	for i, s := range []*Service{a, p} {
+		obnove[s] = potpisanoClanstvo(t, a.network.Private(), c.node.ID, c.javni(), odDanas(float64(i-3)), odDanas(300))
+		if err := s.upisiObnovljeno(ctxRub, obnove[s], mc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	moraRazmijeniti(t, a, p)
+	if _, err := r.RevokeMembership(ctxRub, c.node.ID); err != nil {
+		t.Fatal(err)
+	}
+	saljeUpozorenje(t, r, UpozorenjeOpozvaniOstao)
+	for range 2 {
+		moraRazmijeniti(t, r, a)
+		moraRazmijeniti(t, r, p)
+	}
+	if !pusta(t, r, c) {
+		t.Fatal("obje obnove vrijede, pa program ne zna je li član ponovno primljen")
+	}
+	saljeUpozorenje(t, r, UpozorenjeOpozvaniOstao, c.node.ID)
+	for _, s := range []*Service{a, p} {
+		saljeUpozorenje(t, s, UpozorenjeClanNakonOpoziva, c.node.ID)
+		saljeUpozorenje(t, s, UpozorenjeOpozvaniOstao) // ondje se može i opozvati
+	}
+	if _, err := a.RevokeMembership(ctxRub, c.node.ID); err != nil {
+		t.Fatal(err)
+	}
+	moraRazmijeniti(t, r, a)
+	saljeUpozorenje(t, r, UpozorenjeOpozvaniOstao)
+	if pusta(t, r, c) {
+		t.Error("opozvano računalo i dalje ulazi")
+	}
+}
+
+// Upozorenje o opozvanom koji je ostao nestane za 30 dana, a bez čitanja
+// članstava i izvan mreže ga nema
+func TestOpozvaniKojiJeOstaoNestajeZaMjesec(t *testing.T) {
+	a := rubnaMreza(t, "cop-osijek")
+	r, c := rubniCvor(t, "ured-treci"), rubniCvor(t, "laptop-baranja")
+	primateljUMrezi(t, a, r)
+	uMrezuS(t, a, r, clanstvoKod(t, a, r.node.ID))
+	if err := r.saveMembership(ctxRub, potpisanoClanstvo(t, a.network.Private(), c.node.ID, c.javni(), odDanas(-50), odDanas(300))); err != nil {
+		t.Fatal(err)
+	}
+	opoziv := func(kad float64) {
+		op := opozivKljuca(r.node.key, c.node.ID, c.javni(), odDanas(kad))
+		primiOpoziv(t, r, op)
+	}
+	opoziv(-31)
+	saljeUpozorenje(t, r, UpozorenjeOpozvaniOstao)
+	opoziv(-29)
+	saljeUpozorenje(t, r, UpozorenjeOpozvaniOstao, c.node.ID)
+	pokvariTablicu(t, r, "ovlasti")
+	if u := r.upozorenjaOpozvanihOvdje(ctxRub); u != nil {
+		t.Errorf("bez čitanja: %+v", u)
+	}
+	if u := rubniCvor(t, "samotnjak").upozorenjaOpozvanihOvdje(ctxRub); u != nil {
+		t.Errorf("izvan mreže: %+v", u)
+	}
 }

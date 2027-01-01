@@ -59,6 +59,9 @@ const (
 	// najviše pet (Imena) od njih Broj (upozorenja_opoziva.go)
 	UpozorenjePrimanjeOpozvano   VrstaUpozorenja = "primanje_opozvano"
 	UpozorenjeDanaOvlastOpozvana VrstaUpozorenja = "dana_ovlast_opozvana"
+	// računala koja je ovo računalo, bez ključa mreže, opozvalo, a i dalje su
+	// članovi ključem mreže: najviše pet (Imena) od njih Broj
+	UpozorenjeOpozvaniOstao VrstaUpozorenja = "opozvani_ostao"
 	// sat računala (Racunalo) ili ovog računala odstupa više od
 	// ledger.NajviseUnaprijed
 	UpozorenjeSatOdstupa VrstaUpozorenja = "sat_odstupa"

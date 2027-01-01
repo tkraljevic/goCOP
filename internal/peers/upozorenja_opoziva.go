@@ -1,7 +1,7 @@
 package peers
 
-// Upozorenja ploče na računalu s ključem mreže kad se opoziv i ponovno
-// primanje istog računala ne slažu:
+// Upozorenja ploče kad se opoziv i članstvo istog računala ne slažu. Na
+// računalu s ključem mreže:
 //
 //   - uz opoziv vrijedi i potvrda izdana ključem mreže, a administrator je
 //     ovdje nije potvrdio (vrijediNakonOpoziva);
@@ -11,6 +11,10 @@ package peers
 //     (pokrivenoPrimanje). Takav opoziv nosi trenutak obnove i ne da se
 //     razlikovati od drugih prije nego što stigne, pa program pristup ne vraća
 //     sam, nego kaže da računalo treba primiti ponovno.
+//
+// Na računalu bez ključa mreže koje je člana opozvalo kao primatelj: član je i
+// dalje u mreži, jer mu je članstvo u međuvremenu izdao ključ mreže, a takvo
+// primatelj ne opoziva (upozorenjaOpozvanihOvdje).
 
 import (
 	"context"
@@ -114,4 +118,33 @@ func (st *stanjePotvrda) pokrivenoPrimanje(mreza ed25519.PublicKey, svjesno time
 func opozivObnove(mreza ed25519.PublicKey, op Opoziv, sada time.Time) bool {
 	return op.Potpisnik == razmjena.PublicKeyString(mreza) &&
 		op.OpozvanoAt.Sub(op.IssuedAt) > time.Second && sada.Sub(op.OpozvanoAt) < trajanjeObavijesti
+}
+
+// upozorenjaOpozvanihOvdje je, na računalu bez ključa mreže, upozorenje o
+// računalima koja je ono opozvalo u zadnjih trajanjeObavijesti, a još vrijede
+// članstvom izdanim ključem mreže
+func (s *Service) upozorenjaOpozvanihOvdje(ctx context.Context) []Upozorenje {
+	n := s.NetworkInfo()
+	if n == nil || n.DrziKljuc {
+		return nil
+	}
+	mreza, _ := razmjena.ParsePublicKey(n.PublicKey) // ključ vlastite mreže, pa se da pročitati
+	stanja, err := s.ucitajStanja(ctx, mreza, nil)
+	if err != nil {
+		return nil // javlja upozorenjeClanstavaNecitljivih
+	}
+	od, moj := time.Now().Add(-trajanjeObavijesti), s.node.key.Public().(ed25519.PublicKey)
+	var imena []string
+	for _, k := range stanja.kljucevi() {
+		st := stanja.za(OpozivClanstva, k)
+		if id := st.vrijediKljucemMreze(); id != "" && st.opozvaoOd(moj, od) {
+			imena = append(imena, id)
+		}
+	}
+	return s.upozorenjeImena(ctx, UpozorenjeOpozvaniOstao, imena)
+}
+
+// opozvaoOd: ključ kljuc je nakon trenutka od potpisao opoziv
+func (st *stanjePotvrda) opozvaoOd(kljuc ed25519.PublicKey, od time.Time) bool {
+	return slices.ContainsFunc(st.opozivi, func(op Opoziv) bool { return op.OpozvanoAt.After(od) && op.Potpisao(kljuc) })
 }
