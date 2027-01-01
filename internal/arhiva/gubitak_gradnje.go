@@ -34,13 +34,6 @@ type ZamjenaNiza struct {
 	Letva, Izvor, Velicina, Vrsta string
 }
 
-// IzgradiUzZamjenu gradi arhivu kao Izgradi, dopuštajući da izričito
-// zamijenjeni nizovi imaju manje očitanja nego u primljenom paketu; svi
-// ostali primljeni nizovi ostaju zaštićeni.
-func IzgradiUzZamjenu(koren, baza, samo string, zapisi io.Writer, zamjene ...ZamjenaNiza) (Izvjestaj, error) {
-	return izgradi(koren, baza, samo, zapisi, zamjene)
-}
-
 // preskoceneGradnje pamti letve koje je puna gradnja preskočila jer bi im
 // starije lokalne datoteke odnijele očitanja iz primljenog paketa.
 type preskoceneGradnje struct {

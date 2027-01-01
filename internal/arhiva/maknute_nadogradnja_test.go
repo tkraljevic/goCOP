@@ -191,7 +191,7 @@ func TestPosrednikNePostajeIzdavateljTudegNiza(t *testing.T) {
 	// kraći his u paketu p3 (kao stariji program ili svjesna zamjena na U-u),
 	// pa provjerava da R i dalje odbija taj paket jer mu je izdavatelj V.
 	u.upisi("his", 0, 5)
-	if _, err := IzgradiUzZamjenu(u.koren, u.baza, "vodograd", nil, ZamjenaNiza{"vodograd", "his", "vodostaj", "satni"}); err != nil {
+	if _, err := Izgradi(u.koren, u.baza, "vodograd", nil, ZamjenaNiza{"vodograd", "his", "vodostaj", "satni"}); err != nil {
 		t.Fatal(err)
 	}
 	p3 := u.paket()

@@ -2533,7 +2533,7 @@ func (s *Server) IzgradiLetvuUzZamjenu(letva string, zapisi io.Writer, zamjene .
 	if zapisi == nil {
 		zapisi = io.Discard
 	}
-	iz, err := arhiva.IzgradiUzZamjenu(s.podaciDir, s.arhivaPut, letva, zapisi, zamjene...)
+	iz, err := arhiva.Izgradi(s.podaciDir, s.arhivaPut, letva, zapisi, zamjene...)
 	if err != nil {
 		return iz, err
 	}

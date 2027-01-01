@@ -343,14 +343,10 @@ func javi(zapisi io.Writer, sto string, gotovo, ukupno int) {
 }
 
 // Izgradi gradi cijelu arhivu (samo == "") ili jednu letvu iz stabla izvornih
-// datoteka.
-func Izgradi(koren, baza, samo string, zapisi io.Writer) (Izvjestaj, error) {
-	return izgradi(koren, baza, samo, zapisi, nil)
-}
-
-// izgradi gradi arhivu uz opcijski popis izričito zamijenjenih nizova koji
-// smiju biti kraći od primljenog paketa.
-func izgradi(koren, baza, samo string, zapisi io.Writer, zamjene []ZamjenaNiza) (Izvjestaj, error) {
+// datoteka. Nizovi iz zamjene smiju imati manje očitanja nego primljeni paket,
+// jer ih je operater izričito zamijenio; svi ostali primljeni nizovi ostaju
+// zaštićeni.
+func Izgradi(koren, baza, samo string, zapisi io.Writer, zamjene ...ZamjenaNiza) (Izvjestaj, error) {
 	var iz Izvjestaj
 	if zapisi == nil {
 		zapisi = io.Discard

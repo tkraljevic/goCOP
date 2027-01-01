@@ -44,7 +44,7 @@ func upisiSatne(t *testing.T, r *racunaloProbe, sliv, letva, izvor string, od, d
 }
 
 // javljacProbe bilježi pozive Korak kako bi se provjerilo prosljeđivanje
-// napretka pri IzgradiUzZamjenu.
+// napretka pri gradnji uz zamjenu.
 type javljacProbe struct {
 	bytes.Buffer
 	koraci int
@@ -107,7 +107,7 @@ func TestGradnjaNeVracaPrimljenuLetvuUnatrag(t *testing.T) {
 	}
 }
 
-// Izričita zamjena (IzgradiUzZamjenu) dopušta skraćivanje samo izričito
+// Izričita zamjena dopušta skraćivanje samo izričito
 // zamijenjenog niza; ostali primljeni nizovi iste letve ostaju zaštićeni.
 func TestGradnjaDopustaIzricituZamjenuIStitiOstale(t *testing.T) {
 	izdavac := novoRacunalo(t, "izdavac")
@@ -128,15 +128,15 @@ func TestGradnjaDopustaIzricituZamjenuIStitiOstale(t *testing.T) {
 	putHV := upisiSatne(t, primatelj, "sutla", "kamengrad", "hv-uzivo", 0, 4)
 	zamjenaCop := ZamjenaNiza{Letva: "kamengrad", Izvor: "cop", Velicina: "vodostaj", Vrsta: "satni"}
 
-	_, err := IzgradiUzZamjenu(primatelj.koren, primatelj.baza, "kamengrad", nil, zamjenaCop)
+	_, err := Izgradi(primatelj.koren, primatelj.baza, "kamengrad", nil, zamjenaCop)
 	var gg GreskaGubitka
 	if !errors.As(err, &gg) || gg.Gubitak.Ocitanja != 15 {
 		t.Fatalf("očekivana GreskaGubitka za 15 očitanja hv-uzivo, dobiveno: %v", err)
 	}
 
-	// Bez izričite zamjene IzgradiUzZamjenu ponaša se jednako kao Izgradi.
-	if _, err := IzgradiUzZamjenu(primatelj.koren, primatelj.baza, "kamengrad", nil); !errors.As(err, &gg) {
-		t.Fatalf("IzgradiUzZamjenu bez zamjena mora odbiti gubitak, dobiveno: %v", err)
+	// Bez izričite zamjene gradnja odbija gubitak.
+	if _, err := Izgradi(primatelj.koren, primatelj.baza, "kamengrad", nil); !errors.As(err, &gg) {
+		t.Fatalf("gradnja bez zamjena mora odbiti gubitak, dobiveno: %v", err)
 	}
 
 	// Kad zastarjela datoteka drugog niza nestane, izričita zamjena za cop prolazi,
@@ -145,11 +145,11 @@ func TestGradnjaDopustaIzricituZamjenuIStitiOstale(t *testing.T) {
 		t.Fatal(err)
 	}
 	jp := &javljacProbe{}
-	if _, err := IzgradiUzZamjenu(primatelj.koren, primatelj.baza, "kamengrad", jp, zamjenaCop); err != nil {
+	if _, err := Izgradi(primatelj.koren, primatelj.baza, "kamengrad", jp, zamjenaCop); err != nil {
 		t.Fatalf("izričita zamjena cop pala: %v", err)
 	}
 	if jp.koraci == 0 {
-		t.Error("IzgradiUzZamjenu nije proslijedio nijedan korak")
+		t.Error("gradnja nije proslijedila nijedan korak")
 	}
 	if n := broj(t, primatelj.db, `SELECT count(*) FROM ocitanja o JOIN nizovi n ON n.id = o.niz WHERE n.letva = 'kamengrad' AND n.izvor = 'cop'`); n != 5 {
 		t.Errorf("cop nakon zamjene ima %d očitanja, očekivano 5", n)
