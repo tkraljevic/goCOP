@@ -13,10 +13,9 @@ import (
 // zalijepljenom očitanju i tekstovi prijave PIN-om uvijek pišu naše vrijeme
 // (Europe/Zagreb), neovisno o zoni sata računala.
 func TestVrijemePoNasemSatuService(t *testing.T) {
-	staraZona := time.Local
-	time.Local = time.UTC
-	t.Cleanup(func() { time.Local = staraZona })
-
+	if time.Local != time.UTC {
+		t.Fatal("testovi paketa trebaju raditi u UTC-u (TestMain)")
+	}
 	// 22:30 UTC ljeti = 00:30 idućeg dana po našem vremenu (CEST, +02:00)
 	trenutak := time.Date(2026, 7, 15, 22, 30, 0, 0, time.UTC)
 
