@@ -111,6 +111,24 @@ func TestTrakaSeNacrtaPrijeOdlaskaSaStranice(t *testing.T) {
 	}
 }
 
+// Poruka da slanje traje i gumb „Prekini slanje” dolaze tek nakon 15 i 45
+// sekundi, a Safari i preglednici na iPhoneu tada više ne crtaju stranicu.
+// Ondje se zato nacrtaju odmah, nevidljive, i pokažu se na vrijeme.
+func TestPorukeOSporomSlanjuNacrtanePrijeOdlaska(t *testing.T) {
+	for _, staje := range []string{"true", "false"} {
+		t.Run("staje="+staje, func(t *testing.T) {
+			pustiProbuOdziva(t, "const STAJE = "+staje+";\n", "testdata/odziv_najava_proba.js")
+		})
+	}
+	css, err := fs.ReadFile(web.Files, "static/css/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(css), ".odziv-najava { opacity: 0; pointer-events: none;") {
+		t.Error("najavljena poruka vidi se prije vremena ili hvata dodir namijenjen pravoj")
+	}
+}
+
 // Poslije odlaska Safari dalje miče samo ono što se pomiče transformom i već
 // se miče, pa traku ne smije micati left ni širina, ni smije čekati odgodu.
 func TestTrakuMiceSamoTransform(t *testing.T) {
