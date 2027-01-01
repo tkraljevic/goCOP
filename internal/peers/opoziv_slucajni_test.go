@@ -95,7 +95,7 @@ func (sp *slucajnaPovijest) primi(s *Service) {
 	m := sp.novo()
 	sp.zapisi("%s prima", s.node.ID)
 	sp.mora(s.saveMembership(ctxRub, m))
-	s.zapamtiPrimanje(ctxRub, m.DeviceKey, m.IssuedAt, OpozivClanstva, OpozivOvlasti)
+	s.zapamtiPotvrdu(ctxRub, m.Signature)
 	sp.svjesnoPrimio(s)
 }
 
@@ -108,14 +108,18 @@ func (sp *slucajnaPovijest) obnovi(s *Service, gumb bool) {
 		return
 	}
 	najmanje := razmakObnove
+	opozivi, err := s.nepotvrdjeniOpozivi(ctxRub, m.DeviceKey)
+	sp.mora(err)
 	if gumb {
-		najmanje = s.najmanjeUzGumb(ctxRub, *m)
+		najmanje = s.najmanjeUzGumb(ctxRub, *m, opozivi)
 	}
 	zna, znaPrimanje := sp.znaOpoziv(s), sp.znaPrimanje(s)
 	sp.potvrdio[s] = sp.potvrdio[s] || gumb && zna
 	if !sp.kad.Before(m.IssuedAt.Add(najmanje)) {
 		sp.zapisi("%s obnavlja članstvo od %s, gumbom: %v", s.node.ID, m.IssuedAt.Format("2006-01-02 15:04"), gumb)
-		sp.mora(s.upisiObnovljeno(ctxRub, sp.novo(), *m))
+		novo := sp.novo()
+		sp.mora(s.upisiObnovljeno(ctxRub, novo, *m))
+		m = &novo
 		switch {
 		case gumb && zna:
 			sp.svjesnoPrimio(s)
@@ -125,7 +129,7 @@ func (sp *slucajnaPovijest) obnovi(s *Service, gumb bool) {
 		sp.obnovili[s] = true
 	}
 	if gumb {
-		s.zapamtiPrimanje(ctxRub, m.DeviceKey, time.Time{}, OpozivClanstva, OpozivOvlasti)
+		s.zapamtiPotvrdu(ctxRub, append(OznakeOpoziva(opozivi), m.Signature)...)
 	}
 }
 
@@ -344,7 +348,7 @@ func (sp *slucajnaPovijest) pocisti() {
 			`DELETE FROM memberships WHERE node_id = ?`,
 			`DELETE FROM opozivi WHERE node_id = ?`,
 			`DELETE FROM obnove_kljucem WHERE obnova LIKE '%"' || ? || '"%'`,
-			`DELETE FROM svjesna_primanja WHERE ? <> ''`,
+			`DELETE FROM svjesne_potvrde WHERE ? <> ''`,
 		} {
 			_, err := s.db.Exec(naredba, sp.id)
 			sp.mora(err)

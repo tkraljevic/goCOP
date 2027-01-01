@@ -457,8 +457,8 @@ func (s *Service) ovlastZaPrijem(ctx context.Context, sada time.Time) (*razmjena
 
 // IzdajOvlast daje članu ovlast da prima druge, za ključ iz članstva koje
 // za njega vrijedi (izabranoClanstvo), ne iz reda tablice. Samo nositelj
-// ključa mreže. Ovo je gumb administratora, pa se ovlast dana nakon opoziva
-// pamti kao svjesna (zapamtiPrimanje).
+// ključa mreže. Ovo je gumb administratora, pa se pamti da je ovlast dana
+// svjesno (zapamtiPotvrdu).
 func (s *Service) IzdajOvlast(ctx context.Context, nodeID string) (razmjena.Ovlast, error) {
 	o, err := s.ovlastZaClana(ctx, nodeID)
 	if err != nil {
@@ -467,7 +467,7 @@ func (s *Service) IzdajOvlast(ctx context.Context, nodeID string) (razmjena.Ovla
 	if err := s.saveOvlast(ctx, o); err != nil {
 		return o, err
 	}
-	s.zapamtiPrimanje(ctx, o.DeviceKey, o.IssuedAt, OpozivOvlasti)
+	s.zapamtiPotvrdu(ctx, o.Signature)
 	return o, nil
 }
 

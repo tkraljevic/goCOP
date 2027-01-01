@@ -85,7 +85,7 @@ func TestOpozivUDvojbiJeAdministratorov(t *testing.T) {
 			pc := bezPovijesti(t)
 			m0 := pc.clanstvo(-200)
 			pc.stigne(m0)
-			pc.p.zapamtiPrimanje(ctxRub, m0.DeviceKey, m0.IssuedAt, OpozivClanstva)
+			pc.p.zapamtiPotvrdu(ctxRub, m0.Signature)
 			pc.obnovi(-20, m0)
 			if !sl.pamti {
 				if _, err := pc.p.db.Exec(`DELETE FROM obnove_kljucem`); err != nil {
@@ -165,7 +165,7 @@ func TestPrimanjePokrivenoOpozivomObnoveSeJavlja(t *testing.T) {
 	if err := a.saveMembership(ctxRub, m2); err != nil {
 		t.Fatal(err)
 	}
-	a.zapamtiPrimanje(ctxRub, m2.DeviceKey, m2.IssuedAt, OpozivClanstva)
+	a.zapamtiPotvrdu(ctxRub, m2.Signature)
 	if _, err := p.ObnoviClana(ctxRub, c.node.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func TestPrimanjePokrivenoOpozivomKadSeNeJavlja(t *testing.T) {
 	} {
 		t.Run(ime, func(t *testing.T) {
 			pc := bezPovijesti(t)
-			if _, err := pc.a.db.Exec(`DELETE FROM svjesna_primanja`); err != nil {
+			if _, err := pc.a.db.Exec(`DELETE FROM svjesne_potvrde`); err != nil {
 				t.Fatal(err)
 			}
 			primiOpoziv(t, pc.a, opozivKljuca(pc.a.network.Private(), pc.c.node.ID, pc.c.javni(), odDanas(-60)))
@@ -235,7 +235,7 @@ func TestPrimanjePokrivenoOpozivomKadSeNeJavlja(t *testing.T) {
 				t.Fatal(err)
 			}
 			if sl.primio {
-				pc.a.zapamtiPrimanje(ctxRub, m.DeviceKey, m.IssuedAt, OpozivClanstva)
+				pc.a.zapamtiPotvrdu(ctxRub, m.Signature)
 			}
 			saljeUpozorenje(t, pc.a, UpozorenjePrimanjeOpozvano)
 			sl.opozovi(pc)
@@ -256,7 +256,7 @@ func TestDanaOvlastPokrivenaOpozivomSeJavlja(t *testing.T) {
 	if err := pc.a.saveOvlast(ctxRub, o); err != nil {
 		t.Fatal(err)
 	}
-	pc.a.zapamtiPrimanje(ctxRub, o.DeviceKey, o.IssuedAt, OpozivOvlasti)
+	pc.a.zapamtiPotvrdu(ctxRub, o.Signature)
 	pc.opozivObnove(pc.a, OpozivOvlasti, -40, -3)
 	saljeUpozorenje(t, pc.a, UpozorenjeDanaOvlastOpozvana, pc.c.node.ID)
 	saljeUpozorenje(t, pc.a, UpozorenjePrimanjeOpozvano)

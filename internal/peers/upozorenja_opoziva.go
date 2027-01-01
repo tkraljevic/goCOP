@@ -19,7 +19,6 @@ package peers
 import (
 	"context"
 	"crypto/ed25519"
-	"log"
 	"slices"
 	"time"
 
@@ -55,17 +54,13 @@ func (s *Service) upozorenjaNakonOpoziva(ctx context.Context) []Upozorenje {
 	if mreza == nil {
 		return nil
 	}
-	svjesna, err := s.svjesnaPrimanja(ctx)
-	if err != nil {
-		log.Printf("razmjena: ponovna primanja se ne daju pročitati: %v", err)
-	}
 	stanja, err := s.ucitajStanja(ctx, mreza.Public, nil)
 	if err != nil {
 		return nil // javlja upozorenjeClanstavaNecitljivih
 	}
 	imena := map[VrstaUpozorenja][]string{}
 	for _, k := range slices.DeleteFunc(stanja.kljucevi(), func(k string) bool { return k == s.node.PublicKey() }) {
-		vrsta, id := stanja.upozorenjeKljuca(mreza.Public, svjesna, k)
+		vrsta, id := stanja.upozorenjeKljuca(mreza.Public, k)
 		imena[vrsta] = append(imena[vrsta], id)
 	}
 	var out []Upozorenje
@@ -78,31 +73,29 @@ func (s *Service) upozorenjaNakonOpoziva(ctx context.Context) []Upozorenje {
 
 // upozorenjeKljuca je prvo upozorenje za taj ključ i ime njegova računala.
 // Bez upozorenja oboje je prazno.
-func (sp stanjaPotvrda) upozorenjeKljuca(mreza ed25519.PublicKey, svjesna map[vrstaIKljuc]time.Time, kljuc string) (VrstaUpozorenja, string) {
+func (sp stanjaPotvrda) upozorenjeKljuca(mreza ed25519.PublicKey, kljuc string) (VrstaUpozorenja, string) {
 	for _, v := range redUpozorenja {
-		st, svjesno := sp.za(v.vrsta, kljuc), svjesna[vrstaIKljuc{v.vrsta, kljuc}]
-		if id := st.vrijediNakonOpoziva(mreza, svjesno); id != "" {
+		st := sp.za(v.vrsta, kljuc)
+		if id := st.vrijediNakonOpoziva(mreza); id != "" {
 			return v.vrijedi, id
 		}
-		if id := st.pokrivenoPrimanje(mreza, svjesno); id != "" {
+		if id := st.pokrivenoPrimanje(); id != "" {
 			return v.pokrivenaJe, id
 		}
 	}
 	return "", ""
 }
 
-// pokrivenoPrimanje je ime računala koje je administrator ovdje svjesno primio
-// (svjesno), a ne vrijedi mu više ništa samo zato što je drugo računalo u
-// zadnjih trajanjeObavijesti opozvalo svoju obnovu; inače prazno. Čim netko to
+// pokrivenoPrimanje je ime računala koje je administrator ovdje svjesno primio,
+// a ne vrijedi mu više ništa samo zato što je drugo računalo u zadnjih
+// trajanjeObavijesti opozvalo svoju obnovu; inače prazno. Čim netko to
 // računalo ponovno primi ili ga svjesno opozove, više se ne javlja.
-func (st *stanjePotvrda) pokrivenoPrimanje(mreza ed25519.PublicKey, svjesno time.Time) (cvor string) {
-	if svjesno.IsZero() || st.zadnjiOpoziv(mreza).After(svjesno) {
+func (st *stanjePotvrda) pokrivenoPrimanje() (cvor string) {
+	sada := time.Now()
+	bez := st.bezOpozivaObnova(sada.Add(-trajanjeObavijesti))
+	if !st.primljenoOvdje(bez) {
 		return ""
 	}
-	sada := time.Now()
-	bez := slices.DeleteFunc(slices.Clone(st.opozivi), func(op Opoziv) bool {
-		return st.programom[op.Oznaka()] && sada.Sub(op.OpozvanoAt) < trajanjeObavijesti
-	})
 	for _, p := range st.potvrde {
 		if !p.traje(sada) || p.opozvana(bez) {
 			continue
@@ -113,6 +106,12 @@ func (st *stanjePotvrda) pokrivenoPrimanje(mreza ed25519.PublicKey, svjesno time
 		cvor = p.cvor
 	}
 	return cvor
+}
+
+// bezOpozivaObnova su opozivi bez onih koje je program od trenutka od nadalje
+// napisao za svoju obnovu
+func (st *stanjePotvrda) bezOpozivaObnova(od time.Time) []Opoziv {
+	return slices.DeleteFunc(slices.Clone(st.opozivi), func(op Opoziv) bool { return st.programom[op.Oznaka()] && op.OpozvanoAt.After(od) })
 }
 
 // oznaciOpoziveObnova u svakom stanju zapamti koje opozive nije zadao

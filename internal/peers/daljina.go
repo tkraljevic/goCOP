@@ -350,9 +350,9 @@ func (s *Service) ovlastAkoJeTrazena(ctx context.Context, network razmjena.Netwo
 
 // zapamtiPrimljenog zapamti svjesno primanje na daljinu, i ovlast ako je dana
 func (s *Service) zapamtiPrimljenog(ctx context.Context, m razmjena.Membership, o *razmjena.Ovlast) {
-	s.zapamtiPrimanje(ctx, m.DeviceKey, m.IssuedAt, OpozivClanstva)
+	s.zapamtiPotvrdu(ctx, m.Signature)
 	if o != nil {
-		s.zapamtiPrimanje(ctx, o.DeviceKey, o.IssuedAt, OpozivOvlasti)
+		s.zapamtiPotvrdu(ctx, o.Signature)
 	}
 }
 

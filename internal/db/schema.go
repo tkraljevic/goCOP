@@ -1291,14 +1291,13 @@ func InitSchema(database *sql.DB) error {
 			osnova TEXT NOT NULL
 		);`,
 
-		// Računala koja je administrator ovdje svjesno primio ključem mreže
-		// ili im potvrdio članstvo ili ovlast nakon opoziva: na opozive do
-		// tog trenutka (Unix sekunde) ploča više ne upozorava. Lokalno.
-		`CREATE TABLE IF NOT EXISTS svjesna_primanja (
-			vrsta TEXT NOT NULL,
-			public_key TEXT NOT NULL,
-			do_trenutka INTEGER NOT NULL,
-			PRIMARY KEY (vrsta, public_key)
+		// Što je administrator na ovom računalu s ključem mreže svjesno
+		// potvrdio (peers/obnova_opozvanog.go): potpisi članstava i ovlasti
+		// koje je ovdje izdao, i oznake opoziva unatoč kojima je računalo
+		// gumbom Obnovi ostavio u mreži. Na njih ploča više ne upozorava.
+		// Lokalno.
+		`CREATE TABLE IF NOT EXISTS svjesne_potvrde (
+			oznaka TEXT PRIMARY KEY
 		);`,
 
 		// Poznati čvorovi. Identitet čvora je njegov javni ključ; adresa je

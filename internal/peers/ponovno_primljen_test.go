@@ -157,32 +157,45 @@ func TestGumbObnoviNijeNastavakPovuceneObnove(t *testing.T) {
 	pc.ostaje(false)
 }
 
-// Bez ključa mreže, i kad se potvrde ne daju pročitati, gumb obnavlja samo
-// kad se rok produlji
+// Računalo bez ključa mreže ne potvrđuje opozive, pa gumb obnavlja samo kad se
+// rok produlji. Kad se opozivi ne daju pročitati, gumb ne izda ništa.
 func TestGumbObnoviBezCitanjaPotvrda(t *testing.T) {
-	for _, tablica := range []string{"", "ovlasti"} {
-		pc := bezPovijesti(t)
-		m0 := pc.clanstvo(-200)
-		pc.stigne(m0)
-		m := pc.obnovi(-0.5, m0)
-		pc.opozovi(-1)
-		if got := pc.p.najmanjeUzGumb(ctxRub, m); got != 0 {
-			t.Errorf("uz upozorenje: razmak %v", got)
-		}
-		if tablica == "" {
+	for ime, sl := range map[string]struct {
+		pokvari func(pc povijestClana)
+		opoziva int
+		greska  bool
+	}{
+		"sve se čita": {func(povijestClana) {}, 1, false},
+		"bez ključa mreže": {func(pc povijestClana) {
 			pc.p.network = &razmjena.NetworkKey{Name: pc.p.network.Name, Public: pc.p.network.Public}
-		} else {
-			pokvariTablicu(t, pc.p, tablica)
-		}
-		if got := pc.p.najmanjeUzGumb(ctxRub, m); got != razmakObnove {
-			t.Errorf("bez %q: razmak %v", tablica, got)
-		}
+		}, 0, false},
+		"ovlasti se ne čitaju": {func(pc povijestClana) { pokvariTablicu(t, pc.p, "ovlasti") }, 0, true},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			pc := bezPovijesti(t)
+			m0 := pc.clanstvo(-200)
+			pc.stigne(m0)
+			m := pc.obnovi(-0.5, m0)
+			pc.opozovi(-1)
+			sl.pokvari(pc)
+			opozivi, err := pc.p.nepotvrdjeniOpozivi(ctxRub, m.DeviceKey)
+			if len(opozivi) != sl.opoziva || (err != nil) != sl.greska {
+				t.Errorf("opoziva %d, a treba %d (%v)", len(opozivi), sl.opoziva, err)
+			}
+			if got, want := pc.p.najmanjeUzGumb(ctxRub, m, opozivi), map[bool]time.Duration{true: 0, false: razmakObnove}[sl.opoziva > 0]; got != want {
+				t.Errorf("razmak %v, a treba %v", got, want)
+			}
+			prije := verzijaZapisa(t, pc.p, EntityMemberships, pc.c.node.ID)
+			if _, err := pc.p.ObnoviClana(ctxRub, pc.c.node.ID); sl.greska && (err == nil || verzijaZapisa(t, pc.p, EntityMemberships, pc.c.node.ID) != prije) {
+				t.Errorf("gumb je obnovio članstvo bez pročitanih opoziva: %v", err)
+			}
+		})
 	}
 }
 
 // Računalo s ključem mreže koje je opozvano pa ponovno primljeno ne upozorava
-// na samo sebe, jer ondje nema gumba kojim bi to riješilo. Drugo računalo s
-// ključem mreže koje ga nije primilo upozorava dok se ne potvrdi.
+// na samo sebe, jer ondje nema gumba kojim bi to riješilo. Druga računala s
+// ključem mreže upozoravaju dok se ne potvrdi, i ono koje ga je primilo.
 func TestRacunaloSKljucemNeUpozoravaNaSebe(t *testing.T) {
 	sc := sKljucem(t)
 	a, p, r := sc.a, sc.p, sc.d
@@ -200,13 +213,13 @@ func TestRacunaloSKljucemNeUpozoravaNaSebe(t *testing.T) {
 		t.Fatal(err)
 	}
 	novo := primiIzravno(t, a, p)
-	a.zapamtiPrimanje(ctxRub, novo.DeviceKey, novo.IssuedAt, OpozivClanstva)
+	a.zapamtiPotvrdu(ctxRub, novo.Signature)
 	if err := p.saveMembership(ctxRub, novo); err != nil {
 		t.Fatal(err)
 	}
 	moraRazmijeniti(t, a, p)
 	moraRazmijeniti(t, a, r)
-	saljeUpozorenje(t, a, UpozorenjeClanNakonOpoziva) // ovdje je primljeno
+	saljeUpozorenje(t, a, UpozorenjeClanNakonOpoziva, p.node.ID)
 	saljeUpozorenje(t, p, UpozorenjeClanNakonOpoziva) // to je ono samo
 	saljeUpozorenje(t, r, UpozorenjeClanNakonOpoziva, p.node.ID)
 	if _, err := r.ObnoviClana(ctxRub, p.node.ID); neuspjelaObnova(err) {
@@ -247,7 +260,7 @@ func TestPotvrdjenoGumbomOstaje(t *testing.T) {
 			saljeUpozorenje(t, pc.p, UpozorenjeClanNakonOpoziva)
 			pc.opozivObnove(pc.p, OpozivClanstva, sl.izdana, 0)
 			if sl.bezPotvrda {
-				pokvariTablicu(t, pc.p, "svjesna_primanja")
+				pokvariTablicu(t, pc.p, "svjesne_potvrde")
 			}
 			pc.ostaje(sl.ostaje)
 			if sl.ostaje {
@@ -280,4 +293,47 @@ func TestGumbNePotvrdjujeNepoznatOpoziv(t *testing.T) {
 		t.Fatal("druga obnova mora biti izdana poslije tog opoziva")
 	}
 	pc.ostaje(false)
+}
+
+// Potvrda administratora vrijedi za opozive koje je vidio, a ne do nekog
+// trenutka. Kad je sat računala koje je opozvalo išao naprijed ili kasni,
+// kasniji opoziv svejedno djeluje.
+func TestKasnijiOpozivDjelujeUzKriviSat(t *testing.T) {
+	potvrdi := func(pc povijestClana) razmjena.Membership {
+		pc.t.Helper()
+		if _, err := pc.p.ObnoviClana(ctxRub, pc.c.node.ID); neuspjelaObnova(err) {
+			pc.t.Fatal(err)
+		}
+		pc.ostaje(true)
+		saljeUpozorenje(pc.t, pc.p, UpozorenjeClanNakonOpoziva)
+		return clanstvoKod(pc.t, pc.p, pc.c.node.ID)
+	}
+	t.Run("potvrđen je opoziv sa satom 40 dana naprijed", func(t *testing.T) {
+		pc := bezPovijesti(t)
+		r := rubniCvor(t, "ured-treci")
+		primateljUMrezi(t, pc.a, r)
+		o := potpisanaOvlast(t, pc.a.network.Private(), r.node.ID, r.javni(), odDanas(-300), odDanas(430))
+		mr := clanstvoPrimateljaOd(t, r, o, pc.c.node.ID, pc.c.javni(), odDanas(-200))
+		pc.stigne(mr)
+		pc.obnovi(-50, mr)
+		pc.stigne(pc.clanstvo(-49))
+		op := opozivKljuca(r.node.key, pc.c.node.ID, pc.c.javni(), odDanas(40))
+		op.IssuedAt = mr.IssuedAt
+		primiOpoziv(t, pc.p, op.Potpisi(r.node.key))
+		pc.obnovi(0.001, potvrdi(pc))
+		pc.opozovi(0.0005)
+		pc.ostaje(false)
+	})
+	t.Run("kasniji opoziv ima sat 40 dana unatrag", func(t *testing.T) {
+		pc := bezPovijesti(t)
+		pc.stigne(pc.clanstvo(-200))
+		pc.opozovi(-100)
+		primljeno := pc.clanstvo(-1)
+		pc.stigne(primljeno)
+		pc.p.zapamtiPotvrdu(ctxRub, primljeno.Signature)
+		potvrdi(pc)
+		pc.opozovi(-40)
+		pc.ostaje(true) // ponovno primanje program ne povlači sam
+		saljeUpozorenje(t, pc.p, UpozorenjeClanNakonOpoziva, pc.c.node.ID)
+	})
 }

@@ -1404,11 +1404,7 @@ func (s *Service) primiUparenog(ctx context.Context, res *razmjena.PairResult, b
 	}
 	s.zapamtiUparivanje(ctx, id, res.PeerHost(), res.Peer.Meta["exchange_port"])
 	s.objave.zapamti(id, upareniCvor(res))
-	izdano := m.IssuedAt
-	if !novo {
-		izdano = time.Time{} // predano je članstvo koje već vrijedi
-	}
-	s.zapamtiPrimanje(ctx, m.DeviceKey, izdano, OpozivClanstva)
+	s.zapamtiPotvrdu(ctx, m.Signature)
 	return ishodPrijema{clanstvo: &m, samoOvdje: samoOvdje}, nil
 }
 

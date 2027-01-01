@@ -244,8 +244,9 @@ func (s *Service) upisiObnovljenuOvlast(ctx context.Context, nova, osnova razmje
 // ObnoviClana je gumb Obnovi uz člana na računalu koje prima: novo članstvo
 // s istim imenom i ključem, ako članstvo još vrijedi ili je u pričuvi. Na
 // računalu s ključem mreže administrator time i potvrđuje da računalo želi
-// u mreži unatoč opozivima koji su ovdje poznati (zapamtiPrimanje), pa ga ti
-// opozivi više ne povlače (makniPotvrdjene).
+// u mreži unatoč opozivima koji su ovdje poznati (zapamtiPotvrdu), pa ga ti
+// opozivi više ne povlače (makniPotvrdjene). Ovo računalo tako ne potvrđuje
+// samo sebe: to se radi na drugom računalu s ključem mreže.
 func (s *Service) ObnoviClana(ctx context.Context, nodeID string) (razmjena.Membership, error) {
 	m, err := s.obnoviIPotvrdi(ctx, nodeID)
 	if neuspjelaObnova(err) {
@@ -254,34 +255,51 @@ func (s *Service) ObnoviClana(ctx context.Context, nodeID string) (razmjena.Memb
 	return m, cmp.Or(s.obnoviUpitnuOvlast(ctx, nodeID, m.DeviceKey), err)
 }
 
-// obnoviIPotvrdi izda novo članstvo i zapamti potvrdu. Dok to traje, obnove se
-// ne povlače, jer bi se povukla i nova za koju potvrda još nije zapisana.
+// obnoviIPotvrdi izda novo članstvo i zapamti potvrdu. Opozivi se čitaju prije
+// izdavanja, pa onaj koji stigne u međuvremenu ostaje nepotvrđen. Dok to traje,
+// obnove se ne povlače, jer bi se povukla i nova za koju potvrda još nije
+// zapisana.
 func (s *Service) obnoviIPotvrdi(ctx context.Context, nodeID string) (razmjena.Membership, error) {
+	if nodeID == s.node.ID && s.kljucMrezeOvdje() != nil {
+		return s.obnoviSebe(ctx)
+	}
 	s.opozivObnova.Lock()
 	defer s.opozivObnova.Unlock()
-	m, err := s.obnoviPoImenu(ctx, nodeID)
-	if !neuspjelaObnova(err) {
-		s.zapamtiPrimanje(ctx, m.DeviceKey, time.Time{}, OpozivClanstva, OpozivOvlasti)
-	}
-	return m, err
-}
-
-// obnoviPoImenu obnovi članstvo računala nodeID, i samog sebe
-func (s *Service) obnoviPoImenu(ctx context.Context, nodeID string) (razmjena.Membership, error) {
-	if nodeID == s.node.ID {
-		if n := s.NetworkInfo(); n != nil && n.DrziKljuc {
-			return s.obnoviSebe(ctx)
-		}
-	}
 	m, err := s.izabranoClanstvo(ctx, nodeID)
 	if err != nil {
 		return razmjena.Membership{}, fmt.Errorf("članstvo računala %s ne vrijedi ni u pričuvi (isteklo je prije više od 30 dana ili je opozvano), pa ga treba ponovno primiti u mrežu", nodeID)
 	}
-	najmanje := s.najmanjeUzGumb(ctx, *m)
-	if s.upitna(ctx, OpozivClanstva, m.DeviceID, m.DeviceKey, m.IssuedAt) {
-		najmanje = 0
+	opozivi, err := s.nepotvrdjeniOpozivi(ctx, m.DeviceKey)
+	if err != nil {
+		return razmjena.Membership{}, err
 	}
-	return s.obnovi(ctx, *m, najmanje)
+	novo, err := s.obnovi(ctx, *m, s.najmanjeUzGumb(ctx, *m, opozivi))
+	if !neuspjelaObnova(err) {
+		s.potvrdi(ctx, novo, opozivi)
+	}
+	return novo, err
+}
+
+// potvrdi zapamti da računalo ostaje u mreži unatoč tim opozivima, s članstvom m
+// i ovlašću koju ima. Bez njih je to obična obnova, pa se ništa ne pamti.
+func (s *Service) potvrdi(ctx context.Context, m razmjena.Membership, opozivi []Opoziv) {
+	if len(opozivi) == 0 {
+		return
+	}
+	s.zapamtiPotvrdu(ctx, append(OznakeOpoziva(opozivi), m.Signature)...)
+	if o := s.ovlastZaObnovu(ctx, m.DeviceID, m.DeviceKey); o != nil {
+		s.zapamtiPotvrdu(ctx, o.Signature)
+	}
+}
+
+// najmanjeUzGumb je za koliko obnova gumbom mora produljiti rok članstva m. Kad
+// računalo ima opoziv koji ovdje nije potvrđen ili je m upitno, ni za koliko:
+// novo članstvo tada je potvrda administratora i izda se odmah.
+func (s *Service) najmanjeUzGumb(ctx context.Context, m razmjena.Membership, opozivi []Opoziv) time.Duration {
+	if len(opozivi) > 0 || s.upitna(ctx, OpozivClanstva, m.DeviceID, m.DeviceKey, m.IssuedAt) {
+		return 0
+	}
+	return razmakObnove
 }
 
 // obnoviUpitnuOvlast: uz gumb Obnovi računalo s ključem mreže obnovi i ovlast
