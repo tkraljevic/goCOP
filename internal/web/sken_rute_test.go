@@ -350,7 +350,7 @@ func TestRucniPotpisISkenKrozRute(t *testing.T) {
 	}
 	rb = httptest.NewRequest(http.MethodPost, "/akti/"+id2+"/obrisi", strings.NewReader(""))
 	rb.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	if loc := mustUnescape(zovi(rb).Header().Get("Location")); !strings.Contains(loc, "trajno obrisan") {
+	if loc := mustUnescape(zovi(rb).Header().Get("Location")); !strings.Contains(loc, "trajno obrisan") || strings.Contains(loc, "zaključi ručno") {
 		t.Fatalf("trajno brisanje: %s", loc)
 	}
 	if a2, _ := akti.Get(ctx, id2); a2 != nil {
@@ -358,6 +358,33 @@ func TestRucniPotpisISkenKrozRute(t *testing.T) {
 	}
 	if pdf, _ := akti.Izvornik(ctx, id2); pdf != nil {
 		t.Error("izvornik nije obrisan")
+	}
+
+	// kad usklađivanje epizode nakon trajnog brisanja uspostave padne, poruka upozori bez teksta greške baze
+	if _, err := baza.Exec(`CREATE TRIGGER odbij_epizodu_web BEFORE DELETE ON defense_episodes BEGIN SELECT RAISE(ABORT, 'zaključano'); END`); err != nil {
+		t.Fatal(err)
+	}
+	rb3 := httptest.NewRequest(http.MethodPost, "/akti/"+id+"/obrisi", strings.NewReader(""))
+	rb3.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if loc := mustUnescape(zovi(rb3).Header().Get("Location")); !strings.Contains(loc, "Povijest obrane na dionicama nije se dala uskladiti") || strings.Contains(loc, "zaključano") {
+		t.Fatalf("trajno brisanje uz grešku epizode: %s", loc)
+	}
+	// nepostojeći akt i odbijeno brisanje nacrta
+	if w := zovi(httptest.NewRequest(http.MethodPost, "/akti/nepostoji/obrisi", nil)); w.Code != http.StatusNotFound {
+		t.Errorf("brisanje nepostojećeg akta: status %d", w.Code)
+	}
+	nacrt := &models.Akt{Sektor: "B", AreaID: 34, Radnja: models.AktUspostava, Stupanj: models.PhasePrep,
+		Vrijedi: time.Now().UTC().Truncate(time.Minute), StationID: st.ID.String(), StationName: st.Name,
+		Dionice: []models.AktDionica{{Code: "B.34.1"}}}
+	if err := akti.Spremi(ctx, perms, nacrt); err != nil {
+		t.Fatal(err)
+	}
+	rbNacrt := httptest.NewRequest(http.MethodPost, "/akti/"+nacrt.ID+"/obrisi", nil)
+	ctxBez := context.WithValue(context.WithValue(rbNacrt.Context(), contextKeyUser, dionica), contextKeyPerms, obicni)
+	wNacrt := httptest.NewRecorder()
+	mux.ServeHTTP(wNacrt, rbNacrt.WithContext(ctxBez))
+	if loc := mustUnescape(wNacrt.Header().Get("Location")); !strings.Contains(loc, "error") {
+		t.Errorf("odbijeno brisanje nacrta: %s", loc)
 	}
 }
 

@@ -460,7 +460,7 @@ func TestTrajnoBrisanjeOvjerenogAkta(t *testing.T) {
 	if o.akti.SmijeObrisatiTrajno(ctx, upravaOrganizacije, a) {
 		t.Error("prekidač isključen, a uprava smije brisati")
 	}
-	if err := o.akti.ObrisiAktTrajno(ctx, upravaOrganizacije, a.ID); err == nil ||
+	if _, err := o.akti.ObrisiAktTrajno(ctx, upravaOrganizacije, a.ID); err == nil ||
 		err.Error() != "ovjeren akt se ne briše; brisanje ovjerenih akata uključuje uprava u Administraciji › Opcije" {
 		t.Errorf("prekidač isključen: %v", err)
 	}
@@ -490,23 +490,23 @@ func TestTrajnoBrisanjeOvjerenogAkta(t *testing.T) {
 		}
 	}
 	for _, perms := range []*models.UserPermissions{nil, upravaPodrucja1, o.ovlasti} {
-		if err := o.akti.ObrisiAktTrajno(ctx, perms, a.ID); !errors.Is(err, service.ErrUnauthorized) {
+		if _, err := o.akti.ObrisiAktTrajno(ctx, perms, a.ID); !errors.Is(err, service.ErrUnauthorized) {
 			t.Errorf("brisanje bez ovlasti: %v", err)
 		}
 	}
 	ostao("brisanje bez ovlasti")
 
-	if err := o.akti.ObrisiAktTrajno(ctx, upravaSektoraP, a.ID); err != nil {
+	if _, err := o.akti.ObrisiAktTrajno(ctx, upravaSektoraP, a.ID); err != nil {
 		t.Fatal(err)
 	}
 	if x, err := o.akti.Get(ctx, a.ID); err != nil || x != nil {
 		t.Fatalf("akt nije obrisan: %+v %v", x, err)
 	}
-	if err := o.akti.ObrisiAktTrajno(ctx, upravaSektoraP, a.ID); err != nil {
+	if _, err := o.akti.ObrisiAktTrajno(ctx, upravaSektoraP, a.ID); err != nil {
 		t.Errorf("brisanje nepostojećeg akta: %v", err)
 	}
 	pokvariTablicu(t, o, "akti")
-	if err := o.akti.ObrisiAktTrajno(ctx, upravaSektoraP, a.ID); err == nil {
+	if _, err := o.akti.ObrisiAktTrajno(ctx, upravaSektoraP, a.ID); err == nil {
 		t.Error("greška čitanja akta nije vraćena")
 	}
 }

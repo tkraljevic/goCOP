@@ -1376,7 +1376,7 @@ func (h *AktiHandler) HandleOvjeri(w http.ResponseWriter, r *http.Request) {
 	redirectWith(w, r, "/akti/"+a.ID, "success", "Akt "+a.Oznaka()+" je ovjeren."+nijeSveDovrseno(upozorenja))
 }
 
-// HandleObrisi briše nacrt
+// HandleObrisi briše nacrt ili trajno briše ovjeren akt kad je opcija uključena
 func (h *AktiHandler) HandleObrisi(w http.ResponseWriter, r *http.Request) {
 	u, perms, _ := h.base(r)
 	s, a := h.ucitaj(w, r)
@@ -1384,11 +1384,7 @@ func (h *AktiHandler) HandleObrisi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.Ovjeren() {
-		if err := s.ObrisiAktTrajno(r.Context(), perms, a.ID); err != nil {
-			redirectWith(w, r, "/akti/"+a.ID, "error", err.Error())
-			return
-		}
-		redirectWith(w, r, "/akti", "success", "Akt "+a.Oznaka()+" je trajno obrisan, s izvornikom i dnevnikom slanja. Stanje obrane na dionicama provjeri i po potrebi zaključi ručno.")
+		h.obrisiOvjerenTrajno(w, r, s, perms, a)
 		return
 	}
 	if err := s.Obrisi(r.Context(), perms, u, a.ID); err != nil {
@@ -1396,6 +1392,21 @@ func (h *AktiHandler) HandleObrisi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirectWith(w, r, "/akti", "success", "Nacrt je obrisan.")
+}
+
+// obrisiOvjerenTrajno trajno briše ovjeren akt i preusmjerava s kratkom
+// porukom o brisanju i eventualnom upozorenju za povijest obrane.
+func (h *AktiHandler) obrisiOvjerenTrajno(w http.ResponseWriter, r *http.Request, s *service.AktService, perms *models.UserPermissions, a *models.Akt) {
+	upozorenja, err := s.ObrisiAktTrajno(r.Context(), perms, a.ID)
+	if err != nil {
+		redirectWith(w, r, "/akti/"+a.ID, "error", err.Error())
+		return
+	}
+	poruka := "Akt " + a.Oznaka() + " je trajno obrisan, s izvornikom i dnevnikom slanja."
+	if len(upozorenja) > 0 {
+		poruka += " Povijest obrane na dionicama nije se dala uskladiti; provjeri zapisnik programa."
+	}
+	redirectWith(w, r, "/akti", "success", poruka)
 }
 
 // IzvoziPDF daje akt kao PDF

@@ -2303,18 +2303,125 @@ func (s *AktService) SmijeObrisatiTrajno(ctx context.Context, perms *models.User
 	return perms.IsGlobalAdmin || perms.CanAdminister(a.Sektor, 0)
 }
 
-// ObrisiAktTrajno briše ovjeren akt s izvornikom i dnevnikom slanja. Stanje
-// obrane na dionicama koje je akt proglasio ne vraća se samo.
-func (s *AktService) ObrisiAktTrajno(ctx context.Context, perms *models.UserPermissions, id string) error {
+// ObrisiAktTrajno briše ovjeren akt s izvornikom i dnevnikom slanja. Ako je
+// baš taj akt otvorio razdoblje obrane koje nijedan drugi valjan akt nije
+// nastavio ni prekinuo, briše i to razdoblje te ponovno usklađuje povijest
+// dionice i privremena imenovanja.
+func (s *AktService) ObrisiAktTrajno(ctx context.Context, perms *models.UserPermissions, id string) ([]string, error) {
 	a, err := s.repo.GetAkt(ctx, id)
 	if err != nil || a == nil {
-		return err
+		return nil, err
 	}
-	if !s.SmijeObrisatiTrajno(ctx, perms, a) {
-		if !s.Opcije(ctx).BrisanjeOvjerenihAkata {
-			return fmt.Errorf("ovjeren akt se ne briše; brisanje ovjerenih akata uključuje uprava u Administraciji › Opcije")
+	if err := s.provjeriTrajnoBrisanje(ctx, perms, a); err != nil {
+		return nil, err
+	}
+	upozorenja, uskladjeno, err := s.obrisiTrajnoSUskladom(ctx, a)
+	if err != nil || !uskladjeno {
+		return upozorenja, err
+	}
+	return append(upozorenja, s.uskladiPrivremene()...), nil
+}
+
+// provjeriTrajnoBrisanje provjerava je li opcija uključena i ima li korisnik
+// ovlast za trajno brisanje ovjerenog akta.
+func (s *AktService) provjeriTrajnoBrisanje(ctx context.Context, perms *models.UserPermissions, a *models.Akt) error {
+	if s.SmijeObrisatiTrajno(ctx, perms, a) {
+		return nil
+	}
+	if !s.Opcije(ctx).BrisanjeOvjerenihAkata {
+		return fmt.Errorf("ovjeren akt se ne briše; brisanje ovjerenih akata uključuje uprava u Administraciji › Opcije")
+	}
+	return ErrUnauthorized
+}
+
+// obrisiTrajnoSUskladom pod bravom povijesti sektora utvrđuje dionice na
+// kojima je akt jedini otvorio razdoblje obrane, briše akt i usklađuje te
+// dionice.
+func (s *AktService) obrisiTrajnoSUskladom(ctx context.Context, a *models.Akt) (upozorenja []string, uskladjeno bool, err error) {
+	b := s.bravaPovijesti(a.Sektor)
+	b.Lock()
+	defer b.Unlock()
+	ovjereni, dionice, err := s.dioniceZaUskladuBrisanja(ctx, a)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := s.repo.DeleteAktTrajno(ctx, a.ID); err != nil {
+		return nil, false, err
+	}
+	if len(dionice) == 0 {
+		return nil, false, nil
+	}
+	ctx, gotovo := NakonUpisa(ctx)
+	defer gotovo()
+	return s.uskladiDioniceNakonBrisanja(ctx, a.ID, ovjereni, dionice), true, nil
+}
+
+// dioniceZaUskladuBrisanja čita ovjerene akte sektora i izdvaja dionice na
+// kojima je baš akt a jedini akt razdoblja koje je otvorio.
+func (s *AktService) dioniceZaUskladuBrisanja(ctx context.Context, a *models.Akt) ([]models.Akt, []string, error) {
+	if s.episodes == nil || a.Radnja != models.AktUspostava || a.Storniran() {
+		return nil, nil, nil
+	}
+	ovjereni, err := s.repo.ListAkti(ctx, repository.FiltarAkata{Sektor: a.Sektor, Status: models.AktOvjeren})
+	if err != nil {
+		return nil, nil, fmt.Errorf("povijest obrane nije se dala provjeriti: %w", err)
+	}
+	return ovjereni, dioniceSamoOvogAkta(ovjereni, a, time.Now()), nil
+}
+
+// uskladiDioniceNakonBrisanja briše razdoblja koja je otvorio obrisani akt i
+// ponovno izvodi povijest zadanih dionica iz preostalih ovjerenih akata.
+func (s *AktService) uskladiDioniceNakonBrisanja(ctx context.Context, obrisaniID string, ovjereni []models.Akt, dionice []string) []string {
+	preostali := bezAkta(ovjereni, obrisaniID)
+	sada := time.Now()
+	var upozorenja []string
+	for _, d := range dionice {
+		moguci := append(moguceEpizode(preostali, d), models.IDEpizodeIzAkta(d, obrisaniID))
+		if err := s.episodes.UskladiIzAkata(ctx, d, epizodeIzAkata(preostali, d, sada), moguci); err != nil {
+			log.Printf("trajno brisanje akta %s: povijest dionice %s: %v", obrisaniID, d, err)
+			upozorenja = append(upozorenja, d+": "+err.Error())
 		}
-		return ErrUnauthorized
 	}
-	return s.repo.DeleteAktTrajno(ctx, id)
+	return upozorenja
+}
+
+// bezAkta vraća presliku popisa akata bez akta zadane oznake.
+func bezAkta(akti []models.Akt, id string) []models.Akt {
+	return slices.DeleteFunc(slices.Clone(akti), func(a models.Akt) bool { return a.ID == id })
+}
+
+// dioniceSamoOvogAkta vraća šifre dionica na kojima je baš akt a otvorio
+// razdoblje obrane i nijedan drugi valjan akt ga poslije nije nastavio ni
+// prekinuo (uključujući već ovjerene akte koji tek stupaju na snagu).
+func dioniceSamoOvogAkta(ovjereni []models.Akt, a *models.Akt, sada time.Time) []string {
+	kraj := krajRazdobljaAkata(ovjereni, sada)
+	var out []string
+	for _, d := range a.Dionice {
+		if razdobljeSamoAkta(models.RazdobljaObrane(ovjereni, d.Code, kraj), a.ID) {
+			out = append(out, d.Code)
+		}
+	}
+	return out
+}
+
+// krajRazdobljaAkata je kasniji od sada i najkasnijeg vremena stupanja na
+// snagu među ovjerenim aktima.
+func krajRazdobljaAkata(ovjereni []models.Akt, sada time.Time) time.Time {
+	kraj := sada
+	for _, x := range ovjereni {
+		if x.Vrijedi.After(kraj) {
+			kraj = x.Vrijedi
+		}
+	}
+	return kraj
+}
+
+// razdobljeSamoAkta javlja je li akt id jedini akt razdoblja koje je otvorio.
+func razdobljeSamoAkta(razdoblja []models.RazdobljeObrane, id string) bool {
+	for _, r := range razdoblja {
+		if r.Akti[0].ID == id {
+			return len(r.Akti) == 1
+		}
+	}
+	return false
 }
