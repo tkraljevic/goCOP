@@ -292,6 +292,47 @@ func TestPonavljanjeBrisanjaNecitljivaKnjiga(t *testing.T) {
 	}
 }
 
+// Kad aplikacija ne uspije složiti spomenik, ponavljanje stane s tom greškom i
+// u knjigu ne upiše ništa. Zapis kojem ništa ne ostaje i verzija za koju se ne
+// zna je li nastala ovdje ne dobivaju spomenik.
+func TestPonavljanjeBrisanjaSpomenikNijeSlozen(t *testing.T) {
+	s, kanal := rubniCvor(t, "laptop-baranja"), "vodocuvarski/16/2026"
+	greska := errors.New("spomenik se ne da složiti")
+	if err := s.PrijaviBrisanje(PrijavaBrisanja{
+		Za:           func(string) (KoraciKanala, bool) { return KoraciKanala{}, true },
+		UvijekObnovi: []string{"slozeni"},
+		Spomenici: map[string]SpomenikZapisa{"zapisi": func(context.Context, *sql.Tx, ledger.Version, ledger.Version) (json.RawMessage, error) {
+			return nil, greska
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, entitet := range []string{"zapisi", "slozeni"} {
+		vlastitaVerzija(t, s, kanal, entitet, "z-1")
+		time.Sleep(3 * time.Millisecond)
+		tudjiSpomenik(t, s, kanal, entitet, "z-1")
+		time.Sleep(3 * time.Millisecond)
+		tudjaVerzija(t, s, kanal, entitet, "z-1")
+	}
+	if _, err := s.PurgeChannel(ctxRub, kanal); !errors.Is(err, greska) {
+		t.Errorf("brisanje kanala: %v", err)
+	}
+	if n := len(verzijeZapisa(t, s, "zapisi")); n != 3 {
+		t.Errorf("u knjizi je %d verzija, treba 3", n)
+	}
+
+	tx, k := uTx(t, s), uKanaluU(s, kanal, true)
+	slozeni := verzijeZapisa(t, s, "slozeni")
+	z := zapisVerzija{zapisKnjige{"slozeni", "z-1"}, slozeni[1].VersionID}
+	if sp, err := s.spomenikPrijasnjeg(ctxRub, tx, z, true); err != nil || len(sp.sadrzaj) != 0 {
+		t.Errorf("uz drugi ključ pod istim imenom: %s %v", sp.sadrzaj, err)
+	}
+	nema := zapisKnjige{"zapisi", "z-nema"}
+	if oznaka, obrisana, err := kojaOstaje(ctxRub, tx, zadnjaKojaOstaje, nema, k.zapisa(nema)); oznaka != "" || obrisana || err != nil {
+		t.Errorf("zapis kojeg nema: %q %v %v", oznaka, obrisana, err)
+	}
+}
+
 // Pregled i brisanje moraju se slagati i kad obrisani vlastiti zapis (koji je
 // ured potom ponovno napisao) nosi dokument s ureda, a upiti nad record_versions
 // ne smiju skenirati cijelu tablicu ni kad knjiga ima 50.000 redaka.

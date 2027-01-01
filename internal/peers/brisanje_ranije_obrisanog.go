@@ -109,11 +109,8 @@ func (r *ranijaBrisanja) neponovljenih(spomenici map[zapisKnjige]bool) (n int) {
 // napisan, ako bi se bez njega nešto vratilo
 func (s *Service) ponoviRanije(ctx context.Context, tx *sql.Tx, v *vlastitoKanala, r *ranijaBrisanja, z zapisVerzija, k brisanjeKanalaU) error {
 	nakon, obrisana, err := kojaOstaje(ctx, tx, zadnjaIspredBrisanja, z.zapisKnjige, k.zapisa(z.zapisKnjige, sql.Named("brisanje", z.verzija)))
-	if err != nil || nakon == "" || obrisana || r.iza[nakon] {
-		return err
-	}
-	zadnja, _, err := kojaOstaje(ctx, tx, zadnjaKojaOstaje, z.zapisKnjige, k.zapisa(z.zapisKnjige))
-	if err != nil {
+	zadnja, _, errZadnje := kojaOstaje(ctx, tx, zadnjaKojaOstaje, z.zapisKnjige, k.zapisa(z.zapisKnjige))
+	if err = errors.Join(err, errZadnje); err != nil || nakon == "" || obrisana || r.iza[nakon] {
 		return err
 	}
 	ozivio := zadnja == nakon
@@ -289,14 +286,12 @@ func (s *Service) roditeljiVlastiteDjece(ctx context.Context, tx *sql.Tx, spomen
 	for rows.Next() {
 		var z zapisKnjige
 		var sadrzaj []byte
-		if err := rows.Scan(&z.entitet, &z.id, &sadrzaj); err != nil {
-			return nil, err
-		}
+		err = errors.Join(err, rows.Scan(&z.entitet, &z.id, &sadrzaj))
 		if !spomenici[z] {
 			out = dodajRoditelje(out, sadrzaj, poDjetetu[z.entitet])
 		}
 	}
-	return out, rows.Err()
+	return out, errors.Join(err, rows.Err())
 }
 
 // vezePoDjetetu slaže prijavljene veze (VezeRoditelja) po entitetu djeteta
