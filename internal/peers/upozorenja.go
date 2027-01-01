@@ -8,18 +8,19 @@ type VrstaUpozorenja string
 
 // Vrste upozorenja na ploči razmjene, s poljima Upozorenja koja nose
 const (
-	UpozorenjeBezMreze          VrstaUpozorenja = "bez_mreze"           // ovo računalo nije ni u jednoj mreži
-	UpozorenjeBezRacunala       VrstaUpozorenja = "bez_racunala"        // nema nijednog poznatog računala
-	UpozorenjeRucnaRazmjena     VrstaUpozorenja = "rucna_razmjena"      // automatska razmjena je isključena
-	UpozorenjeNijednaRazmjena   VrstaUpozorenja = "nijedna_razmjena"    // još nijedna razmjena nije uspjela
-	UpozorenjeDugoBezRazmjene   VrstaUpozorenja = "dugo_bez_razmjene"   // Kad: zadnja uspješna razmjena
-	UpozorenjeNijeClan          VrstaUpozorenja = "nije_clan"           // Racunalo, Clanstvo
-	UpozorenjeNeOdgovara        VrstaUpozorenja = "ne_odgovara"         // Racunalo, Broj pokušaja, Kad zadnji odgovor (nula: nikad)
-	UpozorenjeBezAdrese         VrstaUpozorenja = "bez_adrese"          // Racunalo
-	UpozorenjeDrugiProgram      VrstaUpozorenja = "drugi_program"       // Racunalo, Program (njegov), Nas
-	UpozorenjeProgramBezIzdanja VrstaUpozorenja = "program_bez_izdanja" // Racunalo, Nas
-	UpozorenjeBezJavneAdrese    VrstaUpozorenja = "bez_javne_adrese"    // nijedno računalo nema javnu adresu
-	UpozorenjeNeispravniZapisi  VrstaUpozorenja = "neispravni_zapisi"   // Broj zapisa koje razmjena ne šalje
+	UpozorenjeBezMreze           VrstaUpozorenja = "bez_mreze"           // ovo računalo nije ni u jednoj mreži
+	UpozorenjeBezRacunala        VrstaUpozorenja = "bez_racunala"        // nema nijednog poznatog računala
+	UpozorenjeRucnaRazmjena      VrstaUpozorenja = "rucna_razmjena"      // automatska razmjena je isključena
+	UpozorenjeNijednaRazmjena    VrstaUpozorenja = "nijedna_razmjena"    // još nijedna razmjena nije uspjela
+	UpozorenjeDugoBezRazmjene    VrstaUpozorenja = "dugo_bez_razmjene"   // Kad: zadnja uspješna razmjena
+	UpozorenjeNijeClan           VrstaUpozorenja = "nije_clan"           // Racunalo, Clanstvo
+	UpozorenjeClanstvaNecitljiva VrstaUpozorenja = "clanstva_necitljiva" // popis članstava se nije dao pročitati
+	UpozorenjeNeOdgovara         VrstaUpozorenja = "ne_odgovara"         // Racunalo, Broj pokušaja, Kad zadnji odgovor (nula: nikad)
+	UpozorenjeBezAdrese          VrstaUpozorenja = "bez_adrese"          // Racunalo
+	UpozorenjeDrugiProgram       VrstaUpozorenja = "drugi_program"       // Racunalo, Program (njegov), Nas
+	UpozorenjeProgramBezIzdanja  VrstaUpozorenja = "program_bez_izdanja" // Racunalo, Nas
+	UpozorenjeBezJavneAdrese     VrstaUpozorenja = "bez_javne_adrese"    // nijedno računalo nema javnu adresu
+	UpozorenjeNeispravniZapisi   VrstaUpozorenja = "neispravni_zapisi"   // Broj zapisa koje razmjena ne šalje
 	// rokovi članstva i ovlasti ovog računala, Do je rok
 	UpozorenjeClanstvoIstjece        VrstaUpozorenja = "clanstvo_istjece"
 	UpozorenjeClanstvoUPricuvi       VrstaUpozorenja = "clanstvo_u_pricuvi"

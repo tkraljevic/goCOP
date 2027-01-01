@@ -10,10 +10,11 @@ import (
 
 // recenicaNevazenja su rečenice razloga bez datuma
 var recenicaNevazenja = map[peers.ZastoNevazi]string{
-	peers.NevaziBezMreze:        "čvor nije ni u jednoj mreži",
-	peers.NevaziNeispravanKljuc: "neispravan ključ",
-	peers.NevaziBezClanstva:     "na ovom računalu nema njegovog valjanog članstva",
-	peers.NevaziBezPotvrde:      "nema potvrde članstva",
+	peers.NevaziBezMreze:           "čvor nije ni u jednoj mreži",
+	peers.NevaziNeispravanKljuc:    "neispravan ključ",
+	peers.NevaziBezClanstva:        "na ovom računalu nema njegovog valjanog članstva",
+	peers.NevaziBezPotvrde:         "nema potvrde članstva",
+	peers.NevaziClanstvoNecitljivo: "članstvo se nije dalo pročitati",
 }
 
 // recenicaSDatumom su rečenice razloga u koje ide datum (Do)

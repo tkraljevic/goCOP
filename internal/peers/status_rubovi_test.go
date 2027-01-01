@@ -4,13 +4,35 @@ package peers
 // redoslijed i dostupnost čvorova te ploča kad se baza ne može pročitati.
 
 import (
+	"bytes"
+	"log"
 	"reflect"
 	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"gocop/internal/razmjena"
 )
+
+// zakljucaniDnevnik je siguran spremnik za hvatanje dnevnika programa u testu
+type zakljucaniDnevnik struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (z *zakljucaniDnevnik) Write(p []byte) (int, error) {
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	return z.buf.Write(p)
+}
+
+func (z *zakljucaniDnevnik) tekst() string {
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	return z.buf.String()
+}
 
 // Ploča kaže što ne štima: čvor bez mreže i čvor bez poznatih čvorova samo
 // to; inače isključenu automatsku razmjenu, razmjenu koja nije uspjela ili
@@ -191,20 +213,64 @@ func TestPlocaRedoslijedIDostupnost(t *testing.T) {
 	}
 }
 
-// Kad se popis članstava ne da pročitati, ploča ipak nastaje i za svako
-// računalo označava da mu se članstvo ne zna
+// Kad se popis članstava ne da pročitati, ploča ipak nastaje, za svako
+// računalo označava da mu se članstvo ne zna, ne javlja da računala nisu
+// članovi mreže i javlja da se članstva nisu dala pročitati (a grešku baze
+// zapisuje u dnevnik programa). Računalo izvan mreže ne dobiva to upozorenje.
 func TestPlocaKadSeClanstvaNeCitaju(t *testing.T) {
 	s := rubnaMreza(t, "cop-osijek")
-	if err := s.SavePeer(ctxRub, Peer{NodeID: "ured-vukovar", Name: "Ured Vukovar", PublicKey: javniKljuc(t)}); err != nil {
+	sada := time.Now().UTC()
+	if err := s.SavePeer(ctxRub, Peer{NodeID: "ured-vukovar", Name: "Ured Vukovar", PublicKey: javniKljuc(t), Addresses: []string{"ured.example:4710"}, IsBootstrap: true}); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.SavePeer(ctxRub, Peer{NodeID: "laptop-baranja", Name: "Laptop Baranja", PublicKey: javniKljuc(t)}); err != nil {
+		t.Fatal(err)
+	}
+	upisiStanje(t, s, "ured-vukovar", sada.Add(-time.Minute), 0)
 	pokvariTablicu(t, s, "memberships")
+
+	var dn zakljucaniDnevnik
+	stari := log.Writer()
+	log.SetOutput(&dn)
+	t.Cleanup(func() { log.SetOutput(stari) })
+
 	st, err := s.Status(ctxRub, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(st.Peers) != 1 || st.Peers[0].Member || !st.Peers[0].ClanstvoNepoznato {
-		t.Errorf("nečitljiva članstva: %+v", st.Peers)
+	if len(st.Peers) != 2 {
+		t.Fatalf("očekivana 2 računala, dobiveno %d", len(st.Peers))
+	}
+	for _, p := range st.Peers {
+		if p.Member || !p.ClanstvoNepoznato || p.Clanstvo.ZastoNevazi != NevaziClanstvoNecitljivo {
+			t.Errorf("nečitljiva članstva za %s: Member=%v Nepoznato=%v Clanstvo=%+v", p.NodeID, p.Member, p.ClanstvoNepoznato, p.Clanstvo)
+		}
+	}
+	necitljivo := 0
+	for _, u := range st.Upozorenja {
+		if u.Vrsta == UpozorenjeNijeClan || u.Vrsta == UpozorenjeBezAdrese {
+			t.Errorf("lažno upozorenje kad se članstva ne čitaju: %+v", u)
+		}
+		if u.Vrsta == UpozorenjeClanstvaNecitljiva {
+			necitljivo++
+		}
+	}
+	if necitljivo != 1 {
+		t.Errorf("upozorenje za nečitljiva članstva javilo se %d puta, očekivano 1: %+v", necitljivo, st.Upozorenja)
+	}
+	if !strings.Contains(dn.tekst(), "popis članstava se ne da pročitati") {
+		t.Errorf("greška čitanja članstava nije zapisana u dnevnik programa: %q", dn.tekst())
+	}
+
+	// računalo izvan mreže ne dobiva upozorenje o nečitljivim članstvima mreže
+	izvan := rubniCvor(t, "samotni-ured")
+	pokvariTablicu(t, izvan, "memberships")
+	stIzvan, err := izvan.Status(ctxRub, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(stIzvan.Upozorenja, []Upozorenje{{Vrsta: UpozorenjeBezMreze}}) {
+		t.Errorf("izvan mreže uz pokvarena članstva: %+v", stIzvan.Upozorenja)
 	}
 }
 

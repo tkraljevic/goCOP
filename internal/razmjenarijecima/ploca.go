@@ -108,9 +108,10 @@ func upozorenjeNeOdgovara(u peers.Upozorenje) string {
 
 // upozorenjaMreze su upozorenja bez podataka, sama rečenica
 var upozorenjaMreze = map[peers.VrstaUpozorenja]string{
-	peers.UpozorenjeBezMreze:        "Ovaj čvor nije ni u jednoj mreži: nema razmjene ni s kim. Upari ga s uredom ili osnuj mrežu.",
-	peers.UpozorenjeBezRacunala:     "Nema nijednog poznatog čvora. Upari bar jedan.",
-	peers.UpozorenjeRucnaRazmjena:   "Automatska sinkronizacija je isključena; podaci se razmjenjuju samo na ručni zahtjev.",
-	peers.UpozorenjeNijednaRazmjena: "Još nijedna razmjena nije uspjela ni s jednim čvorom.",
-	peers.UpozorenjeBezJavneAdrese:  "Nijedan čvor nema javnu adresu: razmjena radi samo unutar lokalne mreže.",
+	peers.UpozorenjeBezMreze:           "Ovaj čvor nije ni u jednoj mreži: nema razmjene ni s kim. Upari ga s uredom ili osnuj mrežu.",
+	peers.UpozorenjeBezRacunala:        "Nema nijednog poznatog čvora. Upari bar jedan.",
+	peers.UpozorenjeRucnaRazmjena:      "Automatska sinkronizacija je isključena; podaci se razmjenjuju samo na ručni zahtjev.",
+	peers.UpozorenjeNijednaRazmjena:    "Još nijedna razmjena nije uspjela ni s jednim čvorom.",
+	peers.UpozorenjeBezJavneAdrese:     "Nijedan čvor nema javnu adresu: razmjena radi samo unutar lokalne mreže.",
+	peers.UpozorenjeClanstvaNecitljiva: "Članstva se trenutačno ne daju pročitati, pa se ne zna koja su računala članovi mreže.",
 }

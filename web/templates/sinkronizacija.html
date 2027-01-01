@@ -198,6 +198,13 @@ function clan(rok) {
   if (rok.stanje === 'pricuva') return '<span class="badge badge-danger">isteklo ' + dan(rok.do) + '</span><br><span class="muted">razmjena radi još 30 dana od isteka</span>';
   return '<span class="badge ' + (rok.stanje === 'istjece' ? 'badge-warning' : 'badge-active') + '">član</span><br><span class="muted">do ' + dan(rok.do) + '</span>';
 }
+// clanStupac je ćelija stupca Član: član, nepoznato (članstva se nisu dala
+// pročitati) ili nije član
+function clanStupac(p) {
+  if (p.member) return clan(p.rok_clanstva);
+  if (p.clanstvo_nepoznato) return '<span class="badge badge-warning" title="' + esc(p.member_problem) + '">nepoznato</span>';
+  return '<span class="badge badge-inactive" title="' + esc(p.member_problem) + '">nije</span>';
+}
 function mb(n) { return n < 1e6 ? Math.round(n / 1e3) + ' kB' : (n / 1e6).toLocaleString('hr-HR', {maximumFractionDigits: 1}) + ' MB'; }
 // put je naziv puta zadnje razmjene i RTT
 // RECENICE_PUTA i FRAZE_PUTA su rečenice razloga puta s pločice razmjene
@@ -278,7 +285,7 @@ function render(st) {
       <td>${uloge(s)}</td>
       <td>${karta(s.karta, st.karta)}</td>
       <td><span class="dot ${p.reachability}"></span>${label[p.reachability] || p.reachability}${s.fails ? '<br><span class="muted">' + s.fails + '× zaredom nije uspjelo</span>' : ''}</td>
-      <td>${p.member ? clan(p.rok_clanstva) : '<span class="badge badge-inactive" title="' + esc(p.member_problem) + '">nije</span>'}</td>
+      <td>${clanStupac(p)}</td>
       <td>${when(s.last_ok)}${put(s)}${s.last_error ? '<br><span class="err">' + esc(s.last_error) + '</span>' : ''}${s.last_attempt && s.last_attempt !== s.last_ok ? '<br><span class="muted">pokušaj ' + when(s.last_attempt) + '</span>' : ''}</td>
       <td>${s.last_ok ? s.applied + ' / ' + s.sent + '<br><span class="muted">' + (s.duration_ms >= 1000 ? (s.duration_ms / 1000).toFixed(1) + ' s' : s.duration_ms + ' ms') + '</span>' + brojaci(s) : '—'}</td>
       <td>${s.last_ok ? (p.backlog ? p.backlog + ' ' + uzBroj(p.backlog, 'verzija', 'verzije', 'verzija') : 'ništa') + '<div class="bar"><i style="width:' + pct + '%"></i></div>' : '—'}</td>

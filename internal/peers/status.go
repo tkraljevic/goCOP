@@ -332,7 +332,7 @@ type PeerStatus struct {
 	Clanstvo Nevazenje `json:"-"`
 	// ClanstvoNepoznato: popis članstava se nije dao pročitati, pa se ne zna
 	// ima li ovo računalo važeće članstvo
-	ClanstvoNepoznato bool `json:"-"`
+	ClanstvoNepoznato bool `json:"clanstvo_nepoznato,omitempty"`
 	// RokClanstva je rok članstva tog računala, kad ga ovaj čvor zna
 	RokClanstva  *Rok   `json:"rok_clanstva,omitempty"`
 	Backlog      int    `json:"backlog"`      // naših verzija koje taj čvor još nema (po zadnjoj granici)
@@ -363,11 +363,16 @@ func (p PeerStatus) bezAdrese() bool {
 	return len(p.Addresses)+len(p.State.Naucene) == 0
 }
 
+// nijeClan javlja da je pročitano i poznato da računalo nije član mreže
+func (p PeerStatus) nijeClan() bool {
+	return !p.Member && !p.ClanstvoNepoznato
+}
+
 // nedostizan: ovaj čvor drugog ne može nazvati, a podaci među njima nemaju
 // drugog puta. Kad je na mreži stalno izložen čvor (posrednik), članovi se
 // razmjenjuju preko njega, pa adresa ne treba.
 func (p PeerStatus) nedostizan(posrednik bool) bool {
-	return p.bezAdrese() && p.Reachability != "online" && !(posrednik && p.Member)
+	return p.bezAdrese() && p.Reachability != "online" && !(posrednik && !p.nijeClan())
 }
 
 // rokJavljanja je koliko dugo stalno izložen čvor čeka računalo koje sam ne
@@ -436,13 +441,7 @@ func (s *Service) Status(ctx context.Context, lan bool) (*Status, error) {
 	if err != nil {
 		return nil, err
 	}
-	members := map[string]Member{}
-	clanovi, errClanovi := s.ListMembers(ctx)
-	if errClanovi == nil {
-		for _, m := range clanovi {
-			members[m.DeviceID] = m
-		}
-	}
+	members, clanovi, errClanovi := s.procitajClanoveZaPlocu(ctx)
 
 	tailscaleOvdje := len(s.mojeTailscale()) > 0
 	poznatih := len(list)
@@ -491,7 +490,8 @@ func (s *Service) Status(ctx context.Context, lan bool) (*Status, error) {
 		}
 	}
 
-	st.Upozorenja = append(s.alerts(st, every, now), s.upozorenjeNeispravnih()...)
+	st.Upozorenja = append(s.alerts(st, every, now), upozorenjeClanstavaNecitljivih(st, errClanovi)...)
+	st.Upozorenja = append(st.Upozorenja, s.upozorenjeNeispravnih()...)
 	st.Upozorenja = append(st.Upozorenja, s.upozorenjaSata(st, now)...)
 	st.Upozorenja = append(st.Upozorenja, s.upozorenjaRokova(ctx, clanovi)...)
 	st.Upozorenja = append(st.Upozorenja, s.upozorenjaKljucaMreze(ctx)...)
@@ -499,12 +499,36 @@ func (s *Service) Status(ctx context.Context, lan bool) (*Status, error) {
 	return st, nil
 }
 
+// procitajClanoveZaPlocu čita popis članstava za nadzornu ploču; kad čitanje
+// ne uspije, zapisuje grešku u dnevnik programa i vraća je za upozorenje ploče
+func (s *Service) procitajClanoveZaPlocu(ctx context.Context) (map[string]Member, []Member, error) {
+	members := map[string]Member{}
+	clanovi, err := s.ListMembers(ctx)
+	if err != nil {
+		log.Printf("razmjena: popis članstava se ne da pročitati: %v", err)
+		return members, nil, err
+	}
+	for _, m := range clanovi {
+		members[m.DeviceID] = m
+	}
+	return members, clanovi, nil
+}
+
+// upozorenjeClanstavaNecitljivih javlja na ploči mreže da se popis članstava
+// nije dao pročitati, umjesto lažnih upozorenja da računala nisu članovi
+func upozorenjeClanstavaNecitljivih(st *Status, err error) []Upozorenje {
+	if st.Network == nil || err == nil {
+		return nil
+	}
+	return []Upozorenje{{Vrsta: UpozorenjeClanstvaNecitljiva}}
+}
+
 // popuniClanstvo postavlja podatke članstva za jedno računalo na ploči; kad
 // se popis članstava nije dao pročitati, označava da se članstvo ne zna
 func popuniClanstvo(ps *PeerStatus, members map[string]Member, nepoznato bool) {
 	if nepoznato {
 		ps.ClanstvoNepoznato = true
-		ps.Clanstvo = Nevazenje{ZastoNevazi: NevaziBezPotvrde}
+		ps.Clanstvo = Nevazenje{ZastoNevazi: NevaziClanstvoNecitljivo}
 		return
 	}
 	if m, ok := members[ps.NodeID]; ok {
@@ -565,7 +589,7 @@ func (st *Status) izlozenoDrugo(naMrezi bool) bool {
 func upozorenjaRacunala(p PeerStatus, nas string, posrednik bool) []Upozorenje {
 	ime := label(p.Peer)
 	var out []Upozorenje
-	if !p.Member {
+	if p.nijeClan() {
 		out = append(out, Upozorenje{Vrsta: UpozorenjeNijeClan, Racunalo: ime, Clanstvo: p.Clanstvo})
 	}
 	out = append(out, upozorenjeNeOdgovara(p, ime)...)
