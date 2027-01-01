@@ -472,16 +472,26 @@ func (r *VodocuvarRepository) Dvojnici(ctx context.Context) ([]models.Vodocuvars
 		ORDER BY datum DESC, user_id, `+redDvojnika)
 }
 
+// upitIstihBrojeva prvo grupiranjem nalazi knjige i brojeve koji se ponavljaju,
+// a zatim indeksiranim traženjem (idx_vodocuvarski_user) čita samo njihove listove
+const upitIstihBrojeva = `WITH skupine AS (
+	SELECT user_id AS u, substr(datum, 1, 4) AS g, broj AS b
+	FROM vodocuvarski_listovi
+	WHERE broj > 0
+	GROUP BY user_id, substr(datum, 1, 4), broj
+	HAVING COUNT(*) > 1
+)
+SELECT ` + vodocuvarskiColumns + `
+FROM skupine
+CROSS JOIN vodocuvarski_listovi
+	ON user_id = u AND datum >= g || '-01-01' AND datum < g || '-99' AND broj = b
+ORDER BY g DESC, user_id, broj, datum, ` + redDvojnika
+
 // IstiBrojevi vraća listove kojima u istoj knjizi (ista osoba i godina)
 // postoji još jedan list s istim rednim brojem (broj > 0), poredane po
 // godini, osobi, broju i danu. Brojevi se ne mijenjaju.
 func (r *VodocuvarRepository) IstiBrojevi(ctx context.Context) ([]models.VodocuvarskiList, error) {
-	return r.upitListova(ctx, `SELECT `+vodocuvarskiColumns+` FROM vodocuvarski_listovi l
-		WHERE l.broj > 0 AND EXISTS (
-			SELECT 1 FROM vodocuvarski_listovi d
-			WHERE d.user_id = l.user_id AND substr(d.datum, 1, 4) = substr(l.datum, 1, 4) AND d.broj = l.broj AND d.id <> l.id
-		)
-		ORDER BY substr(l.datum, 1, 4) DESC, l.user_id, l.broj, l.datum, `+redDvojnika)
+	return r.upitListova(ctx, upitIstihBrojeva)
 }
 
 // ListoviSBrojem vraća sve listove osobe u zadanoj godini s rednim brojem broj
