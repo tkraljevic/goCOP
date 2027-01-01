@@ -18,6 +18,7 @@ linters:
     - maintidx
     - nestif
     - nolintlint
+    - rowserrcheck
   settings:
     errcheck:
       # Odluke (17. 10. 2026.): grešku koju poziv vrati treba pogledati. Javlja
@@ -110,7 +111,7 @@ linters:
     generated: strict
     rules:
       - path: _test\.go$
-        linters: [gocyclo, gocognit, dupl, maintidx, nestif]
+        linters: [gocyclo, gocognit, dupl, maintidx, nestif, rowserrcheck]
       - path: _test\.go$
         linters: [errcheck]
         text: "\\.Close` is not checked"
