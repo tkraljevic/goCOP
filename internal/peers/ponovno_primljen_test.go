@@ -170,6 +170,18 @@ func TestGumbObnoviBezCitanjaPotvrda(t *testing.T) {
 			pc.p.network = &razmjena.NetworkKey{Name: pc.p.network.Name, Public: pc.p.network.Public}
 		}, 0, false},
 		"ovlasti se ne čitaju": {func(pc povijestClana) { pokvariTablicu(t, pc.p, "ovlasti") }, 0, true},
+		"opozivi se ne čitaju ni iz knjige": {func(pc povijestClana) {
+			pokvariTablicu(t, pc.p, "opozivi")
+			for _, naredba := range []string{
+				`ALTER TABLE record_versions RENAME TO knjiga`,
+				`CREATE VIEW record_versions AS SELECT version_id, entity, entity_id, node_id, supersedes, archived, created_at, schema_version,
+					CASE entity WHEN 'opozivi' THEN json('kvar') ELSE payload END AS payload FROM knjiga`,
+			} {
+				if _, err := pc.p.db.Exec(naredba); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}, 0, true},
 	} {
 		t.Run(ime, func(t *testing.T) {
 			pc := bezPovijesti(t)
