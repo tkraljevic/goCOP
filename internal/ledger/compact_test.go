@@ -174,6 +174,55 @@ func TestSazimanjeCuvaNavedeneZapise(t *testing.T) {
 	}
 }
 
+// CompactOsimIn i NepregledaniIspravciIn rade unutar postojeće transakcije i
+// vraćaju grešku kad čitanje ili brisanje ne uspije.
+func TestCompactOsimInINepregledaniIspravciIn(t *testing.T) {
+	db := openTestDB(t)
+	rec := New(db, "ured")
+	ctx := context.Background()
+	for _, prag := range []int{500, 510} {
+		if _, err := rec.Record(ctx, db, "stations", "st-tx", probni{"Primjerovo", prag}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`UPDATE record_versions SET created_at = ?`, time.Now().AddDate(0, 0, -200)); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ispravci, err := rec.NepregledaniIspravciIn(ctx, tx)
+	if err != nil || len(ispravci) != 0 {
+		t.Fatalf("NepregledaniIspravciIn: %v %v", ispravci, err)
+	}
+	n, err := rec.CompactOsimIn(ctx, tx, time.Now().AddDate(0, 0, -90), nil)
+	if err != nil || n != 1 {
+		t.Fatalf("CompactOsimIn: %d %v", n, err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	// okidač koji odbija brisanje vraća grešku iz CompactOsimIn
+	if _, err := db.Exec(`CREATE TRIGGER odbij_brisanje BEFORE DELETE ON record_versions BEGIN SELECT RAISE(ABORT, 'ne'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rec.Record(ctx, db, "stations", "st-tx", probni{"Primjerovo", 520}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE record_versions SET created_at = ?`, time.Now().AddDate(0, 0, -200)); err != nil {
+		t.Fatal(err)
+	}
+	tx2, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx2.Rollback()
+	if _, err := rec.CompactOsimIn(ctx, tx2, time.Now().AddDate(0, 0, -90), nil); err == nil {
+		t.Error("CompactOsimIn uz odbijeno brisanje nije javio grešku")
+	}
+}
+
 // Pravilo ZadrziPo: entitet zadržava i zadnju verziju svake vrijednosti
 // ključa u sadržaju (npr. svake ovjere akta), a ne samo zadnju verziju
 // zapisa; starije verzije iste vrijednosti i dalje nestaju, a ostali

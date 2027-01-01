@@ -21,24 +21,36 @@ import (
 // prije sažimanja svaki takav list upisuje u knjigu kakav vrijedi, kao nova
 // verzija: ona je zadnja i nosi sve, pa sažimanje više ništa ne gubi.
 
-// SazmiKnjigu sažima knjigu (ledger.Recorder.CompactOsim) nakon što listove
+// SazmiKnjigu sažima knjigu (ledger.Recorder.CompactOsimIn) nakon što listove
 // vodočuvara složene iz povijesti upiše kao nove verzije; uz to čuva i
 // verzije koje traže pravilaSazimanja (ovjere akta). Zapis lista koji
 // drži dva potpisa (isti list predan na dva čvora) ne sažima se: oba
 // predana lista su potpisani dokumenti. Ne sažima se ni list s ispravkom
 // koji se ne vidi dok ga administrator ne pregleda, ni zapis kojem bi
-// neispravna verzija istisnula ispravnu (zapisiSNeispravnima). Kad upis ne
-// uspije, knjiga se ne sažima.
+// neispravna verzija istisnula ispravnu (zapisiSNeispravnima). Sve ide u
+// jednoj transakciji upisa (BEGIN IMMEDIATE), pa istodobni prijem ne može
+// ubaciti verziju između provjere i brisanja. Kad upis ili brisanje ne
+// uspije, knjiga ostaje nepromijenjena.
 func SazmiKnjigu(ctx context.Context, db *sql.DB, rec *ledger.Recorder, olderThan time.Time) (int64, error) {
-	_, cuvaj, err := NewVodocuvarRepository(db, rec).pripremiSazimanje(ctx)
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("dnevni listovi vodočuvara prije sažimanja: %w", err)
 	}
-	neispravni, err := zapisiSNeispravnima(ctx, db)
+	defer tx.Rollback()
+	r := NewVodocuvarRepository(db, rec)
+	_, cuvaj, err := r.pripremiSazimanjeTx(ctx, tx)
+	if err != nil {
+		return 0, fmt.Errorf("dnevni listovi vodočuvara prije sažimanja: %w", err)
+	}
+	neispravni, err := zapisiSNeispravnima(ctx, tx)
 	if err != nil {
 		return 0, fmt.Errorf("neispravne verzije prije sažimanja: %w", err)
 	}
-	return rec.CompactOsim(ctx, olderThan, append(cuvaj, neispravni...), pravilaSazimanja...)
+	n, err := rec.CompactOsimIn(ctx, tx, olderThan, append(cuvaj, neispravni...), pravilaSazimanja...)
+	if err != nil {
+		return 0, err
+	}
+	return n, tx.Commit()
 }
 
 // UpisiSlozeneListove upisuje kao novu verziju svaki dnevni list vodočuvara
@@ -46,30 +58,30 @@ func SazmiKnjigu(ctx context.Context, db *sql.DB, rec *ledger.Recorder, olderTha
 // knjizi; vraća koliko ih je upisano. Takav može biti svaki list s više
 // verzija: i list jednog čvora, kad mu je sat neko vrijeme bio naprijed.
 func (r *VodocuvarRepository) UpisiSlozeneListove(ctx context.Context) (int, error) {
-	n, _, err := r.pripremiSazimanje(ctx)
-	return n, err
-}
-
-// pripremiSazimanje je UpisiSlozeneListove koji vraća i oznake zapisa koje
-// sažimanje ne dira (listoviZaSazimanje)
-func (r *VodocuvarRepository) pripremiSazimanje(ctx context.Context) (int, []string, error) {
-	nepregledani, err := nepregledaniListova(ctx, r.rec)
-	if err != nil {
-		return 0, nil, err
-	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, nil, err
+		return 0, err
 	}
 	defer tx.Rollback()
+	n, _, err := r.pripremiSazimanjeTx(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	return n, tx.Commit()
+}
+
+// pripremiSazimanjeTx čita i upisuje složene listove unutar zadane transakcije
+// te vraća njihov broj i oznake zapisa koje sažimanje ne smije dirati.
+func (r *VodocuvarRepository) pripremiSazimanjeTx(ctx context.Context, tx *sql.Tx) (int, []string, error) {
+	nepregledani, err := nepregledaniListova(ctx, tx, r.rec)
+	if err != nil {
+		return 0, nil, err
+	}
 	listovi, cuvaj, err := listoviZaSazimanje(ctx, tx, nepregledani)
 	if err == nil {
 		err = r.upisiListove(ctx, tx, listovi)
 	}
-	if err != nil {
-		return 0, nil, err
-	}
-	return len(listovi), cuvaj, tx.Commit()
+	return len(listovi), cuvaj, err
 }
 
 // ZaSazimanje broji verzije koje bi SazmiKnjigu obrisala, za pregled prije
@@ -77,7 +89,7 @@ func (r *VodocuvarRepository) pripremiSazimanje(ctx context.Context) (int, []str
 // složene listove vodočuvara, i ovdje se upišu, da se zna što bi poslije njih
 // bilo višak, a na kraju se sve poništi.
 func ZaSazimanje(ctx context.Context, db *sql.DB, rec *ledger.Recorder, olderThan time.Time) (int, error) {
-	nepregledani, err := nepregledaniListova(ctx, rec)
+	nepregledani, err := nepregledaniListova(ctx, db, rec)
 	if err != nil {
 		return 0, err
 	}

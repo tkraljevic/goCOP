@@ -992,11 +992,17 @@ func (r *Recorder) Compact(ctx context.Context, olderThan time.Time, zadrzi ...Z
 // koji drži dva potpisa. Pravila zadrzi čuvaju i druge verzije entiteta
 // (ZadrziPo).
 func (r *Recorder) CompactOsim(ctx context.Context, olderThan time.Time, cuvaj []string, zadrzi ...ZadrziPo) (int64, error) {
-	uvjet, args, err := sazimljive(ctx, r.db, olderThan, cuvaj, zadrzi)
+	return r.CompactOsimIn(ctx, r.db, olderThan, cuvaj, zadrzi...)
+}
+
+// CompactOsimIn je CompactOsim unutar postojeće transakcije, da provjera
+// prije sažimanja i brisanje vide isto stanje knjige dok nitko drugi ne piše.
+func (r *Recorder) CompactOsimIn(ctx context.Context, tx Execer, olderThan time.Time, cuvaj []string, zadrzi ...ZadrziPo) (int64, error) {
+	uvjet, args, err := sazimljive(ctx, tx, olderThan, cuvaj, zadrzi)
 	if err != nil {
 		return 0, fmt.Errorf("sažimanje knjige: %w", err)
 	}
-	res, err := r.db.ExecContext(ctx, `DELETE FROM record_versions WHERE `+uvjet, args...)
+	res, err := tx.ExecContext(ctx, `DELETE FROM record_versions WHERE `+uvjet, args...)
 	if err != nil {
 		return 0, fmt.Errorf("sažimanje knjige: %w", err)
 	}
