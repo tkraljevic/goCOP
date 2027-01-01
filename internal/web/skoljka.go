@@ -104,6 +104,10 @@ type znakRazmjene struct {
 // stranica je traži svake minute
 const trajanjeZnaka = 30 * time.Second
 
+// najstarijiZnak je koliko dugo nakon isteka zadnja poznata oznaka još stoji
+// kad se novo stanje razmjene ne da pročitati
+const najstarijiZnak = 5 * time.Minute
+
 // rokRacunaZnaka je vlastiti rok čekanja za račun stanja razmjene, neovisan
 // o tome je li osoba otišla sa stranice
 const rokRacunaZnaka = 10 * time.Second
@@ -178,12 +182,14 @@ func (s *Server) izracunajZnak(gotovo chan struct{}, rok time.Duration) {
 	s.znak.mu.Unlock()
 }
 
-// zadnjaOznakaRazmjene vraća zadnju poznatu oznaku razmjene ili „nema”
+// zadnjaOznakaRazmjene vraća zadnju poznatu oznaku razmjene, a „nema” kad je
+// nema ili je prestara: dok se stanje ne da pročitati, zelena točka od jutros
+// ne smije stajati cijeli dan
 func (s *Server) zadnjaOznakaRazmjene() string {
 	s.znak.mu.Lock()
-	stanje := s.znak.stanje
+	stanje, do := s.znak.stanje, s.znak.do
 	s.znak.mu.Unlock()
-	if stanje == "" {
+	if stanje == "" || time.Since(do) > najstarijiZnak {
 		return "nema"
 	}
 	return stanje

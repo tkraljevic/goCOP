@@ -285,7 +285,8 @@ func TestOznakaRazmjeneNeuspioIIstekliRacunNePamtiSe(t *testing.T) {
 
 	// istek vlastitog roka čekanja ne prepisuje zadnje poznato stanje
 	s2 := &Server{}
-	s2.znak.stanje = "uskladjeno"
+	zapamceno := time.Now().Add(-time.Second)
+	s2.znak.stanje, s2.znak.do = "uskladjeno", zapamceno
 	s2.SetRazmjena(func(ctx context.Context) RazmjenaStanje {
 		<-ctx.Done()
 		return RazmjenaStanje{Upozorenja: []string{"istekao rok"}}
@@ -293,7 +294,13 @@ func TestOznakaRazmjeneNeuspioIIstekliRacunNePamtiSe(t *testing.T) {
 	gotovo := make(chan struct{})
 	s2.znak.radi = gotovo
 	s2.izracunajZnak(gotovo, 15*time.Millisecond)
-	if s2.zadnjaOznakaRazmjene() != "uskladjeno" || !s2.znak.do.IsZero() {
+	if s2.zadnjaOznakaRazmjene() != "uskladjeno" || !s2.znak.do.Equal(zapamceno) {
 		t.Errorf("istek roka promijenio je zapamćeno stanje: %q do=%v", s2.zadnjaOznakaRazmjene(), s2.znak.do)
+	}
+
+	// dok se stanje dulje ne da pročitati, stara zelena točka ne ostaje
+	s2.znak.do = time.Now().Add(-najstarijiZnak - time.Second)
+	if got := s2.zadnjaOznakaRazmjene(); got != "nema" {
+		t.Errorf("prestaro stanje: %q, očekivano \"nema\"", got)
 	}
 }
