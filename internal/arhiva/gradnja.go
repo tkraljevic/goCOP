@@ -386,6 +386,10 @@ func Izgradi(koren, baza, samo string, zapisi io.Writer) (Izvjestaj, error) {
 	if err != nil {
 		return iz, err
 	}
+	kvarovi, err := pripremiGradnjuNizova(db, koren, nizovi, nedostupni, zapisi)
+	if err != nil {
+		return iz, err
+	}
 	if gotovo, err := bezIspraznjenih(db, koren, nizovi, samo, &iz, zapisi); gotovo {
 		return iz, err
 	}
@@ -410,12 +414,6 @@ func Izgradi(koren, baza, samo string, zapisi io.Writer) (Izvjestaj, error) {
 	}
 	iz.MaknuteKrivulje, iz.ZadrzaneKrivulje, iz.NeupisaneKrivulje = kg.maknute, kg.zadrzane, kg.neupisane
 	javiKrivuljeGradnje(zapisi, kg)
-
-	javi(zapisi, "čitam popis kvarova", 0, 0)
-	kvarovi, err := kvaroviGradnje(db, koren, nizovi, nedostupni)
-	if err != nil {
-		return iz, err
-	}
 
 	if err := gradiNizove(db, nizovi, kvarovi, promjene, &iz, zapisi); err != nil {
 		return iz, err

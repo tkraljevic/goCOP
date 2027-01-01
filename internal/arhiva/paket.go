@@ -839,14 +839,19 @@ type Sadrzaj struct {
 	unatrag bool
 }
 
-// GreskaGubitka javlja da bi ugradnja paketa odnijela očitanja koja arhiva
-// već ima, pa je ugradnja zaustavljena prije brisanja.
+// GreskaGubitka javlja da bi ugradnja paketa ili gradnja iz starih datoteka
+// odnijela očitanja koja arhiva već ima, pa je zamjena zaustavljena prije
+// brisanja.
 type GreskaGubitka struct {
 	Gubitak Gubitak
+	Poruka  string // prazno: zadana poruka ugradnje paketa
 }
 
-// Error opisuje koliko bi očitanja ugradnja paketa odnijela.
+// Error opisuje koliko bi očitanja zamjena odnijela.
 func (e GreskaGubitka) Error() string {
+	if e.Poruka != "" {
+		return e.Poruka
+	}
 	return fmt.Sprintf("ugradnja bi odnijela %d očitanja", e.Gubitak.Ocitanja)
 }
 
