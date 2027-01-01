@@ -722,6 +722,57 @@ func (r *JournalRepository) GetEntry(ctx context.Context, id string) (*models.Jo
 	return &e, nil
 }
 
+// ErrUpisNijePronaden javlja da upisa koji se mijenja nema u bazi
+var ErrUpisNijePronaden = errors.New("upis nije pronađen")
+
+// IzmijeniUpis u jednoj transakciji pročita upis id (i njegov list, kad ga
+// ima) kakvi su sad u bazi, preda ih izmjeni i spremi upis s verzijom u
+// knjizi. Kad izmjena vrati grešku, ništa se ne sprema: provjera potvrde
+// lista i spremanje idu zajedno, a istodobne izmjene različitih polja istog
+// upisa ne pregaze jedna drugu.
+func (r *JournalRepository) IzmijeniUpis(ctx context.Context, id string, izmjena func(*models.JournalEntry, *models.JournalSheet) error) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	e, sh, err := upisIListUTx(ctx, tx, id)
+	if err == nil {
+		err = izmjena(e, sh)
+	}
+	if err == nil {
+		e.UpdatedAt = time.Now().UTC()
+		err = r.upisiUpisUTx(ctx, tx, e)
+	}
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// upisIListUTx čita upis id i, kad upis pripada listu, njegov list u
+// transakciji tx
+func upisIListUTx(ctx context.Context, tx *sql.Tx, id string) (*models.JournalEntry, *models.JournalSheet, error) {
+	e, err := upisUTx(ctx, tx, id)
+	if err != nil || e.SheetID == "" {
+		return e, nil, err
+	}
+	sh, err := listUTx(ctx, tx, e.SheetID)
+	if errors.Is(err, ErrListNijePronaden) {
+		return e, nil, nil
+	}
+	return e, sh, err
+}
+
+// upisUTx čita upis id unutar transakcije tx
+func upisUTx(ctx context.Context, tx *sql.Tx, id string) (*models.JournalEntry, error) {
+	e, err := scanEntry(tx.QueryRowContext(ctx, `SELECT `+entryColumns+entryFrom+` WHERE e.id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrUpisNijePronaden
+	}
+	return &e, err
+}
+
 // SaveEntry upisuje upis; novi dobiva sljedeći redni broj u dnevniku. Upisi se
 // ne brišu — storniranje je izmjena s razlogom.
 func (r *JournalRepository) SaveEntry(ctx context.Context, e *models.JournalEntry) error {
