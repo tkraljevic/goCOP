@@ -242,6 +242,9 @@ func TestKarticaSvjezeArhive(t *testing.T) {
 	if strings.Contains(html, "ne preuzima izvore") {
 		t.Error("računalo koje ulaže piše da ne preuzima")
 	}
+	if strings.Contains(html, "Čekaju dopunu") {
+		t.Error("kad nijedna letva ne čeka dopunu, redak Čekaju dopunu ne smije se prikazati")
+	}
 	html = iscrtaj(t, "izvori.html", IzvoriPageData{Svjeza: &SvjezaArhiva{Primljeno: kad.AddDate(0, 0, -2), PrimljenoLetvi: 63}})
 	for _, zeli := range []string{"Zadnji paket", "23. 11. 2026. · 63 letve", "Ovo računalo ne preuzima izvore; svježa arhiva stiže paketima."} {
 		if !strings.Contains(html, zeli) {
@@ -250,6 +253,57 @@ func TestKarticaSvjezeArhive(t *testing.T) {
 	}
 	if html := iscrtaj(t, "izvori.html", IzvoriPageData{}); strings.Contains(html, "Svježa arhiva") {
 		t.Error("kartica bez stanja")
+	}
+}
+
+// Kartica Svježa arhiva prikazuje letve koje čekaju dopunu datoteka (koliko ih
+// je, najviše pet naziva po abecedi pa „i još N” i kratka uputa), a kad ih
+// nema ne piše ništa.
+func TestKarticaSvjezeArhiveCekajuDopunu(t *testing.T) {
+	if got := (SvjezaArhiva{}).CekajuDopunuTekst(); got != "" {
+		t.Errorf("prazan popis dao je %q", got)
+	}
+
+	html1 := iscrtaj(t, "izvori.html", IzvoriPageData{
+		Svjeza: &SvjezaArhiva{Ulaze: true, CekajuDopunu: []string{"alfa"}},
+	})
+	for _, zeli := range []string{"Čekaju dopunu", "1 letva (alfa). Dopuni datoteke u stablu ili pri uvozu niza odaberi zamjenu."} {
+		if !strings.Contains(html1, zeli) {
+			t.Errorf("jedna letva: nema %q", zeli)
+		}
+	}
+	if strings.Contains(html1, "i još") {
+		t.Error("za jednu letvu ne smije pisati „i još”")
+	}
+
+	html5 := iscrtaj(t, "izvori.html", IzvoriPageData{
+		Svjeza: &SvjezaArhiva{Ulaze: true, CekajuDopunu: []string{"gama", "alfa", "epsilon", "beta", "delta"}},
+	})
+	if zeli := "5 letvi (alfa, beta, delta, epsilon, gama). Dopuni datoteke u stablu ili pri uvozu niza odaberi zamjenu."; !strings.Contains(html5, zeli) {
+		t.Errorf("pet letvi: nema %q", zeli)
+	}
+	if strings.Contains(html5, "i još") {
+		t.Error("za točno pet letvi ne smije pisati „i još”")
+	}
+
+	html7 := iscrtaj(t, "izvori.html", IzvoriPageData{
+		Svjeza: &SvjezaArhiva{Ulaze: true, CekajuDopunu: []string{"letva-g", "letva-e", "letva-c", "letva-a", "letva-f", "letva-d", "letva-b"}},
+	})
+	if zeli := "7 letvi (letva-a, letva-b, letva-c, letva-d, letva-e i još 2). Dopuni datoteke u stablu ili pri uvozu niza odaberi zamjenu."; !strings.Contains(html7, zeli) {
+		t.Errorf("sedam letvi: nema %q", zeli)
+	}
+	for _, skrivena := range []string{"letva-f", "letva-g"} {
+		if strings.Contains(html7, skrivena) {
+			t.Errorf("šesta/sedma letva %q ne smije biti ispisana", skrivena)
+		}
+	}
+
+	// Na računalu koje ne ulaže redak Čekaju dopunu ne prikazuje se.
+	htmlBez := iscrtaj(t, "izvori.html", IzvoriPageData{
+		Svjeza: &SvjezaArhiva{Ulaze: false, CekajuDopunu: []string{"alfa"}},
+	})
+	if strings.Contains(htmlBez, "Čekaju dopunu") {
+		t.Error("računalo koje ne ulaže ne smije prikazati redak Čekaju dopunu")
 	}
 }
 

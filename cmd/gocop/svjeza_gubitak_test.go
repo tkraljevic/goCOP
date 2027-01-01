@@ -2,8 +2,11 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
+	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -95,7 +98,10 @@ func TestSvjezaArhivaGreskaGubitkaNeZaustavljaOstaleLetve(t *testing.T) {
 		func() ulogecvora.Uloge { return ulogecvora.Uloge{Preuzima: true} },
 		arhivaIzStabla{podaci: podaci, put: arhPut, paketi: paketi, cvor: "kucni-server"}, nil)
 
-	s.jednomDnevno(time.Date(2026, 11, 25, 0, 45, 0, 0, models.Zagreb))
+	prvi := time.Date(2026, 11, 25, 0, 45, 0, 0, models.Zagreb)
+	for h := range 3 {
+		s.jednomDnevno(prvi.Add(time.Duration(h) * time.Hour))
+	}
 
 	brojOcitanja := func(letva string) int {
 		t.Helper()
@@ -111,21 +117,129 @@ func TestSvjezaArhivaGreskaGubitkaNeZaustavljaOstaleLetve(t *testing.T) {
 	if n := brojOcitanja("alfa"); n != 20 {
 		t.Errorf("alfa nakon odbijene gradnje ima %d očitanja u arhivi, očekivano netaknutih 20 iz paketa", n)
 	}
+	if s.ostalo {
+		t.Error("alfa s GreskaGubitka ne smije držati dan otvorenim")
+	}
+	if d := s.pamti.procitaj(context.Background()); d != "2026-11-25" {
+		t.Errorf("dan nije zapamćen nakon GreskaGubitka: %q", d)
+	}
 	logTekst := dnevnik.String()
-	if !strings.Contains(logTekst, "svježa arhiva, gradnja alfa:") || !strings.Contains(logTekst, "primljenog paketa") {
-		t.Errorf("dnevnik programa nema grešku gradnje alfe:\n%s", logTekst)
+	if n := strings.Count(logTekst, "primljenog paketa"); n != 1 {
+		t.Errorf("dnevnik programa mora javiti GreskaGubitka za alfu točno jednom u danu, dobiveno %d puta:\n%s", n, logTekst)
+	}
+	if !strings.Contains(logTekst, "alfa čeka dopunu datoteka u stablu") {
+		t.Errorf("dnevnik nema poruku o čekanju dopune:\n%s", logTekst)
+	}
+	stanje := stanjeSvjezeZa(baza, arhPut, podaci, s.uloge, s)
+	if got := stanje().CekajuDopunu; !slices.Equal(got, []string{"alfa"}) {
+		t.Errorf("stanje nakon prve noći ima CekajuDopunu=%v, očekivano [alfa]", got)
 	}
 
-	// Sljedeća noć: beta dobiva nove sate, a alfa i dalje stoji na 20 sati iz
-	// paketa jer joj u lokalnom stablu i dalje nedostaje 15 sati.
+	// Sljedeća noć: beta dobiva nove sate, a alfa se pokuša još jednom i
+	// opet stane bez držanja dana otvorenim.
 	for _, l := range []string{"alfa", "beta"} {
 		upisiSat(l, time.Date(2026, 11, 25, 10, 0, 0, 0, models.Zagreb), 220)
 	}
-	s.jednomDnevno(time.Date(2026, 11, 26, 0, 45, 0, 0, models.Zagreb))
+	drugi := prvi.Add(24 * time.Hour)
+	s.jednomDnevno(drugi)
+	s.jednomDnevno(drugi.Add(time.Hour))
 	if n := brojOcitanja("beta"); n != 8 {
 		t.Errorf("beta nakon druge noći ima %d očitanja u arhivi, očekivano 8", n)
 	}
 	if n := brojOcitanja("alfa"); n != 20 {
 		t.Errorf("alfa nakon druge noći ima %d očitanja u arhivi, očekivano 20", n)
+	}
+	if s.ostalo {
+		t.Error("drugi dan ne smije ostati otvoren zbog alfe")
+	}
+	if n := strings.Count(dnevnik.String(), "primljenog paketa"); n != 2 {
+		t.Errorf("nakon druge noći greška alfe mora biti u dnevniku točno 2 puta, dobiveno %d:\n%s", n, dnevnik.String())
+	}
+	if got := stanje().CekajuDopunu; !slices.Equal(got, []string{"alfa"}) {
+		t.Errorf("stanje nakon druge noći ima CekajuDopunu=%v, očekivano [alfa]", got)
+	}
+
+	// Treća noć: datoteka alfe u stablu je dopunjena satima iz paketa; bez
+	// novih očitanja na alfi noćni posao je opet pokuša, izgradi i makne s
+	// popisa letvi koje čekaju dopunu.
+	if _, err := arhiva.Dopuni(podaci, "dunav", "alfa", "hv-uzivo", "vodostaj", "satni", puni); err != nil {
+		t.Fatal(err)
+	}
+	treci := drugi.Add(24 * time.Hour)
+	s.jednomDnevno(treci)
+	if n := brojOcitanja("alfa"); n != 23 {
+		t.Errorf("alfa nakon dopune i treće noći ima %d očitanja u arhivi, očekivano 23 (20 + 2 + 1)", n)
+	}
+	if got := stanje().CekajuDopunu; len(got) != 0 {
+		t.Errorf("nakon uspješne gradnje alfa ne smije ostati u CekajuDopunu: %v", got)
+	}
+	if s.ostalo {
+		t.Error("treći dan ne smije ostati otvoren")
+	}
+}
+
+// gubitakArhiva u prvom pozivu javlja zauzeće, a zatim GreskaGubitka za zadanu
+// letvu, da se provjeri put kroz izgradjenaZaPaket te čišćenje popisa kad čvor
+// prestane ulagati.
+type gubitakArhiva struct {
+	zauzetoPuta int
+	gubitakZa   string
+	pokusane    []string
+}
+
+func (g *gubitakArhiva) IzgradiLetvu(letva string, _ io.Writer) (arhiva.Izvjestaj, error) {
+	if g.zauzetoPuta > 0 {
+		g.zauzetoPuta--
+		return arhiva.Izvjestaj{}, &arhiva.Zauzeto{Sto: "drugi posao"}
+	}
+	g.pokusane = append(g.pokusane, letva)
+	if letva == g.gubitakZa {
+		return arhiva.Izvjestaj{}, arhiva.GreskaGubitka{Poruka: "letva " + letva + " čeka dopunu datoteka"}
+	}
+	return arhiva.Izvjestaj{}, nil
+}
+
+func (g *gubitakArhiva) IzdajArhivu(string, bool, io.Writer) (arhiva.IzvjestajIzdanja, error) {
+	return arhiva.IzvjestajIzdanja{Promijenjenih: 1}, nil
+}
+
+// Kad je arhiva zauzeta pri gradnji pa GreskaGubitka stigne tek u
+// izgradjenaZaPaket, letva svejedno izlazi iz današnjeg kruga, ulazi na popis
+// čekanja dopune, a gubitkom uloge ulaganja popis se čisti.
+func TestSvjezaArhivaGreskaGubitkaNakonZauzecaIGubitkaUloge(t *testing.T) {
+	if got := (*svjezaArhiva)(nil).cekajuDopunuPopis(); len(got) != 0 {
+		t.Fatalf("nil svjezaArhiva ima popis %v", got)
+	}
+	baza, _, _ := cvorZaTest(t, "kucni-server")
+	upisiLetvuIOcitanja(t, baza)
+	podaci := upisiDruguLetvu(t, baza)
+	dnevnik := zapisDnevnika(t)
+	ulaze := true
+	ga := &gubitakArhiva{zauzetoPuta: 1, gubitakZa: "proba"}
+	s := novaSvjezaArhiva(baza, nil, podaci,
+		func() ulogecvora.Uloge { return ulogecvora.Uloge{Preuzima: ulaze} }, ga, nil)
+
+	prvi := time.Date(2026, 11, 25, 0, 45, 0, 0, models.Zagreb)
+	for h := range 3 {
+		s.jednomDnevno(prvi.Add(time.Duration(h) * time.Hour))
+	}
+	pokusaja := 0
+	for _, l := range ga.pokusane {
+		if l == "proba" {
+			pokusaja++
+		}
+	}
+	if pokusaja != 1 || s.ostalo || strings.Count(dnevnik.String(), "proba čeka dopunu datoteka u stablu") != 1 {
+		t.Fatalf("pokušaja %d, ostalo %v, dnevnik:\n%s", pokusaja, s.ostalo, dnevnik.String())
+	}
+	if got := s.cekajuDopunuPopis(); !slices.Equal(got, []string{"proba"}) {
+		t.Errorf("CekajuDopunu=%v, očekivano [proba]", got)
+	}
+
+	// Čvor prestane ulagati: idući dan popis u memoriji se čisti.
+	ulaze = false
+	s.jednomDnevno(prvi.Add(24 * time.Hour))
+	if got := s.cekajuDopunuPopis(); len(got) != 0 {
+		t.Errorf("nakon prestanka ulaganja CekajuDopunu=%v, očekivano prazno", got)
 	}
 }

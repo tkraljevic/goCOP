@@ -2,20 +2,28 @@ package web
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"gocop/internal/models"
 )
 
+// najviseCekajuDopunu je koliko naziva letvi koje čekaju dopunu datoteka
+// stane na karticu Svježa arhiva prije sažetka „i još N”.
+const najviseCekajuDopunu = 5
+
 // SvjezaArhiva je sažetak svježe arhive za karticu u Izvorima arhive: na
-// računalu koje preuzima izvore zadnje ulaganje i paketi koje je izdalo, a
-// na ostalima zadnji paket arhive koji je stigao.
+// računalu koje preuzima izvore zadnje ulaganje, paketi koje je izdalo i
+// letve koje čekaju dopunu datoteka, a na ostalima zadnji paket arhive koji
+// je stigao.
 type SvjezaArhiva struct {
 	Ulaze         bool // ovo računalo ulaže svježe podatke
 	Ulozeno       time.Time
 	Letvi, Tocaka int
 	Izdano        time.Time
 	Paketa        int
+	CekajuDopunu  []string // letve čija je gradnja stala jer su datoteke starije od primljenog paketa
 
 	Primljeno      time.Time // zadnji primljeni paket, na računalu koje ne ulaže
 	PrimljenoLetvi int
@@ -62,4 +70,22 @@ func (a SvjezaArhiva) ZadnjiPaket() string {
 	}
 	return fmt.Sprintf("%s · %d %s", a.Primljeno.In(models.Zagreb).Format("2. 1. 2006."),
 		a.PrimljenoLetvi, models.UzBrojHR(a.PrimljenoLetvi, "letva", "letve", "letvi"))
+}
+
+// CekajuDopunuTekst je redak „Čekaju dopunu” na kartici Svježa arhiva: broj
+// letvi, najviše pet naziva po abecedi pa „i još N” i kratka uputa; prazan
+// kad nijedna letva ne čeka dopunu datoteka.
+func (a SvjezaArhiva) CekajuDopunuTekst() string {
+	n := len(a.CekajuDopunu)
+	if n == 0 {
+		return ""
+	}
+	imena := slices.Clone(a.CekajuDopunu)
+	slices.Sort(imena)
+	popis := strings.Join(imena, ", ")
+	if n > najviseCekajuDopunu {
+		popis = fmt.Sprintf("%s i još %d", strings.Join(imena[:najviseCekajuDopunu], ", "), n-najviseCekajuDopunu)
+	}
+	return fmt.Sprintf("%d %s (%s). Dopuni datoteke u stablu ili pri uvozu niza odaberi zamjenu.",
+		n, models.UzBrojHR(n, "letva", "letve", "letvi"), popis)
 }

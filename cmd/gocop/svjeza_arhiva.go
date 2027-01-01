@@ -52,10 +52,14 @@ type svjezaArhiva struct {
 	// zauzeta (npr. ugradnja paketa); grade se idući krug, isti dan
 	zaGradnju map[string]bool
 	// neprolazne su letve kojima gradnja ili izdavanje ne uspije zbog
-	// datoteke u stablu (arhiva.GreskaStabla); do idućeg ulaganja ne
+	// datoteke u stablu (arhiva.GreskaStabla) ili starijih lokalnih datoteka
+	// od primljenog paketa (arhiva.GreskaGubitka); do idućeg ulaganja ne
 	// pokušavaju se ponovno i ne drže dan otvorenim
 	neprolazne map[string]bool
-	javljeno   sync.Once // „nema stabla” ide u dnevnik jednom
+	// cekajuDopunu su letve čija je gradnja stala na arhiva.GreskaGubitka
+	// dok se lokalne datoteke ne dopune (samo u memoriji, pod s.mu)
+	cekajuDopunu map[string]bool
+	javljeno     sync.Once // „nema stabla” ide u dnevnik jednom
 }
 
 // novaSvjezaArhiva slaže dnevno ulaganje čvora; oborine su nil bez baze
@@ -74,7 +78,8 @@ func novaSvjezaArhiva(baza, oborineDB *sql.DB, podaci string, uloge func() uloge
 // točkama kojima je na redu (svjeza.NaRedu); točku tada i izgradi. Letve
 // koje nisu izgrađene jer je arhiva bila zauzeta, i letve kojima izdavanje
 // paketa nije uspjelo, pokušaju se idući krug. Letva koja ne prolazi zbog
-// datoteke u stablu (arhiva.GreskaStabla) čeka iduće ulaganje, sutra, i ne
+// datoteke u stablu (arhiva.GreskaStabla) ili starijih lokalnih datoteka od
+// primljenog paketa (arhiva.GreskaGubitka) čeka iduće ulaganje, sutra, i ne
 // drži dan otvorenim. Letva ili točka koja se zbog
 // greške ne da uložiti preskoči se, a dan se ipak zapamti: uloži se sutra. Drugo ulaganje koje upravo
 // traje se preskače. Zove se iz satnog kruga, u
@@ -110,6 +115,9 @@ func (s *svjezaArhiva) uloziIIzdaj(sada time.Time, dan string, ulozeno bool) {
 		s.dan = dan
 		s.mu.Unlock()
 		if !ulaze {
+			s.mu.Lock()
+			s.cekajuDopunu = nil
+			s.mu.Unlock()
 			s.pamti.zapisi(context.Background(), dan)
 			return
 		}
@@ -127,8 +135,8 @@ func (s *svjezaArhiva) uloziIIzdaj(sada time.Time, dan string, ulozeno bool) {
 }
 
 // naGradnju stavi danas uložene letve na gradnju, uz one koje od prije
-// čekaju jer je arhiva bila zauzeta. Letve koje jučer nisu prošle zbog
-// datoteke u stablu nakon ulaganja se opet pokušaju.
+// čekaju jer je arhiva bila zauzeta i one koje čekaju dopunu datoteka. Letve
+// koje jučer nisu prošle zbog datoteke u stablu nakon ulaganja se opet pokušaju.
 func (s *svjezaArhiva) naGradnju(ulozene []string) {
 	s.izgradjene = map[string]bool{}
 	s.neprolazne = map[string]bool{}
@@ -136,6 +144,9 @@ func (s *svjezaArhiva) naGradnju(ulozene []string) {
 		s.zaGradnju = map[string]bool{}
 	}
 	for _, l := range ulozene {
+		s.zaGradnju[l] = true
+	}
+	for _, l := range s.cekajuDopunuPopis() {
 		s.zaGradnju[l] = true
 	}
 }
@@ -220,6 +231,7 @@ func (s *svjezaArhiva) izgradi() {
 			log.Printf("svježa arhiva, gradnja %s: %v", l, err)
 			continue
 		}
+		s.postaviCekaDopunu(l, false)
 		s.izgradjene[l] = true
 		izgradjeno++
 	}
@@ -228,8 +240,8 @@ func (s *svjezaArhiva) izgradi() {
 }
 
 // izdajNaRedu izgradi i izda letve i točke kojima je paket na redu i
-// javlja jesu li sve prošle. Letva koja čeka ispravak datoteke u stablu
-// broji se kao da je prošla: idući krug istog dana ne bi je izgradio.
+// javlja jesu li sve prošle. Letva koja čeka ispravak ili dopunu datoteka u
+// stablu broji se kao da je prošla: idući krug istog dana ne bi je izgradio.
 func (s *svjezaArhiva) izdajNaRedu(sada time.Time) bool {
 	naRedu, err := svjeza.NaRedu(s.ulagac.Baza, sada)
 	if err != nil {
@@ -253,19 +265,22 @@ func (s *svjezaArhiva) izdajNaRedu(sada time.Time) bool {
 	}
 	ispravak := ""
 	if cekaju > 0 {
-		ispravak = fmt.Sprintf(", a %d čeka ispravak datoteke u stablu", cekaju)
+		ispravak = fmt.Sprintf(", a %d čeka ispravak ili dopunu datoteka u stablu", cekaju)
 	}
 	log.Printf("svježa arhiva: izgrađeno %d od %d letvi i točaka na redu, novih paketa %d%s", len(izdane), len(naRedu), paketa, ispravak)
 	return len(izdane)+len(bezPaketa)+cekaju == len(naRedu)
 }
 
-// neprolazna javlja je li greška letve greška stabla (arhiva.GreskaStabla).
-// Takvu letvu zapamti do idućeg ulaganja, makni je s gradnje i javi je u
-// dnevnik jednom, jer bi gradnja svaki sat stala na istom mjestu dok netko
-// ne ispravi datoteku (Dunaföldvár, prosinac 2026.).
+// neprolazna javlja je li greška letve greška stabla (arhiva.GreskaStabla)
+// ili zastarjele lokalne datoteke (arhiva.GreskaGubitka). Takvu letvu
+// zapamti do idućeg ulaganja, makni je s gradnje i javi je u dnevnik jednom,
+// jer bi gradnja svaki sat stala na istom mjestu dok netko ne ispravi ili
+// dopuni datoteke (Dunaföldvár, prosinac 2026.).
 func (s *svjezaArhiva) neprolazna(l string, err error) bool {
 	var gs *arhiva.GreskaStabla
-	if !errors.As(err, &gs) {
+	var gg arhiva.GreskaGubitka
+	gubitak := errors.As(err, &gg)
+	if !gubitak && !errors.As(err, &gs) {
 		return false
 	}
 	if s.neprolazne == nil {
@@ -273,8 +288,47 @@ func (s *svjezaArhiva) neprolazna(l string, err error) bool {
 	}
 	s.neprolazne[l] = true
 	delete(s.zaGradnju, l)
+	if gubitak {
+		s.postaviCekaDopunu(l, true)
+		log.Printf("svježa arhiva: %s čeka dopunu datoteka u stablu, pokušat će se opet nakon idućeg ulaganja: %v", l, err)
+		return true
+	}
+	s.postaviCekaDopunu(l, false)
 	log.Printf("svježa arhiva: %s se ne da izgraditi dok se ne ispravi datoteka u stablu, pokušat će se opet nakon idućeg ulaganja: %v", l, err)
 	return true
+}
+
+// postaviCekaDopunu bilježi čeka li letva dopunu starijih datoteka u stablu.
+func (s *svjezaArhiva) postaviCekaDopunu(letva string, ceka bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !ceka {
+		delete(s.cekajuDopunu, letva)
+		return
+	}
+	if s.cekajuDopunu == nil {
+		s.cekajuDopunu = map[string]bool{}
+	}
+	s.cekajuDopunu[letva] = true
+}
+
+// cekajuDopunuPopis vraća poredane šifre letvi koje čekaju dopunu datoteka u
+// stablu.
+func (s *svjezaArhiva) cekajuDopunuPopis() []string {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.cekajuDopunu) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(s.cekajuDopunu))
+	for l := range s.cekajuDopunu {
+		out = append(out, l)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // javiCijeleUKvaru zapiše u dnevnik nizove koje je gradnja cijele
@@ -330,7 +384,7 @@ func (s *svjezaArhiva) izdaj(letve []string) (izdane, bezPaketa []string, paketa
 }
 
 // izgradjenaZaPaket izgradi letvu ako dosad nije izgrađena i javlja smije
-// li se izdati. Letva koja čeka ispravak datoteke u stablu ne smije.
+// li se izdati. Letva koja čeka ispravak ili dopunu datoteka u stablu ne smije.
 func (s *svjezaArhiva) izgradjenaZaPaket(l string) bool {
 	if s.neprolazne[l] {
 		return false
@@ -346,20 +400,21 @@ func (s *svjezaArhiva) izgradjenaZaPaket(l string) bool {
 		}
 		return false
 	}
+	s.postaviCekaDopunu(l, false)
 	s.izgradjene[l] = true
 	delete(s.zaGradnju, l)
 	return true
 }
 
 // stanjeSvjezeZa daje stranici Izvori arhive stanje svježe arhive čvora.
-func stanjeSvjezeZa(baza *sql.DB, arhivaPut, podaci string, uloge func() ulogecvora.Uloge) func() web.SvjezaArhiva {
-	return func() web.SvjezaArhiva { return stanjeSvjezeArhive(baza, arhivaPut, podaci, uloge) }
+func stanjeSvjezeZa(baza *sql.DB, arhivaPut, podaci string, uloge func() ulogecvora.Uloge, svj *svjezaArhiva) func() web.SvjezaArhiva {
+	return func() web.SvjezaArhiva { return stanjeSvjezeArhive(baza, arhivaPut, podaci, uloge, svj) }
 }
 
 // stanjeSvjezeArhive je sažetak za karticu Svježa arhiva u Izvorima arhive:
-// na čvoru koji ulaže zadnje ulaganje i izdavanje, a na ostalima zadnji
-// primljeni paket arhive.
-func stanjeSvjezeArhive(baza *sql.DB, arhivaPut, podaci string, uloge func() ulogecvora.Uloge) web.SvjezaArhiva {
+// na čvoru koji ulaže zadnje ulaganje, izdavanje i letve koje čekaju dopunu
+// datoteka, a na ostalima zadnji primljeni paket arhive.
+func stanjeSvjezeArhive(baza *sql.DB, arhivaPut, podaci string, uloge func() ulogecvora.Uloge, svj *svjezaArhiva) web.SvjezaArhiva {
 	u := uloge()
 	out := web.SvjezaArhiva{Ulaze: (u.Preuzima || u.Izdaje) && podaci != "" && imaStablo(podaci)}
 	if out.Ulaze {
@@ -368,6 +423,7 @@ func stanjeSvjezeArhive(baza *sql.DB, arhivaPut, podaci string, uloge func() ulo
 			log.Printf("svježa arhiva, stanje: %v", err)
 		}
 		out.Ulozeno, out.Letvi, out.Tocaka, out.Izdano, out.Paketa = s.Ulozeno, s.Letvi, s.Tocaka, s.Izdano, s.Paketa
+		out.CekajuDopunu = svj.cekajuDopunuPopis()
 		return out
 	}
 	out.Primljeno, out.PrimljenoLetvi = zadnjiPrimljeniPaket(arhivaPut)
