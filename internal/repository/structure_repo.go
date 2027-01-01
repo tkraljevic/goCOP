@@ -210,7 +210,9 @@ func (r *StructureRepository) CreateStructure(ctx context.Context, s *models.Str
 }
 
 // UpdateStructure mijenja podatke objekta; veze na dionice i geometrija se ne
-// diraju, pa spremanje obrasca ne briše ucrtani nasip
+// diraju, pa spremanje obrasca ne briše ucrtani nasip. Kad se promijeni naziv
+// objekta, novi naziv u istoj transakciji prenosi se u dionice koje ga drže
+// kao nasip.
 func (r *StructureRepository) UpdateStructure(ctx context.Context, s *models.Structure) error {
 	s.UpdatedAt = time.Now().UTC()
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -219,6 +221,10 @@ func (r *StructureRepository) UpdateStructure(ctx context.Context, s *models.Str
 	}
 	defer tx.Rollback()
 
+	prije, err := getStructureTx(ctx, tx, s.ID.String())
+	if err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE structures SET code = ?, name = ?, kind = ?, sector_id = ?, area_id = ?,
 		watercourse_code = ?, station_id = ?, zero_datum = ?, zero_datum_system = ?, capacity_text = ?,
 		start_cm = ?, start_text = ?, stop_cm = ?, stop_text = ?, notes = ?, origin = ?, latitude = ?, longitude = ?,
@@ -236,6 +242,9 @@ func (r *StructureRepository) UpdateStructure(ctx context.Context, s *models.Str
 		return err
 	}
 	if _, err := r.rec.Record(ctx, tx, EntityStructures, s.ID.String(), saved); err != nil {
+		return err
+	}
+	if err := r.prenesiNazivNasipaUDionice(ctx, tx, saved.ID.String(), prije.Name, saved.Name); err != nil {
 		return err
 	}
 	return tx.Commit()
