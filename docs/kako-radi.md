@@ -314,10 +314,11 @@ nijednog trajnog globalnog administratora ne može se potvrditi (dužnost s
 rokom ne broji se), a program je ne da ni napraviti. Ako takav opoziv ipak
 stigne već potpisan, vrijedi, a pločica razmjene to javi na svakom računalu čim
 s drugih računala stigne sve. Računalo koje učita kopiju ključa mreže potpiše
-svoje ranije izmjene prava, a takva izmjena ostaje na popisu.
-Izmjena prava napravljena na računalu s
-ključem mreže ne čeka potvrdu ni na jednom računalu. Računalo koje još
-nije u mreži odlučuje samo za sebe (Odluke (30. 10. 2026.)).
+svoje ranije izmjene prava. Ako nakon njih nitko ne bi imao trajna prava
+globalnog administratora, ne potpiše nijednu, nego sve ostaju na popisu i o
+svakoj se odlučuje posebno. Izmjena prava napravljena na računalu s ključem
+mreže ne čeka potvrdu ni na jednom računalu. Računalo koje još nije u mreži
+odlučuje samo za sebe (Odluke (30. 10. 2026.)).
 
 Opoziv dužnosti je konačan (Odluke (1. 1. 2027.)): izmjena iste dužnosti s
 računala koje za opoziv nije znalo ne vraća je, a tko je treba ponovno,

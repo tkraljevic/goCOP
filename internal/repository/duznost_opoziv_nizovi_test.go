@@ -26,6 +26,10 @@ type nizDuznosti struct {
 	nizPrava
 	uprava    map[string]bool // dužnosti kojima je igdje dana uprava
 	potpisano map[string]bool // dužnosti kojima je opoziv potpisan ključem mreže
+	// brisanja: preuzimanje i briše račune. Kad se brisanje poslije odbije, dužnost se na
+	// računalu koje je brisalo zna vratiti tek pri idućem pokretanju, pa to ne ide u nizove
+	// koji stanje uspoređuju i prije njega.
+	brisanja bool
 }
 
 // slucajnaDuznost je nova dužnost: obična, uprava, ili privremena do zadanog dana i
@@ -169,6 +173,102 @@ func (n *nizDuznosti) dvaOpoziva(racun uuid.UUID) {
 	n.zapamtiPopis()
 }
 
+// preuzimanje: upravu imaju samo Jura i Luka, dužnošću. Računalo c, a ponešto i ostala,
+// bez razmjene mijenja njihove račune i dužnosti i daje upravu Eni, a uz ključ se opozove
+// što se smije. Kad svi sve prime, c preuzme ključ mreže. Ako je netko dotad svugdje imao
+// upravu koja nije potpisano oduzeta, mora je imati i poslije, na c i na računalu koje sve
+// dobije iznova.
+func (n *nizDuznosti) preuzimanje() {
+	n.pisi("--- preuzimanje ključa")
+	k, c, trece := n.svi[0], n.svi[1], n.svi[2]
+	for _, x := range n.svi {
+		uBazi(n.t, x, `UPDATE users SET is_global_admin = 0`)
+	}
+	osobe := []models.User{noviRacun("jura.juric"), noviRacun("luka.lukic"), noviRacun("ena.enic")}
+	duznosti := []models.Duty{upravaZa(osobe[0].ID), upravaZa(osobe[1].ID), obicnaZa(osobe[2].ID)}
+	for i := range osobe {
+		n.izmijeni(k, "račun "+osobe[i].Username, func() error { return n.m.racuni(k).CreateUser(&osobe[i], nil) })
+		n.zabiljezi(&duznosti[i])
+		n.izmijeni(k, fmt.Sprintf("dužnost %s: %s", duznosti[i].ID, osobe[i].Username), func() error { return n.m.racuni(k).AddDuty(&duznosti[i]) })
+	}
+	n.uprava[duznosti[2].ID.String()] = true
+	n.razmijeniSve()
+	n.upravaEni(trece, duznosti[2], n.r.Intn(3) == 0)
+	n.upravaEni(c, duznosti[2], n.r.Intn(2) == 0)
+	for _, i := range n.r.Perm(2) {
+		n.oduzmiUpravu(c, osobe[i], duznosti[i])
+		n.oduzmiUpravu(c, osobe[i], duznosti[i])
+		if n.r.Intn(4) == 0 {
+			n.oduzmiUpravu(trece, osobe[i], duznosti[i])
+		}
+	}
+	n.opozovi(k, &duznosti[n.r.Intn(2)])
+	n.razmijeniSve()
+	n.zapamtiPotpisane()
+
+	bilo := n.bezUprave(k)
+	koliko, err := n.m.preuzmiKljuc(c)
+	n.pisi("%s preuzima ključ: potpisano %d, %v", c.ime, koliko, err)
+	n.svi[0], n.svi[1] = c, k
+	n.razmijeniSve()
+	novo := noviCvor(n.t, "racunalo-iz-kutije")
+	uMrezu(n.t, novo, n.m.potpis.kljuc.Public)
+	posaljiKanalom(n.t, c, novo, "")
+	for _, x := range []*cvor{c, novo} {
+		if !bilo && n.bezUprave(x) {
+			n.greska("%s: nakon preuzimanja ključa upravu nema nitko", x.ime)
+		}
+		n.provjeriOpozvane("nakon preuzimanja ključa", x)
+	}
+	for _, x := range n.svi {
+		uBazi(n.t, x, `UPDATE users SET is_global_admin = 1 WHERE id = ?`, osnovaKorisnik.String())
+	}
+}
+
+// bezUprave: na računalu c stalnu upravu nema nitko
+func (n *nizDuznosti) bezUprave(c *cvor) bool {
+	nema, err := NemaStalneUprave(ctxRaz, c.db)
+	nuzno(n.t, err)
+	return nema
+}
+
+// upravaEni na računalu c običnoj dužnosti d, kad treba, daje ulogu uprave, stalnu ili
+// privremenu
+func (n *nizDuznosti) upravaEni(c *cvor, d models.Duty, treba bool) {
+	if !treba {
+		return
+	}
+	novaMilisekunda()
+	d.Role, d.ScopeType, d.SectorID = models.RoleNationalDeputy, models.ScopeAll, nil
+	if n.r.Intn(2) == 0 {
+		rok := n.dan().AddDate(0, 0, 20)
+		d.IsTemporary, d.Reason, d.Rok, d.ExpiresAt = true, "ispomoć", &rok, &rok
+	}
+	n.izmijeni(c, fmt.Sprintf("uprava dužnosti %s, privremena %v", d.ID, d.IsTemporary), func() error { return n.m.racuni(c).UpdateDuty(&d) })
+}
+
+// oduzmiUpravu je jedna od izmjena kojima osoba na računalu c ostaje bez uprave, ili samo
+// dobije drugu lozinku
+func (n *nizDuznosti) oduzmiUpravu(c *cvor, u models.User, d models.Duty) {
+	novaMilisekunda()
+	r := n.m.racuni(c)
+	switch q := n.r.Intn(6); {
+	case q < 2 || q == 4 && !n.brisanja:
+		n.opozovi(c, &d)
+	case q == 2:
+		n.izmijeni(c, "isključen "+u.Username, func() error { return r.UpdateUser(iskljucen(u)) })
+	case q == 3:
+		n.izmijeni(c, "odlazak "+u.Username, func() error {
+			_, err := r.OdlazakIzSluzbe(u.ID, models.OdlazakMirovina, time.Now())
+			return err
+		})
+	case q == 4:
+		n.izmijeni(c, "brisanje "+u.Username, func() error { return r.DeleteUser(u.ID) })
+	default:
+		n.izmijeni(c, "lozinka "+u.Username, func() error { return r.ChangePassword(u.ID, "druga") })
+	}
+}
+
 // zapamtiPotpisane pamti opozive koje je računalo s ključem mreže dosad potpisalo
 func (n *nizDuznosti) zapamtiPotpisane() {
 	for _, x := range n.redci(n.svi[0], `SELECT json_extract(payload, '$.zapis') FROM record_versions WHERE entity = ? AND json_extract(payload, '$.odluka') = 'potvrdeno'
@@ -189,6 +289,36 @@ func (n *nizDuznosti) provjeriOpozvane(kada string, c *cvor) {
 	}
 }
 
+func noviNizDuznosti(t *testing.T, sjeme int64) *nizDuznosti {
+	m := novaMreza(t, laptopMreze, treceRacunalo, "laptop-sljuka")
+	n := &nizDuznosti{nizPrava: nizPrava{t: t, m: m, r: rand.New(rand.NewSource(sjeme)), svi: m.sva(),
+		oduzeto: map[string]oduzetoDrugdje{}, vidjeno: map[string]bool{}, obicni: map[string]bool{}, izricito: map[string]string{}},
+		uprava: map[string]bool{}, potpisano: map[string]bool{}}
+	for _, c := range n.svi {
+		uBazi(t, c, `UPDATE users SET is_global_admin = 1, is_active = 1 WHERE id = ?`, osnovaKorisnik.String())
+	}
+	for _, u := range []models.User{noviRacun("ana.anic"), noviRacun("mato.matic")} {
+		nuzno(t, m.racuni(m.kljucem).CreateUser(&u, nil))
+		n.racuni = append(n.racuni, u.ID)
+	}
+	n.razmijeniSve()
+	return n
+}
+
+// Preuzimanje ključa mreže, svaki put iz početka: upravu u mreži ima samo ono što joj
+// preuzimanje da, pa svaka izmjena može biti ona koja oduzme zadnju.
+func TestNizoviPreuzimanjaKljuca(t *testing.T) {
+	log.SetOutput(io.Discard)
+	defer log.SetOutput(os.Stderr)
+	for sjeme := range int64(brojPreuzimanja) {
+		t.Run(strconv.FormatInt(sjeme, 10), func(t *testing.T) {
+			n := noviNizDuznosti(t, sjeme)
+			n.brisanja = true
+			n.preuzimanje()
+		})
+	}
+}
+
 func TestNizoviOpozivaDuznosti(t *testing.T) {
 	log.SetOutput(io.Discard)
 	defer log.SetOutput(os.Stderr)
@@ -196,18 +326,7 @@ func TestNizoviOpozivaDuznosti(t *testing.T) {
 	opozvano := 0
 	for sjeme := range int64(brojNizovaOpoziva) {
 		t.Run(strconv.FormatInt(sjeme, 10), func(t *testing.T) {
-			m := novaMreza(t, laptopMreze, treceRacunalo, "laptop-sljuka")
-			n := &nizDuznosti{nizPrava: nizPrava{t: t, m: m, r: rand.New(rand.NewSource(sjeme)), svi: m.sva(),
-				oduzeto: map[string]oduzetoDrugdje{}, vidjeno: map[string]bool{}, obicni: map[string]bool{}, izricito: map[string]string{}},
-				uprava: map[string]bool{}, potpisano: map[string]bool{}}
-			for _, c := range n.svi {
-				uBazi(t, c, `UPDATE users SET is_global_admin = 1, is_active = 1 WHERE id = ?`, osnovaKorisnik.String())
-			}
-			for _, u := range []models.User{noviRacun("ana.anic"), noviRacun("mato.matic")} {
-				nuzno(t, m.racuni(m.kljucem).CreateUser(&u, nil))
-				n.racuni = append(n.racuni, u.ID)
-			}
-			n.razmijeniSve()
+			n := noviNizDuznosti(t, sjeme)
 			for range 30 {
 				n.korak(false)
 			}
@@ -216,6 +335,9 @@ func TestNizoviOpozivaDuznosti(t *testing.T) {
 			}
 			if sjeme%4 == 0 {
 				n.dvaOpoziva(n.racuni[0])
+			}
+			if sjeme%4 == 1 {
+				n.preuzimanje()
 			}
 			n.pisi("--- kraj")
 			for range 8 {
@@ -227,11 +349,11 @@ func TestNizoviOpozivaDuznosti(t *testing.T) {
 			}
 			n.zapamtiPotpisane()
 			novo := noviCvor(t, "novo-racunalo")
-			uMrezu(t, novo, m.potpis.kljuc.Public)
+			uMrezu(t, novo, n.m.potpis.kljuc.Public)
 			uBazi(t, novo, `UPDATE users SET is_global_admin = 1, is_active = 1 WHERE id = ?`, osnovaKorisnik.String())
 			posaljiKanalom(t, n.svi[0], novo, "")
 			for _, kada := range []string{"prije pokretanja", "poslije pokretanja"} {
-				sva := append(m.sva(), novo)
+				sva := append(n.m.sva(), novo)
 				for _, c := range sva {
 					n.preracunaj(c, kraj)
 				}
@@ -244,7 +366,7 @@ func TestNizoviOpozivaDuznosti(t *testing.T) {
 				}
 				n.razmijeniSve()
 			}
-			opozvano += brojRedaka(t, m.kljucem.db, `SELECT COUNT(*) FROM duties WHERE is_active = 0`)
+			opozvano += brojRedaka(t, n.svi[0].db, `SELECT COUNT(*) FROM duties WHERE is_active = 0`)
 			if t.Failed() && testing.Verbose() {
 				t.Log(strings.Join(n.trag, "\n"))
 			}
@@ -257,3 +379,6 @@ func TestNizoviOpozivaDuznosti(t *testing.T) {
 
 // brojNizovaOpoziva je koliko nizova test odigra
 const brojNizovaOpoziva = 12
+
+// brojPreuzimanja je koliko puta se ključ mreže preuzme iz početka
+const brojPreuzimanja = 20

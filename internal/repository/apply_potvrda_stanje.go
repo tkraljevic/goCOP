@@ -487,6 +487,10 @@ func zadnjaIspravnaTx(ctx context.Context, tx *sql.Tx, entitet, id string) (ledg
 
 // ---- vlastite verzije ----
 
+// vlastitaZadrzana je vrijednost stupca kljucem za vlastitu verziju koju preuzimanje
+// ključa mreže nije potpisalo (zadrziVlastite): vrijedi kao da je s drugog računala
+const vlastitaZadrzana = 2
+
 // zapamtiVlastitu bilježi da je verziju računa ili dužnosti napisalo ovo
 // računalo; kljucem kad pritom drži ključ mreže, pa je potpisuje samo
 func zapamtiVlastitu(ctx context.Context, tx *sql.Tx, versionID string, kljucem bool) error {
@@ -506,7 +510,8 @@ func odluceneKljucem(ctx context.Context, tx *sql.Tx, entitet, id string) (bool,
 	return n > 0, err
 }
 
-// vlastiteVerzije su verzije zapisa koje je napisalo ovo računalo
+// vlastiteVerzije su verzije zapisa koje je napisalo ovo računalo, bez zadržanih
+// (vlastitaZadrzana)
 func vlastiteVerzije(ctx context.Context, tx *sql.Tx, entitet, id string) (map[string]bool, error) {
 	return oznakeVlastitih(ctx, tx, entitet, id, 1)
 }

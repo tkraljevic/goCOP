@@ -195,6 +195,17 @@ func TestPromjenePravaUMrezi(t *testing.T) {
 			t.Errorf("računalo s ključem izvana nema %q", ima)
 		}
 	}
+	// promjena s ovog računala koju preuzimanje ključa nije potpisalo kaže zašto čeka
+	const zasto = "Nije potpisana jer nakon svih takvih promjena nitko ne bi imao trajna prava"
+	if strings.Contains(str, zasto) {
+		t.Error("uz promjenu s drugog računala piše da je s ovog")
+	}
+	if _, err := baza.Exec(`INSERT INTO prava_vlastite (version_id, kljucem) VALUES (?, 2)`, v.VersionID); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stranica(izvana), zasto) {
+		t.Error("uz zadržanu promjenu ne piše zašto čeka")
+	}
 	if w := odluci(izvana, url.Values{"odluka": {"potvrdi"}, "verzija": {v.VersionID}}); !strings.Contains(w.Header().Get("Location"), "error=") {
 		t.Errorf("izvana bez lozinke: %s", w.Header().Get("Location"))
 	}
