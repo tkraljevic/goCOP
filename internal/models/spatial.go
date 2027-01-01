@@ -113,22 +113,24 @@ type Section struct {
 	Personnel       []SectionOfficer `json:"personnel,omitempty"`
 }
 
-// PrviUpisDionice je jedan od nezavisnih prvih upisa iste šifre dionice s
-// različitih računala prije razmjene.
+// PrviUpisDionice je jedan od nezavisnih prvih upisa ili prvih izmjena iste
+// šifre dionice s različitih računala prije razmjene.
 type PrviUpisDionice struct {
 	NodeID      string
 	Description string
 	CreatedAt   time.Time
 }
 
-// SukobNoveDionice opisuje dionicu čija je prva verzija nastala nezavisno na
-// dva ili više računala prije razmjene.
+// SukobNoveDionice opisuje dionicu čija je prva verzija u knjizi nastala
+// nezavisno na dva ili više računala prije razmjene (nov upis ili prva
+// izmjena dionice iz početnih podataka).
 type SukobNoveDionice struct {
 	Code      string
 	PrviUpisi []PrviUpisDionice
 }
 
-// RanijiUpisi vraća ranije prve upise iste šifre koje je noviji upis pregazio.
+// RanijiUpisi vraća ranije nezavisne upise iste šifre preko kojih je ostao
+// noviji upis.
 func (s SukobNoveDionice) RanijiUpisi() []PrviUpisDionice {
 	if len(s.PrviUpisi) <= 1 {
 		return nil

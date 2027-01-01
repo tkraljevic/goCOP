@@ -64,7 +64,7 @@ type SectionsPageData struct {
 	SelectedArea     int
 	SearchQuery      string
 	CanCreateAny     bool
-	SukobiDionica    []string // šifre prikazanih dionica upisanih nezavisno na više računala
+	SukobiDionica    []models.SukobNoveDionice // prikazane dionice koje je prije razmjene upisalo ili mijenjalo više računala
 	SukobiNecitljivi bool
 	CipoviSektora    []CipPopisa
 	CipoviPodrucja   []CipPopisa // samo uz izabran sektor
@@ -131,20 +131,20 @@ func (h *SectionsHandler) ucitajSukobeDionica(ctx context.Context, perms *models
 	data.SukobiDionica = h.filtrirajSukobeDionica(perms, dionice, sukobi)
 }
 
-// filtrirajSukobeDionica ostavlja samo šifre prikazanih dionica za čije
-// područje osoba ima pravo upravljanja registrom.
-func (h *SectionsHandler) filtrirajSukobeDionica(perms *models.UserPermissions, dionice []models.Section, sukobi []string) []string {
+// filtrirajSukobeDionica ostavlja samo prikazane dionice za čije područje
+// osoba ima pravo upravljanja registrom.
+func (h *SectionsHandler) filtrirajSukobeDionica(perms *models.UserPermissions, dionice []models.Section, sukobi []models.SukobNoveDionice) []models.SukobNoveDionice {
 	if len(sukobi) == 0 {
 		return nil
 	}
-	uSukobu := map[string]bool{}
-	for _, c := range sukobi {
-		uSukobu[c] = true
+	uSukobu := make(map[string]models.SukobNoveDionice, len(sukobi))
+	for _, s := range sukobi {
+		uSukobu[s.Code] = s
 	}
-	var out []string
-	for _, s := range dionice {
-		if uSukobu[s.Code] && h.sectionService.CanCreateSectionInArea(perms, s.SectorID, s.AreaID) {
-			out = append(out, s.Code)
+	var out []models.SukobNoveDionice
+	for _, d := range dionice {
+		if s, ok := uSukobu[d.Code]; ok && h.sectionService.CanCreateSectionInArea(perms, d.SectorID, d.AreaID) {
+			out = append(out, s)
 		}
 	}
 	return out

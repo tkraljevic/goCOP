@@ -31,14 +31,14 @@
 </details>
 
 {{if .SukobiNecitljivi}}
-<div class="alert alert-warning" role="status">{{icon "triangle-alert"}} Program trenutačno nije mogao provjeriti postoje li dvostruko upisane nove dionice.</div>
+<div class="alert alert-warning" role="status">{{icon "triangle-alert"}} Program trenutačno nije mogao provjeriti postoje li dionice koje je prije razmjene upisalo ili mijenjalo više računala.</div>
 {{else if .SukobiDionica}}
 <div class="alert alert-warning" role="alert">
   {{icon "triangle-alert"}}
   {{if eq (len .SukobiDionica) 1}}
-    {{$c := index .SukobiDionica 0}}Dionica <a href="/sections/{{$c}}">{{$c}}</a> upisana je nezavisno na više računala prije razmjene, pa je ostala samo novija. Provjeri je i po potrebi upiši stariju pod drugim brojem.
+    {{$s := index .SukobiDionica 0}}{{if gt (len $s.PrviUpisi) 2}}Dionicu <a href="/sections/{{$s.Code}}">{{$s.Code}}</a> upisalo je ili mijenjalo više računala prije razmjene. Otvori je i provjeri.{{else}}Dionicu <a href="/sections/{{$s.Code}}">{{$s.Code}}</a> upisala su ili mijenjala dva računala prije razmjene. Otvori je i provjeri.{{end}}
   {{else}}
-    Više dionica upisano je nezavisno na više računala prije razmjene, pa je za svaku ostala samo novija: {{range $i, $c := .SukobiDionica}}{{if $i}}, {{end}}<a href="/sections/{{$c}}">{{$c}}</a>{{end}}. Provjeri ih i po potrebi upiši starije pod drugim brojem.
+    Ove su dionice prije razmjene upisala ili mijenjala dva ili više računala: {{range $i, $s := .SukobiDionica}}{{if $i}}, {{end}}<a href="/sections/{{$s.Code}}">{{$s.Code}}</a>{{end}}. Otvori ih i provjeri.
   {{end}}
 </div>
 {{end}}

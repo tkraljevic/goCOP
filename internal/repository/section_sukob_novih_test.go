@@ -58,8 +58,8 @@ func TestSukobDvijeNezavisneDioniceIsteSifre(t *testing.T) {
 		}
 		kodovi, err := repo.SukobiNovihDionica(ctxRaz)
 		nuzno(t, err)
-		if len(kodovi) != 1 || kodovi[0] != "B.16.9" {
-			t.Fatalf("%s: SukobiNovihDionica = %v, očekivano [B.16.9]", c.ime, kodovi)
+		if len(kodovi) != 1 || kodovi[0].Code != "B.16.9" || len(kodovi[0].PrviUpisi) != 2 {
+			t.Fatalf("%s: SukobiNovihDionica = %+v, očekivano [B.16.9]", c.ime, kodovi)
 		}
 		sukob, err := repo.SukobNoveDionice(ctxRaz, "B.16.9")
 		nuzno(t, err)
@@ -77,6 +77,153 @@ func TestSukobDvijeNezavisneDioniceIsteSifre(t *testing.T) {
 		if nema != nil {
 			t.Errorf("%s: uređena dionica ne smije imati sukob: %+v", c.ime, nema)
 		}
+	}
+}
+
+// Upozorenje postoji odmah poslije razmjene u oba redoslijeda primanja,
+// nestaje čim se dionica spremi ili obriše, a na drugom računalu nestaje kad
+// ta izmjena stigne razmjenom. Jednako vrijedi i za dionicu iz početnih
+// podataka (bez verzije u knjizi do prve izmjene).
+func TestSukobDioniceNestajeNakonSpremanjaIBrisanja(t *testing.T) {
+	redoslijedi := []struct {
+		naziv string
+		prvi  func(*testing.T, *cvor, *cvor)
+	}{
+		{"a_pa_b", func(t *testing.T, a, b *cvor) { razmijeni(t, a, b); razmijeni(t, b, a) }},
+		{"b_pa_a", func(t *testing.T, a, b *cvor) { razmijeni(t, b, a); razmijeni(t, a, b) }},
+	}
+
+	for _, red := range redoslijedi {
+		t.Run("nova_spremanje_"+red.naziv, func(t *testing.T) {
+			sNedovrsenima(t)
+			a, b := noviCvor(t, "ured"), noviCvor(t, "teren")
+			secA, secB := NewSectionRepository(a.db, a.rec), NewSectionRepository(b.db, b.rec)
+
+			dA := models.Section{
+				Code: "B.16.9", SectorID: "B", AreaID: 16,
+				Description: "Starija Sjever", DescriptionCustom: true,
+				Parts: []models.SectionPart{{Seq: 1, Description: "Starija Sjever"}},
+			}
+			nuzno(t, secA.SaveSection(ctxRaz, &dA))
+			time.Sleep(2 * time.Millisecond)
+			dB := models.Section{
+				Code: "B.16.9", SectorID: "B", AreaID: 16,
+				Description: "Novija Jug", DescriptionCustom: true,
+				Parts: []models.SectionPart{{Seq: 1, Description: "Novija Jug"}},
+			}
+			nuzno(t, secB.SaveSection(ctxRaz, &dB))
+
+			red.prvi(t, a, b)
+			provjeriSukobDionice(t, a, "B.16.9", true)
+			provjeriSukobDionice(t, b, "B.16.9", true)
+
+			// Uprava na uredu provjeri i spremi dionicu -> upozorenje odmah nestaje na uredu
+			time.Sleep(2 * time.Millisecond)
+			trenutna, err := secA.GetSectionByCode("B.16.9")
+			nuzno(t, err)
+			nuzno(t, secA.SaveSection(ctxRaz, trenutna))
+			provjeriSukobDionice(t, a, "B.16.9", false)
+			provjeriSukobDionice(t, b, "B.16.9", true)
+
+			// Kad izmjena stigne na teren, upozorenje nestaje i tamo
+			razmijeni(t, a, b)
+			provjeriSukobDionice(t, b, "B.16.9", false)
+		})
+
+		t.Run("nova_brisanje_"+red.naziv, func(t *testing.T) {
+			sNedovrsenima(t)
+			a, b := noviCvor(t, "ured"), noviCvor(t, "teren")
+			secA, secB := NewSectionRepository(a.db, a.rec), NewSectionRepository(b.db, b.rec)
+
+			dA := models.Section{
+				Code: "B.16.9", SectorID: "B", AreaID: 16,
+				Description: "Starija Sjever", DescriptionCustom: true,
+				Parts: []models.SectionPart{{Seq: 1, Description: "Starija Sjever"}},
+			}
+			nuzno(t, secA.SaveSection(ctxRaz, &dA))
+			time.Sleep(2 * time.Millisecond)
+			dB := models.Section{
+				Code: "B.16.9", SectorID: "B", AreaID: 16,
+				Description: "Novija Jug", DescriptionCustom: true,
+				Parts: []models.SectionPart{{Seq: 1, Description: "Novija Jug"}},
+			}
+			nuzno(t, secB.SaveSection(ctxRaz, &dB))
+
+			red.prvi(t, a, b)
+			provjeriSukobDionice(t, a, "B.16.9", true)
+			provjeriSukobDionice(t, b, "B.16.9", true)
+
+			// Brisanje na uredu odmah uklanja upozorenje na uredu, a nakon razmjene i na terenu
+			time.Sleep(2 * time.Millisecond)
+			nuzno(t, secA.ArhivirajSekciju(ctxRaz, "B.16.9"))
+			provjeriSukobDionice(t, a, "B.16.9", false)
+			provjeriSukobDionice(t, b, "B.16.9", true)
+
+			razmijeni(t, a, b)
+			provjeriSukobDionice(t, b, "B.16.9", false)
+		})
+
+		t.Run("pocetni_podaci_izmjena_"+red.naziv, func(t *testing.T) {
+			sNedovrsenima(t)
+			a, b := noviCvor(t, "ured"), noviCvor(t, "teren")
+			secA, secB := NewSectionRepository(a.db, a.rec), NewSectionRepository(b.db, b.rec)
+
+			// osnovaDionica je na oba čvora bez verzije u knjizi (kao dionica iz početnih podataka)
+			var brA int
+			nuzno(t, a.db.QueryRow(`SELECT COUNT(*) FROM record_versions WHERE entity = 'sections' AND entity_id = ?`, osnovaDionica).Scan(&brA))
+			if brA != 0 {
+				t.Fatalf("osnovaDionica ne smije imati verziju prije prve izmjene (%d)", brA)
+			}
+
+			sA, err := secA.GetSectionByCode(osnovaDionica)
+			nuzno(t, err)
+			sA.Description = "Izmjena ureda"
+			sA.DescriptionCustom = true
+			nuzno(t, secA.SaveSection(ctxRaz, sA))
+			time.Sleep(2 * time.Millisecond)
+
+			sB, err := secB.GetSectionByCode(osnovaDionica)
+			nuzno(t, err)
+			sB.Description = "Izmjena terena"
+			sB.DescriptionCustom = true
+			nuzno(t, secB.SaveSection(ctxRaz, sB))
+
+			red.prvi(t, a, b)
+			provjeriSukobDionice(t, a, osnovaDionica, true)
+			provjeriSukobDionice(t, b, osnovaDionica, true)
+
+			// Provjera i spremanje na terenu uklanja upozorenje na oba čvora nakon razmjene
+			time.Sleep(2 * time.Millisecond)
+			sB2, err := secB.GetSectionByCode(osnovaDionica)
+			nuzno(t, err)
+			nuzno(t, secB.SaveSection(ctxRaz, sB2))
+			provjeriSukobDionice(t, b, osnovaDionica, false)
+			provjeriSukobDionice(t, a, osnovaDionica, true)
+
+			razmijeni(t, b, a)
+			provjeriSukobDionice(t, a, osnovaDionica, false)
+		})
+	}
+}
+
+func provjeriSukobDionice(t *testing.T, c *cvor, code string, ocekuje bool) {
+	t.Helper()
+	repo := NewSectionRepository(c.db, c.rec)
+	popis, err := repo.SukobiNovihDionica(ctxRaz)
+	nuzno(t, err)
+	naPopisu := false
+	for _, x := range popis {
+		if x.Code == code {
+			naPopisu = true
+		}
+	}
+	if naPopisu != ocekuje {
+		t.Errorf("%s: SukobiNovihDionica(%s) naPopisu=%v, očekivano %v (popis=%+v)", c.ime, code, naPopisu, ocekuje, popis)
+	}
+	jedan, err := repo.SukobNoveDionice(ctxRaz, code)
+	nuzno(t, err)
+	if (jedan != nil) != ocekuje {
+		t.Errorf("%s: SukobNoveDionice(%s) = %+v, očekivano aktivan=%v", c.ime, code, jedan, ocekuje)
 	}
 }
 
@@ -117,30 +264,45 @@ func TestSukobNovihDionicaRuboviPlanIGreske(t *testing.T) {
 	nuzno(t, stmt.Close())
 	nuzno(t, tx.Commit())
 
-	var plan strings.Builder
-	rows, err := c.db.QueryContext(ctx, `EXPLAIN QUERY PLAN
-		SELECT entity_id FROM record_versions
-		WHERE entity = 'sections' AND archived = 0 AND supersedes = '' AND node_id <> ''
-		GROUP BY entity_id HAVING MIN(node_id) <> MAX(node_id) ORDER BY entity_id`)
-	nuzno(t, err)
-	for rows.Next() {
-		var id, parent, notused int
-		var detail string
-		nuzno(t, rows.Scan(&id, &parent, &notused, &detail))
-		plan.WriteString(detail)
-		plan.WriteByte('\n')
+	// Provjeri EXPLAIN QUERY PLAN za oba upita na 50.000 redaka
+	upiti := []struct {
+		ime  string
+		sql  string
+		args []any
+	}{
+		{"popis", upitAktivnogSukobaDionica(false), []any{EntitySections}},
+		{"jedna", `SELECT node_id, payload, created_at FROM record_versions
+			WHERE entity = ? AND entity_id = ? AND ` + uvjetPrvogUpisaDionice + `
+			  AND entity_id IN (` + upitAktivnogSukobaDionica(true) + `)
+			ORDER BY version_id ASC`, []any{EntitySections, "B.16.9", EntitySections, "B.16.9"}},
 	}
-	rows.Close()
-	if !strings.Contains(plan.String(), "idx_versions_entity") || strings.Contains(plan.String(), "TEMP B-TREE") {
-		t.Fatalf("plan upita na 50.000 redaka nije optimalan:\n%s", plan.String())
+	for _, u := range upiti {
+		var plan strings.Builder
+		rows, err := c.db.QueryContext(ctx, "EXPLAIN QUERY PLAN "+u.sql, u.args...)
+		nuzno(t, err)
+		for rows.Next() {
+			var id, parent, notused int
+			var detail string
+			nuzno(t, rows.Scan(&id, &parent, &notused, &detail))
+			plan.WriteString(detail)
+			plan.WriteByte('\n')
+		}
+		rows.Close()
+		tekst := plan.String()
+		if !strings.Contains(tekst, "idx_versions_entity") || strings.Contains(tekst, "TEMP B-TREE") || strings.Contains(tekst, "SCAN record_versions") {
+			t.Fatalf("plan upita %s na 50.000 redaka nije optimalan:\n%s", u.ime, tekst)
+		}
 	}
 
 	poc := time.Now()
 	if kodovi, err := repo.SukobiNovihDionica(ctx); err != nil || len(kodovi) != 0 {
-		t.Fatalf("na 50.000 redaka: %v, %v", kodovi, err)
+		t.Fatalf("na 50.000 redaka: %+v, %v", kodovi, err)
+	}
+	if s, err := repo.SukobNoveDionice(ctx, "B.16.9"); err != nil || s != nil {
+		t.Fatalf("jedna na 50.000 redaka: %+v, %v", s, err)
 	}
 	if trajanje := time.Since(poc); trajanje > 500*time.Millisecond {
-		t.Errorf("upit na 50.000 redaka trajao je predugo: %v", trajanje)
+		t.Errorf("upiti na 50.000 redaka trajali su predugo: %v", trajanje)
 	}
 
 	// Kvar baze vraća grešku u obje metode

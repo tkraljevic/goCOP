@@ -44,11 +44,21 @@ func TestSectionServiceSukobiNovihDionica(t *testing.T) {
 		t.Fatal(err)
 	}
 	kodovi, err := svc.SukobiNovihDionica(ctx)
-	if err != nil || len(kodovi) != 1 || kodovi[0] != "E.3.9" {
-		t.Fatalf("SukobiNovihDionica = %v, %v", kodovi, err)
+	if err != nil || len(kodovi) != 1 || kodovi[0].Code != "E.3.9" || len(kodovi[0].PrviUpisi) != 2 {
+		t.Fatalf("SukobiNovihDionica = %+v, %v", kodovi, err)
 	}
 	sukob, err := svc.SukobNoveDionice(ctx, "E.3.9")
 	if err != nil || sukob == nil || len(sukob.RanijiUpisi()) != 1 || sukob.RanijiUpisi()[0].NodeID != "teren" {
 		t.Fatalf("SukobNoveDionice = %+v, %v", sukob, err)
+	}
+	// Nakon spremanja dionice upozorenje nestaje i s popisa i sa stranice dionice
+	if _, err := svc.SaveSection(ctx, admin, sec, false); err != nil {
+		t.Fatalf("SaveSection rješavanje: %v", err)
+	}
+	if kodovi, err := svc.SukobiNovihDionica(ctx); err != nil || len(kodovi) != 0 {
+		t.Fatalf("nakon spremanja SukobiNovihDionica = %+v, %v", kodovi, err)
+	}
+	if sukob, err := svc.SukobNoveDionice(ctx, "E.3.9"); err != nil || sukob != nil {
+		t.Fatalf("nakon spremanja SukobNoveDionice = %+v, %v", sukob, err)
 	}
 }

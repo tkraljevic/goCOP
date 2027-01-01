@@ -548,17 +548,34 @@ func spojiDuznosti(officers []models.SectionOfficer) []models.SectionOfficer {
 	return out
 }
 
-// SukobiNovihDionica vraća šifre dionica koje u knjizi verzija imaju prvu
-// verziju (bez prethodnice) s dva ili više različitih računala.
-func (r *SectionRepository) SukobiNovihDionica(ctx context.Context) ([]string, error) {
-	rows, err := r.db.QueryContext(ctx, `
+// uvjetPrvogUpisaDionice prepoznaje živu prvu verziju dionice bez prethodnice
+// s poznatim računalom; koristi se na jednom mjestu za oba upita sukoba.
+const uvjetPrvogUpisaDionice = `archived = 0 AND supersedes = '' AND node_id <> ''`
+
+// upitAktivnogSukobaDionica vraća SQL upit za šifre dionica koje imaju
+// nezavisne prve upise s najmanje dva računala, a nakon zadnjeg takvog upisa
+// nema nijedne novije verzije te dionice (ni izmjene ni brisanja).
+func upitAktivnogSukobaDionica(jednaDionica bool) string {
+	where := `WHERE entity = ?`
+	order := ` ORDER BY entity_id`
+	if jednaDionica {
+		where = `WHERE entity = ? AND entity_id = ?`
+		order = ``
+	}
+	return `
 		SELECT entity_id
 		FROM record_versions
-		WHERE entity = ? AND archived = 0 AND supersedes = '' AND node_id <> ''
+		` + where + `
 		GROUP BY entity_id
-		HAVING MIN(node_id) <> MAX(node_id)
-		ORDER BY entity_id
-	`, EntitySections)
+		HAVING MIN(CASE WHEN ` + uvjetPrvogUpisaDionice + ` THEN node_id END)
+			<> MAX(CASE WHEN ` + uvjetPrvogUpisaDionice + ` THEN node_id END)
+		   AND MAX(version_id) = MAX(CASE WHEN ` + uvjetPrvogUpisaDionice + ` THEN version_id END)` + order
+}
+
+// SukobiNovihDionica vraća aktivne sukobe dionica čija je prva verzija nastala
+// nezavisno na dva ili više računala, bez novije verzije poslije zadnjeg prvog upisa.
+func (r *SectionRepository) SukobiNovihDionica(ctx context.Context) ([]models.SukobNoveDionice, error) {
+	rows, err := r.db.QueryContext(ctx, upitAktivnogSukobaDionica(false), EntitySections)
 	if err != nil {
 		return nil, err
 	}
@@ -566,14 +583,14 @@ func (r *SectionRepository) SukobiNovihDionica(ctx context.Context) ([]string, e
 	if err != nil {
 		return nil, err
 	}
-	var out []string
+	var out []models.SukobNoveDionice
 	for _, code := range kandidati {
 		s, err := r.SukobNoveDionice(ctx, code)
 		if err != nil {
 			return nil, err
 		}
 		if s != nil {
-			out = append(out, code)
+			out = append(out, *s)
 		}
 	}
 	return out, nil
@@ -593,15 +610,17 @@ func kandidatiSukobaDionica(rows *sql.Rows) ([]string, error) {
 	return out, rows.Err()
 }
 
-// SukobNoveDionice vraća nezavisne prve verzije dionice zadane šifre s dva
-// ili više različitih računala, ili nil kad takvog sukoba nema.
+// SukobNoveDionice vraća nezavisne prve upise dionice zadane šifre kad
+// postoje s dva ili više različitih računala i poslije zadnjeg nema novije
+// verzije, ili nil kad takvog sukoba nema.
 func (r *SectionRepository) SukobNoveDionice(ctx context.Context, code string) (*models.SukobNoveDionice, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT node_id, payload, created_at
 		FROM record_versions
-		WHERE entity = ? AND entity_id = ? AND archived = 0 AND supersedes = '' AND node_id <> ''
+		WHERE entity = ? AND entity_id = ? AND `+uvjetPrvogUpisaDionice+`
+		  AND entity_id IN (`+upitAktivnogSukobaDionica(true)+`)
 		ORDER BY version_id ASC
-	`, EntitySections, code)
+	`, EntitySections, code, EntitySections, code)
 	if err != nil {
 		return nil, err
 	}

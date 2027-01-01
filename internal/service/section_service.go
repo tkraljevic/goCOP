@@ -34,9 +34,9 @@ func (s *SectionService) ListSections(sectorID string, areaID int, search string
 	return s.sectionRepo.ListSections(sectorID, areaID, search)
 }
 
-// SukobiNovihDionica vraća šifre dionica čija je prva verzija nastala
-// nezavisno na više računala prije razmjene.
-func (s *SectionService) SukobiNovihDionica(ctx context.Context) ([]string, error) {
+// SukobiNovihDionica vraća aktivne sukobe dionica koje je prije razmjene
+// nezavisno upisalo ili mijenjalo više računala.
+func (s *SectionService) SukobiNovihDionica(ctx context.Context) ([]models.SukobNoveDionice, error) {
 	return s.sectionRepo.SukobiNovihDionica(ctx)
 }
 
