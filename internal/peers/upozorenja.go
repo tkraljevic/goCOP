@@ -22,9 +22,11 @@ const (
 	UpozorenjeBezJavneAdrese     VrstaUpozorenja = "bez_javne_adrese"    // nijedno računalo nema javnu adresu
 	UpozorenjeNeispravniZapisi   VrstaUpozorenja = "neispravni_zapisi"   // Broj zapisa koje razmjena ne šalje
 	// potvrde koje se ne daju pročitati: najviše pet računala (Imena) od njih
-	// Broj. Članstvo ili ovlast ne vrijedi; opoziv iz knjige ne opoziva ništa;
-	// opoziv iz tablice ovdje zatvara pristup (necitljive_potvrde.go)
+	// Broj. Članstvo ili ovlast, iz knjige ili iz tablice, ne vrijedi; opoziv iz
+	// knjige ne opoziva ništa; opoziv iz tablice ovdje zatvara pristup
+	// (necitljive_potvrde.go)
 	UpozorenjePotvrdaNecitljiva VrstaUpozorenja = "potvrda_necitljiva"
+	UpozorenjeRedakNecitljiv    VrstaUpozorenja = "redak_necitljiv"
 	UpozorenjeOpozivNeVrijedi   VrstaUpozorenja = "opoziv_ne_vrijedi"
 	UpozorenjeOpozivZatvara     VrstaUpozorenja = "opoziv_zatvara"
 	// rokovi članstva i ovlasti ovog računala, Do je rok

@@ -105,12 +105,16 @@ var upozorenjaSPodacima = map[peers.VrstaUpozorenja]func(peers.Upozorenje) strin
 			u.Do.In(models.Zagreb).Format("2. 1. 2006. u 15:04") + ". Provjeri sat ovog računala, a kad ovo upozorenje nestane, ponovno spremi što je dotad ovdje upisano."
 	},
 	peers.UpozorenjePotvrdaNecitljiva: func(u peers.Upozorenje) string {
-		return "Zapis o članstvu ili ovlasti za primanje ne da se pročitati za: " + popisImena(u) +
-			". Takav zapis ne daje pristup. Računalo koje se zbog toga ne može spojiti ponovno primi u mrežu."
+		return "Stigao je zapis o članstvu ili ovlasti za primanje koji se ne da pročitati, pa ne daje pristup, za: " + popisImena(u) +
+			". Ako se to računalo zato ne može spojiti, ponovno ga primi u mrežu. Inače će upozorenje nestati za najviše 30 dana."
+	},
+	peers.UpozorenjeRedakNecitljiv: func(u peers.Upozorenje) string {
+		return "U bazi ovog računala ne da se pročitati članstvo ili ovlast za primanje za: " + popisImena(u) +
+			". Na računalu s ključem mreže obnovi mu članstvo. Ako se ne da obnoviti, ponovno ga primi ili opozovi."
 	},
 	peers.UpozorenjeOpozivNeVrijedi: func(u peers.Upozorenje) string {
 		return "Stigao je opoziv članstva ili ovlasti koji se ne da pročitati, pa ne vrijedi, za: " + popisImena(u) +
-			". Ako to računalo ne smije u mrežu, opozovi ga ponovno. Ako smije, obnovi mu članstvo."
+			". Ako to računalo ne smije u mrežu, opozovi ga ponovno. Ako smije, obnovi mu članstvo na računalu s ključem mreže."
 	},
 	peers.UpozorenjeOpozivZatvara: func(u peers.Upozorenje) string {
 		return "Opoziv se u bazi ovog računala ne da pročitati za: " + popisImena(u) +

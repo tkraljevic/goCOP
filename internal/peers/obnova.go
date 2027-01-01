@@ -16,6 +16,7 @@ package peers
 //     računalo u pričuvi ne prima i ne obnavlja druge (izdajClanstvo).
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"database/sql"
@@ -143,6 +144,9 @@ func (s *Service) ZatraziObnovu(ctx context.Context) (*razmjena.Membership, erro
 	}
 	if n.DrziKljuc {
 		m, err := s.obnoviSebe(ctx)
+		if err == nil {
+			err = s.obnoviUpitnuOvlast(ctx, s.node.ID, s.node.PublicKey())
+		}
 		return &m, err
 	}
 	return nil, s.zatraziObnovuClana(ctx, n)
@@ -244,10 +248,11 @@ func (s *Service) upisiObnovljenuOvlast(ctx context.Context, nova, osnova razmje
 // nije nastavak obnove koju je opoziv povukao (potvrdiPovucenu).
 func (s *Service) ObnoviClana(ctx context.Context, nodeID string) (razmjena.Membership, error) {
 	m, err := s.obnoviPoImenu(ctx, nodeID)
-	if !neuspjelaObnova(err) {
-		s.zapamtiPrimanje(ctx, m.DeviceKey, time.Time{}, OpozivClanstva, OpozivOvlasti)
+	if neuspjelaObnova(err) {
+		return m, err
 	}
-	return m, err
+	s.zapamtiPrimanje(ctx, m.DeviceKey, time.Time{}, OpozivClanstva, OpozivOvlasti)
+	return m, cmp.Or(s.obnoviUpitnuOvlast(ctx, nodeID, m.DeviceKey), err)
 }
 
 // obnoviPoImenu obnovi članstvo računala nodeID, i samog sebe
@@ -261,7 +266,28 @@ func (s *Service) obnoviPoImenu(ctx context.Context, nodeID string) (razmjena.Me
 	if err != nil {
 		return razmjena.Membership{}, fmt.Errorf("članstvo računala %s ne vrijedi ni u pričuvi (isteklo je prije više od 30 dana ili je opozvano), pa ga treba ponovno primiti u mrežu", nodeID)
 	}
-	return s.obnovi(ctx, *m, s.potvrdiPovucenu(ctx, m))
+	najmanje := s.potvrdiPovucenu(ctx, m)
+	if s.upitna(ctx, OpozivClanstva, m.DeviceID, m.DeviceKey, m.IssuedAt) {
+		najmanje = 0
+	}
+	return s.obnovi(ctx, *m, najmanje)
+}
+
+// obnoviUpitnuOvlast: uz gumb Obnovi računalo s ključem mreže obnovi i ovlast
+// za primanje, kad je upitna (upitna)
+func (s *Service) obnoviUpitnuOvlast(ctx context.Context, nodeID, kljuc string) error {
+	o := s.ovlastZaObnovu(ctx, nodeID, kljuc)
+	if o == nil || s.kljucMrezeOvdje() == nil || !s.upitna(ctx, OpozivOvlasti, nodeID, kljuc, o.IssuedAt) {
+		return nil
+	}
+	if nodeID == s.node.ID {
+		return s.izdajVlastituOvlast(ctx, *o)
+	}
+	nova, err := s.ovlastZaClana(ctx, nodeID)
+	if err != nil {
+		return err
+	}
+	return s.upisiObnovljenuOvlast(ctx, nova, *o)
 }
 
 // errNeProduzuje: novo članstvo ne bi produljilo rok barem za dan (obnovljeno
