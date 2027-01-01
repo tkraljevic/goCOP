@@ -165,7 +165,7 @@ func TestGradnjaUpisujeJednomPotvrdom(t *testing.T) {
 		zapisiDatoteku(t, putProfila(koren, "dunav", "vodograd", "2009-11-17"), b.String())
 		potvrda := brojPotvrda(t, db, func() {
 			uhvatiIspis(t, &os.Stdout, func() {
-				if err := profili(db, koren, "", nil); err != nil {
+				if err := profili(db, koren, "", nil, nil); err != nil {
 					t.Fatal(err)
 				}
 			})
@@ -202,7 +202,7 @@ func TestGradnjaUpisujeJednomPotvrdom(t *testing.T) {
 		zapisiDatoteku(t, filepath.Join(koren, "promjene-kote.csv"), "letva;datum;pomak_cm\n"+
 			"vodograd;1943-01-01;200\nvodograd;1950-06-01;-12\nrijecno;1961-03-15;7\n")
 		potvrda := brojPotvrda(t, db, func() {
-			if _, err := promjeneKote(db, koren, io.Discard); err != nil {
+			if _, err := promjeneKote(db, koren, nil, io.Discard); err != nil {
 				t.Fatal(err)
 			}
 		})

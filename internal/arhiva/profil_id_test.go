@@ -39,7 +39,7 @@ func TestProfilTockeNeIduPodTudiBroj(t *testing.T) {
 	}
 
 	// Prva gradnja: profil se upisuje, sve je uredu i bez ispravka.
-	if err := profili(db, koren, "", nil); err != nil {
+	if err := profili(db, koren, "", nil, nil); err != nil {
 		t.Fatalf("prva gradnja: %v", err)
 	}
 
@@ -49,7 +49,7 @@ func TestProfilTockeNeIduPodTudiBroj(t *testing.T) {
 		('baja','1943-01-01',-200), ('mohacs','1943-01-01',-200)`); err != nil {
 		t.Fatal(err)
 	}
-	if err := profili(db, koren, "", nil); err != nil {
+	if err := profili(db, koren, "", nil, nil); err != nil {
 		t.Fatalf("druga gradnja preko postojećeg profila: %v", err)
 	}
 

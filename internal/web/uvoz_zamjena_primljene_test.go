@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"gocop/internal/arhiva"
+	"gocop/internal/db"
 	"gocop/internal/models"
 )
 
@@ -214,5 +215,59 @@ func TestPosebniIzvorStitiPrimljenuLetvuIDopustaZamjenu(t *testing.T) {
 	}
 	if n := brojOcitanjaVode(t, arhDB, "primjerovo", "pegelonline"); n != 2 {
 		t.Errorf("arhiva nakon izričite zamjene ima %d očitanja, očekivano 2", n)
+	}
+}
+
+// Ručno ulaganje iz programa (UloziOcitanja) za primljenu letvu sa starijim
+// lokalnim datotekama javlja GreskaGubitka na stranici posla, čuva arhivu i
+// ne označava očitanja u operativnoj bazi kao uložena.
+func TestUloziOcitanjaPrikazujeGreskuGubitka(t *testing.T) {
+	arhPut, koren, arhDB := primljenaArhiva(t, "cop")
+	var stari []arhiva.Redak
+	for i := range 5 {
+		stari = append(stari, arhiva.Redak{Vrijeme: time.Date(2026, 2, 1, i, 0, 0, 0, time.UTC), Vrijednost: float64(100 + i)})
+	}
+	if _, err := arhiva.Upisi(koren, "sutla", "primjerovo", "cop", "vodostaj", "satni", stari); err != nil {
+		t.Fatal(err)
+	}
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "operativna.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { baza.Close() })
+	stID, rdID := uuid.New().String(), uuid.New().String()
+	if _, err := baza.Exec(`INSERT INTO stations (id, code, name, created_at, updated_at) VALUES (?, 'primjerovo', 'Primjerovo', '2026-01-01', '2026-01-01')`, stID); err != nil {
+		t.Fatal(err)
+	}
+	kad := time.Date(2026, 2, 5, 10, 0, 0, 0, time.UTC)
+	if _, err := baza.Exec(`INSERT INTO readings (id, station_id, measured_at, level_cm, quality, source, origin, created_at, updated_at)
+		VALUES (?, ?, ?, 180, ?, ?, 'vodostaji.voda.hr', ?, ?)`,
+		rdID, stID, kad, models.QualityMeasured, models.ReadingSourceImport, kad, kad); err != nil {
+		t.Fatal(err)
+	}
+	srv := &Server{podaciDir: koren, arhivaPut: arhPut}
+	t.Cleanup(func() { srv.zamijeniArhivu(nil) })
+
+	h := NewUvozHandler(func() string { return arhPut }, func() string { return koren }, srv.IzgradiLetvu, predlozakVrata(t))
+	h.SetIzgradiUzZamjenu(srv.IzgradiLetvuUzZamjenu)
+	h.SetOcitanja(func() *sql.DB { return baza }, func() string { return "cvor-primjer" })
+	u := &models.User{ID: uuid.New(), FullName: "Probni"}
+	perms := &models.UserPermissions{IsGlobalAdmin: true}
+
+	forma := url.Values{"ul_letva": {"primjerovo"}, "ul_od": {"2026-02-05"}, "ul_do": {"2026-02-05"}}
+	w := odgovor(h.UloziOcitanja, obicniObrazac("/administracija/uvoz-niza/ulozi", forma.Encode()), u, perms)
+	p := posaoSaStranice(t, h.poslovi, w.Body.String(), u)
+	if !strings.Contains(p.Greska(), "primljenog paketa") {
+		t.Fatalf("posao ulaganja morao je javiti grešku paketa, dobiveno: %q", p.Greska())
+	}
+	if n := brojOcitanjaVode(t, arhDB, "primjerovo", "cop"); n != 20 {
+		t.Errorf("arhiva nakon odbijenog ulaganja ima %d očitanja, očekivano 20", n)
+	}
+	var izdanje string
+	if err := baza.QueryRow(`SELECT izdanje FROM readings WHERE id = ?`, rdID).Scan(&izdanje); err != nil {
+		t.Fatal(err)
+	}
+	if izdanje != "" {
+		t.Errorf("očitanje u operativnoj bazi dobilo je izdanje %q", izdanje)
 	}
 }

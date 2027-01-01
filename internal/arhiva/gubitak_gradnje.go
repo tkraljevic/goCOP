@@ -7,18 +7,26 @@ package arhiva
 // ulaganju) obrisala bi novije dijelove iz paketa i upisala samo staro iz
 // lokalnih datoteka. Usporedba koristi isti izračun gubitka kao ugradnja
 // paketa (nestaje, NajviseZaredom): kad bi iz primljenog niza nestala rupa
-// dulja od dopuštene, gradnja staje prije ikakve izmjene u bazi, osim za
-// nizove koje je operater izričito zamijenio.
+// dulja od dopuštene, gradnja jedne letve staje prije ikakve izmjene u bazi,
+// a puna gradnja takvu letvu preskoči i ostavi u arhivi kakva jest, složi
+// ostale te na kraju vrati grešku s popisom preskočenih letvi. Izričito
+// zamijenjeni nizovi smiju biti kraći.
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
 	"slices"
+	"strings"
 
 	"gocop/internal/models"
 )
+
+// najvisePreskocenih je koliko naziva preskočenih letvi stane u poruku greške
+// prije sažetka „i još N”.
+const najvisePreskocenih = 5
 
 // ZamjenaNiza označava niz koji je operater izričito zamijenio novom
 // datotekom, pa pri gradnji smije imati manje očitanja nego primljeni paket.
@@ -30,61 +38,157 @@ type ZamjenaNiza struct {
 // zamijenjeni nizovi imaju manje očitanja nego u primljenom paketu; svi
 // ostali primljeni nizovi ostaju zaštićeni.
 func IzgradiUzZamjenu(koren, baza, samo string, zapisi io.Writer, zamjene ...ZamjenaNiza) (Izvjestaj, error) {
-	if len(zamjene) == 0 {
-		return Izgradi(koren, baza, samo, zapisi)
-	}
-	if zapisi == nil {
-		zapisi = io.Discard
-	}
-	return Izgradi(koren, baza, samo, pisacZamjena{Writer: zapisi, zamjene: zamjene})
+	return izgradi(koren, baza, samo, zapisi, zamjene)
 }
 
-// pisacZamjena prenosi izričite zamjene nizova kroz zapise u Izgradi, a čuva
-// i javljanje koraka (Javljac).
-type pisacZamjena struct {
-	io.Writer
-	zamjene []ZamjenaNiza
+// preskoceneGradnje pamti letve koje je puna gradnja preskočila jer bi im
+// starije lokalne datoteke odnijele očitanja iz primljenog paketa.
+type preskoceneGradnje struct {
+	skup    map[string]bool
+	imena   []string
+	gubitak Gubitak
 }
 
-// Korak prosljeđuje napredak izvornom pisaču ako prima korake.
-func (p pisacZamjena) Korak(sto string, gotovo, ukupno int) {
-	javi(p.Writer, sto, gotovo, ukupno)
-}
-
-// zamjeneIzPisca vadi popis izričito zamijenjenih nizova kad je gradnja
-// pozvana kroz IzgradiUzZamjenu.
-func zamjeneIzPisca(w io.Writer) []ZamjenaNiza {
-	if p, ok := w.(pisacZamjena); ok {
-		return p.zamjene
+// dodaj bilježi preskočenu letvu i pribraja njezin gubitak ukupnom gubitku.
+func (p *preskoceneGradnje) dodaj(letva string, g Gubitak) {
+	if p.skup == nil {
+		p.skup = map[string]bool{}
 	}
-	return nil
+	p.skup[letva] = true
+	p.imena = append(p.imena, letva)
+	p.gubitak.Ocitanja += g.Ocitanja
+	if p.gubitak.Od.IsZero() || g.Od.Before(p.gubitak.Od) {
+		p.gubitak.Od = g.Od
+	}
+	if g.Do.After(p.gubitak.Do) {
+		p.gubitak.Do = g.Do
+	}
+}
+
+// greska vraća grešku s popisom preskočenih letvi ili nil ako nijedna nije
+// preskočena.
+func (p preskoceneGradnje) greska() error {
+	if len(p.imena) == 0 {
+		return nil
+	}
+	n := len(p.imena)
+	poruka := fmt.Sprintf("%s %d %s sa starijim datotekama od primljenog paketa: %s. "+
+		"Dopuni datoteke ili pri uvozu niza izričito odaberi zamjenu",
+		models.UzBrojHR(n, "preskočena je", "preskočene su", "preskočeno je"),
+		n, models.UzBrojHR(n, "letva", "letve", "letvi"), popisPreskocenih(p.imena))
+	return GreskaGubitka{Gubitak: p.gubitak, Poruka: poruka}
+}
+
+// popisPreskocenih nabraja najviše najvisePreskocenih naziva letvi, a ostatak
+// sažima kao „i još N”.
+func popisPreskocenih(imena []string) string {
+	if len(imena) <= najvisePreskocenih {
+		return strings.Join(imena, ", ")
+	}
+	return fmt.Sprintf("%s i još %d", strings.Join(imena[:najvisePreskocenih], ", "), len(imena)-najvisePreskocenih)
+}
+
+// preskociLetvu javlja treba li korak gradnje preskočiti letvu jer se gradi
+// samo jedna druga ili je letva preskočena zbog starijih datoteka.
+func preskociLetvu(samo, letva string, preskocene map[string]bool) bool {
+	return (samo != "" && letva != samo) || preskocene[letva]
+}
+
+// bezPreskocenihPromjena izbacuje retke promjena kote nule za preskočene letve.
+func bezPreskocenihPromjena(upisi [][]any, preskocene map[string]bool) [][]any {
+	if len(preskocene) == 0 {
+		return upisi
+	}
+	var out [][]any
+	for _, u := range upisi {
+		if !preskocene[u[0].(string)] {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// bezPreskocenihParova izbacuje parove za spajanje koji pripadaju preskočenim
+// letvama, da im postojeći spoj ostane netaknut.
+func bezPreskocenihParova(parovi []parSpoja, preskocene map[string]bool) []parSpoja {
+	if len(preskocene) == 0 {
+		return parovi
+	}
+	var out []parSpoja
+	for _, p := range parovi {
+		if !preskocene[p.letva] {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// bezSirotana izbacuje sirotane preskočenih letvi iz izvještaja gradnje.
+func (p preskoceneGradnje) bezSirotana(s []Sirotan) []Sirotan {
+	if len(p.skup) == 0 {
+		return s
+	}
+	var out []Sirotan
+	for _, x := range s {
+		if !p.skup[x.Letva] {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// ukloniNizoveLetve uklanja iz popisa sve nizove letve koju puna gradnja
+// preskače.
+func ukloniNizoveLetve(nizovi map[string]*niz, letva string) {
+	for k, n := range nizovi {
+		if n.letva == letva {
+			delete(nizovi, k)
+		}
+	}
 }
 
 // pripremiGradnjuNizova čita popis kvarova i prije ikakvog upisa u arhivu
 // provjerava bi li slaganje iz lokalnih datoteka odnijelo očitanja iz
 // primljenog paketa.
-func pripremiGradnjuNizova(db *sql.DB, koren string, nizovi map[string]*niz, nedostupni map[string]bool, zapisi io.Writer) (map[string][]pravilo, error) {
+func pripremiGradnjuNizova(db *sql.DB, koren, samo string, nizovi map[string]*niz, nedostupni map[string]bool, zamjene []ZamjenaNiza, zapisi io.Writer) (map[string][]pravilo, preskoceneGradnje, error) {
 	if len(nizovi) == 0 {
-		return nil, nil
+		return nil, preskoceneGradnje{}, nil
 	}
 	javi(zapisi, "čitam popis kvarova", 0, 0)
 	kvarovi, err := kvaroviGradnje(db, koren, nizovi, nedostupni)
 	if err != nil {
-		return nil, err
+		return nil, preskoceneGradnje{}, err
 	}
-	return kvarovi, provjeriGubitakGradnje(db, nizovi, kvarovi, zamjeneIzPisca(zapisi))
+	preskocene, err := provjeriGubitakGradnje(db, samo, nizovi, kvarovi, zamjene, zapisi)
+	if err != nil {
+		return nil, preskocene, err
+	}
+	if len(nizovi) == 0 {
+		return nil, preskocene, preskocene.greska()
+	}
+	return kvarovi, preskocene, nil
 }
 
-// provjeriGubitakGradnje provjerava svaku letvu koja se gradi i staje na prvoj
-// kod koje bi lokalne datoteke odnijele očitanja iz primljenog paketa.
-func provjeriGubitakGradnje(db Izvrsitelj, nizovi map[string]*niz, kvarovi map[string][]pravilo, zamjene []ZamjenaNiza) error {
+// provjeriGubitakGradnje provjerava svaku letvu koja se gradi: pri gradnji
+// jedne letve staje na gubitku, a pri punoj gradnji preskače takve letve i
+// uklanja njihove nizove iz gradnje.
+func provjeriGubitakGradnje(db Izvrsitelj, samo string, nizovi map[string]*niz, kvarovi map[string][]pravilo, zamjene []ZamjenaNiza, zapisi io.Writer) (preskoceneGradnje, error) {
 	izuzece := skupZamjena(zamjene)
+	var preskocene preskoceneGradnje
 	for _, letva := range letveNizova(nizovi) {
-		if err := provjeriGubitakLetve(db, letva, nizovi, kvarovi[letva], izuzece); err != nil {
-			return err
+		err := provjeriGubitakLetve(db, letva, nizovi, kvarovi[letva], izuzece)
+		if err == nil {
+			continue
 		}
+		var gg GreskaGubitka
+		if samo != "" || !errors.As(err, &gg) {
+			return preskocene, err
+		}
+		preskocene.dodaj(letva, gg.Gubitak)
+		ukloniNizoveLetve(nizovi, letva)
+		_, _ = fmt.Fprintf(zapisi, "  preskačem letvu %s: %v\n", letva, err) // ispis gradnje nije bitan za ishod
 	}
-	return nil
+	return preskocene, nil
 }
 
 // skupZamjena pretvara izričite zamjene u skup (letva, skupina niza).

@@ -90,7 +90,7 @@ func zabiljeziIspraznjen(koren string, n ispraznjen, kad time.Time) error {
 // (datoteka je opet nastala, pa nestala drugim putem) ostaje, i miče ga
 // čovjek. Gradnja jedne letve gleda samo nju. Javlja koliko je nizova
 // maknuto.
-func makniIspraznjene(db *sql.DB, koren string, nizovi map[string]*niz, samo string, zapisi io.Writer) (int, error) {
+func makniIspraznjene(db *sql.DB, koren string, nizovi map[string]*niz, samo string, preskocene map[string]bool, zapisi io.Writer) (int, error) {
 	popis, err := citajIspraznjene(koren)
 	if err != nil {
 		return 0, err
@@ -99,7 +99,7 @@ func makniIspraznjene(db *sql.DB, koren string, nizovi map[string]*niz, samo str
 		delete(popis, ispraznjen{n.letva, n.izvor, n.velicina, n.vrsta})
 	}
 	maknuto := 0
-	for _, n := range poredaniIspraznjeni(popis, samo) {
+	for _, n := range poredaniIspraznjeni(popis, samo, preskocene) {
 		makni, err := izgradjenPrije(db, n, popis[n])
 		if err != nil {
 			return maknuto, err
@@ -119,11 +119,11 @@ func makniIspraznjene(db *sql.DB, koren string, nizovi map[string]*niz, samo str
 }
 
 // poredaniIspraznjeni su nizovi s popisa poredani, samo letve samo kad je
-// zadana.
-func poredaniIspraznjeni(popis map[ispraznjen]time.Time, samo string) []ispraznjen {
+// zadana i bez letvi u skupu preskocene.
+func poredaniIspraznjeni(popis map[ispraznjen]time.Time, samo string, preskocene map[string]bool) []ispraznjen {
 	var out []ispraznjen
 	for n := range popis {
-		if samo == "" || n.letva == samo {
+		if !preskociLetvu(samo, n.letva, preskocene) {
 			out = append(out, n)
 		}
 	}
