@@ -194,7 +194,7 @@ func (u *Uvoznik) sPopisa(ctx context.Context, popis *popisKruga, adresa string)
 		if p.ID != id || p.ZadnjeCm == nil {
 			continue
 		}
-		kad, ok := vrijemeSPopisa(p.Zadnje)
+		kad, ok := vrijemeSPopisa(p.Zadnje, popis.kad)
 		return Redak{Kad: kad, LevelCm: p.ZadnjeCm}, ok
 	}
 	return Redak{}, false
@@ -213,7 +213,9 @@ func brojNaPopisu(adresa string) (int, bool) {
 // reVrijemePopisa čita "23.09.2026. 12:00 h" kako popis piše vrijeme.
 var reVrijemePopisa = regexp.MustCompile(`(\d{1,2})\.(\d{1,2})\.(\d{4})\.?\s+(\d{1,2}):(\d{2})`)
 
-func vrijemeSPopisa(s string) (time.Time, bool) {
+// vrijemeSPopisa čita vrijeme s popisa postaja u UTC; u jesenskom satu koji
+// dolazi dvaput bira raniji (ljetni) dok kasniji (zimski) još nije došao.
+func vrijemeSPopisa(s string, procitano time.Time) (time.Time, bool) {
 	m := reVrijemePopisa.FindStringSubmatch(s)
 	if m == nil {
 		return time.Time{}, false
@@ -223,7 +225,13 @@ func vrijemeSPopisa(s string) (time.Time, bool) {
 	g, _ := strconv.Atoi(m[3])
 	h, _ := strconv.Atoi(m[4])
 	min, _ := strconv.Atoi(m[5])
-	return time.Date(g, time.Month(mj), d, h, min, 0, 0, models.Zagreb).UTC(), true
+	t := time.Date(g, time.Month(mj), d, h, min, 0, 0, models.Zagreb)
+	if !procitano.IsZero() && t.After(procitano) {
+		if raniji := t.Add(-time.Hour); raniji.In(models.Zagreb).Hour() == h {
+			t = raniji
+		}
+	}
+	return t.UTC(), true
 }
 
 // reStranicaPostaje vadi brojeve postaja s popisa jednog sektora

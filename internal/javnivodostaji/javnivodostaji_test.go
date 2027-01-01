@@ -206,7 +206,7 @@ func TestAdresaPostajeNikadNeIdeNaMrtvuPutanju(t *testing.T) {
 
 // Vrijeme s popisa piše se drukčije nego u tablici postaje.
 func TestVrijemeSPopisa(t *testing.T) {
-	kad, ok := vrijemeSPopisa("23.09.2026. 12:00 h")
+	kad, ok := vrijemeSPopisa("23.09.2026. 12:00 h", time.Time{})
 	if !ok {
 		t.Fatal("vrijeme se ne čita")
 	}
@@ -214,8 +214,34 @@ func TestVrijemeSPopisa(t *testing.T) {
 	if kad.UTC().Format("2006-01-02 15:04") != "2026-09-23 10:00" {
 		t.Errorf("pročitano %s", kad.UTC().Format("2006-01-02 15:04"))
 	}
-	if _, ok := vrijemeSPopisa("nema vremena"); ok {
+	if _, ok := vrijemeSPopisa("nema vremena", time.Time{}); ok {
 		t.Error("besmislica je pročitana kao vrijeme")
+	}
+}
+
+// U jesenskom satu koji dolazi dvaput (02:00) popis nema pomak vremenske
+// zone: dok zimski 02:00 još nije došao, vrijeme pripada ljetnom satu, a kad
+// zimski dođe, zimskom.
+func TestVrijemeSPopisaPonovljeniSat(t *testing.T) {
+	utc := func(dan, sat, min int) time.Time {
+		return time.Date(2028, time.October, dan, sat, min, 0, 0, time.UTC)
+	}
+	for _, x := range []struct {
+		ime       string
+		zapis     string
+		procitano time.Time
+		want      time.Time
+	}{
+		{"u ljetnom 02:30", "29.10.2028. 02:00 h", utc(29, 0, 30), utc(29, 0, 0)},
+		{"prije ljetnog 02:00 (ostaje buduće)", "29.10.2028. 02:00 h", utc(28, 23, 50), utc(29, 0, 0)},
+		{"u zimskom 02:30", "29.10.2028. 02:00 h", utc(29, 1, 30), utc(29, 1, 0)},
+		{"nakon pomaka sata", "29.10.2028. 02:00 h", utc(29, 5, 0), utc(29, 1, 0)},
+		{"običan budući sat 03:00", "29.10.2028. 03:00 h", utc(29, 1, 50), utc(29, 2, 0)},
+	} {
+		got, ok := vrijemeSPopisa(x.zapis, x.procitano)
+		if !ok || !got.Equal(x.want) {
+			t.Errorf("%s: dobiveno %v (%v), želim %v", x.ime, got, ok, x.want)
+		}
 	}
 }
 
