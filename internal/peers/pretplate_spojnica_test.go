@@ -172,3 +172,14 @@ func TestPretplateAplikacije(t *testing.T) {
 		}
 	}
 }
+
+// Kad se povijest izmjena ne da pročitati, popis kanala javlja grešku
+func TestPopisKanalaBezPovijesti(t *testing.T) {
+	s := rubniCvor(t, "laptop-spojnica")
+	if _, err := s.db.Exec(`DROP TABLE record_versions`); err != nil {
+		t.Fatal(err)
+	}
+	if kanali, err := s.Channels(ctxRub); err == nil {
+		t.Errorf("popis kanala bez povijesti izmjena: %v", kanali)
+	}
+}
