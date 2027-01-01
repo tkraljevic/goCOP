@@ -219,7 +219,7 @@ func (s *Service) tudjiSpomeniciRoditelja(ctx context.Context, tx *sql.Tx, kanal
 		return nil, nil
 	}
 	kandidati, err := s.roditeljiVlastiteDjece(ctx, tx, kanal, oblik, najvisa, veze)
-	if err != nil || len(kandidati) == 0 {
+	if err != nil {
 		return nil, err
 	}
 	imaVec := skupZapisa(vec)
