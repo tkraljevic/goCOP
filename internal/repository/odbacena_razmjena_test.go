@@ -53,7 +53,7 @@ func TestOdbaceneVrijednostiPutujuRazmjenom(t *testing.T) {
 	if err != nil {
 		t.Fatalf("odbačena vrijednost nije u knjizi: %v", err)
 	}
-	if ocekivan := "ocitanja/16/" + sat.Format("2006"); v.Channel != ocekivan {
+	if ocekivan := "ocitanja/16/" + zaglavljeno.MeasuredAt.In(models.Zagreb).Format("2006"); v.Channel != ocekivan {
 		t.Errorf("kanal %q, očekivan %q (kao očitanje letve)", v.Channel, ocekivan)
 	}
 
