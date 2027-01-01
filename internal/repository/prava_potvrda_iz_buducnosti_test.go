@@ -35,8 +35,7 @@ func uBazi(t *testing.T, c *cvor, upit string, args ...any) {
 func pokreniIznova(t *testing.T, racunala ...*cvor) {
 	t.Helper()
 	for _, c := range racunala {
-		c.istekle(t)
-		_, err := ReplaySurface(ctxRaz, c.db, c.rec)
+		_, err := ReplaySurface(c.istekle(t), c.db, c.rec)
 		nuzno(t, err)
 	}
 }

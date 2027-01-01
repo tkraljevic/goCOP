@@ -29,7 +29,8 @@ func (vlastiteCekaju) Error() string {
 func (vlastiteCekaju) Is(target error) bool { return target == ErrZadnjiAdministrator }
 
 // potpisiBezGubitkaUprave je potpisiSve koji vlastite izmjene ne potpiše kad bi zbog njih
-// svi ostali bez uprave; tada vraća vlastiteCekaju, uz ErrSatOdluke kad je i njega bilo.
+// svi ostali bez uprave; tada vraća vlastiteCekaju, uz ono što je preskočeno
+// (odvojiPreskoceno) kad je i toga bilo.
 // Kad uprave nema ni bez njih, potpisuje ih.
 func potpisiBezGubitkaUprave(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) (int, error) {
 	sve := func() (int, error) { return potpisiSve(ctx, tx, rec, potpis) }
@@ -46,7 +47,7 @@ func potpisiBezGubitkaUprave(ctx context.Context, tx *sql.Tx, rec *ledger.Record
 	switch {
 	case errors.Is(err, ErrZadnjiAdministrator):
 		return sve()
-	case err == nil || errors.Is(err, ErrSatOdluke):
+	case err == nil || ostaloPotpisano(err):
 		err = errors.Join(vlastiteCekaju{}, err)
 	}
 	return n, err
@@ -56,12 +57,10 @@ func potpisiBezGubitkaUprave(ctx context.Context, tx *sql.Tx, rec *ledger.Record
 // na ostalima, sve vrati kako je bilo, uz ErrZadnjiAdministrator
 func akoOstajeUprava(ctx context.Context, tx *sql.Tx, potpisi func() (int, error)) (int, error) {
 	n := 0
-	var greska, sat error
+	var greska, preskoceno error
 	err := uSavepointu(ctx, tx, func() (err error) {
 		n, err = potpisi()
-		if errors.Is(err, ErrSatOdluke) {
-			sat, err = err, nil
-		}
+		preskoceno, err = odvojiPreskoceno(err)
 		if err == nil {
 			err = ostajeAdministrator(ctx, tx)
 		}
@@ -70,7 +69,7 @@ func akoOstajeUprava(ctx context.Context, tx *sql.Tx, potpisi func() (int, error
 		}
 		return err
 	}, func(e error) { n, greska = 0, e })
-	return n, cmp.Or(err, greska, sat)
+	return n, cmp.Or(err, greska, preskoceno)
 }
 
 // errProba vraća savepoint probe na staro

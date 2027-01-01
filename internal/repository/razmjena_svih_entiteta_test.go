@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -74,21 +75,28 @@ type cvor struct {
 	rec *ledger.Recorder
 	// potpis je ključ mreže, na računalu koje ga drži (novaMreza)
 	potpis PotpisMreze
+	// neuskladjeni: test očekuje da se neki račun ne da uskladiti
+	neuskladjeni bool
 }
 
 // istekle radi što i program prije svake primjene i obnove (cmd/gocop): usklađuje
-// račune kojima je uprava istekla
-func (c *cvor) istekle(t *testing.T) {
+// račune kojima je uprava istekla i vraća kontekst uz koji se neusklađeni preskaču
+func (c *cvor) istekle(t *testing.T) context.Context {
 	t.Helper()
-	nuzno(t, UskladiIstekleUprave(ctxRaz, c.db, c.rec, c.potpis))
+	err := UskladiIstekleUprave(ctxRaz, c.db, c.rec, c.potpis)
+	if n := (*NeuskladjeniRacuni)(nil); !c.neuskladjeni || !errors.As(err, &n) {
+		nuzno(t, err)
+	}
+	return BezNeuskladjenih(ctxRaz, err)
 }
 
 // prijePrimjene radi što i program kad paket stigne u knjigu, a još nije primijenjen
 // (cmd/gocop, primljeno)
-func (c *cvor) prijePrimjene(t *testing.T, paket []ledger.Version) {
+func (c *cvor) prijePrimjene(t *testing.T, paket []ledger.Version) context.Context {
 	t.Helper()
-	c.istekle(t)
-	nuzno(t, OdbijZastarjele(ctxRaz, c.db, c.rec, c.potpis, paket))
+	ctx := c.istekle(t)
+	nuzno(t, OdbijZastarjele(ctx, c.db, c.rec, c.potpis, paket))
+	return ctx
 }
 
 var (
@@ -1801,8 +1809,7 @@ func primi(t *testing.T, b *cvor, verzije []ledger.Version) {
 	if _, err := b.rec.Apply(ctxRaz, verzije); err != nil {
 		t.Fatalf("knjiga primatelja: %v", err)
 	}
-	b.prijePrimjene(t, verzije)
-	if err := ApplyVersions(ctxRaz, b.db, b.rec, verzije); err != nil {
+	if err := ApplyVersions(b.prijePrimjene(t, verzije), b.db, b.rec, verzije); err != nil {
 		t.Fatalf("površina primatelja: %v", err)
 	}
 }

@@ -242,9 +242,8 @@ func primiNepotpuno(t *testing.T, a, b *cvor) {
 	nuzno(t, err)
 	_, err = b.rec.Apply(ctxRaz, verzije)
 	nuzno(t, err)
-	b.prijePrimjene(t, verzije)
 	var nedovrseno *greskaNedovrsenih
-	if err := ApplyVersions(ctxRaz, b.db, b.rec, verzije); err != nil && !errors.As(err, &nedovrseno) {
+	if err := ApplyVersions(b.prijePrimjene(t, verzije), b.db, b.rec, verzije); err != nil && !errors.As(err, &nedovrseno) {
 		t.Fatal(err)
 	}
 }

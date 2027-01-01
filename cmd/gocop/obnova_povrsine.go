@@ -19,14 +19,14 @@ import (
 // svojim putem, a sve na površinu. Obnova površine (obnoviPovrsinu) ovdje ne
 // ide: prolazi sve verzije očitanja u knjizi, pa bi usporila svaku razmjenu i
 // uvoz, a paket koji ne prođe ionako čeka među nedovršenima i ponavlja se s
-// idućom primjenom. Prije površine usklađuju se računi kojima je uprava istekla i
-// odbijaju zastarjele izmjene računa.
+// idućom primjenom. Prije površine usklađuju se računi kojima je uprava istekla
+// (neusklađeni se preskaču) i odbijaju zastarjele izmjene računa.
 func primljeno(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis repository.PotpisMreze, arhiva *razmjenaArhive, versions []ledger.Version) error {
 	primateljPrognoze.primi(versions)
 	if arhiva != nil {
 		arhiva.primljeno(versions)
 	}
-	uskladiIstekle(ctx, baza, rec, potpis)
+	ctx = uskladiIstekle(ctx, baza, rec, potpis)
 	odbijZastarjele(ctx, baza, rec, potpis, versions)
 	err := repository.ApplyVersions(ctx, baza, rec, versions)
 	if errors.Is(err, repository.ErrBezRoditelja) {
@@ -46,11 +46,15 @@ func odbijZastarjele(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, po
 
 // uskladiIstekle na računalu s ključem mreže odbija promjene prava koje su čekale
 // na računima kojima je uprava istekla. Mora biti prije svake obnove i primjene:
-// one bi ih stavile na površinu. Greška ide u dnevnik, a ostalo se nastavlja.
-func uskladiIstekle(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis repository.PotpisMreze) {
-	if err := repository.UskladiIstekleUprave(ctx, baza, rec, potpis); err != nil {
-		log.Printf("Prava: računi kojima je istekla privremena uprava nisu usklađeni: %v", err)
+// one bi ih stavile na površinu. Vraća kontekst uz koji one preskaču račune koji se
+// nisu dali uskladiti, a kad zapne sama baza, sve račune. Razlog ide u dnevnik, a
+// ostali zapisi, npr. vodostaji, primjenjuju se i tada.
+func uskladiIstekle(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis repository.PotpisMreze) context.Context {
+	err := repository.UskladiIstekleUprave(ctx, baza, rec, potpis)
+	if err != nil {
+		log.Printf("Prava: računi kojima je istekla privremena uprava nisu usklađeni, pa se preskaču: %v", err)
 	}
+	return repository.BezNeuskladjenih(ctx, err)
 }
 
 // obnoviPovrsinu vraća u tablice zapise koji su stigli razmjenom, a ostali
@@ -90,9 +94,9 @@ func popraviVremena(ctx context.Context, baza *sql.DB, rec *ledger.Recorder) err
 // odgovara knjizi (obnoviPovrsinu). U dnevnik upiše koliko je koje trajalo i
 // koliko očitanja ima više verzija, jer ta očitanja obnova primijeni iznova
 // pri svakom pokretanju. Ponašanje obnove se ne mijenja. Prije nje usklađuju se
-// računi kojima je uprava istekla dok program nije radio.
+// računi kojima je uprava istekla dok program nije radio; neusklađeni se preskaču.
 func obnovaPriPokretanju(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis repository.PotpisMreze) {
-	uskladiIstekle(ctx, baza, rec, potpis)
+	ctx = uskladiIstekle(ctx, baza, rec, potpis)
 	pocetak := time.Now()
 	n := 0
 	vracene, err := repository.ObnoviRacunePrviPut(ctx, baza, func() error {

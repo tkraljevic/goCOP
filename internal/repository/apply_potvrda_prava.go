@@ -345,8 +345,13 @@ func stanjeZaStranicu(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, i
 
 // poOdlukama je verzija zapisa koja ide na površinu po stanju iz knjige, i
 // ide li (spomenik kad zapis treba maknuti); treći ishod javlja odlučuju li
-// o zapisu potpisane odluke. Izračun se upisuje i za stranicu.
+// o zapisu potpisane odluke. Izračun se upisuje i za stranicu. Račun koji se
+// preskače (BezNeuskladjenih) ostaje na površini i na popisu kakav jest.
 func poOdlukama(ctx context.Context, tx *sql.Tx, entitet, id string) (ledger.Version, bool, bool, error) {
+	if preskoceno(ctx, entitet, id) {
+		cekaOslonac(ledger.Version{Entity: entitet, EntityID: id})
+		return ledger.Version{}, false, true, nil
+	}
 	o := ogradePrava[entitet]
 	s, mjerodavno, err := stanjeZaStranicu(ctx, tx, o, entitet, id)
 	if err != nil || !mjerodavno {
@@ -607,8 +612,9 @@ func stanjeDrugdje(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id s
 // razmjenom nije vlastita i ne potpisuje se, a kad bi vlastite izmjene svima oduzele
 // stalna prava globalnog administratora, sve ostaju na popisu (potpisiBezGubitkaUprave).
 // Zove se pri pokretanju i kad računalo dobije ključ mreže. Vraća koliko je potvrda
-// zapisa potpisano. Uz ErrSatOdluke i ErrZadnjiAdministrator ostalo je potpisano;
-// zapisi kojima vrijeme ne odgovara satu i prijelaz tada čekaju sljedeće pokretanje.
+// zapisa potpisano. Uz ErrSatOdluke, NeuskladjeniRacuni i ErrZadnjiAdministrator ostalo
+// je potpisano; zapisi kojima vrijeme ne odgovara satu, neusklađeni računi i prijelaz
+// tada čekaju sljedeće pokretanje.
 func PotpisiStanjePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis PotpisMreze) (int, error) {
 	if !drziKljuc(potpis) {
 		return 0, nil
@@ -631,21 +637,36 @@ func PotpisiStanjePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder,
 
 // ostaloPotpisano: uz tu grešku potpisano je sve osim onoga o čemu ona govori
 func ostaloPotpisano(err error) bool {
-	return errors.Is(err, ErrSatOdluke) || errors.Is(err, ErrZadnjiAdministrator)
+	samo, greska := odvojiPreskoceno(err)
+	return samo != nil || errors.Is(greska, ErrZadnjiAdministrator)
 }
 
 // potpisiSve potpisuje polazno stanje i vlastite izmjene svih računa i
 // dužnosti, pa prijelaz kad ga još nema; vraća koliko je potvrda zapisa
 // potpisano. Prije toga odbija ono što je čekalo na računima kojima je uprava
-// istekla (uskladiIstekle). Zapis kojem vrijeme ne odgovara satu preskače, a
-// prijelaz tada čeka: poslije njega bi taj zapis bez potpisa promijenio prava.
+// istekla (uskladiIstekle). Zapis kojem vrijeme ne odgovara satu i račun koji se nije
+// dao uskladiti preskače, a prijelaz tada čeka: poslije njega bi taj zapis bez potpisa
+// promijenio prava.
 func potpisiSve(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) (int, error) {
-	zapisi, err := zapisiPrava(ctx, tx)
-	if err == nil {
-		err = uskladiIstekle(ctx, tx, rec, potpis)
+	neuskladjeni, err := odvojiPreskoceno(uskladiIstekle(ctx, tx, rec, potpis))
+	if err != nil {
+		return 0, err
 	}
-	n := 0
-	var sat error
+	ctx = BezNeuskladjenih(ctx, neuskladjeni)
+	zapisi, err := zapisiPrava(ctx, tx)
+	zapisi = bezPreskocenih(ctx, zapisi)
+	n, sat, err := potpisiZapise(ctx, tx, rec, potpis, zapisi, err)
+	err = cmp.Or(err, errors.Join(neuskladjeni, sat))
+	if err == nil {
+		err = dovrsiPrijelaz(ctx, tx, rec, potpis, zapisi)
+	}
+	return n, err
+}
+
+// potpisiZapise je potpisiZapis za sve zapise, osim kad je ranije već bila greška (err).
+// Vraća koliko je potvrda potpisano i grešku zapisa kojem vrijeme ne odgovara satu:
+// ona ne zaustavlja ostale.
+func potpisiZapise(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, zapisi [][2]string, err error) (n int, sat, greska error) {
 	for _, z := range zapisi {
 		if err == nil {
 			var k int
@@ -656,11 +677,7 @@ func potpisiSve(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis Po
 			sat, err = err, nil
 		}
 	}
-	err = cmp.Or(err, sat)
-	if err == nil {
-		err = dovrsiPrijelaz(ctx, tx, rec, potpis, zapisi)
-	}
-	return n, err
+	return n, sat, err
 }
 
 // dovrsiPrijelaz potpisuje prijelaz kad ga još nema i stavlja na površinu

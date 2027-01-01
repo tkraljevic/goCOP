@@ -12,9 +12,9 @@ package repository
 // ključem.
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
-	"errors"
 	"slices"
 
 	"gocop/internal/db"
@@ -25,7 +25,9 @@ import (
 // računima kojima je uprava istekla, a ne bi smjelo proći bez odluke. Zove se
 // prije nego što se stanje računa ponovno računa iz knjige: pri pokretanju, prije
 // primjene primljenog i u redovnom krugu privremenih dužnosti. Drugdje, i kad
-// ništa ne čeka, ne radi ništa.
+// ništa ne čeka, ne radi ništa. Račun koji se ne da uskladiti ostalima ne smeta: javlja se
+// uz NeuskladjeniRacuni, a obnova i primjena poslije toga moraju ga preskočiti
+// (BezNeuskladjenih).
 func UskladiIstekleUprave(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis PotpisMreze) error {
 	if !drziKljuc(potpis) {
 		return nil
@@ -34,7 +36,12 @@ func UskladiIstekleUprave(ctx context.Context, baza *sql.DB, rec *ledger.Recorde
 	if err != nil || len(racuni) == 0 {
 		return err
 	}
-	return uJednojTransakciji(ctx, baza, func(tx *sql.Tx) error { return uskladiIstekle(ctx, tx, rec, potpis) })
+	var preskoceni error
+	err = uJednojTransakciji(ctx, baza, func(tx *sql.Tx) (err error) {
+		preskoceni, err = odvojiPreskoceno(uskladiIstekle(ctx, tx, rec, potpis))
+		return err
+	})
+	return cmp.Or(err, preskoceni)
 }
 
 // uJednojTransakciji izvodi f u jednoj transakciji i potvrđuje je kad f uspije
@@ -61,25 +68,42 @@ func racuniKojiCekaju(ctx context.Context, q db.Execer) ([]string, error) {
 		EntityUsers, PravaCeka)
 }
 
-// uskladiIstekle je UskladiIstekleUprave u transakciji pozivatelja
+// uskladiIstekle je UskladiIstekleUprave u transakciji pozivatelja, svaki račun odvojeno
+// (uskladiOdvojeno)
 func uskladiIstekle(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) error {
 	racuni, err := racuniKojiCekaju(ctx, tx)
-	prije := procitajPrije(ctx, tx, potpis, racuni...)
-	err = errors.Join(err, prije.err)
-	for _, p := range prije.racuni {
-		if err != nil || !p.istekla {
-			continue
+	var neuskladjeni NeuskladjeniRacuni
+	for _, id := range racuni {
+		if err != nil {
+			return err
 		}
-		err = p.uskladiBezUprave(ctx, tx, rec, potpis)
+		var n *NeuskladjenRacun
+		n, err = uskladiOdvojeno(ctx, tx, id, func() error { return uskladiIstekao(ctx, tx, rec, potpis, id) })
+		if n != nil {
+			neuskladjeni.Racuni = append(neuskladjeni.Racuni, *n)
+		}
+	}
+	if err != nil || len(neuskladjeni.Racuni) == 0 {
+		return err
+	}
+	return &neuskladjeni
+}
+
+// uskladiIstekao je uskladiIstekle za račun id
+func uskladiIstekao(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, id string) error {
+	p, err := procitajRacunPrije(ctx, tx, id)
+	if err != nil || !p.istekla {
+		return err
+	}
+	// potpis počinje novo razdoblje, kao u uskladiBezUprave, pa se odbija i poslije njega
+	for _, korak := range []func(context.Context, *sql.Tx, *ledger.Recorder, PotpisMreze) error{
+		p.uskladiBezUprave, p.potpisiProslu, p.odbijProsle, p.odbijZastarjele} {
 		if err == nil {
-			err = p.potpisiProslu(ctx, tx, rec, potpis)
+			err = korak(ctx, tx, rec, potpis)
 		}
-		if err == nil { // potpis počinje novo razdoblje, kao u uskladiBezUprave
-			err = p.odbijProsle(ctx, tx, rec, potpis)
-		}
-		if err == nil {
-			err = obnoviUSavepointu(ctx, tx, EntityUsers, p.id)
-		}
+	}
+	if err == nil {
+		err = obnoviUSavepointu(ctx, tx, EntityUsers, id)
 	}
 	return err
 }
