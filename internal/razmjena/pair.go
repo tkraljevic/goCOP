@@ -135,15 +135,22 @@ func Listen(ctx context.Context, priv ed25519.PrivateKey, id Identity, port int)
 	if err != nil {
 		return nil, err
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	ln, err := tls.Listen("tcp", fmt.Sprintf(":%d", port), cfg)
 	if err != nil {
 		return nil, err
 	}
 	defer ln.Close()
-	type accepted struct {
-		conn net.Conn
-		err  error
-	}
+	return slusajNa(ctx, ln, priv, id)
+}
+
+// slusajNa čeka prvu valjanu vezu na otvorenoj TLS slušalici i odmah zatvara
+// slušalicu i započetu vezu kad se kontekst prekine.
+func slusajNa(ctx context.Context, ln net.Listener, priv ed25519.PrivateKey, id Identity) (*PairResult, error) {
+	stop := context.AfterFunc(ctx, func() { _ = ln.Close() })
+	defer stop()
 	// One connection used to be the whole ceremony: whoever connected
 	// first was handshaken with, and if that was a port scanner, a
 	// browser, or the beacon's own liveness probe, the
@@ -151,24 +158,18 @@ func Listen(ctx context.Context, priv ed25519.PrivateKey, id Identity, port int)
 	// never completes the TLS handshake is not a device; drop it and keep
 	// waiting, until the context says stop.
 	for {
-		ch := make(chan accepted, 1)
-		go func() {
-			c, err := ln.Accept()
-			ch <- accepted{c, err}
-		}()
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case a := <-ch:
-			if a.err != nil {
-				return nil, a.err
+		c, err := ln.Accept()
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
 			}
-			res, err := completeHandshake(a.conn.(*tls.Conn), priv, id, false)
-			if errors.Is(err, ErrNotAPeer) {
-				continue
-			}
-			return res, err
+			return nil, err
 		}
+		res, err := completeHandshake(ctx, c.(*tls.Conn), priv, id, false)
+		if errors.Is(err, ErrNotAPeer) {
+			continue
+		}
+		return res, err
 	}
 }
 
@@ -178,18 +179,24 @@ func Dial(ctx context.Context, priv ed25519.PrivateKey, id Identity, addr string
 	if err != nil {
 		return nil, err
 	}
-	return DialOn(conn, priv, id)
+	return dialOn(ctx, conn, priv, id)
 }
 
 // DialOn je Dial preko već otvorene veze do čvora koji čeka uparivanje
 // (npr. veza koju je otvorio test); veza se zatvara kad uparivanje ne krene
 func DialOn(raw net.Conn, priv ed25519.PrivateKey, id Identity) (*PairResult, error) {
+	return dialOn(context.Background(), raw, priv, id)
+}
+
+// dialOn pokreće TLS i dogovor koda kao pozivatelj nad otvorenom vezom, uz
+// prekid veze kad se kontekst prekine.
+func dialOn(ctx context.Context, raw net.Conn, priv ed25519.PrivateKey, id Identity) (*PairResult, error) {
 	cfg, err := tlsConfig(priv, id.Protocol)
 	if err != nil {
 		raw.Close()
 		return nil, err
 	}
-	return completeHandshake(tls.Client(raw, cfg), priv, id, true)
+	return completeHandshake(ctx, tls.Client(raw, cfg), priv, id, true)
 }
 
 // AcceptOn je strana koja čeka (Listen) nad vezom koju je primila tuđa
@@ -203,21 +210,48 @@ func AcceptOn(raw net.Conn, priv ed25519.PrivateKey, id Identity) (*PairResult, 
 		raw.Close()
 		return nil, err
 	}
-	return completeHandshake(tls.Server(raw, cfg), priv, id, false)
+	return completeHandshake(context.Background(), tls.Server(raw, cfg), priv, id, false)
+}
+
+// zatvoriNaPrekid zatvara donju mrežnu vezu čim kontekst završi kako bi
+// blokirano čitanje ili rukovanje odmah stalo; vraća provjeru je li prekid
+// već nastupio i skida nadzor prije povratka.
+func zatvoriNaPrekid(ctx context.Context, conn *tls.Conn) func() bool {
+	raw := conn.NetConn()
+	stop := context.AfterFunc(ctx, func() { _ = raw.Close() })
+	return func() bool { return !stop() }
 }
 
 // completeHandshake: pozivatelj je strana koja je nazvala (Dial); ona se u
 // dogovoru koda obvezuje prva
-func completeHandshake(conn *tls.Conn, priv ed25519.PrivateKey, id Identity, pozivatelj bool) (*PairResult, error) {
-	deadline := time.Now().Add(30 * time.Second)
-	_ = conn.SetDeadline(deadline)
-	if err := conn.HandshakeContext(context.Background()); err != nil {
+func completeHandshake(ctx context.Context, conn *tls.Conn, priv ed25519.PrivateKey, id Identity, pozivatelj bool) (*PairResult, error) {
+	prekinut := zatvoriNaPrekid(ctx, conn)
+	_ = conn.SetDeadline(time.Now().Add(30 * time.Second)) // na zatvorenoj vezi rukovanje ionako padne
+	if err := conn.HandshakeContext(ctx); err != nil {
 		conn.Close()
+		if prekinut() {
+			return nil, ctx.Err()
+		}
 		return nil, fmt.Errorf("%w: %v", ErrNotAPeer, err)
 	}
-	peerKey, err := peerPublicKey(rawPeerCerts(conn))
+	res, err := dovrsiDogovor(conn, priv, id, pozivatelj)
+	if prekinut() {
+		conn.Close()
+		return nil, ctx.Err()
+	}
 	if err != nil {
 		conn.Close()
+		return nil, err
+	}
+	_ = conn.SetDeadline(time.Time{}) // kao gore; rokove dalje postavlja Finish
+	return res, nil
+}
+
+// dovrsiDogovor provjerava ključ druge strane, razmjenjuje Hello i dogovara
+// kod uparivanja nad već uspostavljenom TLS vezom.
+func dovrsiDogovor(conn *tls.Conn, priv ed25519.PrivateKey, id Identity, pozivatelj bool) (*PairResult, error) {
+	peerKey, err := peerPublicKey(rawPeerCerts(conn))
+	if err != nil {
 		return nil, err
 	}
 	enc := json.NewEncoder(conn)
@@ -225,15 +259,12 @@ func completeHandshake(conn *tls.Conn, priv ed25519.PrivateKey, id Identity, poz
 	dec := json.NewDecoder(citac)
 	peer, err := razmijeniHello(enc, dec, citac, id)
 	if err != nil {
-		conn.Close()
 		return nil, err
 	}
 	nP, nS, err := dogovoriKod(enc, dec, citac, id.Protocol, pozivatelj)
 	if err != nil {
-		conn.Close()
 		return nil, err
 	}
-	_ = conn.SetDeadline(time.Time{})
 	return &PairResult{
 		Peer:    peer,
 		PeerKey: peerKey,
