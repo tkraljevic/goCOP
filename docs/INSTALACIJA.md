@@ -1191,7 +1191,9 @@ Kopije `gocop-…db` i `sadrzaj-…db` od prije nadogradnje, svaku s njezinim
 pokrenuti čvor. Bez kopije popisa sadržaja prethodno izdanje ne nalazi
 PDF-ove ni fotografije, jer ih novo izdanje pet minuta nakon pokretanja
 počinje seliti iz popisa u mapu `sadrzaj`. Sve upisano nakon nadogradnje
-vraćanjem kopije nestaje s tog računala.
+vraćanjem kopije nestaje s tog računala. Zapise koji su već stigli na druga
+računala razmjena vrati samo ako prije nje ništa ne upišeš; postupak je u
+odjeljku [Povrat izgubljene baze](#povrat-izgubljene-baze).
 
 Nadogradnja na 0.0.101-alfa ide redom: prvo nadogradi računalo s ključem
 mreže, a ostala isti dan (među njima i stalni čvor). Dok sva računala nisu
@@ -1652,16 +1654,49 @@ je nova datoteka, koja se poslije ne mijenja.
 
 ### Povrat izgubljene baze
 
-Kad se baza računala izgubi ili pokvari, treba je vratiti iz sigurnosne
-kopije ili iz mape `kopije` i ostaviti uz nju dosadašnji ključ računala.
-Zatim prvo pokrenuti razmjenu, a tek onda na tom računalu opet upisivati.
-Ono što je nakon kopije upisano i razmijenjeno tada se vrati s drugih
-računala.
+Kad se baza računala izgubi ili pokvari, vrati je iz sigurnosne kopije.
+Druga računala vraćenom računalu vrate njegove ranije zapise samo ako na
+njemu prije razmjene nitko nije ništa upisao. Ako jest, stariji zapisi na
+njega više ne stignu, a program to ne javlja.
+
+1. Zaustavi program. Pokvarenu mapu s podacima ne briši, nego je premjesti
+   na stranu.
+2. Vrati cijelu mapu `data/` iz jedne iste kopije, zajedno s ključem
+   računala (`node-key`), a na računalu koje drži ključ mreže i s
+   `network-key`. Ime računala ostaje isto.
+3. Javi svima koji rade na tom računalu da ništa ne upisuju i ne mijenjaju
+   dok ne kažeš da je gotovo.
+4. Provjeri radi li računalo koje je bilo upaljeno cijelo vrijeme od kopije
+   do kvara, npr. stalni čvor. Računala koja su tih dana bila ugašena neka
+   ostanu ugašena.
+5. Pokreni program i na stranici Stanje razmjene pritisni „Razmijeni” uz to
+   računalo. Ponovi dok stižu novi zapisi. Zatim potraži zapise upisane na
+   ovom računalu zadnjeg dana prije kvara, npr. očitanje, upis u dnevnik i
+   izmjenu u registru. Kad ih vidiš, smije se opet raditi i smiješ upaliti
+   ostala računala.
+6. Računalo koje preuzima vodostaje s izvora upiše nova očitanja čim krene,
+   i prije prve razmjene. Zato na računalu koje ima sve, u odjeljku „Izdaj
+   paket” na stranici Održavanje baze, izdaj paket za tu godinu i ugradi ga
+   na vraćenom računalu. Ako kopija i kvar nisu iz iste godine, izdaj paket
+   za obje.
+7. Ako ovo računalo drži ključ mreže, na stranici Ovo računalo i mreža
+   provjeri popis članova. Računalo koje je bilo opozvano, a opet je na
+   popisu, opozovi ponovno.
+
+Ako je na vraćenom računalu već nešto upisano, zaustavi program, vrati istu
+kopiju još jednom i kreni od trećeg koraka. Upise koji u međuvremenu nisu
+poslani drugima prije toga prepiši. Istu kopiju ne pokreći na dva računala.
+
+Ono što prije kvara nije stiglo ni na jedno drugo računalo ne može se
+vratiti.
 
 Nova prazna baza i ponovno uparivanje ne zamjenjuju kopiju. Razmjena donese
-zapise drugih računala, ali ne i račune, dužnosti i ostale zajedničke zapise
-koje je upisalo samo to računalo. Nema ih ni u izvozu s drugog računala, jer
-se izvoze samo zapisi po području i godini, npr. očitanja i dnevnici.
+zapise drugih računala, ali pod istim imenom ne i račune, dužnosti i ostale
+zajedničke zapise koje je upisalo samo to računalo. Nema ih ni u izvozu s
+drugog računala, jer se izvoze samo zapisi po području i godini, npr.
+očitanja i dnevnici. Ako kopije nema, postavi računalo pod novim imenom i
+primi ga u mrežu, a staro ime opozovi. Novo računalo dobije i zapise staroga
+koji su stigli na druga računala.
 
 ## 8. Verzije
 
