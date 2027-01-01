@@ -91,15 +91,13 @@ func (sp stanjaPotvrda) upozorenjeKljuca(mreza ed25519.PublicKey, svjesna map[vr
 // opozvalo svoju obnovu (opozivObnove); inače prazno. Čim netko to
 // računalo ponovno primi ili ga svjesno opozove, više se ne javlja.
 func (st *stanjePotvrda) pokrivenoPrimanje(mreza ed25519.PublicKey, svjesno time.Time) (cvor string) {
-	sada := time.Now()
-	bez := stanjePotvrda{potvrde: st.potvrde, opozivi: slices.DeleteFunc(slices.Clone(st.opozivi), func(op Opoziv) bool {
-		return opozivObnove(mreza, op, sada)
-	})}
-	if svjesno.IsZero() || bez.zadnjiOpoziv(mreza).After(svjesno) {
+	if svjesno.IsZero() || st.zadnjiOpoziv(mreza).After(svjesno) {
 		return ""
 	}
+	sada := time.Now()
+	bez := slices.DeleteFunc(slices.Clone(st.opozivi), func(op Opoziv) bool { return opozivObnove(mreza, op, sada) })
 	for _, p := range st.potvrde {
-		if !p.traje(sada) || p.opozvana(bez.opozivi) {
+		if !p.traje(sada) || p.opozvana(bez) {
 			continue
 		}
 		if !p.opozvana(st.opozivi) {
@@ -110,14 +108,17 @@ func (st *stanjePotvrda) pokrivenoPrimanje(mreza ed25519.PublicKey, svjesno time
 	return cvor
 }
 
-// opozivObnove: opoziv je, u zadnjih trajanjeObavijesti, program na računalu s
-// ključem mreže sam napisao za svoju obnovu (zapisiOpoziveObnove). Takav nosi
-// trenutak obnove, raniji od onog kad je potpisan, a opoziv koji zada
-// administrator nosi „sada”. Sekunda razlike je za slučaj da se ona promijeni
-// dok se piše.
+// zaObnovu: opoziv je program na računalu s ključem mreže sam napisao za svoju
+// obnovu (zapisiOpoziveObnove). Takav nosi trenutak obnove, raniji od onog kad
+// je potpisan, a opoziv koji zada administrator nosi „sada”. Sekunda razlike je
+// za slučaj da se ona promijeni dok se piše.
+func zaObnovu(mreza ed25519.PublicKey, op Opoziv) bool {
+	return op.Potpisnik == razmjena.PublicKeyString(mreza) && op.OpozvanoAt.Sub(op.IssuedAt) > time.Second
+}
+
+// opozivObnove je takav opoziv iz zadnjih trajanjeObavijesti
 func opozivObnove(mreza ed25519.PublicKey, op Opoziv, sada time.Time) bool {
-	return op.Potpisnik == razmjena.PublicKeyString(mreza) &&
-		op.OpozvanoAt.Sub(op.IssuedAt) > time.Second && sada.Sub(op.OpozvanoAt) < trajanjeObavijesti
+	return zaObnovu(mreza, op) && sada.Sub(op.OpozvanoAt) < trajanjeObavijesti
 }
 
 // upozorenjaOpozvanihOvdje je, na računalu bez ključa mreže, upozorenje o

@@ -12,7 +12,9 @@ package peers
 // obnovilo: to može biti novo primanje ključem mreže, na bilo kojem računalu.
 // Obnova izdana dok je takvo primanje vrijedilo nastavak je tog primanja, pa je
 // opoziv ne povlači ni kad mu rok prođe. Ni gumb Obnovi, kad se za opoziv ovdje
-// već zna, ne nastavlja povučenu obnovu (potvrdiPovucenu).
+// već zna, ne nastavlja povučenu obnovu (potvrdiPovucenu), a kad je
+// administrator ovdje potvrdio računalo poslije zadnjeg opoziva, ne povlači se
+// ništa (makniPotvrdjene).
 //
 // Tada, i za obnove od prije nego što ih je program pamtio, samo upozori
 // (upozorenja_opoziva.go). Upozorenje nestane kad se računalo opozove, ili
@@ -127,11 +129,15 @@ func (st *stanjePotvrda) zadnjaNeopozvana(od time.Time) time.Time {
 	return od
 }
 
-// zadnjiOpoziv je trenutak zadnjeg opoziva koji je smio potpisati ključ mreže
-// ili primatelj neke od potvrda; nula kad takvog nema. Opoziv primatelja nosi
-// trenutak članstva koje opoziva, pa mu se gleda kad je potpisan.
+// zadnjiOpoziv je trenutak zadnjeg opoziva koji je zadao administrator, a smio
+// ga je potpisati ključ mreže ili primatelj neke od potvrda; nula kad takvog
+// nema. Opoziv primatelja nosi trenutak članstva koje opoziva, pa mu se gleda
+// kad je potpisan. Opoziv obnove (zaObnovu) samo provodi neki od njih.
 func (st *stanjePotvrda) zadnjiOpoziv(mreza ed25519.PublicKey) (zadnji time.Time) {
 	for _, op := range st.opozivi {
+		if zaObnovu(mreza, op) {
+			continue
+		}
 		kad := op.OpozvanoAt
 		if op.Potpisnik == razmjena.PublicKeyString(mreza) {
 			kad = op.IssuedAt
@@ -281,8 +287,23 @@ func (s *Service) opozoviSvojeObnove(ctx context.Context) {
 		s.javiOpozivObnove(err)
 		return
 	}
+	svjesna, err := s.svjesnaPrimanja(ctx)
+	s.javiOpozivObnove(err) // bez njih kao da ništa nije potvrđeno
+	stanja.makniPotvrdjene(mreza.Public, svjesna)
 	for _, kljuc := range stanja.kljucevi() {
 		s.javiOpozivObnove(s.opozoviObnovuKljuca(ctx, mreza.Private(), stanja, kljuc))
+	}
+}
+
+// makniPotvrdjene makne iz stanja obnove članstva računala koje je
+// administrator ovdje primio ili potvrdio gumbom Obnovi, a poslije toga nitko
+// ga nije opozvao. Takve ne povlači ni to što drugo računalo naknadno opozove
+// svoju obnovu na koju su se nastavile.
+func (sp stanjaPotvrda) makniPotvrdjene(mreza ed25519.PublicKey, svjesna map[vrstaIKljuc]time.Time) {
+	for k, kad := range svjesna {
+		if st := sp[k]; st != nil && k.vrsta == OpozivClanstva && !st.zadnjiOpoziv(mreza).After(kad) {
+			st.obnove = nil
+		}
 	}
 }
 
@@ -355,22 +376,31 @@ func (s *Service) makniOvlastKljuca(ctx context.Context, tx *sql.Tx, cvor, kljuc
 // potvrdiPovucenu: administrator gumbom obnavlja članstvo m. Kad je m povučena
 // obnova s ovog računala, nova počinje novi lanac: osnova se zapamti bez
 // potpisa, pa je povuče samo opoziv koji pokrije baš m. Vraća za koliko obnova
-// mora produljiti rok; uz povučenu ni za koliko, da potvrda vrijedi odmah.
+// mora produljiti rok. Uz povučenu, i dok ploča upozorava da članstvo vrijedi
+// uz opoziv, ni za koliko, da potvrda vrijedi odmah.
 func (s *Service) potvrdiPovucenu(ctx context.Context, m *razmjena.Membership) time.Duration {
 	mreza := s.kljucMrezeOvdje()
 	if mreza == nil {
 		return razmakObnove
 	}
 	obnove, err := s.obnoveKljucem(ctx, mreza.Public)
-	if err != nil || len(obnove) == 0 {
+	if err != nil {
 		return razmakObnove
 	}
 	stanja, err := s.ucitajStanja(ctx, mreza.Public, obnove)
-	if err != nil || !stanja.za(OpozivClanstva, m.DeviceKey).obnovljenoIPovuceno()[m.Signature] {
+	if err != nil {
 		return razmakObnove
 	}
-	m.Signature = ""
-	return 0
+	svjesna, _ := s.svjesnaPrimanja(ctx) // grešku javlja ploča; bez njih kao da nije potvrđeno
+	st := stanja.za(OpozivClanstva, m.DeviceKey)
+	if st.obnovljenoIPovuceno()[m.Signature] {
+		m.Signature = ""
+		return 0
+	}
+	if st.vrijediNakonOpoziva(mreza.Public, svjesna[vrstaIKljuc{OpozivClanstva, m.DeviceKey}]) != "" {
+		return 0
+	}
+	return razmakObnove
 }
 
 // upisiObnovuClanstva zapamti, u transakciji obnove, da je ovo računalo

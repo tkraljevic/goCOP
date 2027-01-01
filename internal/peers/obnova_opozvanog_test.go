@@ -231,7 +231,10 @@ func TestObnovaOdPrijeNadogradnjeSeJavlja(t *testing.T) {
 	saljeUpozorenje(t, sc.a, UpozorenjeClanNakonOpoziva, sc.c.node.ID)
 	saljeUpozorenje(t, ponovnoPokrenut(t, sc.p), UpozorenjeClanNakonOpoziva, sc.c.node.ID)
 	saljeUpozorenje(t, sc.d, UpozorenjeClanNakonOpoziva) // bez ključa mreže
-	// potvrda gumbom, i kad obnova ne bi produljila rok
+	// potvrda gumbom, i kad je članstvo izdano isti dan; dalje vrijedi kao i inače
+	if _, err := sc.p.ObnoviClana(ctxRub, sc.c.node.ID); neuspjelaObnova(err) {
+		t.Fatal(err)
+	}
 	if _, err := sc.p.ObnoviClana(ctxRub, sc.c.node.ID); !errors.Is(err, errNeProduzuje) {
 		t.Fatalf("očekivana je obnova koja ne produljuje rok: %v", err)
 	}

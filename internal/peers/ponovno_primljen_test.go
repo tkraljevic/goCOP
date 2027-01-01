@@ -211,3 +211,49 @@ func TestRacunaloSKljucemNeUpozoravaNaSebe(t *testing.T) {
 	}
 	saljeUpozorenje(t, r, UpozorenjeClanNakonOpoziva)
 }
+
+// Drugo računalo s ključem mreže obnovilo je opozvano računalo prije nego što
+// je za opoziv saznalo, a administrator ga je na p gumbom Obnovi potvrdio. Kad
+// drugo računalo poslije opozove svoju obnovu, potvrđeno ostaje, i kad je p tu
+// obnovu prije gumba i sam nastavio. Novi opoziv administratora ga opoziva.
+// Bez čitljivih potvrda administratora obnova se povlači kao i dosad.
+func TestPotvrdjenoGumbomOstaje(t *testing.T) {
+	for ime, sl := range map[string]struct {
+		nastavio, bezPotvrda, ostaje bool
+		izdana                       float64
+	}{
+		"gumb odmah":             {ostaje: true, izdana: -50},
+		"gumb istog dana":        {ostaje: true, izdana: -0.5},
+		"p je već nastavio":      {ostaje: true, izdana: -50, nastavio: true},
+		"potvrde se ne čitaju":   {bezPotvrda: true, izdana: -50},
+		"nastavio, ne čitaju se": {bezPotvrda: true, izdana: -50, nastavio: true},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			pc := bezPovijesti(t)
+			pc.stigne(pc.clanstvo(-200))
+			pc.opozovi(-100)
+			tudja := pc.clanstvo(sl.izdana)
+			pc.stigne(tudja)
+			if sl.nastavio {
+				pc.obnovi(-20, tudja)
+			}
+			saljeUpozorenje(t, pc.p, UpozorenjeClanNakonOpoziva, pc.c.node.ID)
+			if _, err := pc.p.ObnoviClana(ctxRub, pc.c.node.ID); err != nil {
+				t.Fatal(err)
+			}
+			saljeUpozorenje(t, pc.p, UpozorenjeClanNakonOpoziva)
+			pc.opozivObnove(pc.p, OpozivClanstva, sl.izdana, 0)
+			if sl.bezPotvrda {
+				pokvariTablicu(t, pc.p, "svjesna_primanja")
+			}
+			pc.ostaje(sl.ostaje)
+			if sl.ostaje {
+				saljeUpozorenje(t, pc.p, UpozorenjeClanNakonOpoziva)
+				primiOpoziv(t, pc.p, opozivKljuca(pc.a.network.Private(), pc.c.node.ID, pc.c.javni(), time.Now().Add(time.Second)))
+				if pusta(t, pc.p, pc.c) {
+					t.Error("novi opoziv ne vrijedi")
+				}
+			}
+		})
+	}
+}
