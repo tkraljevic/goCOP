@@ -831,19 +831,27 @@ func provjeriListUTx(ctx context.Context, tx *sql.Tx, id string, provjera func(*
 	return provjera(sh)
 }
 
-// upisiUpisUTx daje upisu e broj kad ga nema, pa ga sprema na površinu i
-// njegovu verziju u knjigu, u transakciji tx
+// upisiUpisUTx daje upisu e broj kad ga nema, pa ga sprema u knjigu i na
+// površinu, u transakciji tx. Na površinu ide upis složen iz svih živih
+// verzija (postaviUpisDnevnika), isti koji će nakon razmjene pokazati i druga
+// računala.
 func (r *JournalRepository) upisiUpisUTx(ctx context.Context, tx *sql.Tx, e *models.JournalEntry) error {
 	if e.Number == 0 {
 		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(number), 0) + 1 FROM journal_entries WHERE journal_id = ?`, e.JournalID).Scan(&e.Number); err != nil {
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, entryUpsert, entryArgs(e)...); err != nil {
+	kanal := channelOfJournal(ctx, tx, e.JournalID)
+	if err := r.zabiljeziSpojeniUpis(ctx, tx, kanal, e); err != nil {
+		return err
+	}
+	if _, err := r.rec.RecordIn(ctx, tx, kanal, EntityJournalEntries, e.ID, e); err != nil {
+		return err
+	}
+	if err := postaviUpisDnevnika(ctx, tx, e.ID, *e); err != nil {
 		return fmt.Errorf("greška pri upisu u dnevnik: %w", err)
 	}
-	_, err := r.rec.RecordIn(ctx, tx, channelOfJournal(ctx, tx, e.JournalID), EntityJournalEntries, e.ID, e)
-	return err
+	return nil
 }
 
 // PisaoUDnevnik javlja je li osoba u dnevniku otvorila list ili upisala

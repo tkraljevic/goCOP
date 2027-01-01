@@ -40,11 +40,12 @@ type verzijaListaDnevnika struct {
 	list models.JournalSheet
 }
 
-// listDnevnikaZaPovrsinu je verzija lista koja ide na površinu kad razmjena
-// donese v: uvijek zadnja iz knjige, po pravilu djeteta dnevnika
-// (dijeteDnevnikaZaPovrsinu). Primjenjuje se i kad je primljena starija, jer
-// ona može nositi potvrdu ili vodostaj koji zadnja nema.
-func listDnevnikaZaPovrsinu(ctx context.Context, rec *ledger.Recorder, v ledger.Version) (ledger.Version, bool, error) {
+// slozenoDijeteZaPovrsinu je verzija lista ili upisa dnevnika koja ide na
+// površinu kad razmjena donese v: uvijek zadnja iz knjige, po pravilu djeteta
+// dnevnika (dijeteDnevnikaZaPovrsinu). Primjenjuje se i kad je primljena
+// starija, jer ona može nositi potvrdu, vodostaj, poništenje, stanje naloga
+// ili odgovor davatelja koje zadnja nema.
+func slozenoDijeteZaPovrsinu(ctx context.Context, rec *ledger.Recorder, v ledger.Version) (ledger.Version, bool, error) {
 	zadnja, ima, err := izPovijesti(ctx, rec, v, func(povijest []ledger.Version) ledger.Version { return povijest[0] })
 	if err != nil || !ima {
 		return v, false, err

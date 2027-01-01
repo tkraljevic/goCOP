@@ -262,3 +262,56 @@ func TestSazimanjePravilomBezKljucaCuvaSveVerzije(t *testing.T) {
 		}
 	}
 }
+
+// Pravilo SPrethodnicima uz ključ "$" čuva i stariju verziju jednakog
+// sadržaja kad se kasnija verzija nastavlja na nju (supersedes), dok istu
+// takvu nevezanu verziju sažima.
+func TestSazimanjeSPrethodnicimaCuvaReference(t *testing.T) {
+	db := openTestDB(t)
+	rec := New(db, "ured")
+	ctx := context.Background()
+	vNevezana, err := rec.Record(ctx, db, "upisi", "u-1", probni{"Proba", 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// druga verzija jednakog sadržaja, ali s praznim supersedes (kao ponovljen uvoz)
+	vSpojA := "01a00000-0000-7000-8000-000000000002"
+	vIzmA := "01a00000-0000-7000-8000-000000000003"
+	vSpojB := "01a00000-0000-7000-8000-000000000004"
+	vIzmB := "01a00000-0000-7000-8000-000000000005"
+	if _, err := db.Exec(`UPDATE record_versions SET version_id = '01a00000-0000-7000-8000-000000000001' WHERE version_id = ?`, vNevezana); err != nil {
+		t.Fatal(err)
+	}
+	jsonZa := func(v int) string {
+		b, err := json.Marshal(probni{"Proba", v})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	for _, r := range []struct {
+		id, sup, cvor, payload string
+	}{
+		{vSpojA, "", "ured", jsonZa(100)},
+		{vIzmA, vSpojA, "ured", jsonZa(200)},
+		{vSpojB, "", "teren", jsonZa(100)},
+		{vIzmB, vSpojB, "teren", jsonZa(300)},
+	} {
+		if _, err := db.Exec(`INSERT INTO record_versions (version_id, entity, entity_id, node_id, supersedes, archived, payload, created_at, schema_version, channel)
+			VALUES (?, 'upisi', 'u-1', ?, ?, 0, ?, ?, 1, '')`, r.id, r.cvor, r.sup, r.payload, time.Now().AddDate(0, 0, -200)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`UPDATE record_versions SET created_at = ?`, time.Now().AddDate(0, 0, -200)); err != nil {
+		t.Fatal(err)
+	}
+	rok := time.Now().AddDate(0, 0, -90)
+	pravilo := ZadrziPo{Entity: "upisi", Kljuc: "$", SPrethodnicima: true}
+	if n, err := rec.Compact(ctx, rok, pravilo); err != nil || n != 1 {
+		t.Fatalf("obrisano %d (%v), očekivano 1 (samo nevezana starija verzija)", n, err)
+	}
+	hist, err := rec.History(ctx, "upisi", "u-1")
+	if err != nil || len(hist) != 4 {
+		t.Fatalf("ostalo %d verzija (%v), očekivano 4", len(hist), err)
+	}
+}

@@ -894,11 +894,13 @@ func (r *Recorder) Compactable(ctx context.Context, olderThan time.Time, zadrzi 
 // kao JSON (npr. dublji od njegove granice) pada u jednu skupinu.
 //
 // Bez ključa ostaje svaka verzija entiteta, i kad više njih ima isti sadržaj.
-// To treba entitetu čija se površina slaže i po tome koju je verziju koja
-// zamijenila (Supersedes): dvije verzije istog sadržaja tada nisu iste.
+// Uz SPrethodnicima ostaje i svaka verzija na koju se druga verzija entiteta
+// nastavlja (supersedes), pa ni jednaki zapisi spajanja s dva računala ne
+// nestanu sažimanjem, dok nevezane istovjetne starije verzije odlaze.
 type ZadrziPo struct {
-	Entity string
-	Kljuc  string
+	Entity         string
+	Kljuc          string
+	SPrethodnicima bool
 }
 
 // uvjet su verzije koje sažimanje po ovom pravilu smije obrisati, s argumentima
@@ -907,10 +909,16 @@ func (z ZadrziPo) uvjet() (string, []any) {
 		return `
 		  AND entity <> ?`, []any{z.Entity}
 	}
-	return `
+	u := `
 		  AND version_id NOT IN (SELECT MAX(version_id) FROM record_versions WHERE entity = ?
-		                         GROUP BY entity_id, archived, CASE WHEN json_valid(payload) THEN json_extract(payload, ?) END)`,
-		[]any{z.Entity, z.Kljuc}
+		                         GROUP BY entity_id, archived, CASE WHEN json_valid(payload) THEN json_extract(payload, ?) END)`
+	args := []any{z.Entity, z.Kljuc}
+	if z.SPrethodnicima {
+		u += `
+		  AND version_id NOT IN (SELECT supersedes FROM record_versions WHERE entity = ? AND supersedes <> '')`
+		args = append(args, z.Entity)
+	}
+	return u, args
 }
 
 // sazimljive je uvjet za verzije koje sažimanje briše, s argumentima: starije
