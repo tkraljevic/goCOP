@@ -538,3 +538,34 @@ func TestDnevnikCOPExplainQueryPlan(t *testing.T) {
 		}
 	}
 }
+
+// Povijest sažeta starijim pravilom čuva zadnju verziju dnevnika i zadnju
+// verziju svakog računala, ali ne i ono između. Predaja dežurstva kojoj
+// prethodnice više nema ne smije zato vratiti nekoga tko je već otišao.
+func TestDnevnikCOPPredajaBezPrethodniceNeVracaDezurnog(t *testing.T) {
+	sNedovrsenima(t)
+	predlozak := noviCvor(t, "predlozak")
+	a, b := kopijaCvora(t, predlozak, "ured"), kopijaCvora(t, predlozak, "teren")
+	j := noviDnevnikCOP(t, a)
+	izmijeniDnevnik(t, a, j.ID, preuzmiDezurnog("u-ana", "Ana Dežurna", time.Date(2026, 9, 20, 8, 0, 0, 0, models.Zagreb)))
+	uObaSmjera(t, a, b)
+	izmijeniDnevnik(t, b, j.ID, izmijeniNaslovnicu("Dnevnik COP-a — 2", "dopuna", nil))
+	izmijeniDnevnik(t, b, j.ID, predajDezurnog())
+	uObaSmjera(t, a, b)
+
+	sve, err := a.rec.History(ctxRaz, EntityJournals, j.ID)
+	nuzno(t, err)
+	if len(sve) != 4 {
+		t.Fatalf("povijest ima %d verzija, očekivano 4", len(sve))
+	}
+	htio := "Dnevnik COP-a — 2|dopuna|-|||-"
+	for _, c := range []*cvor{a, b} {
+		_, err := c.db.ExecContext(ctxRaz, `DELETE FROM record_versions WHERE version_id IN (?, ?)`, sve[1].VersionID, sve[3].VersionID)
+		nuzno(t, err)
+		_, err = ponovnoPokretanje(t, c)
+		nuzno(t, err)
+		if got := opisDnevnika(t, c, j.ID); got != htio {
+			t.Errorf("%s nakon obnove: %s, htio %s", c.ime, got, htio)
+		}
+	}
+}

@@ -21,11 +21,16 @@ import (
 // ovisi samo o skupu verzija, a ne o redu kojim su stigle, i primjena ne
 // piše novu verziju.
 
-// dioZapisa je skupina polja zapisa tipa T koja se u povijesti spaja zasebno
+// dioZapisa je skupina polja zapisa tipa T koja se u povijesti spaja zasebno.
+// praznoVrijedi treba skupini koja se smije isprazniti (npr. predano
+// dežurstvo): kad prethodnice verzije nema u knjizi (sažeta je ili još nije
+// stigla), vrijedi ono što verzija nosi, i kad je prazno. Bez toga bi se
+// vratila vrijednost iz starije verzije.
 type dioZapisa[T any] struct {
-	jednak     func(a, b *T) bool
-	prepisi    func(u, iz *T)
-	nepovratno func(a *T) bool
+	jednak        func(a, b *T) bool
+	prepisi       func(u, iz *T)
+	nepovratno    func(a *T) bool
+	praznoVrijedi bool
 }
 
 // verzijaDijela je živa verzija zapisa iz knjige s pročitanim sadržajem i
@@ -96,8 +101,8 @@ func zadnjaIzmjenaPoIndeksu[T any](zive []verzijaDijela[T], poOznaci map[string]
 
 // promijenilaDio javlja je li i-ta verzija svjesno promijenila skupinu d
 // prema verziji koju je zamijenila. Kad te verzije nema, promjena je svaki
-// upisani dio. Zapis spajanja nije ničija izmjena; vrijedi samo za ono čega
-// u starijim verzijama nema.
+// upisani dio, a uz praznoVrijedi i prazan. Zapis spajanja nije ničija
+// izmjena; vrijedi samo za ono čega u starijim verzijama nema.
 func promijenilaDio[T any](zive []verzijaDijela[T], i int, poOznaci map[string]*T, d *dioZapisa[T]) bool {
 	v, starije := &zive[i], zive[i+1:]
 	if d.nepovratno != nil && !d.nepovratno(&v.zapis) {
@@ -107,18 +112,16 @@ func promijenilaDio[T any](zive []verzijaDijela[T], i int, poOznaci map[string]*
 	if jeZapisSpajanja(v, starije) {
 		return !d.jednak(&v.zapis, &nula) && !imaDioZapisa(starije, &v.zapis, d)
 	}
-	return !d.jednak(&v.zapis, prethodnicaDijela(poOznaci, v.Supersedes, &nula))
+	if p := poOznaci[v.Supersedes]; p != nil {
+		return !d.jednak(&v.zapis, p)
+	}
+	return bezPrethodnice(v, d) || !d.jednak(&v.zapis, &nula)
 }
 
-// prethodnicaDijela vraća zapis verzije na koju se trenutna nastavlja, ili
-// prazan zapis kad te verzije nema među živima
-func prethodnicaDijela[T any](poOznaci map[string]*T, supersedes string, nula *T) *T {
-	if supersedes != "" {
-		if p := poOznaci[supersedes]; p != nil {
-			return p
-		}
-	}
-	return nula
+// bezPrethodnice javlja da se verzija nastavlja na onu koje u knjizi nema, a
+// skupina d se smije isprazniti, pa vrijedi i kad je prazna
+func bezPrethodnice[T any](v *verzijaDijela[T], d *dioZapisa[T]) bool {
+	return d.praznoVrijedi && v.Supersedes != ""
 }
 
 // jeZapisSpajanja javlja da je verzija samo spojeno stanje starijih,

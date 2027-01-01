@@ -32,6 +32,7 @@ var (
 		prepisi: func(u, iz *models.Journal) {
 			u.DezurniID, u.DezurniIme, u.DezurniOd = iz.DezurniID, iz.DezurniIme, iz.DezurniOd
 		},
+		praznoVrijedi: true,
 	}
 	dioOstalaNaslovnica = &dioZapisa[models.Journal]{
 		jednak: func(a, b *models.Journal) bool {
