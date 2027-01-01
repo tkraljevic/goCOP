@@ -30,6 +30,11 @@ import (
 // išta napravi
 const trajanjeObavijesti = 30 * 24 * time.Hour
 
+// prviOpozivObnove: program svoje obnove opoziva tek od ovog izdanja, pa je
+// svaki raniji opoziv zadao administrator. Bez toga bi se s programovima
+// miješali opozivi napisani prije izdanja 0.0.47, koji nose trenutak članstva.
+var prviOpozivObnove = time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+
 // upozorenjaVrste su upozorenja za vrstu potvrde
 type upozorenjaVrste struct {
 	vrsta                string
@@ -135,7 +140,7 @@ func (st *stanjePotvrda) oznaciOpoziveObnova(mreza ed25519.PublicKey, izdane []i
 // nije poznata, opoziv se vodi kao administratorov: tada se računalo ili
 // opozove ili se na njega upozori.
 func opozivObnove(mreza ed25519.PublicKey, op Opoziv, izdane []izdanaPotvrda) bool {
-	return op.Potpisnik == razmjena.PublicKeyString(mreza) && op.OpozvanoAt.After(op.IssuedAt) &&
+	return op.Potpisnik == razmjena.PublicKeyString(mreza) && op.OpozvanoAt.After(op.IssuedAt) && !op.OpozvanoAt.Before(prviOpozivObnove) &&
 		slices.ContainsFunc(izdane, func(p izdanaPotvrda) bool { return p.mrezna && p.izdano.Unix() == op.IssuedAt.Unix() })
 }
 

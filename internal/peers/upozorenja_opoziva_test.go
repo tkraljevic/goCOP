@@ -8,6 +8,12 @@ import (
 	"gocop/internal/razmjena"
 )
 
+// prviOpozivObnoveUProgramu je granica s kojom program radi. Povijesti u
+// testovima mjere se od danas, pa za njih granice nema.
+var prviOpozivObnoveUProgramu = prviOpozivObnove
+
+func init() { prviOpozivObnove = time.Time{} }
+
 // opozivObnove: na računalo s stignu obnova c-a koju je ured-vukovar izdao tog
 // dana i opoziv koji je program ondje napisao za nju, kad je to bilo (u danima
 // od danas)
@@ -88,6 +94,36 @@ func TestOpozivUDvojbiJeAdministratorov(t *testing.T) {
 			}
 			sl.opozovi(pc)
 			pc.ostaje(sl.ulazi)
+			var imena []string
+			if sl.javlja {
+				imena = []string{pc.c.node.ID}
+			}
+			saljeUpozorenje(t, pc.p, UpozorenjeClanNakonOpoziva, imena...)
+		})
+	}
+}
+
+// Opozivi napisani prije izdanja 0.0.47 nose trenutak članstva koje opozivaju,
+// kao i programov opoziv obnove. Zadao ih je administrator, pa ploča upozori na
+// obnovu izdanu poslije njih, koju program nije zapamtio.
+func TestStariOpozivNijeOpozivObnove(t *testing.T) {
+	prviOpozivObnove = prviOpozivObnoveUProgramu
+	t.Cleanup(func() { prviOpozivObnove = time.Time{} })
+	podne := func(god int, mj time.Month, d int) time.Time { return time.Date(god, mj, d, 12, 0, 0, 0, time.UTC) }
+	for ime, sl := range map[string]struct {
+		potpisan time.Time
+		javlja   bool
+	}{"prije 2027.": {podne(2026, 10, 20), true}, "u 2027.": {podne(2027, 1, 2), false}} {
+		t.Run(ime, func(t *testing.T) {
+			pc := bezPovijesti(t)
+			clanstvo := func(izdano time.Time) razmjena.Membership {
+				return potpisanoClanstvo(t, pc.a.network.Private(), pc.c.node.ID, pc.c.javni(), izdano, podne(2126, 1, 1))
+			}
+			m0 := clanstvo(podne(2026, 9, 1))
+			pc.stigne(m0)
+			pc.stigne(clanstvo(podne(2026, 11, 1)))
+			primiOpoziv(t, pc.p, pc.potpisanPoslije(OpozivClanstva, m0.IssuedAt, sl.potpisan))
+			pc.ostaje(true)
 			var imena []string
 			if sl.javlja {
 				imena = []string{pc.c.node.ID}
