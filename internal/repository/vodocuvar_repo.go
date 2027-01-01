@@ -472,6 +472,28 @@ func (r *VodocuvarRepository) Dvojnici(ctx context.Context) ([]models.Vodocuvars
 		ORDER BY datum DESC, user_id, `+redDvojnika)
 }
 
+// IstiBrojevi vraća listove kojima u istoj knjizi (ista osoba i godina)
+// postoji još jedan list s istim rednim brojem (broj > 0), poredane po
+// godini, osobi, broju i danu. Brojevi se ne mijenjaju.
+func (r *VodocuvarRepository) IstiBrojevi(ctx context.Context) ([]models.VodocuvarskiList, error) {
+	return r.upitListova(ctx, `SELECT `+vodocuvarskiColumns+` FROM vodocuvarski_listovi l
+		WHERE l.broj > 0 AND EXISTS (
+			SELECT 1 FROM vodocuvarski_listovi d
+			WHERE d.user_id = l.user_id AND substr(d.datum, 1, 4) = substr(l.datum, 1, 4) AND d.broj = l.broj AND d.id <> l.id
+		)
+		ORDER BY substr(l.datum, 1, 4) DESC, l.user_id, l.broj, l.datum, `+redDvojnika)
+}
+
+// ListoviSBrojem vraća sve listove osobe u zadanoj godini s rednim brojem broj
+func (r *VodocuvarRepository) ListoviSBrojem(ctx context.Context, userID string, godina, broj int) ([]models.VodocuvarskiList, error) {
+	if broj <= 0 {
+		return nil, nil
+	}
+	return r.upitListova(ctx, `SELECT `+vodocuvarskiColumns+` FROM vodocuvarski_listovi
+		WHERE user_id = ? AND substr(datum, 1, 4) = ? AND broj = ?
+		ORDER BY datum, `+redDvojnika, userID, fmt.Sprint(godina), broj)
+}
+
 // SljedeciBroj daje sljedeći redni broj lista vodočuvara u godini
 func (r *VodocuvarRepository) SljedeciBroj(ctx context.Context, userID string, godina int) (int, error) {
 	var n int
