@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -76,6 +77,95 @@ func TestGumbiObnoveClanstva(t *testing.T) {
 		if w := zovi(c.s, admin, c.rukovatelj, c.cvor); w.Code != c.kod || !strings.Contains(w.Body.String(), c.ima) {
 			t.Errorf("%s: %d %s", c.ime, w.Code, w.Body.String())
 		}
+	}
+}
+
+// Na računalu bez ključa mreže čije je članstvo isteklo i prošla je pričuva
+// od 30 dana, gumb Obnovi članstvo ne smije upisati zahtjev ni obećati novo
+// članstvo za nekoliko minuta, nego reći da računalo treba ponovno upariti
+// i gdje se to radi. Dok pričuva još traje, sve ostaje kao dosad.
+func TestObnoviClanstvoNakonPricuveTraziPonovnoUparivanje(t *testing.T) {
+	ctx := context.Background()
+	ured := primateljNaDaljinu(t)
+	priv, err := razmjena.LoadKey(filepath.Join(ured.Node().Dir, peers.NetworkKeyFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mreza := razmjena.LoadNetworkKey("Hrvatske vode", priv)
+
+	napraviClanaSRokom := func(id string, rok time.Duration) (*peers.Service, func() int) {
+		t.Helper()
+		clan, baza := cvorIBazaZaWeb(t, id)
+		zahtjev, kod, err := clan.NapraviZahtjev()
+		if err != nil {
+			t.Fatal(err)
+		}
+		potvrda, err := ured.PrimiZahtjev(ctx, zahtjev, kod, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := clan.UveziPotvrdu(ctx, potvrda); err != nil {
+			t.Fatal(err)
+		}
+		pub, err := razmjena.ParsePublicKey(clan.Node().PublicKey())
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := mreza.Admit(id, pub, ured.Node().ID, rok)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := baza.Exec(`DELETE FROM record_versions WHERE entity = ?`, peers.EntityMemberships); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := baza.Exec(`UPDATE memberships SET issued_at = ?, expires_at = ?, signature = ?, primatelj = '' WHERE node_id = ?`,
+			m.IssuedAt, m.ExpiresAt, m.Signature, id); err != nil {
+			t.Fatal(err)
+		}
+		brojZahtjeva := func() int {
+			var n int
+			if err := baza.QueryRow(`SELECT COUNT(*) FROM record_versions WHERE entity = ?`, peers.EntityZahtjeviObnove).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+		return clan, brojZahtjeva
+	}
+
+	zovi := func(s *peers.Service) *httptest.ResponseRecorder {
+		t.Helper()
+		r := izravno(httptest.NewRequest(http.MethodPost, "/api/network/obnovi", strings.NewReader("{}")))
+		r = r.WithContext(context.WithValue(r.Context(), contextKeyPerms, &models.UserPermissions{IsGlobalAdmin: true}))
+		w := httptest.NewRecorder()
+		(&Server{}).klijentSloj(http.HandlerFunc((&SettingsHandler{peers: s}).HandleObnoviClanstvo)).ServeHTTP(w, r)
+		return w
+	}
+
+	// 1. prošla pričuva od 30 dana: poruka ne obećava obnovu, nego upućuje na ponovno uparivanje
+	istekli, brojIsteklog := napraviClanaSRokom("laptop-istekli", -31*24*time.Hour)
+	w := zovi(istekli)
+	tijelo := w.Body.String()
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("isteklo nakon pričuve: status %d (%q), očekivano 400", w.Code, tijelo)
+	}
+	if strings.Contains(tijelo, "za nekoliko minuta") || strings.Contains(tijelo, "Zahtjev za obnovu je upisan") {
+		t.Errorf("poruka nakon pričuve i dalje obećava obnovu: %q", tijelo)
+	}
+	if !strings.Contains(tijelo, "upari") || !strings.Contains(tijelo, "Uparivanje") {
+		t.Errorf("poruka nakon pričuve ne upućuje na ponovno uparivanje: %q", tijelo)
+	}
+	if n := brojIsteklog(); n != 0 {
+		t.Errorf("nakon pričuve ipak je upisano %d zahtjeva za obnovu", n)
+	}
+
+	// 2. još u pričuvi (isteklo prije 5 dana): sve ostaje kao danas
+	uPricuvi, brojUPricuvi := napraviClanaSRokom("laptop-pricuva", -5*24*time.Hour)
+	w = zovi(uPricuvi)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Zahtjev za obnovu je upisan") || !strings.Contains(w.Body.String(), "za nekoliko minuta") {
+		t.Errorf("član u pričuvi: %d %s", w.Code, w.Body.String())
+	}
+	if n := brojUPricuvi(); n != 1 {
+		t.Errorf("član u pričuvi: upisano %d zahtjeva za obnovu, očekivano 1", n)
 	}
 }
 

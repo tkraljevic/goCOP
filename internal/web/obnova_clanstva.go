@@ -6,6 +6,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"gocop/internal/models"
+	"gocop/internal/peers"
 	"gocop/internal/razmjena"
 	"gocop/internal/razmjenarijecima"
 )
@@ -26,10 +28,19 @@ func (h *SettingsHandler) HandleObnoviClanstvo(w http.ResponseWriter, r *http.Re
 	}
 	m, err := h.peers.ZatraziObnovu(r.Context())
 	if err != nil {
-		http.Error(w, "Obnova nije zatražena: "+razmjenarijecima.Greska(err), http.StatusBadRequest)
+		http.Error(w, porukaGreskeObnove(err), http.StatusBadRequest)
 		return
 	}
 	writeJSON(w, map[string]any{"success": true, "message": porukaObnove(m)})
+}
+
+// porukaGreskeObnove je poruka kad obnova članstva nije zatražena; kad
+// članstvo više ne vrijedi ni u pričuvi, vraća izravnu uputu za uparivanje
+func porukaGreskeObnove(err error) string {
+	if errors.Is(err, peers.ErrObnovaNakonRoka) {
+		return razmjenarijecima.Greska(err)
+	}
+	return "Obnova nije zatražena: " + razmjenarijecima.Greska(err)
 }
 
 // porukaObnove je odgovor gumba Obnovi članstvo

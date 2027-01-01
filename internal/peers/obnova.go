@@ -133,7 +133,8 @@ func (z ZahtjevObnove) potpisan() bool {
 
 // ZatraziObnovu je gumb Obnovi članstvo: računalo s ključem mreže odmah
 // obnovi sebi članstvo, a drugo upiše zahtjev koji ide uz razmjenu do
-// računala koje prima. Vraća novo članstvo kad je obnovljeno odmah.
+// računala koje prima, dok mu članstvo vrijedi ili je u pričuvi. Vraća
+// novo članstvo kad je obnovljeno odmah.
 func (s *Service) ZatraziObnovu(ctx context.Context) (*razmjena.Membership, error) {
 	n := s.NetworkInfo()
 	if n == nil {
@@ -143,10 +144,26 @@ func (s *Service) ZatraziObnovu(ctx context.Context) (*razmjena.Membership, erro
 		m, err := s.obnoviSebe(ctx)
 		return &m, err
 	}
+	return nil, s.zatraziObnovuClana(ctx, n)
+}
+
+// zatraziObnovuClana provjerava vrijedi li vlastito članstvo ovog računala
+// barem u pričuvi i zatim upisuje potpisani zahtjev za obnovu
+func (s *Service) zatraziObnovuClana(ctx context.Context, n *Network) error {
+	if _, err := s.izabranoClanstvo(ctx, s.node.ID); errors.Is(err, errNijeClan) {
+		return ErrObnovaNakonRoka
+	} else if err != nil {
+		return err
+	}
+	return s.zapisiZahtjevObnove(ctx, n)
+}
+
+// zapisiZahtjevObnove upisuje potpisani zahtjev za obnovu u knjigu verzija
+func (s *Service) zapisiZahtjevObnove(ctx context.Context, n *Network) error {
 	z := ZahtjevObnove{NodeID: s.node.ID, PublicKey: s.node.PublicKey(), Network: n.PublicKey,
 		Kad: time.Now().UTC().Truncate(time.Second), Ovlast: s.ovlastZaObnovu(ctx, s.node.ID, s.node.PublicKey()) != nil}
 	z.Potpis = base64.StdEncoding.EncodeToString(ed25519.Sign(s.node.key, z.signedBytes()))
-	return nil, s.uTransakciji(ctx, func(tx *sql.Tx) error {
+	return s.uTransakciji(ctx, func(tx *sql.Tx) error {
 		_, err := s.rec.Record(ctx, tx, EntityZahtjeviObnove, s.node.ID, z)
 		return err
 	})
