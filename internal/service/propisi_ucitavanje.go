@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -158,6 +159,7 @@ func (s *PropisiService) Procitaj(ctx context.Context, perms *models.UserPermiss
 	var izmjene []models.IzmjenaPropisa
 	if pregled.Postoji != nil {
 		p.Adresa, p.CreatedAt = pregled.Postoji.Adresa, pregled.Postoji.CreatedAt
+		p.Skupina = skupinaPonovnog(u.Skupina, pregled.Postoji.Skupina)
 		if izmjene, err = s.repo.Izmjene(ctx, p.ID); err != nil {
 			return nil, err
 		}
@@ -191,6 +193,15 @@ func izvorUlaza(u UlazPropisa) string {
 		return models.IzvorPropisaTekst
 	}
 	return models.IzvorPropisaNN
+}
+
+// skupinaPonovnog pri ponovnom učitavanju propisa zadržava postojeću skupinu
+// kad u unosu nije zadana nova.
+func skupinaPonovnog(upisana, postojeca string) string {
+	if strings.TrimSpace(upisana) != "" {
+		return skupinaIliOstali(upisana)
+	}
+	return skupinaIliOstali(postojeca)
 }
 
 // skupinaIliOstali je upisana skupina, najviše 60 znakova; bez nje Ostali
@@ -396,6 +407,7 @@ func (s *PropisiService) pripremiPropis(ctx context.Context, p *PregledPropisa, 
 	}
 	if postoji != nil {
 		propis.Adresa, propis.CreatedAt = postoji.Adresa, postoji.CreatedAt
+		propis.Skupina = skupinaPonovnog(o.Skupina, postoji.Skupina)
 		return propis, nil
 	}
 	propis.Adresa, err = s.novaAdresa(ctx, o.Adresa, propis)
@@ -520,8 +532,49 @@ func (s *PropisiService) ProcitajIzmjenu(ctx context.Context, perms *models.User
 	if p.Postoji, err = s.repo.Izmjena(ctx, iz.ID); err != nil {
 		return nil, err
 	}
+	if err := s.dopuniPostojecomIzmjenom(ctx, p, osnova); err != nil {
+		return nil, err
+	}
 	p.osvjezi()
 	return p, nil
+}
+
+// dopuniPostojecomIzmjenom pri ponovnom učitavanju iste izmjene prenosi
+// ručne veze na odredbe s istim tekstom i upozorava ako se dio ručnih veza
+// nije mogao prenijeti ili ako će postojeće potvrde članaka zastarjeti.
+func (s *PropisiService) dopuniPostojecomIzmjenom(ctx context.Context, p *PregledIzmjene, osnova *models.Propis) error {
+	if p.Postoji == nil {
+		return nil
+	}
+	var nepreneseno int
+	p.Izmjena.Upute, nepreneseno = prenesiRucneVeze(p.Izmjena.Upute, p.Postoji.Upute, osnova)
+	if nepreneseno > 0 {
+		p.Upozorenja = append(p.Upozorenja, propisi.Upozorenje{
+			Sto: "Dio ručnih veza iz prijašnjeg učitavanja nije se mogao prenijeti. Provjeri odredbe prije spremanja.",
+		})
+	}
+	if propisi.OtisakUputa(p.Izmjena.Upute) == propisi.OtisakUputa(p.Postoji.Upute) {
+		return nil
+	}
+	return s.upozoriNaPotvrde(ctx, p, osnova.ID)
+}
+
+// upozoriNaPotvrde dodaje upozorenje u pregled izmjene kad se upute razlikuju
+// od postojeće izmjene, a za nju već postoje potvrde članaka.
+func (s *PropisiService) upozoriNaPotvrde(ctx context.Context, p *PregledIzmjene, propisID string) error {
+	potvrde, err := s.repo.PotvrdeClanaka(ctx, propisID)
+	if err != nil {
+		return err
+	}
+	for _, pt := range potvrde {
+		if pt.IzmjenaID == p.Izmjena.ID {
+			p.Upozorenja = append(p.Upozorenja, propisi.Upozorenje{
+				Sto: "Odredbe ove izmjene razlikuju se od prijašnjeg učitavanja. Spremanjem će postojeće potvrde članaka zastarjeti i trebat će ih potvrditi ponovno.",
+			})
+			return nil
+		}
+	}
+	return nil
 }
 
 // osnova je propis po stalnoj adresi; ErrNemaPropisa kad ga nema
@@ -583,16 +636,17 @@ func (s *PropisiService) SpremiIzmjenu(ctx context.Context, perms *models.UserPe
 	if err != nil {
 		return nil, err
 	}
-	iz := p.Izmjena
-	if err := pripremiIzmjenu(&iz, ciljevi, stupaNaSnagu, osnova); err != nil {
-		return nil, err
-	}
-	postoji, err := s.repo.Izmjena(ctx, iz.ID)
+	postoji, err := s.repo.Izmjena(ctx, p.Izmjena.ID)
 	if err != nil {
 		return nil, err
 	}
+	iz := p.Izmjena
 	if postoji != nil {
 		iz.CreatedAt = postoji.CreatedAt
+		iz.Upute, _ = prenesiRucneVeze(iz.Upute, postoji.Upute, osnova)
+	}
+	if err := pripremiIzmjenu(&iz, ciljevi, stupaNaSnagu, osnova); err != nil {
+		return nil, err
 	}
 	iz.Ucitao, iz.UcitaoID = tko.FullName, tko.ID.String()
 	if err := s.repo.SpremiIzmjenu(ctx, &iz); err != nil {
@@ -611,14 +665,126 @@ func pripremiIzmjenu(iz *models.IzmjenaPropisa, ciljevi map[int]string, stupaNaS
 	return err
 }
 
-// rucniCiljevi primjenjuje izbore administratora na kopiju uputa. Odredba
-// same izmjene ili stupanje na snagu koje administrator veže uz članak
-// postaju odredba koja mijenja taj članak, inače bi izbor ostao bez učinka.
-func rucniCiljevi(upute []models.UputaIzmjene, ciljevi map[int]string, osnova *models.Propis) ([]models.UputaIzmjene, error) {
+// kljucUpute veže odredbu izmjene po članku izmjene i tekstu rečenice.
+type kljucUpute struct {
+	izClanka, tekst string
+}
+
+// prenesiRucneVeze prenosi ručne veze iz postojeće izmjene na nove odredbe
+// s istim tekstom, redom pojavljivanja (prvo u istom članku izmjene, zatim
+// po samom tekstu). Vraća novu kopiju uputa i broj neprenesenih ručnih veza.
+func prenesiRucneVeze(nove, stare []models.UputaIzmjene, osnova *models.Propis) ([]models.UputaIzmjene, int) {
+	out := slices.Clone(nove)
+	postojiDio := skupDijelova(osnova)
+	uparene := upariUpute(out, stare)
+	nepreneseno := neupareneRucne(stare, uparene)
+	for i, si := range uparene {
+		if si < 0 || out[i].Rucno || !stare[si].Rucno {
+			continue
+		}
+		if !primijeniRucnuVezu(&out[i], stare[si], postojiDio) {
+			nepreneseno++
+		}
+	}
+	return out, nepreneseno
+}
+
+// upariUpute pronalazi za svaku novu uputu indeks odgovarajuće stare upute:
+// prvo po članku izmjene i tekstu rečenice, zatim za neuparene po tekstu.
+func upariUpute(nove, stare []models.UputaIzmjene) []int {
+	uparene := make([]int, len(nove))
+	for i := range uparene {
+		uparene[i] = -1
+	}
+	iskoristeno := make([]bool, len(stare))
+	upariPoKljucu(nove, stare, uparene, iskoristeno, func(u models.UputaIzmjene) kljucUpute {
+		return kljucUpute{izClanka: u.IzClanka, tekst: u.Tekst}
+	})
+	upariPoKljucu(nove, stare, uparene, iskoristeno, func(u models.UputaIzmjene) kljucUpute {
+		return kljucUpute{tekst: u.Tekst}
+	})
+	return uparene
+}
+
+// upariPoKljucu uparuje neuparene nove upute s neiskorištenim starima koje
+// imaju isti ključ, redom kojim se pojavljuju.
+func upariPoKljucu(nove, stare []models.UputaIzmjene, uparene []int, iskoristeno []bool, kljuc func(models.UputaIzmjene) kljucUpute) {
+	red := map[kljucUpute][]int{}
+	for si, u := range stare {
+		if !iskoristeno[si] {
+			k := kljuc(u)
+			red[k] = append(red[k], si)
+		}
+	}
+	for i, u := range nove {
+		if uparene[i] >= 0 {
+			continue
+		}
+		k := kljuc(u)
+		if len(red[k]) == 0 {
+			continue
+		}
+		si := red[k][0]
+		red[k] = red[k][1:]
+		uparene[i], iskoristeno[si] = si, true
+	}
+}
+
+// neupareneRucne broji ručno povezane stare upute koje se nisu uparile ni s
+// jednom novom odredbom.
+func neupareneRucne(stare []models.UputaIzmjene, uparene []int) int {
+	n := 0
+	for si, u := range stare {
+		if u.Rucno && !slices.Contains(uparene, si) {
+			n++
+		}
+	}
+	return n
+}
+
+// primijeniRucnuVezu kopira ručni izbor (vezu na dijelove ili „Ne mijenja
+// članke”) iz stare odredbe u novu. Vraća false ako cilj više ne postoji.
+func primijeniRucnuVezu(dst *models.UputaIzmjene, src models.UputaIzmjene, postoji map[string]bool) bool {
+	if len(src.Cilj.Clanci) == 0 {
+		odredbaNeMijenja(dst)
+		dst.Rucno = true
+		return true
+	}
+	if !sviDijeloviPostoje(src.Cilj.Clanci, postoji) {
+		return false
+	}
+	dst.Cilj.Clanci = slices.Clone(src.Cilj.Clanci)
+	if !dst.MijenjaPropis() {
+		dst.Vrsta = models.UputaNeprepoznata
+	}
+	dst.Rucno = true
+	return true
+}
+
+// skupDijelova vraća skup postojećih oznaka dijelova osnovnog propisa.
+func skupDijelova(osnova *models.Propis) map[string]bool {
 	postoji := map[string]bool{}
 	for _, d := range osnova.Dijelovi {
 		postoji[d.Oznaka] = true
 	}
+	return postoji
+}
+
+// sviDijeloviPostoje javlja postoje li sve zadane oznake u osnovnom propisu.
+func sviDijeloviPostoje(oznake []string, postoji map[string]bool) bool {
+	for _, o := range oznake {
+		if !postoji[o] {
+			return false
+		}
+	}
+	return true
+}
+
+// rucniCiljevi primjenjuje izbore administratora na kopiju uputa. Odredba
+// same izmjene ili stupanje na snagu koje administrator veže uz članak
+// postaju odredba koja mijenja taj članak, inače bi izbor ostao bez učinka.
+func rucniCiljevi(upute []models.UputaIzmjene, ciljevi map[int]string, osnova *models.Propis) ([]models.UputaIzmjene, error) {
+	postoji := skupDijelova(osnova)
 	out := make([]models.UputaIzmjene, len(upute))
 	copy(out, upute)
 	for i := range out {
