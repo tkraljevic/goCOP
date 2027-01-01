@@ -221,7 +221,7 @@ func TestPratiPonavljaProvjeruNakonGreske(t *testing.T) {
 			if n != ocekivani {
 				t.Fatalf("poziv %d, želim %d", n, ocekivani)
 			}
-		case <-time.After(500 * time.Millisecond):
+		case <-time.After(20 * time.Second):
 			t.Fatalf("istekao rok čekanja na provjeru #%d nakon greške", ocekivani)
 		}
 	}

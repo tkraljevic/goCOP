@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -380,7 +381,22 @@ func TestNeuspjelaKopijaSadrzajaNeBriseStareKopije(t *testing.T) {
 		t.Errorf("isto izdanje: kopije=%v err=%v", kopije, err)
 	}
 
-	// Kad upis oznake izdanja ne uspije, nova kopija se briše, a stare ostaju.
+	// Kvar pri čišćenju starih kopija poslije spremanja samo se zapiše u dnevnik.
+	dnevnik := zapisDnevnika(t)
+	putovi := zavrsiKopije(filepath.Join(t.TempDir(), "nema"), []novaKopija{{ime: imeKopijeBaze, put: "kopija.db"}})
+	if len(putovi) != 1 || putovi[0] != "kopija.db" {
+		t.Errorf("zavrsiKopije: %v", putovi)
+	}
+	if !strings.Contains(dnevnik.String(), "Čišćenje starijih kopija baze") {
+		t.Errorf("kvar čišćenja nije zapisan u dnevnik: %q", dnevnik.String())
+	}
+}
+
+// Kad upis oznake izdanja ne uspije, nova kopija se briše, a stare ostaju.
+func TestNeuspjelaOznakaIzdanjaNeOstavljaKopiju(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("mapa samo za čitanje ovdje ne sprječava upis")
+	}
 	dirSamoCitanje := t.TempDir()
 	bazaRO := filepath.Join(dirSamoCitanje, "gocop.db")
 	if err := os.WriteFile(bazaRO, []byte("baza"), 0o600); err != nil {
@@ -402,20 +418,10 @@ func TestNeuspjelaKopijaSadrzajaNeBriseStareKopije(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if _, err := kopijaPrijeNadogradnje(bazaRO, "0.0.95-alfa", sada); err == nil {
+	if _, err := kopijaPrijeNadogradnje(bazaRO, "0.0.95-alfa", time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC)); err == nil {
 		t.Error("upis oznake izdanja u mapu samo za čitanje morao je pasti")
 	}
 	if k := kopijeBaze(t, bazaRO); len(k) != 1 || k[0] != staraRO {
 		t.Errorf("nakon kvara oznake ostale kopije: %v, želim samo %s", k, staraRO)
-	}
-
-	// Kvar pri čišćenju starih kopija poslije spremanja samo se zapiše u dnevnik.
-	dnevnik := zapisDnevnika(t)
-	putovi := zavrsiKopije(filepath.Join(t.TempDir(), "nema"), []novaKopija{{ime: imeKopijeBaze, put: "kopija.db"}})
-	if len(putovi) != 1 || putovi[0] != "kopija.db" {
-		t.Errorf("zavrsiKopije: %v", putovi)
-	}
-	if !strings.Contains(dnevnik.String(), "Čišćenje starijih kopija baze") {
-		t.Errorf("kvar čišćenja nije zapisan u dnevnik: %q", dnevnik.String())
 	}
 }
