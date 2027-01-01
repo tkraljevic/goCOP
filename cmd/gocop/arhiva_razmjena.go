@@ -1012,6 +1012,7 @@ func stanjeRazmjene(ctx context.Context, p *peers.Service, rec *ledger.Recorder,
 	out := web.RazmjenaStanje{Disk: upozorenjaDiska(nd, p.Node())}
 	st, err := p.Status(ctx, false)
 	if err != nil {
+		out.Neprocitano = true
 		out.Upozorenja = append(out.Upozorenja, "Stanje razmjene se ne da pročitati: "+err.Error())
 		return out
 	}

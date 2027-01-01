@@ -86,6 +86,18 @@ func TestStanjeRazmjeneBezMreze(t *testing.T) {
 	}
 }
 
+// Kad čitanje stanja razmjene ne uspije (prekinut kontekst), stanje nosi
+// oznaku Neprocitano i upozorenje, pa ga oznaka u gornjoj traci ne pamti.
+func TestStanjeRazmjeneKvarOznacavaNeprocitano(t *testing.T) {
+	_, rec, mreza, _ := cvorPlocice(t)
+	ctx, otkazi := context.WithCancel(context.Background())
+	otkazi()
+	st := stanjeRazmjene(ctx, mreza, rec, nil, nil, nil, nil)
+	if !st.Neprocitano || len(st.Upozorenja) == 0 {
+		t.Errorf("prekinut kontekst: Neprocitano=%v Upozorenja=%v", st.Neprocitano, st.Upozorenja)
+	}
+}
+
 // Čvor u mreži: upareni čvorovi s nazivom ili imenom, dostupnost, zaostatak,
 // zapisi koje program ne razumije (ovdje i na drugom računalu), izdavač
 // prognoze; bez nadzora diska nema upozorenja o disku

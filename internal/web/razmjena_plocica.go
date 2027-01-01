@@ -115,6 +115,10 @@ type RazmjenaStanje struct {
 	// Disk su upozorenja da na disku čvora ostaje malo mjesta; vide se i kad
 	// čvor nije u mreži, a na „sve je usklađeno” ne utječu
 	Disk []DiskRazmjene
+	// Neprocitano javlja da se stanje razmjene nije dalo pročitati (npr. baza
+	// je zauzeta ili je rok istekao), pa se takav ishod ne pamti kao stanje
+	// oznake u gornjoj traci
+	Neprocitano bool
 }
 
 // DiskRazmjene je disk čvora na kojem ostaje malo mjesta
