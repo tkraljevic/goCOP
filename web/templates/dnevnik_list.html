@@ -158,7 +158,7 @@
       <td class="uu-broj">{{.Number}}</td>
       <td class="uu-vrsta">
         <span class="uu-oznake"><span class="oznaka-stanja{{if or (eq .Kind "RAD") (eq .Kind "NALOG")}} obrub{{end}}">{{.KindLabel}}</span>{{if .IsSupervisor}} <span class="oznaka-stanja" title="upis nadzora">nadzor</span>{{end}}</span>
-        {{if .IsTask}}<span class="uu-stanje">{{.StatusLabel}}{{if .DueDate}}, rok {{.DueDate.Format "2. 1. 2006."}}{{end}}{{if .IsOverdue now}} · <strong>rok prošao</strong>{{end}}</span>{{end}}
+        {{if .IsTask}}<span class="uu-stanje">{{.StatusLabel}}{{with $.Sheet.PromjenaStanjaNaloga .}} ({{.}}){{end}}{{if .DueDate}}, rok {{.DueDate.Format "2. 1. 2006."}}{{end}}{{if .IsOverdue now}} · <strong>rok prošao</strong>{{end}}</span>{{end}}
       </td>
       <td class="uu-gdje">{{if .Where}}{{.Where}}{{else}}—{{end}}</td>
       <td class="uu-upis">
