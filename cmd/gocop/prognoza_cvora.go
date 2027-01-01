@@ -362,7 +362,7 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 		posluzitelj: arhivaURedu, razmjenaArh: razmjenaArh, podaci: o.podaci, objavi: objaviIzdanje,
 		svjeza: svjezaArh,
 	}
-	server.SetSvjezaArhiva(stanjeSvjezeZa(database, o.arhivaPut, o.podaci, uloge))
+	server.SetSvjezaArhiva(stanjeSvjezeZa(database, o.arhivaPut, o.podaci, uloge, svjezaArh))
 	javniUvoznik.NakonPreuzimanja = krug.vrti
 	javniUvoznik.Nedovrseno = krug.bezIzdanja
 	tjednaCvora(syncCtx, server, uloge, pb, arhivaRO, database, o.obrana, javniUvoznik.UTijeku, osvjezivac, objaviIzdanje)

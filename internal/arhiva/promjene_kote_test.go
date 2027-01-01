@@ -50,7 +50,7 @@ func TestPromjeneKoteBriseObrisanoIIspravljeno(t *testing.T) {
 	if err := os.WriteFile(put, []byte(prviCSV), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := promjeneKote(db, koren, io.Discard); err != nil {
+	if _, err := promjeneKote(db, koren, nil, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
@@ -61,7 +61,7 @@ func TestPromjeneKoteBriseObrisanoIIspravljeno(t *testing.T) {
 	if err := os.WriteFile(put, []byte(drugiCSV), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := promjeneKote(db, koren, io.Discard); err != nil {
+	if _, err := promjeneKote(db, koren, nil, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
@@ -80,7 +80,7 @@ func TestPromjeneKoteBriseObrisanoIIspravljeno(t *testing.T) {
 	if err := os.WriteFile(put, []byte("letva;datum;pomak_cm;izvor;napomena\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := promjeneKote(db, koren, io.Discard); err != nil {
+	if _, err := promjeneKote(db, koren, nil, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if got := datumiPromjena(t, db, "primjer"); len(got) != 0 {
@@ -100,7 +100,7 @@ func TestPromjeneKoteBriseObrisanoIIspravljeno(t *testing.T) {
 		VALUES ('primjer', '1950-01-01', 20, 'elaborat', '')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := promjeneKote(db, koren, io.Discard); err == nil {
+	if _, err := promjeneKote(db, koren, nil, io.Discard); err == nil {
 		t.Error("očekivana greška kad brisanje starih promjena kote zakaže")
 	}
 }

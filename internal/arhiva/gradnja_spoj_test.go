@@ -166,7 +166,7 @@ func TestJavljanjeKorakaSamoKadOdredisteZna(t *testing.T) {
 func TestPromjeneKoteBezIzvoraINapomene(t *testing.T) {
 	db := praznaArhiva(t)
 	koren := t.TempDir()
-	if p, err := promjeneKote(db, koren, io.Discard); err != nil || p != nil {
+	if p, err := promjeneKote(db, koren, nil, io.Discard); err != nil || p != nil {
 		t.Fatalf("bez datoteke promjena: %v, %v", p, err)
 	}
 	csv := "letva;datum;pomak_cm;izvor;napomena\n" +
@@ -176,7 +176,7 @@ func TestPromjeneKoteBezIzvoraINapomene(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(koren, "promjene-kote.csv"), []byte(csv), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	p, err := promjeneKote(db, koren, io.Discard)
+	p, err := promjeneKote(db, koren, nil, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}

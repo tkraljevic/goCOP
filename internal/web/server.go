@@ -1593,6 +1593,7 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("POST /administracija/izvori", s.samoAdmin(http.HandlerFunc(izvoriH.SpremiIzvor)))
 	uvozH := NewUvozHandler(func() string { return s.arhivaPut }, func() string { return s.podaciDir },
 		s.IzgradiLetvu, s.templates["uvoz_niza.html"])
+	uvozH.SetIzgradiUzZamjenu(s.IzgradiLetvuUzZamjenu)
 	// Uvoz podataka jedne letve nije pravo nad programom nego nad letvom, pa
 	// vrata puštaju svakog prijavljenog, a rukovatelj traži pravo na tu letvu
 	// — isto ono koje treba i za uređivanje njezine kartice. Zahvati nad
@@ -2524,6 +2525,12 @@ func (s *Server) PostaviIzvor(i arhiva.Izvor) ([]string, error) {
 // Arhiva je otvorena samo za čitanje, pa gradnja ide zasebnom vezom, a po
 // završetku se čitač zamjenjuje novim.
 func (s *Server) IzgradiLetvu(letva string, zapisi io.Writer) (arhiva.Izvjestaj, error) {
+	return s.IzgradiLetvuUzZamjenu(letva, zapisi)
+}
+
+// IzgradiLetvuUzZamjenu gradi jednu letvu kao IzgradiLetvu, dopuštajući
+// izričito zamijenjenim nizovima da budu kraći od primljenog paketa.
+func (s *Server) IzgradiLetvuUzZamjenu(letva string, zapisi io.Writer, zamjene ...arhiva.ZamjenaNiza) (arhiva.Izvjestaj, error) {
 	var iz arhiva.Izvjestaj
 	if s.podaciDir == "" {
 		return iz, fmt.Errorf("ovo računalo nema stablo s izvornim datotekama")
@@ -2534,7 +2541,7 @@ func (s *Server) IzgradiLetvu(letva string, zapisi io.Writer) (arhiva.Izvjestaj,
 	if zapisi == nil {
 		zapisi = io.Discard
 	}
-	iz, err := arhiva.Izgradi(s.podaciDir, s.arhivaPut, letva, zapisi)
+	iz, err := arhiva.Izgradi(s.podaciDir, s.arhivaPut, letva, zapisi, zamjene...)
 	if err != nil {
 		return iz, err
 	}

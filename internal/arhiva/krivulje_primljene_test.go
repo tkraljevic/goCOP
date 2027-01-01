@@ -64,7 +64,7 @@ func TestKrivuljeLetvePrimljenePaketomOstaju(t *testing.T) {
 	var kg krivuljeGradnje
 	uhvatiIspis(t, &os.Stdout, func() {
 		var err error
-		if kg, err = krivulje(db, koren, ""); err != nil {
+		if kg, err = krivulje(db, koren, "", nil); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -129,7 +129,7 @@ func TestDrugaDatotekaPrimljeneLetveZamijeniPrvu(t *testing.T) {
 	var kg krivuljeGradnje
 	uhvatiIspis(t, &os.Stdout, func() {
 		var err error
-		if kg, err = krivulje(db, koren, ""); err != nil {
+		if kg, err = krivulje(db, koren, "", nil); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -161,7 +161,7 @@ func TestZateceneKrivuljeKojeSeNeDajuProcitati(t *testing.T) {
 		db.Close()
 		var err error
 		uhvatiIspis(t, &os.Stdout, func() {
-			_, err = krivulje(kvarUpita(t, put, s.uzorak, 1), koren, "")
+			_, err = krivulje(kvarUpita(t, put, s.uzorak, 1), koren, "", nil)
 		})
 		greskaSadrzi(t, s.ime, err, s.greska)
 	}

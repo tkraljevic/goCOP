@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -294,25 +295,34 @@ func (h *UvozHandler) UpisiIzvor(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
-			return h.izgradiLetve(p, ishod.Letve, c.zadatak.Izvor, ishod.His)
+			return h.izgradiLetveUz(p, ishod.Letve, c.zadatak.Izvor, ishod.His, "", zamjeneIzvora(f, c.zadatak, ishod.Nizovi)...)
 		})
 	d.PosaoID, d.PosaoNaziv = p.ID, p.Naziv
 	h.pisi(w, d)
 }
 
-// izgradiLetve gradi letve na koje je uvoz pisao i zaključi posao, kao i
-// općenita vrata: datoteka koja leži u stablu a nije ušla u arhivu nigdje se
-// ne vidi.
-func (h *UvozHandler) izgradiLetve(p *poslovi.Posao, letve []string, izvor string, his *izvori.HisDatoteke) error {
-	return h.izgradiLetveUz(p, letve, izvor, his, "")
+// zamjeneIzvora vraća nizove koje je uvoz posebnog izvora izričito zamijenio.
+func zamjeneIzvora(f izvori.Format, z izvori.Zadatak, nizovi []izvori.NizUvoza) []arhiva.ZamjenaNiza {
+	if !f.Zamjena || !z.Zamijeni {
+		return nil
+	}
+	izvor := cmp.Or(z.Izvor, f.ZadaniIzvor)
+	out := make([]arhiva.ZamjenaNiza, 0, len(nizovi))
+	for _, n := range nizovi {
+		out = append(out, arhiva.ZamjenaNiza{Letva: n.Letva, Izvor: izvor, Velicina: n.Velicina, Vrsta: n.Vrsta})
+	}
+	return out
 }
 
-func (h *UvozHandler) izgradiLetveUz(p *poslovi.Posao, letve []string, izvor string, his *izvori.HisDatoteke, dodatak string) error {
+// izgradiLetveUz gradi letve na koje je uvoz pisao i zaključi posao, kao i
+// općenita vrata: datoteka koja leži u stablu a nije ušla u arhivu nigdje se
+// ne vidi. Kad su zadane izričite zamjene nizova, prosljeđuje ih gradnji.
+func (h *UvozHandler) izgradiLetveUz(p *poslovi.Posao, letve []string, izvor string, his *izvori.HisDatoteke, dodatak string, zamjene ...arhiva.ZamjenaNiza) error {
 	ishod := &ishodUvoza{}
 	var uKvaru []arhiva.NizUKvaru
 	for i, l := range letve {
 		p.Korak("gradim letvu "+l, i, len(letve))
-		izvj, err := h.izgradi(l, p)
+		izvj, err := h.izgradiLetvu(l, p, zamjene...)
 		if err != nil {
 			return greskaGradnje(fmt.Errorf("datoteke su zapisane, ali gradnja letve %s nije uspjela: %w", l, err),
 				append(uKvaru, izvj.CijeliUKvar...))
