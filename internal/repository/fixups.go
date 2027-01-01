@@ -30,13 +30,14 @@ import (
 // ništa što ovisi o čvoru ili satu (updated_at = sada), jer bi takva verzija
 // na svakom čvoru ispala drukčija.
 //
-// Isti ispravak na dva čvora prije nego što se sretnu daje dvije verzije
-// istog sadržaja, a obje stoje neposredno iza verzije koju popravljaju
-// (RecordNakon), pa pobjeđuju nju i gube od svake novije prave izmjene s
-// drugog računala. Ako je ovaj čvor u istom kanalu već poslao noviju verziju
-// drugom čvoru, oznaka popravka pada ispod granice razmjene i taj je čvor
-// neće povući, nego će popravak izvesti sam pri svom pokretanju; nov čvor u
-// mreži primi je redovnom razmjenom.
+// Isti ispravak na dva čvora prije nego što se sretnu ipak daje dvije
+// verzije. To se ne rješava izvedenim (determinističkim) oznakama verzija:
+// granica razmjene je MAX(version_id) po autoru i kanalu, a oznaka koja ne
+// raste s vremenom kao UUIDv7 zna ispasti ispod granice, pa je druga strana
+// nikad ne zatraži. Dvije verzije istog sadržaja su bezopasne: zadnja
+// pobjeđuje, a sadržaj je isti. Ne upisuje se ni oznaka odmah iza popravljene
+// verzije: čvor koji je popravak već izveo, a neispravljen zapis primio
+// poslije, takvu verziju ispod granice ne bi zatražio i ostao bi bez ispravka.
 //
 // Zapis koji je zadnji izmijenio noviji program (ledger.ErrNovijaShema) ovaj
 // ne smije prepisati: popravak ga preskače, ostale popravi, a ne bilježi se
@@ -252,9 +253,7 @@ func zaPopravak(v ledger.Version) bool {
 
 // popraviZapis je put kojim popravak mijenja sinkronizirani zapis: čita
 // zadnju verziju iz knjige (ne površinu), daje popravku njezin JSON i piše
-// novu verziju samo ako se sadržaj zaista promijenio. Nova verzija stoji
-// neposredno iza verzije koju popravlja (upisiPopravak), pa pobjeđuje nju,
-// a gubi od svake novije prave izmjene s drugog računala. Površina se zatim
+// novu verziju samo ako se sadržaj zaista promijenio. Površina se zatim
 // osvježi iz te nove verzije istim putem kao primljena razmjena (applyOne),
 // pa je površina jednaka knjizi. Polja koja ovaj program ne poznaje ostaju u
 // mapi kakva jesu. Arhiviran zapis, zapis bez verzije i zapis kojem zadnja
@@ -290,7 +289,7 @@ func popraviZapis(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, entity,
 	if isto, err := istiJSON(top.Payload, novo); err != nil || isto {
 		return false, err
 	}
-	versionID, err := upisiPopravak(ctx, tx, rec, *top, entity, id, m)
+	versionID, err := rec.RecordIn(ctx, tx, top.Channel, entity, id, m)
 	if err != nil {
 		return false, err
 	}
@@ -309,17 +308,6 @@ func popraviZapis(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, entity,
 		return false, fmt.Errorf("površina %s/%s nakon popravka: %w", entity, id, err)
 	}
 	return true, nil
-}
-
-// upisiPopravak upisuje verziju popravka neposredno iza verzije top koju
-// popravlja (RecordNakon) kad iza nje stane nova oznaka (StaneIza), pa svaka
-// novija prava izmjena s drugog računala pobjeđuje. Kad je top predaleko u
-// budućnosti ili bez vremena nastanka, upisuje se redovnim putem (RecordIn).
-func upisiPopravak(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, top ledger.Version, entity, id string, m map[string]json.RawMessage) (string, error) {
-	if ledger.StaneIza(top.VersionID) {
-		return rec.RecordNakon(ctx, tx, top.Channel, entity, id, m, top.VersionID)
-	}
-	return rec.RecordIn(ctx, tx, top.Channel, entity, id, m)
 }
 
 // zadnjaVerzijaTx čita zadnju verziju zapisa u transakciji popravka

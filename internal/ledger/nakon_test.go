@@ -57,28 +57,9 @@ func TestBrisanjeIzaZadaneVerzije(t *testing.T) {
 		if id, err := laptop.ArchiveNakon(ctx, db, kanal, "vodocuvarski_listovi", "l-pero", probni{"Perin list", 1}, nakon); err == nil {
 			t.Errorf("brisanje iza %q upisano kao %s", nakon, id)
 		}
-		if id, err := laptop.RecordNakon(ctx, db, kanal, "vodocuvarski_listovi", "l-pero", probni{"Perin list", 1}, nakon); err == nil {
-			t.Errorf("upis iza %q upisan kao %s", nakon, id)
-		}
 	}
 	if n, err := laptop.History(ctx, "vodocuvarski_listovi", "l-pero"); err != nil || len(n) != 0 {
 		t.Errorf("neuspjela brisanja ostavila su verzije: %v %v", n, err)
-	}
-
-	// RecordNakon upisuje živu verziju milisekundu iza zadane, pa gubi od novije prave izmjene
-	osnova, err := ured.RecordIn(ctx, db, kanal, "vodocuvarski_listovi", "l-marko", probni{"osnova", 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	popravak, err := laptop.RecordNakon(ctx, db, kanal, "vodocuvarski_listovi", "l-marko", probni{"popravak", 2}, osnova)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if popravak <= osnova || msVerzije(t, popravak)-msVerzije(t, osnova) != 1 {
-		t.Errorf("upis iza verzije %s nije milisekundu iza %s", popravak, osnova)
-	}
-	if v, err := laptop.Latest(ctx, "vodocuvarski_listovi", "l-marko"); err != nil || v.VersionID != popravak || v.Archived {
-		t.Errorf("zadnja nakon RecordNakon: %+v %v", v, err)
 	}
 }
 

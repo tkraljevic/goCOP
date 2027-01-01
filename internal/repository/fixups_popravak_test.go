@@ -300,11 +300,38 @@ func TestPopraviZapisIspodVerzijeSaSatomKojiZuri(t *testing.T) {
 	}
 }
 
-// Dva računala imaju isti stari zapis (epizoda, letva ili grad). Na računalu B
-// nastane novija prava izmjena, a na računalu A se naknadno pri pokretanju
-// izvede jednokratni popravak (RunFixups) prije nego što izmjena s B stigne.
-// U oba redoslijeda razmjene (A→B→A i B→A→B) prava izmjena s B mora ostati.
-func TestPopravakPriPokretanjuNeGaziNovijuIzmjenu(t *testing.T) {
+// Računalo B popravak je već izvelo, a tek onda od A, na kojem je još stari
+// program, primi neispravljenu letvu i noviji upis u istom kanalu. Kad se A
+// nadogradi i popravi letvu, ispravak mora stići i do B: B svoj popravak ne
+// ponavlja.
+func TestPopravakStizeRacunaluKojeGaJeVecIzvelo(t *testing.T) {
+	ctx := context.Background()
+	a, b := noviCvorZaRazmjenu(t, "a"), noviCvorZaRazmjenu(t, "b")
+	if err := RunFixups(ctx, b.db, b.rec); err != nil {
+		t.Fatal(err)
+	}
+	letva := novaLetva(t, a, models.LetveAkumulacijaHEP[0], false)
+	time.Sleep(5 * time.Millisecond)
+	novaLetva(t, a, "probna-letva", false)
+	a.posalji(t, b, "")
+
+	time.Sleep(5 * time.Millisecond)
+	if err := RunFixups(ctx, a.db, a.rec); err != nil {
+		t.Fatal(err)
+	}
+	a.posalji(t, b, "")
+	for _, c := range []*cvorZaRazmjenu{a, b} {
+		if got, err := NewStationRepository(c.db, c.rec).GetStationByID(ctx, letva.ID); err != nil || !got.KotaNM {
+			t.Errorf("%s: letva nije ispravljena (%v)", c.rec.Cvor(), err)
+		}
+	}
+}
+
+// Na računalu B nastane prava izmjena grada, a na računalu A se naknadno pri
+// pokretanju izvede popravak (RunFixups) koji taj grad dodaje, prije nego što
+// izmjena s B stigne. U oba redoslijeda razmjene (A→B→A i B→A→B) prava
+// izmjena s B mora ostati.
+func TestDodavanjeGradaNeGaziNovijuIzmjenu(t *testing.T) {
 	ctx := context.Background()
 	razmijeni := func(t *testing.T, redoslijed string, a, b *cvorZaRazmjenu) {
 		t.Helper()
@@ -318,69 +345,6 @@ func TestPopravakPriPokretanjuNeGaziNovijuIzmjenu(t *testing.T) {
 	}
 
 	for _, red := range []string{"A-B-A", "B-A-B"} {
-		t.Run("epizoda/"+red, func(t *testing.T) {
-			a, e := cvorSEpizodom(t, "a")
-			b := noviCvorZaRazmjenu(t, "b")
-			a.posalji(t, b, "")
-
-			time.Sleep(5 * time.Millisecond)
-			eB := *e
-			eB.Note = "izmijenjeno na B"
-			if err := NewEpisodeRepository(b.db, b.rec).SaveEpisode(ctx, &eB); err != nil {
-				t.Fatal(err)
-			}
-
-			time.Sleep(5 * time.Millisecond)
-			if err := RunFixups(ctx, a.db, a.rec); err != nil {
-				t.Fatal(err)
-			}
-			razmijeni(t, red, a, b)
-
-			for _, c := range []*cvorZaRazmjenu{a, b} {
-				var note string
-				if err := c.db.QueryRow(`SELECT note FROM defense_episodes WHERE id = ?`, e.ID.String()).Scan(&note); err != nil {
-					t.Fatal(err)
-				}
-				if note != "izmijenjeno na B" {
-					t.Errorf("%s (%s): prava izmjena izgubljena, note = %q", c.rec.Cvor(), red, note)
-				}
-			}
-		})
-
-		t.Run("letva/"+red, func(t *testing.T) {
-			a := noviCvorZaRazmjenu(t, "a")
-			b := noviCvorZaRazmjenu(t, "b")
-			sifra := models.LetveAkumulacijaHEP[0]
-			st := &models.Station{Code: sifra, Name: "Staro ime letve", Watercourse: "Primjerica"}
-			if err := NewStationRepository(a.db, a.rec).CreateStation(ctx, st); err != nil {
-				t.Fatal(err)
-			}
-			a.posalji(t, b, "")
-
-			time.Sleep(5 * time.Millisecond)
-			stB := *st
-			stB.Name = "Novo ime s B"
-			if err := NewStationRepository(b.db, b.rec).UpdateStation(ctx, &stB); err != nil {
-				t.Fatal(err)
-			}
-
-			time.Sleep(5 * time.Millisecond)
-			if err := RunFixups(ctx, a.db, a.rec); err != nil {
-				t.Fatal(err)
-			}
-			razmijeni(t, red, a, b)
-
-			for _, c := range []*cvorZaRazmjenu{a, b} {
-				var name string
-				if err := c.db.QueryRow(`SELECT name FROM stations WHERE id = ?`, st.ID.String()).Scan(&name); err != nil {
-					t.Fatal(err)
-				}
-				if name != "Novo ime s B" {
-					t.Errorf("%s (%s): prava izmjena letve izgubljena, name = %q", c.rec.Cvor(), red, name)
-				}
-			}
-		})
-
 		t.Run("grad/"+red, func(t *testing.T) {
 			a := noviCvorZaRazmjenu(t, "a")
 			b := noviCvorZaRazmjenu(t, "b")
