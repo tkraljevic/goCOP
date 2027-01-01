@@ -164,6 +164,8 @@ type Service struct {
 	// cekanje je redni broj zadnjeg čekanja (StartListening): po njemu
 	// prekinuto čekanje zna da je u međuvremenu počelo novo
 	cekanje uint64
+	// cekanjeGotovo zatvara se kad završi prethodni razmjena.Listen i oslobodi port
+	cekanjeGotovo chan struct{}
 
 	// mreža kojoj čvor pripada; nil dok ga netko ne primi ili dok je ne osnuje
 	network  *razmjena.NetworkKey
@@ -815,17 +817,36 @@ func (s *Service) StartListening() error {
 		return fmt.Errorf("uparivanje je već u tijeku")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-	s.waiting = cancel
-	s.pairErr = nil
-	s.cekanje++
-	moje := s.cekanje
+	moje, prethodno, gotovo := s.pokreniCekanje(cancel)
 	s.mu.Unlock()
 
 	go func() {
-		res, err := s.slusajUparivanje(ctx)
+		defer zatvoriSignal(gotovo)
+		res, err := s.slusajUparivanje(ctx, prethodno)
 		s.zavrsiCekanje(moje, res, err)
 	}()
 	return nil
+}
+
+// pokreniCekanje bilježi novo čekanje pod s.mu i za pravu slušalicu vraća
+// signal završetka prethodnog te signal novog čekanja.
+func (s *Service) pokreniCekanje(cancel context.CancelFunc) (moje uint64, prethodno <-chan struct{}, gotovo chan struct{}) {
+	s.waiting = cancel
+	s.pairErr = nil
+	s.cekanje++
+	prethodno = s.cekanjeGotovo
+	if s.slusaj == nil {
+		gotovo = make(chan struct{})
+		s.cekanjeGotovo = gotovo
+	}
+	return s.cekanje, prethodno, gotovo
+}
+
+// zatvoriSignal zatvara kanal kad je zadan, označavajući oslobađanje porta.
+func zatvoriSignal(ch chan struct{}) {
+	if ch != nil {
+		close(ch)
+	}
 }
 
 // zavrsiCekanje bilježi kako je završilo čekanje s rednim brojem moje.
@@ -861,20 +882,63 @@ func odbijPoziv(res *razmjena.PairResult) {
 
 // slusajUparivanje čeka poziv drugog čvora na portu uparivanja, ili ga
 // čeka test (s.slusaj)
-func (s *Service) slusajUparivanje(ctx context.Context) (*razmjena.PairResult, error) {
+func (s *Service) slusajUparivanje(ctx context.Context, prethodno <-chan struct{}) (*razmjena.PairResult, error) {
 	if s.slusaj != nil {
 		return s.slusaj(ctx)
+	}
+	return s.slusajPort(ctx, prethodno)
+}
+
+// slusajPort čeka da prethodno slušanje oslobodi port pa pokreće Listen.
+func (s *Service) slusajPort(ctx context.Context, prethodno <-chan struct{}) (*razmjena.PairResult, error) {
+	if err := cekajPrethodno(ctx, prethodno); err != nil {
+		return nil, err
 	}
 	return razmjena.Listen(ctx, s.node.key, s.identity(), s.ports.Pair)
 }
 
-// StopListening prekida čekanje
+// cekajPrethodno čeka da prethodno slušanje oslobodi port ili da novi kontekst
+// bude prekinut.
+func cekajPrethodno(ctx context.Context, prethodno <-chan struct{}) error {
+	if prethodno == nil {
+		return nil
+	}
+	select {
+	case <-prethodno:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// StopListening prekida čekanje i kod prave slušalice čeka da se port i
+// započeta veza zatvore prije povratka.
 func (s *Service) StopListening() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.waiting != nil {
-		s.waiting()
-		s.waiting = nil
+	cancel, gotovo := s.zaustaviCekanje()
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+		cekajZavrsetak(gotovo)
+	}
+}
+
+// zaustaviCekanje skida aktivno čekanje pod s.mu i diže redni broj kako bi
+// poziv koji je upravo završio bio odbijen.
+func (s *Service) zaustaviCekanje() (context.CancelFunc, <-chan struct{}) {
+	cancel := s.waiting
+	if cancel == nil {
+		return nil, nil
+	}
+	s.waiting = nil
+	s.cekanje++ // poziv koji čekanje upravo dočeka odbija se (zavrsiCekanje)
+	return cancel, s.cekanjeGotovo
+}
+
+// cekajZavrsetak čeka zatvaranje kanala kad je zadan.
+func cekajZavrsetak(ch <-chan struct{}) {
+	if ch != nil {
+		<-ch
 	}
 }
 

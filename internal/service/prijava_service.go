@@ -571,6 +571,12 @@ func (s *PrijavaService) Get(ctx context.Context, perms *models.UserPermissions,
 	return p, nil
 }
 
+// SukobNacrta vraća podatke o istodobnom uređivanju nacrta na više računala
+// prije razmjene, ili nil kad takvog sukoba nema.
+func (s *PrijavaService) SukobNacrta(ctx context.Context, id string) (*models.SukobNacrtaPrijave, error) {
+	return s.repo.SukobNacrta(ctx, id)
+}
+
 // zabranaPrijave je greška za prijavu koju osoba ne smije čitati: za tuđi
 // nacrt ErrTudjiNacrt, inače ErrUnauthorized
 func zabranaPrijave(p *models.PrijavaSTerena) error {

@@ -286,3 +286,72 @@ func TestObnovaPovrsineIzNecitljiveKnjige(t *testing.T) {
 		t.Errorf("obnova iz zatvorene baze: %d %v", n, err)
 	}
 }
+
+// ReplaySurface broji samo zapise koji su stvarno obnovljeni: kod kvara
+// transakcije nakon čitanja knjige ili kad nijedan zapis ne prođe vraća 0,
+// a kod djelomične obnove vraća broj stvarno primijenjenih zapisa.
+func TestObnovaPovrsineBrojiSamoObnovljene(t *testing.T) {
+	t.Run("prazna knjiga", func(t *testing.T) {
+		sNedovrsenima(t)
+		c := noviCvor(t, "cop-proba-prazno")
+		if n, err := ReplaySurface(ctxRaz, c.db, c.rec); err != nil || n != 0 {
+			t.Errorf("prazna knjiga: dobiveno (%d, %v), očekivano (0, nil)", n, err)
+		}
+	})
+
+	t.Run("sve obnovljeno", func(t *testing.T) {
+		sNedovrsenima(t)
+		c := noviCvor(t, "cop-proba-sve")
+		_, err := c.rec.Record(ctxRaz, c.db, EntitySectors, "SP-1", models.Sector{ID: "SP-1", Name: "Sektor Proba", Level: 2})
+		nuzno(t, err)
+		if n, err := ReplaySurface(ctxRaz, c.db, c.rec); err != nil || n != 1 {
+			t.Errorf("sve obnovljeno: dobiveno (%d, %v), očekivano (1, nil)", n, err)
+		}
+	})
+
+	t.Run("kvar baze nakon čitanja knjige vraća 0", func(t *testing.T) {
+		sNedovrsenima(t)
+		c := noviCvor(t, "cop-proba-kvar")
+		_, err := c.rec.Record(ctxRaz, c.db, EntitySectors, "SP-1", models.Sector{ID: "SP-1", Name: "Sektor Proba", Level: 2})
+		nuzno(t, err)
+		druga := noviCvor(t, "cop-proba-zatvorena")
+		nuzno(t, druga.db.Close())
+		if n, err := ReplaySurface(ctxRaz, druga.db, c.rec); err == nil || n != 0 {
+			t.Errorf("kvar pri transakciji: dobiveno (%d, %v), očekivano (0, greška)", n, err)
+		}
+	})
+
+	t.Run("jedini zapis ne prođe", func(t *testing.T) {
+		sNedovrsenima(t)
+		c := noviCvor(t, "cop-proba-nista")
+		_, err := c.rec.Record(ctxRaz, c.db, EntitySettlements, "991001", models.Settlement{
+			ID: 991001, MunicipalityID: 991999, CountyID: 991998, Name: "Proba Selo",
+		})
+		nuzno(t, err)
+		n, err := ReplaySurface(ctxRaz, c.db, c.rec)
+		if err == nil || n != 0 {
+			t.Fatalf("nijedan nije prošao: dobiveno (%d, %v), očekivano (0, greška)", n, err)
+		}
+		if strings.Contains(err.Error(), "ostale jesu") {
+			t.Errorf("greška tvrdi da su ostale prošle kad nijedna nije: %v", err)
+		}
+	})
+
+	t.Run("djelomična obnova", func(t *testing.T) {
+		sNedovrsenima(t)
+		c := noviCvor(t, "cop-proba-dio")
+		_, err := c.rec.Record(ctxRaz, c.db, EntitySectors, "SP-1", models.Sector{ID: "SP-1", Name: "Sektor Proba", Level: 2})
+		nuzno(t, err)
+		_, err = c.rec.Record(ctxRaz, c.db, EntitySettlements, "991001", models.Settlement{
+			ID: 991001, MunicipalityID: 991999, CountyID: 991998, Name: "Proba Selo",
+		})
+		nuzno(t, err)
+		n, err := ReplaySurface(ctxRaz, c.db, c.rec)
+		if err == nil || n != 1 {
+			t.Fatalf("djelomična obnova: dobiveno (%d, %v), očekivano (1, greška)", n, err)
+		}
+		if !strings.Contains(err.Error(), "ostale jesu") {
+			t.Errorf("greška djelomične obnove ne kaže da su ostale prošle: %v", err)
+		}
+	})
+}
