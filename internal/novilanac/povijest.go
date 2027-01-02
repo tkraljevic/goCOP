@@ -39,6 +39,8 @@ type arhiva struct {
 	od     int64 // prvi sat povijesti
 	letve  map[string]*letvaArhive
 	tocke  map[string]map[int64]prognoza.DanOborine
+
+	dopunjeno bool // rupe u danima točaka popunjene su iz satne kiše
 }
 
 // letvaArhive su satne vrijednosti letve od prvog sata povijesti; NaN gdje
@@ -67,6 +69,7 @@ func (a *arhiva) provjeri(od int64) {
 	}
 	a.otisak, a.od = otisak, od
 	a.letve, a.tocke = map[string]*letvaArhive{}, map[string]map[int64]prognoza.DanOborine{}
+	a.dopunjeno = false
 }
 
 func (a *arhiva) letva(ctx context.Context, ime string, uzProtok bool) (*letvaArhive, error) {

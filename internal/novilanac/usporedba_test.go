@@ -72,7 +72,7 @@ func TestUsporedbaStareINovePrognoze(t *testing.T) {
 			t.Fatal(ima, err)
 		}
 	}
-	p, err := ProcitajPregled(context.Background(), proba, "2020-03-10", "2020-03-10", true)
+	p, err := ProcitajPregled(context.Background(), proba, prognoze, "2020-03-10", "2020-03-10", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,16 +80,17 @@ func TestUsporedbaStareINovePrognoze(t *testing.T) {
 	// sat, dakle 8 sati 2. dana i 16 sati 3. dana.
 	treba := []string{
 		"dana 1; izdanja nove prognoze 1, stare 1; nepotpunih prognoza letve 1; u pojas treba pasti oko 70 % izmjerenog",
+		"preskočenih izdanja nove prognoze nema",
 		"satna prognoza, 1. dan: promašaj stare 12,0 cm, nove 4,0 cm; do 10 cm stara 0 %, nova 100 %; u pojasu stara 33 %, nova 0 % (usporedbi 15)",
 		"satna prognoza, 2. dan: promašaj stare 12,0 cm, nove 4,0 cm; do 10 cm stara 0 %, nova 100 %; u pojasu stara 100 %, nova 0 % (usporedbi 8)",
 		"satna prognoza, 3. dan: promašaj stare 12,0 cm, nove 4,0 cm; do 20 cm stara 100 %, nova 100 %; u pojasu stara 100 %, nova 100 % (usporedbi 15, s pojasom 14)",
 		"dnevna prognoza, 2. dan: promašaj stare 12,0 cm, nove 4,0 cm; do 10 cm stara 0 %, nova 100 % (usporedbi 1)",
 		"donja, satna prognoza, 1. dan: promašaj stare 12,0 cm, nove 4,0 cm; do 10 cm stara 0 %, nova 100 %; u pojasu stara 33 %, nova 0 % (usporedbi 15)",
 	}
-	if imam := p.Tekst(); len(imam) != 9 || !slices.Equal(imam[:6], treba) {
+	if imam := p.Tekst(); len(imam) != 10 || !slices.Equal(imam[:7], treba) {
 		t.Errorf("pregled:\n%s", strings.Join(imam, "\n"))
 	}
-	if p, err := ProcitajPregled(context.Background(), proba, "2020-03-11", "2020-04-01", false); err != nil || !slices.Equal(p.Tekst(), []string{"nema usporedbe ni za jedan dan"}) {
+	if p, err := ProcitajPregled(context.Background(), proba, nil, "2020-03-11", "2020-04-01", false); err != nil || !slices.Equal(p.Tekst(), []string{"nema usporedbe ni za jedan dan", "preskočenih izdanja nove prognoze nema"}) {
 		t.Errorf("drugi dani: %v, %v", p, err)
 	}
 }
@@ -167,7 +168,9 @@ func TestUsporedbaJavljaGreske(t *testing.T) {
 	}
 	izvrsi(t, proba, `DROP TABLE usporedba`)
 	izvrsi(t, proba, `INSERT INTO usporedeni_dani VALUES ('2020-03-10', 9, 9, 9)`)
-	if _, err := ProcitajPregled(context.Background(), proba, "2020-03-10", "2020-03-10", false); err == nil {
-		t.Error("greška čitanja pregleda nije javljena")
+	for _, dani := range [][2]string{{"2020-03-10", "2020-03-10"}, {"jučer", "2020-03-10"}, {"2020-03-10", "danas"}} {
+		if _, err := ProcitajPregled(context.Background(), proba, nil, dani[0], dani[1], false); err == nil {
+			t.Errorf("greška čitanja pregleda za %v nije javljena", dani)
+		}
 	}
 }

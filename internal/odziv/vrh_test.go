@@ -108,7 +108,7 @@ func TestDnevniDioPrivlaciSrednjakDana(t *testing.T) {
 	}
 	u = ulazSUzvodnima() // bez uzvodne i dopune ostaje satni dio
 	prazni(u.Nizovi["izvor"], 0, povijest)
-	if o := racunaj(t, m, u)["pritok"]; o.Vrijednosti[48] != 89 || o.Napomena != "" {
+	if o := racunaj(t, m, u)["pritok"]; o.Vrijednosti[48] != 89 || o.Napomena != "vrh pritok računa se bez podataka uzvodnih postaja: izvor" {
 		t.Errorf("bez dnevnog dijela zadnji sat je %g, napomena %q", o.Vrijednosti[48], o.Napomena)
 	}
 }
@@ -389,6 +389,21 @@ func TestSkupElektranaKojiNijeUcen(t *testing.T) {
 		if treba := "velika voda na vrhu " + ime + " računa se bez elektrana, jer"; !strings.Contains(x.Napomena, treba) || x.Vrijednosti[48] != x.Vrijednosti[0] {
 			t.Errorf("%s: napomena %q, prognoza %g", ime, x.Napomena, x.Vrijednosti[48])
 		}
+	}
+
+	// Kad istu elektranu čita i dnevni dio, obje napomene stoje jedna za drugom.
+	m = model(t, func(p *Parametri) {
+		dnevni := v
+		dnevni.Dnevni = dnevniPrimjer(1, -100)
+		dnevni.Satni = stalniPomak(0, len(dnevni.dnevneTezine()))
+		velika := g
+		velika.PoSatu = slices.Clone(g.PoSatu)
+		velika.PoSatu[0].Tezine = []float64{1}
+		dnevni.VelikaVoda = &VelikaVoda{Od: 1, Do: 2, Racuni: []Regresija{velika}}
+		p.Vrhovi[1], p.Tlo = dnevni, primjer().Tlo
+	})
+	if n := racunaj(t, m, u)["pritok"].Napomena; !strings.HasPrefix(n, "vrh pritok računa se bez podataka uzvodnih postaja: izvor; velika voda na vrhu pritok") {
+		t.Errorf("napomena je %q", n)
 	}
 
 	// Elektrana koju ne čita nijedan račun nije izostavljena, pa napomene nema.

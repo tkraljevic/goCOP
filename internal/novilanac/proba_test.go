@@ -214,7 +214,7 @@ func mirnaRijeka() *probnaOcitanja {
 func probnaKisa() *prognoza.OborinskiIzvor {
 	sati := func(od, do int64, prva, druga float64) map[string]map[int64]float64 {
 		o := map[string]map[int64]float64{"tocka-1": {}, "tocka-2": {}}
-		for h := max(od, satProbe-10*24); h <= do; h++ {
+		for h := max(od, satProbe-70*24); h <= do; h++ {
 			o["tocka-1"][h], o["tocka-2"][h] = prva, druga
 		}
 		return o

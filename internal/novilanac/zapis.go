@@ -65,8 +65,9 @@ CREATE TABLE IF NOT EXISTS kisa (
 ) WITHOUT ROWID;
 `
 
-// tablice su sve tablice s podacima izdanja.
-var tablice = []string{"izdanja", "letve", "vrijednosti", "kisa"}
+// tablice su sve tablice s podacima izdanja. Među njima je i zapis da izdanja
+// nema, pa nestane kad se izdanje spremi.
+var tablice = []string{"izdanja", "letve", "vrijednosti", "kisa", "preskocena"}
 
 // OtvoriBazu otvara bazu probnih izdanja i složi je ako je nema.
 func OtvoriBazu(put string) (*sql.DB, error) {
@@ -75,7 +76,7 @@ func OtvoriBazu(put string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := db.Exec(shemaProbe + shemaUsporedbe); err != nil {
+	if _, err := db.Exec(shemaProbe + shemaPreskocenih + shemaUsporedbe); err != nil {
 		return nil, errors.Join(fmt.Errorf("baza probnih izdanja: %w", err), db.Close())
 	}
 	return db, nil
@@ -187,7 +188,8 @@ func Prorijedi(ctx context.Context, db *sql.DB, sada time.Time) error {
 			return err
 		}
 	}
-	return nil
+	_, err = db.ExecContext(ctx, `DELETE FROM preskocena WHERE izdano < ?`, granica)
+	return err
 }
 
 func staraIzdanja(ctx context.Context, db *sql.DB, granica int64) ([]int64, error) {

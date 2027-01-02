@@ -62,6 +62,9 @@ func noviCvor(v Cvor, osnovice map[string][][]float64) *cvor {
 // Inacica je ime inačice modela iz datoteke parametara.
 func (m *Model) Inacica() string { return m.p.Inacica }
 
+// UcenoDo je zadnji dan podataka u učenju (godina-mjesec-dan).
+func (m *Model) UcenoDo() string { return m.p.UcenoDo }
+
 // Doseg je broj sati prognoze.
 func (m *Model) Doseg() int { return m.p.DosegSat }
 

@@ -63,19 +63,23 @@ func (racunFn) Ukljucen() bool { return true }
 func TestProbaSpremaIzdanje(t *testing.T) {
 	dnevnik := uhvatiDnevnik(t)
 	put := filepath.Join(t.TempDir(), ImeBaze)
-	p := NovaProba(Novi(mapaParametara(t), mirnaRijeka(), probnaArhiva(t)), put, praznePrognoze(t))
-	ctx, otkazi := context.WithCancel(context.Background())
-	p.Pokreni(ctx, satProbe+6, probnaKisa()) // jutarnje, jer se ostala stara izdanja odmah brišu
-	otkazi()                                 // krug koji ga je pokrenuo je gotov, a račun ide dalje
-	docekaj(t, p)
+	p := NovaProba(context.Background(), Novi(mapaParametara(t), mirnaRijeka(), probnaArhiva(t)), put, praznePrognoze(t))
+	for range 2 { // drugi put kao „Generiraj”: izdanje istog sata zamijeni prvo
+		p.Pokreni(satProbe+6, probnaKisa()) // jutarnje, jer se ostala stara izdanja odmah brišu
+		docekaj(t, p)
+	}
 	db, err := OtvoriBazu(put)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	provjeriRed(t, db, "288006 98", `SELECT i.izdano, count(*) FROM izdanja i JOIN vrijednosti v USING (izdano)`)
-	if z := dnevnik.String(); !strings.Contains(z, "izdanje za 9. 11. u 07:00 spremljeno, letava 2, nepotpunih 0") {
+	provjeriRed(t, db, "288006 98 0", `SELECT i.izdano, count(*), (SELECT count(*) FROM preskocena) FROM izdanja i JOIN vrijednosti v USING (izdano)`)
+	z := dnevnik.String()
+	if n := strings.Count(z, "izdanje za 9. 11. u 07:00 spremljeno, letava 2, nepotpunih 0"); n != 2 {
 		t.Errorf("u dnevniku piše %q", z)
+	}
+	if n := strings.Count(z, "učitani su parametri lanac-"); n != 1 {
+		t.Errorf("učitavanje parametara javljeno je %d puta: %q", n, z)
 	}
 }
 
@@ -83,10 +87,10 @@ func TestProbaBezParametaraNeOstavljaTrag(t *testing.T) {
 	dnevnik := uhvatiDnevnik(t)
 	put := filepath.Join(t.TempDir(), ImeBaze)
 	prije, _ := potrosnja.Posao(potrosnja.NoviLanac)
-	p := NovaProba(Novi(filepath.Join(t.TempDir(), "nema"), mirnaRijeka(), probnaArhiva(t)), put, praznePrognoze(t))
-	p.Pokreni(context.Background(), satProbe, probnaKisa())
+	p := NovaProba(context.Background(), Novi(filepath.Join(t.TempDir(), "nema"), mirnaRijeka(), probnaArhiva(t)), put, praznePrognoze(t))
+	p.Pokreni(satProbe, probnaKisa())
 	docekaj(t, p)
-	(*Proba)(nil).Pokreni(context.Background(), satProbe, nil)
+	(*Proba)(nil).Pokreni(satProbe, nil)
 	if _, err := os.Stat(put); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("baza je nastala (%v)", err)
 	}
@@ -98,64 +102,149 @@ func TestProbaBezParametaraNeOstavljaTrag(t *testing.T) {
 	}
 }
 
-// Parametri maknuti tik poslije pokretanja: računa nema, a nema ni greške.
+// Parametri maknuti tik poslije pokretanja: izdanja nema, a zapisano je zašto.
 func TestParametriMaknutiUzRacun(t *testing.T) {
-	p := &Proba{baza: filepath.Join(t.TempDir(), ImeBaze), racun: Novi(t.TempDir(), mirnaRijeka(), probnaArhiva(t))}
-	if err := p.izdaj(context.Background(), satProbe, probnaKisa()); err != nil {
+	p := probaUz(t, Novi(t.TempDir(), mirnaRijeka(), probnaArhiva(t)))
+	if err := p.izdaj(context.Background(), satProbe, probnaKisa()); !errors.Is(err, errBezParametara) {
 		t.Error(err)
 	}
+	provjeriPreskoceno(t, p, "288000 datoteka parametara više nema")
+}
+
+func probaUz(t *testing.T, r racunalo) *Proba {
+	t.Helper()
+	return &Proba{program: context.Background(), racun: r, baza: filepath.Join(t.TempDir(), ImeBaze), rok: time.Minute, prognoze: praznePrognoze(t), citac: mirnaRijeka()}
+}
+
+// provjeriPreskoceno provjeri da izdanja nema i što je uz njega zapisano.
+func provjeriPreskoceno(t *testing.T, p *Proba, treba string) {
+	t.Helper()
+	db, err := OtvoriBazu(p.baza)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	provjeriRed(t, db, "0", `SELECT count(*) FROM izdanja`)
+	provjeriRed(t, db, treba, `SELECT izdano, razlog FROM preskocena ORDER BY izdano DESC LIMIT 1`)
 }
 
 func TestGreskaRacunaOstajeUDnevniku(t *testing.T) {
-	p := &Proba{baza: filepath.Join(t.TempDir(), ImeBaze), rok: 20 * time.Millisecond}
+	p := probaUz(t, nil)
 	for ime, x := range map[string]struct {
-		racun  racunFn
-		poruka string
+		racun           racunFn
+		rok             time.Duration
+		poruka, zapisan string
 	}{
-		"greška": {func(context.Context, int64) (*Izdanje, error) { return nil, errors.New("arhiva je zauzeta") }, "arhiva je zauzeta"},
-		"panika": {func(context.Context, int64) (*Izdanje, error) { panic("krivi račun") }, "greška u računu: krivi račun"},
-		"rok": {func(ctx context.Context, _ int64) (*Izdanje, error) {
-			<-ctx.Done()
-			return nil, ctx.Err()
-		}, "context deadline exceeded"},
+		"greška": {func(context.Context, int64) (*Izdanje, error) { return nil, errors.New("arhiva je zauzeta") }, time.Minute, "arhiva je zauzeta", "arhiva je zauzeta"},
+		"panika": {func(context.Context, int64) (*Izdanje, error) { panic("krivi račun") }, time.Minute, "greška u računu: krivi račun\ngoroutine", "greška u računu: krivi račun"},
+		"rok":    {cekajKraj, 20 * time.Millisecond, "račun nije završio na vrijeme: context deadline exceeded", "račun nije završio na vrijeme"},
 	} {
 		dnevnik := uhvatiDnevnik(t)
-		p.racun = x.racun
-		p.Pokreni(context.Background(), satProbe, nil)
+		p.racun, p.rok = x.racun, x.rok
+		p.Pokreni(satProbe, nil)
 		docekaj(t, p)
 		if z := dnevnik.String(); !strings.Contains(z, "izdanje za 9. 11. u 01:00: "+x.poruka) {
 			t.Errorf("%s: u dnevniku piše %q", ime, z)
 		}
+		provjeriPreskoceno(t, p, "288000 "+x.zapisan)
 	}
+}
+
+// cekajKraj je račun koji sam nikad ne završi.
+func cekajKraj(ctx context.Context, _ int64) (*Izdanje, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// Gašenje programa prekine račun odmah, a zapis zašto izdanja nema već postoji, pa
+// ostane i kad program stane bez ijednog daljnjeg koraka.
+func TestGasenjeProgramaPrekineRacun(t *testing.T) {
+	uhvatiDnevnik(t)
+	program, ugasi := context.WithCancel(context.Background())
+	krenuo := make(chan struct{})
+	p := probaUz(t, racunFn(func(ctx context.Context, sat int64) (*Izdanje, error) {
+		close(krenuo)
+		return cekajKraj(ctx, sat)
+	}))
+	p.program = program
+	p.Pokreni(satProbe, nil)
+	<-krenuo
+	provjeriPreskoceno(t, p, "288000 program je ugašen usred računa")
+	ugasi()
+	docekaj(t, p)
+	provjeriPreskoceno(t, p, "288000 program je ugašen usred računa")
+}
+
+// Dok bazu probe drži netko drugi, račun čeka u pozadini, a onaj tko ga je pokrenuo
+// ne čeka.
+func TestZauzetaBazaProbe(t *testing.T) {
+	uhvatiDnevnik(t)
+	p := probaUz(t, Novi(mapaParametara(t), mirnaRijeka(), probnaArhiva(t)))
+	db, err := OtvoriBazu(p.baza)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tx, err := db.Begin() // uzme bazu za pisanje
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Pokreni(satProbe+6, probnaKisa())
+	if !p.uRadu.Load() {
+		t.Error("račun nije u tijeku")
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	docekaj(t, p)
+	provjeriRed(t, db, "288006", `SELECT izdano FROM izdanja`)
 }
 
 func TestIstodobnoRadiSamoJedanRacun(t *testing.T) {
 	dnevnik := uhvatiDnevnik(t)
 	pusti, krenuo, puta := make(chan struct{}), make(chan struct{}), 0
-	p := &Proba{baza: filepath.Join(t.TempDir(), ImeBaze), rok: time.Minute, racun: racunFn(func(context.Context, int64) (*Izdanje, error) {
+	p := probaUz(t, racunFn(func(context.Context, int64) (*Izdanje, error) {
 		puta++
 		close(krenuo)
 		<-pusti
-		return nil, nil
-	})}
-	p.Pokreni(context.Background(), satProbe, nil)
+		return nil, errors.New("arhiva je zauzeta")
+	}))
+	p.Pokreni(satProbe, nil)
 	<-krenuo
-	p.Pokreni(context.Background(), satProbe+1, nil)
+	p.Pokreni(satProbe, nil) // „Generiraj” za isti sat: zapis računa u tijeku ostaje
+	p.Pokreni(satProbe+1, nil)
+	for kraj := time.Now().Add(20 * time.Second); strings.Count(dnevnik.String(), "preskočeno jer prošlo još nije gotovo") < 2; time.Sleep(time.Millisecond) {
+		if time.Now().After(kraj) {
+			t.Fatalf("u dnevniku piše %q", dnevnik.String())
+		}
+	}
+	provjeriPreskoceno(t, p, "288001 prošli račun još nije bio gotov")
 	close(pusti)
 	docekaj(t, p)
-	if puta != 1 || !strings.Contains(dnevnik.String(), "izdanje za 9. 11. u 02:00 preskočeno") {
-		t.Errorf("računa je bilo %d, u dnevniku piše %q", puta, dnevnik.String())
+	db, err := OtvoriBazu(p.baza)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	provjeriRed(t, db, "2 arhiva je zauzeta", `SELECT (SELECT count(*) FROM preskocena), razlog FROM preskocena WHERE izdano = 288000`)
+	if puta != 1 {
+		t.Errorf("računa je bilo %d", puta)
 	}
 }
 
 func TestProbaJavljaGreskuBaze(t *testing.T) {
 	iz, _ := izracunaj(t, Novi(mapaParametara(t), mirnaRijeka(), probnaArhiva(t)), satProbe)
-	mapa := t.TempDir()
-	p := &Proba{baza: mapa, prognoze: praznePrognoze(t), citac: mirnaRijeka()}
-	if err := p.spremi(context.Background(), iz); err == nil {
+	dnevnik := uhvatiDnevnik(t)
+	p := probaUz(t, nil)
+	prava := p.baza
+	p.baza = t.TempDir()
+	if err := p.izdaj(context.Background(), satProbe, nil); err == nil {
 		t.Error("mapa umjesto baze nije javljena")
 	}
-	p.baza = filepath.Join(mapa, ImeBaze)
+	if p.preskoci(satProbe); strings.Count(dnevnik.String(), "izdanje za 9. 11. u 01:00") != 2 {
+		t.Errorf("u dnevniku piše %q", dnevnik.String())
+	}
+	p.baza = prava
 	db, err := OtvoriBazu(p.baza)
 	if err != nil {
 		t.Fatal(err)
@@ -163,18 +252,24 @@ func TestProbaJavljaGreskuBaze(t *testing.T) {
 	defer db.Close()
 	izvrsi(t, db, `INSERT INTO izdanja VALUES (1, 0, '', '', '', '', 0, '');
 		CREATE TRIGGER t BEFORE DELETE ON izdanja WHEN old.izdano = 1 BEGIN SELECT RAISE(ABORT, 'zabranjeno'); END`)
-	if err := p.spremi(context.Background(), iz); err == nil || !strings.Contains(err.Error(), "izdanje je spremljeno, a dnevni poslovi nisu gotovi: brisanje starih izdanja") {
+	if err := p.spremi(context.Background(), db, iz); err == nil || !strings.Contains(err.Error(), "izdanje je spremljeno, a dnevni poslovi nisu gotovi: brisanje starih izdanja") {
 		t.Errorf("greška brisanja: %v", err)
 	}
 	izvrsi(t, db, `DROP TRIGGER t`)
 	for range 2 { // drugi put istog dana starih izdanja ne dira
-		if err := p.spremi(context.Background(), iz); err != nil {
+		if err := p.spremi(context.Background(), db, iz); err != nil {
 			t.Fatal(err)
 		}
 	}
 	izvrsi(t, db, `CREATE TRIGGER t BEFORE INSERT ON izdanja BEGIN SELECT RAISE(ABORT, 'zabranjeno'); END`)
-	if err := p.spremi(context.Background(), iz); err == nil {
+	p.racun = racunFn(func(context.Context, int64) (*Izdanje, error) { return iz, nil })
+	if err := p.izdaj(context.Background(), satProbe, nil); err == nil {
 		t.Error("greška upisa nije javljena")
+	}
+	provjeriRed(t, db, "zapis probnog izdanja: constraint failed: zabranjeno (1811)", `SELECT razlog FROM preskocena`)
+	izvrsi(t, db, `CREATE TRIGGER p BEFORE INSERT ON preskocena BEGIN SELECT RAISE(ABORT, 'zabranjeno'); END`)
+	if err := p.izdaj(context.Background(), satProbe, nil); err == nil || !strings.Contains(err.Error(), "zapis preskočenog izdanja") {
+		t.Errorf("greška zapisa razloga: %v", err)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"runtime/debug"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -18,6 +19,9 @@ import (
 // rokRacuna je koliko račun i zapis jednog izdanja smiju trajati.
 const rokRacuna = time.Minute
 
+// errBezParametara je kad datoteka parametara nestane između provjere i računa.
+var errBezParametara = errors.New("datoteka parametara više nema")
+
 // racunalo daje izdanje za zadani sat, a nil kad se novi lanac ne računa.
 type racunalo interface {
 	Ukljucen() bool
@@ -28,6 +32,7 @@ type racunalo interface {
 // njoj dogodilo ostaje u dnevniku programa i u njezinoj bazi: pravo izdanje je
 // tada već zapisano i poslano.
 type Proba struct {
+	program   context.Context // otkazan kad se program gasi
 	racun     racunalo
 	baza      string // staza baze probnih izdanja
 	rok       time.Duration
@@ -39,24 +44,25 @@ type Proba struct {
 
 // NovaProba je proba koja sprema u zadanu bazu i jednom na dan uspoređuje svoja
 // izdanja s onima iz baze pravih prognoza. Baza probe nastane tek s prvim
-// izdanjem, pa je na računalu bez datoteka parametara nema.
-func NovaProba(r *Racun, baza string, prognoze *sql.DB) *Proba {
-	return &Proba{racun: r, baza: baza, rok: rokRacuna, prognoze: prognoze, citac: r.citac}
+// računom, pa je na računalu bez datoteka parametara nema. Kad se program gasi i
+// kontekst mu je otkazan, račun u radu stane.
+func NovaProba(program context.Context, r *Racun, baza string, prognoze *sql.DB) *Proba {
+	return &Proba{program: program, racun: r, baza: baza, rok: rokRacuna, prognoze: prognoze, citac: r.citac}
 }
 
 // Pokreni pokrene račun za zadani sat i ne čeka ga. Kad prošli još radi, ovaj sat
 // se preskoči. Prazna proba i proba bez datoteka parametara ne rade ništa i ne
-// upisuju se među poslove u pozadini.
-func (p *Proba) Pokreni(ctx context.Context, sat int64, oborine *prognoza.OborinskiIzvor) {
+// upisuju se među poslove u pozadini. Krug koji je račun pokrenuo može završiti
+// prije njega, pa mu ne predaje svoj kontekst.
+func (p *Proba) Pokreni(sat int64, oborine *prognoza.OborinskiIzvor) {
 	if p == nil || !p.racun.Ukljucen() {
 		return
 	}
 	if !p.uRadu.CompareAndSwap(false, true) {
-		log.Printf("novi lanac (proba): izdanje za %s preskočeno jer prošlo još nije gotovo", naseVrijeme(sat))
+		go p.preskoci(sat)
 		return
 	}
-	// Krug koji je račun pokrenuo može završiti prije njega.
-	ctx, otkazi := context.WithTimeout(context.WithoutCancel(ctx), p.rok)
+	ctx, otkazi := context.WithTimeout(p.program, p.rok)
 	go func() {
 		defer p.uRadu.Store(false)
 		defer otkazi()
@@ -68,30 +74,65 @@ func (p *Proba) Pokreni(ctx context.Context, sat int64, oborine *prognoza.Oborin
 	}()
 }
 
-// izdaj izračuna i spremi jedno izdanje. Panika u računu vraća se kao greška.
-func (p *Proba) izdaj(ctx context.Context, sat int64, oborine *prognoza.OborinskiIzvor) (err error) {
+// preskoci zapiše da izdanja nema jer prošlo još nije gotovo.
+func (p *Proba) preskoci(sat int64) {
+	err := p.uBazi(func(db *sql.DB) error { return zapisiRazlog(p.program, db, umjestoRacuna, sat, razlogZauzet) })
+	log.Printf("novi lanac (proba): izdanje za %s preskočeno jer prošlo još nije gotovo", naseVrijeme(sat))
+	if err != nil {
+		log.Printf("novi lanac (proba), izdanje za %s: %v", naseVrijeme(sat), err)
+	}
+}
+
+// uBazi otvori bazu probe samo za taj posao, pa je između izdanja nitko ne drži.
+func (p *Proba) uBazi(posao func(*sql.DB) error) error {
+	db, err := OtvoriBazu(p.baza)
+	if err != nil {
+		return err
+	}
+	return errors.Join(posao(db), db.Close())
+}
+
+// izdaj izračuna i spremi jedno izdanje, a kad ne uspije, zapiše zašto.
+func (p *Proba) izdaj(ctx context.Context, sat int64, oborine *prognoza.OborinskiIzvor) error {
+	return p.uBazi(func(db *sql.DB) error {
+		if err := zapisiRazlog(ctx, db, prijeRacuna, sat, razlogUgasen); err != nil {
+			return err
+		}
+		err := p.racunajISpremi(ctx, db, sat, oborine)
+		if err == nil || p.program.Err() != nil {
+			return err
+		}
+		razlog, _, _ := strings.Cut(err.Error(), "\n")
+		if ctx.Err() != nil {
+			razlog = razlogRok
+			err = fmt.Errorf("%s: %w", razlogRok, err)
+		}
+		return errors.Join(err, zapisiRazlog(p.program, db, poslijeRacuna, sat, razlog))
+	})
+}
+
+// racunajISpremi vraća paniku u računu kao grešku.
+func (p *Proba) racunajISpremi(ctx context.Context, db *sql.DB, sat int64, oborine *prognoza.OborinskiIzvor) (err error) {
 	defer func() {
 		if e := recover(); e != nil {
 			err = fmt.Errorf("greška u računu: %v\n%s", e, debug.Stack())
 		}
 	}()
 	iz, err := p.racun.Izracunaj(ctx, sat, oborine)
-	if err != nil || iz == nil {
+	if err != nil {
 		return err
 	}
-	if err := p.spremi(ctx, iz); err != nil {
+	if iz == nil {
+		return errBezParametara
+	}
+	if err := p.spremi(ctx, db, iz); err != nil {
 		return err
 	}
 	log.Printf("novi lanac (proba): %s", opisIzdanja(iz))
 	return nil
 }
 
-func (p *Proba) spremi(ctx context.Context, iz *Izdanje) (err error) {
-	db, err := OtvoriBazu(p.baza)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, db.Close()) }()
+func (p *Proba) spremi(ctx context.Context, db *sql.DB, iz *Izdanje) error {
 	sada := time.Now()
 	if err := Spremi(ctx, db, iz, sada); err != nil {
 		return err

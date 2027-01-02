@@ -3,6 +3,7 @@ package novilanac
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 
@@ -111,22 +112,80 @@ func (a *arhiva) daniTocaka(izvor *prognoza.OborinskiIzvor, tocke []prognoza.Obo
 		izArhive[i] = d
 		od = min(od, prviBezArhive(d, prognoza.PocetakSezone(a.od/24), danas-svjeziSati/24))
 	}
-	kisa, err := izvor.Satne(od*24, zadnji*24+23)
+	if !a.dopunjeno {
+		if err := dopuniRupe(izvor, tocke, izArhive); err != nil {
+			return nil, err
+		}
+		a.dopunjeno = true
+	}
+	o, err := izSatne(izvor, tocke, od, zadnji)
 	if err != nil {
 		return nil, err
 	}
-	snijeg, temperatura, err := izvor.Snijeg(od*24, zadnji*24+23)
+	for i := range o {
+		maps.Copy(o[i], izArhive[i])
+	}
+	return o, nil
+}
+
+// izSatne su dani svake točke složeni iz satne kiše, snijega i temperature.
+func izSatne(izvor *prognoza.OborinskiIzvor, tocke []prognoza.OborinskaTocka, od, do int64) ([]map[int64]prognoza.DanOborine, error) {
+	kisa, err := izvor.Satne(od*24, do*24+23)
+	if err != nil {
+		return nil, err
+	}
+	snijeg, temperatura, err := izvor.Snijeg(od*24, do*24+23)
 	if err != nil {
 		return nil, err
 	}
 	o := make([]map[int64]prognoza.DanOborine, len(tocke))
 	for i, t := range tocke {
-		o[i] = prognoza.DaniIzSatnih(kisa[t.Code], snijeg[t.Code], temperatura[t.Code], od, zadnji)
-		for d, x := range izArhive[i] {
-			o[i][d] = x
-		}
+		o[i] = prognoza.DaniIzSatnih(kisa[t.Code], snijeg[t.Code], temperatura[t.Code], od, do)
 	}
 	return o, nil
+}
+
+// dopuniRupe upiše dane kojih u arhivi nema, a satna kiša ih ima. Dovoljno je
+// jednom, dok se arhiva ne promijeni: u starim danima kiša se više ne mijenja.
+func dopuniRupe(izvor *prognoza.OborinskiIzvor, tocke []prognoza.OborinskaTocka, izArhive []map[int64]prognoza.DanOborine) error {
+	prva, zadnja := int64(math.MaxInt64), int64(0)
+	for _, dani := range izArhive {
+		if od, do, ima := rupeDana(dani); ima {
+			prva, zadnja = min(prva, od), max(zadnja, do)
+		}
+	}
+	if prva > zadnja {
+		return nil
+	}
+	satna, err := izSatne(izvor, tocke, prva, zadnja)
+	if err != nil {
+		return err
+	}
+	for i, dani := range izArhive {
+		for d, x := range satna[i] {
+			if _, ima := dani[d]; !ima {
+				dani[d] = x
+			}
+		}
+	}
+	return nil
+}
+
+// rupeDana vraća prvi i zadnji dan kojeg nema između prvog i zadnjeg poznatog.
+func rupeDana(dani map[int64]prognoza.DanOborine) (prva, zadnja int64, ima bool) {
+	if len(dani) == 0 {
+		return 0, 0, false
+	}
+	poznati := slices.Sorted(maps.Keys(dani))
+	for i, d := range poznati[1:] {
+		if prije := poznati[i]; d > prije+1 {
+			if !ima {
+				prva, ima = prije+1, true
+			}
+			zadnja = d - 1
+		}
+	}
+	return prva, zadnja, ima
 }
 
 // prviBezArhive je prvi dan kojeg nema u arhivi: poslije zadnjeg dana u njoj ili
