@@ -624,7 +624,7 @@ func (h *PrognozeHandler) prikazLetve(ctx context.Context, c *CitacPrognoza, let
 		p.Upitno = strings.Join(neprazno(p.Upitno, "Dnevna prognoza trenutačno se ne da pročitati, pa je pokazana samo satna"), ". ")
 	}
 	if velicina == "vodostaj" {
-		p.Tude, p.TudeNeProcitane = h.tudeNaGrafu(c, izdano, letva)
+		p.Tude, p.TudeNeProcitane = h.tudeNaGrafu(ctx, c, izdano, letva, postaje)
 	}
 	return p
 }

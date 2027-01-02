@@ -228,9 +228,11 @@ func listPrognoze(k *xlsxw.Knjiga, z ZaglavljeIzvoza, data PrognozePageData, t T
 		redak("", "model", xlsxw.Tablica, func(x LetvaPrognoze) xlsxw.Celija { return T(dan(x).Model(), xlsxw.TablicaSredina) })
 		l.SakrijRedak(l.Redak() - 1) // tko želi vidjeti model, otkrije ga
 		for _, iz := range tudiIzvori {
+			// u izvoz ide samo prognoza koju je služba izdala za tu letvu, a ne
+			// preračunata s druge obale
 			tuda := func(x LetvaPrognoze) *TudaCelija {
 				for _, tc := range dan(x).Tude {
-					if tc.Oznaka == iz.oznaka {
+					if tc.Oznaka == iz.oznaka && tc.Za == "" {
 						return &tc
 					}
 				}

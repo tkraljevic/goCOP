@@ -237,6 +237,9 @@ func (c *CitacPrognoza) Upozorenja(izdano time.Time) ([]prognoza.Upozorenje, boo
 type TudaVrijednost struct {
 	Cm, PlusMin float64
 	Izdano      int64 // sat izdanja od epohe
+	// Za je letva s druge obale za koju je prognoza izdana, u akuzativu, kad je
+	// vrijednost preračunata na našu letvu (dodajPreracunate); inače prazno.
+	Za string
 }
 
 // Tude čita najnovije izdanje tuđe prognoze za svaku letvu, ako nije starije
@@ -270,6 +273,47 @@ func (c *CitacPrognoza) Tude(izvor string, sada time.Time) (map[string]map[int64
 		out[l][t] = v
 	}
 	return out, r.Err()
+}
+
+// SidroTude je vodostaj koji služba uz svoje izdanje navodi kao izmjeren.
+type SidroTude struct {
+	Cm          float64
+	Sat, Izdano int64 // od epohe
+}
+
+// SidraTudih su sidra istih izdanja koja vraća Tude, po letvi: zadnja
+// vrijednost koja nije poslije sata izdanja. Letva bez nje u njima nije.
+func (c *CitacPrognoza) SidraTudih(izvor string, sada time.Time) (map[string]SidroTude, error) {
+	out := map[string]SidroTude{}
+	if c == nil || c.db == nil {
+		return out, nil
+	}
+	r, err := c.db.Query(`SELECT t.letva, t.izdano, t.ciljni, t.vrijednost FROM tude t
+		JOIN (SELECT letva, max(izdano) AS izdano FROM tude WHERE izvor = ?1 AND izdano >= ?2 AND izdano <= ?3
+			GROUP BY letva) z ON z.letva = t.letva AND z.izdano = t.izdano
+		WHERE t.izvor = ?1 AND t.ciljni <= t.izdano ORDER BY t.ciljni`, izvor, sada.Add(-48*time.Hour).Unix()/3600, c.doTudih(izvor))
+	if err != nil {
+		return out, err
+	}
+	defer r.Close()
+	for r.Next() {
+		var l string
+		var s SidroTude
+		if err := r.Scan(&l, &s.Izdano, &s.Sat, &s.Cm); err != nil {
+			return out, err
+		}
+		out[l] = s
+	}
+	return out, r.Err()
+}
+
+// mjerenjaDo je do kojeg se trenutka uz izdanje izdano uzimaju naša mjerenja:
+// uz prikovano izdanje do njegova sata, a uz zadnje sva.
+func (c *CitacPrognoza) mjerenjaDo(izdano time.Time) time.Time {
+	if c.sat == 0 {
+		return time.Now()
+	}
+	return izdano
 }
 
 // TudaLetve je zadnje izdanje tuđe prognoze letve izdano od sata od do sata

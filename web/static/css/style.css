@@ -5298,6 +5298,7 @@ table.akt-poveznice { margin-top: 0.75rem; }
 .prog-termin.dan-moguce-emerg { border-color: var(--faza-i-crta); }
 .prog-termin.dan-moguce-crit { border-color: var(--faza-s-crta); }
 .prog-tudji-sektor { font-weight: 500; color: var(--md-sys-color-on-surface, var(--text)); }
+.prog-preracunato { margin: 8px 0 0; font-size: 0.75rem; color: var(--tuđa-prognoza); }
 .prog-povuci { display: none; margin: 8px 0 0; font-size: 0.75rem; color: var(--text-muted); }
 .prog-graf-okvir { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--md-sys-color-outline-variant, var(--border)); }
 .btn.btn-sm.btn-link.prog-graf-gumb { border: 0; padding-inline: 0; }

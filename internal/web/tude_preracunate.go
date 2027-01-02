@@ -1,0 +1,155 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	"gocop/internal/models"
+	"gocop/internal/prognoza"
+)
+
+// Tuđa prognoza s druge obale. Kad služba ne izdaje prognozu za našu letvu, a
+// izdaje je za letvu točno nasuprot (prognoza.ParoviObala), ta se prognoza
+// pokazuje i na našoj, cijela pomaknuta za isti iznos: naš izmjereni vodostaj
+// manje vodostaj koji služba uz to izdanje navodi za isti sat. Kad izravna
+// prognoza postoji, ostaje samo ona.
+//
+// Preračun postoji samo na kartici i na grafu, uz ime letve za koju je prognoza
+// izdana. U bazu se ne zapisuje, pa ne ulazi ni u naš račun, ni u arhivu, ni u
+// usporedbe s tuđim prognozama.
+
+// PreracunNajdalje je koliko naše mjerenje smije biti daleko od sata za koji
+// služba navodi svoj vodostaj. Dalje od toga voda se već mogla promijeniti, pa
+// preračuna nema.
+const PreracunNajdalje = 3 * time.Hour
+
+// dodajPreracunate dopunjuje prognoze jednog izvora (tude) našim letvama za koje
+// ih on ne izdaje, a izdaje ih za letvu nasuprot. Zadana letva ograničava posao
+// na nju; prazna znači sve. Grešku vraća samo kad se tuđa baza ne da pročitati.
+func (h *PrognozeHandler) dodajPreracunate(ctx context.Context, c *CitacPrognoza, izdano time.Time, izvor string,
+	tude map[string]map[int64]TudaVrijednost, postaje map[string]models.Station, letva string) error {
+	var treba []string
+	for _, nasa := range naseSDrugomObalom(postaje, letva) {
+		if druga, _ := prognoza.DrugaObala(nasa); len(tude[nasa]) == 0 && len(tude[druga]) > 0 {
+			treba = append(treba, nasa)
+		}
+	}
+	if len(treba) == 0 {
+		return nil
+	}
+	sidra, err := c.SidraTudih(izvor, izdano)
+	if err != nil {
+		return err
+	}
+	for _, nasa := range treba {
+		druga, _ := prognoza.DrugaObala(nasa)
+		sidro, ima := sidra[druga]
+		if !ima {
+			continue
+		}
+		if cm, ima := h.izmjerenoOko(ctx, postaje[nasa], sidro.Sat, c.mjerenjaDo(izdano)); ima {
+			tude[nasa] = pomaknute(tude[druga], sidro, cm, zaLetvu(imeLetve(postaje, druga)))
+		}
+	}
+	return nil
+}
+
+// naseSDrugomObalom su naše letve koje imaju letvu nasuprot; samo jedna kad je
+// zadana. Strane letve nose državu u imenu i preračun ne dobivaju.
+func naseSDrugomObalom(postaje map[string]models.Station, samo string) []string {
+	var out []string
+	for _, par := range prognoza.ParoviObala {
+		for _, kod := range par {
+			st, ima := postaje[kod]
+			if !ima || samo != "" && samo != kod {
+				continue
+			}
+			if _, drzava := imeIDrzava(st.Name); drzava == "" {
+				out = append(out, kod)
+			}
+		}
+	}
+	return out
+}
+
+// izmjerenoOko je izmjereni vodostaj letve najbliži zadanom satu, najviše
+// PreracunNajdalje od njega i ne poslije do. Uzima se s izmjerene crte grafa:
+// bez procjene, kote i kvara, a i bez očitanja u koje program sumnja.
+func (h *PrognozeHandler) izmjerenoOko(ctx context.Context, st models.Station, sat int64, do time.Time) (float64, bool) {
+	if h.readings == nil {
+		return 0, false
+	}
+	kad := satOdEpohe(sat)
+	if kraj := kad.Add(PreracunNajdalje); kraj.Before(do) {
+		do = kraj
+	}
+	rs, err := h.mjerenjaBezKvara(ctx, st, kad.Add(-PreracunNajdalje), do)
+	if err != nil && !errors.Is(err, context.Canceled) {
+		h.greske.zapisi(time.Now(), "preračunate prognoze", "prognoze: čitanje očitanja letve %s za preračun tuđe prognoze: %v", st.Code, err)
+	}
+	rs = slices.DeleteFunc(rs, func(rd models.Reading) bool { return !rd.VodostajURacunu() })
+	if err != nil || len(rs) == 0 {
+		return 0, false
+	}
+	naj := rs[0]
+	for _, rd := range rs[1:] {
+		if imaPrednost(rd, naj, sat) {
+			naj = rd
+		}
+	}
+	return float64(*naj.LevelCm), true
+}
+
+// pomaknute su vrijednosti druge letve pomaknute tako da u satu sidra budu
+// jednake izmjerenom cm. za je ime druge letve, koje stoji uz svaku vrijednost.
+func pomaknute(druge map[int64]TudaVrijednost, sidro SidroTude, cm float64, za string) map[int64]TudaVrijednost {
+	out := make(map[int64]TudaVrijednost, len(druge))
+	for sat, v := range druge {
+		// dok se čitalo, stiglo je novije izdanje: sidro nije od ovih vrijednosti
+		if v.Izdano != sidro.Izdano {
+			return nil
+		}
+		v.Cm += cm - sidro.Cm
+		v.Za = za
+		out[sat] = v
+	}
+	return out
+}
+
+// zaLetvu je ime strane letve bez države, u akuzativu: „Bačka Palanka (Srbija)”
+// daje „Bačku Palanku”, za natpis „za Bačku Palanku, preračunato”.
+func zaLetvu(naziv string) string {
+	ime, _ := imeIDrzava(naziv)
+	rijeci := strings.Fields(ime)
+	for i, r := range rijeci {
+		rijeci[i] = akuzativ(r)
+	}
+	return strings.Join(rijeci, " ")
+}
+
+// preracunato je oznaka uz prognozu izdanu za letvu nasuprot; prazna kad je
+// prognoza izdana baš za ovu letvu.
+func preracunato(za string) string {
+	if za == "" {
+		return ""
+	}
+	return "za " + za + ", preračunato"
+}
+
+// Preracunate su napomene kartice o tuđim prognozama preračunatim s druge obale,
+// po jedna za svaku službu: „RS: za Bezdan, preračunato”. Na mobitelu se naslov
+// uz vrijednost ne vidi, pa isto piše i ispod termina.
+func (l LetvaPrognoze) Preracunate() []string {
+	var out []string
+	for _, d := range l.Dani {
+		for _, t := range d.Tude {
+			if n := t.Oznaka + ": " + preracunato(t.Za); t.Za != "" && !slices.Contains(out, n) {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
