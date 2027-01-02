@@ -644,39 +644,60 @@ func ostaloPotpisano(err error) bool {
 // dužnosti, pa prijelaz kad ga još nema; vraća koliko je potvrda zapisa
 // potpisano. Prije toga odbija ono što je čekalo na računima kojima je uprava
 // istekla (uskladiIstekle). Zapis kojem vrijeme ne odgovara satu i račun koji se nije
-// dao uskladiti preskače, a prijelaz tada čeka: poslije njega bi taj zapis bez potpisa
-// promijenio prava.
+// dao uskladiti ili pročitati preskače, a prijelaz tada čeka: poslije njega bi taj zapis
+// bez potpisa promijenio prava.
 func potpisiSve(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) (int, error) {
-	neuskladjeni, err := odvojiPreskoceno(uskladiIstekle(ctx, tx, rec, potpis))
-	if err != nil {
+	neuskladjeni := &NeuskladjeniRacuni{}
+	if err := uskladiIstekle(ctx, tx, rec, potpis); err != nil && !errors.As(err, &neuskladjeni) {
 		return 0, err
 	}
-	ctx = BezNeuskladjenih(ctx, neuskladjeni)
+	ctx = BezNeuskladjenih(ctx, neuskladjeni.greska())
 	zapisi, err := zapisiPrava(ctx, tx)
 	zapisi = bezPreskocenih(ctx, zapisi)
-	n, sat, err := potpisiZapise(ctx, tx, rec, potpis, zapisi, err)
-	err = cmp.Or(err, errors.Join(neuskladjeni, sat))
+	n, sat, err := potpisiZapise(ctx, tx, rec, potpis, zapisi, neuskladjeni, err)
+	err = cmp.Or(err, errors.Join(neuskladjeni.greska(), sat))
 	if err == nil {
 		err = dovrsiPrijelaz(ctx, tx, rec, potpis, zapisi)
 	}
 	return n, err
 }
 
-// potpisiZapise je potpisiZapis za sve zapise, osim kad je ranije već bila greška (err).
-// Vraća koliko je potvrda potpisano i grešku zapisa kojem vrijeme ne odgovara satu:
-// ona ne zaustavlja ostale.
-func potpisiZapise(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, zapisi [][2]string, err error) (n int, sat, greska error) {
-	for _, z := range zapisi {
-		if err == nil {
-			var k int
-			k, err = potpisiZapis(ctx, tx, rec, potpis, z[0], z[1])
-			n += k
-		}
+// potpisiZapise je potpisiOdvojeno za sve zapise, osim kad je ranije već bila greška
+// (err). Vraća koliko je potvrda potpisano i grešku zapisa kojem vrijeme ne odgovara
+// satu. Ona ne zaustavlja ostale, kao ni račun koji se ne da pročitati: on ide među
+// neuskladjene.
+func potpisiZapise(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, zapisi [][2]string, neuskladjeni *NeuskladjeniRacuni, err error) (n int, sat, greska error) {
+	for i := 0; err == nil && i < len(zapisi); i++ {
+		var k int
+		var r *NeuskladjenRacun
+		k, r, err = potpisiOdvojeno(ctx, tx, rec, potpis, zapisi[i])
 		if errors.Is(err, ErrSatOdluke) {
 			sat, err = err, nil
 		}
+		n += k
+		neuskladjeni.dodaj(r)
 	}
 	return n, sat, err
+}
+
+// potpisiOdvojeno je potpisiZapis u vlastitom savepointu. Kad ne uspije zbog samog
+// zapisa, sve njegovo se vrati, a javi se njegov račun (uskladiOdvojeno).
+func potpisiOdvojeno(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, z [2]string) (n int, neuskladjen *NeuskladjenRacun, err error) {
+	var sat error
+	neuskladjen, err = uskladiOdvojeno(ctx, tx, z[1], func() (greska error) {
+		n, greska = potpisiZapis(ctx, tx, rec, potpis, z[0], z[1])
+		if errors.Is(greska, ErrSatOdluke) {
+			sat, greska = greska, nil
+		}
+		return greska
+	})
+	if neuskladjen == nil {
+		return n, nil, cmp.Or(err, sat)
+	}
+	if racun, err := racunZapisa(ctx, tx, z[0], z[1]); err == nil {
+		neuskladjen.ID, neuskladjen.Ime = racun, imeZaPopis(ctx, tx, racun)
+	}
+	return 0, neuskladjen, nil
 }
 
 // dovrsiPrijelaz potpisuje prijelaz kad ga još nema i stavlja na površinu

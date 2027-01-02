@@ -1,6 +1,7 @@
 package repository
 
-// Računi kojima je uprava istekla, a nisu se dali uskladiti (UskladiIstekleUprave).
+// Računi koji se nisu dali uskladiti s odlukama: uprava im je istekla, ili ih se ne da
+// ni pročitati (UskladiIstekleUprave, PotpisiStanjePrava).
 // Promjena koja na takvom računu čeka odluku prošla bi bez nje čim se on ponovno
 // izračuna iz knjige. Obnova i primjena ga zato preskaču (BezNeuskladjenih): na
 // površini ostaje kakav je bio, promjena i dalje čeka, a ostali računi rade dalje.
@@ -20,7 +21,7 @@ import (
 	"gocop/internal/ledger"
 )
 
-// NeuskladjenRacun je račun koji se poslije isteka uprave nije dao uskladiti
+// NeuskladjenRacun je račun koji se nije dao uskladiti
 type NeuskladjenRacun struct {
 	ID, Ime string
 	Razlog  error
@@ -36,6 +37,21 @@ func (n *NeuskladjeniRacuni) Error() string {
 		opisi = append(opisi, r.Ime+": "+r.Razlog.Error())
 	}
 	return "nisu usklađeni računi: " + strings.Join(opisi, "; ")
+}
+
+// dodaj dodaje račun r, kad ga ima i kad već nije na popisu
+func (n *NeuskladjeniRacuni) dodaj(r *NeuskladjenRacun) {
+	if r != nil && !slices.ContainsFunc(n.Racuni, func(x NeuskladjenRacun) bool { return x.ID == r.ID }) {
+		n.Racuni = append(n.Racuni, *r)
+	}
+}
+
+// greska je n, a kad na popisu nema nijednog računa, nil
+func (n *NeuskladjeniRacuni) greska() error {
+	if len(n.Racuni) == 0 {
+		return nil
+	}
+	return n
 }
 
 // Imena su imena računa, za poruku korisniku

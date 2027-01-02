@@ -81,14 +81,9 @@ func uskladiIstekle(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpi
 		}
 		var n *NeuskladjenRacun
 		n, err = uskladiOdvojeno(ctx, tx, id, func() error { return uskladiIstekao(ctx, tx, rec, potpis, id) })
-		if n != nil {
-			neuskladjeni.Racuni = append(neuskladjeni.Racuni, *n)
-		}
+		neuskladjeni.dodaj(n)
 	}
-	if err != nil || len(neuskladjeni.Racuni) == 0 {
-		return err
-	}
-	return &neuskladjeni
+	return cmp.Or(err, neuskladjeni.greska())
 }
 
 // uskladiIstekao je uskladiIstekle za račun id

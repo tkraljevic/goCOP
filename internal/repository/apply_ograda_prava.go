@@ -708,7 +708,12 @@ func provediOdluku(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis
 
 // ostajeAdministrator vraća ErrZadnjiAdministrator kad upravu više nema nitko
 func ostajeAdministrator(ctx context.Context, tx *sql.Tx) error {
-	ima, err := imaAdministratora(ctx, tx)
+	return ostajeAdministratorBez(ctx, tx, nil)
+}
+
+// ostajeAdministratorBez je ostajeAdministrator kao da računi i dužnosti bez ne vrijede
+func ostajeAdministratorBez(ctx context.Context, tx *sql.Tx, bez map[string]bool) error {
+	ima, err := imaAdministratoraBez(ctx, tx, bez)
 	if err == nil && !ima {
 		err = ErrZadnjiAdministrator
 	}
@@ -723,17 +728,17 @@ func imaAdministratora(ctx context.Context, tx *sql.Tx) (bool, error) {
 	return imaAdministratoraBez(ctx, tx, nil)
 }
 
-// imaAdministratoraBez je imaAdministratora kao da dužnosti bez ne vrijede
+// imaAdministratoraBez je imaAdministratora kao da računi i dužnosti bez ne vrijede
 func imaAdministratoraBez(ctx context.Context, tx *sql.Tx, bez map[string]bool) (bool, error) {
 	ima := false
-	err := citajRedove(ctx, tx, `SELECT u.is_global_admin, COALESCE(d.role, ''), COALESCE(d.id, '') FROM users u
+	err := citajRedove(ctx, tx, `SELECT u.id, u.is_global_admin, COALESCE(d.role, ''), COALESCE(d.id, '') FROM users u
 		LEFT JOIN duties d ON d.user_id = u.id AND d.is_active = 1 AND d.is_temporary = 0 AND d.expires_at IS NULL
 		WHERE u.is_active = 1`, nil, func(rows *sql.Rows) error {
 		var zastavica bool
 		var uloga models.Role
-		var duznost string
-		err := rows.Scan(&zastavica, &uloga, &duznost)
-		ima = ima || zastavica || uloga.RazinaUprave() == 1 && !bez[duznost]
+		var racun, duznost string
+		err := rows.Scan(&racun, &zastavica, &uloga, &duznost)
+		ima = ima || !bez[racun] && (zastavica || uloga.RazinaUprave() == 1 && !bez[duznost])
 		return err
 	})
 	return ima, err
