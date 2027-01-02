@@ -67,8 +67,9 @@ type tjednaPriprema struct {
 	// obrana javlja traje li obrana od poplava i po kojem aktu (oznake)
 	obrana func(context.Context) (string, bool)
 	// izdaj izda prognozu novim modelom i vrati rečenicu o tome
-	izdaj func(ctx context.Context, p *poslovi.Posao) (string, error)
-	sat   func() time.Time
+	izdaj  func(ctx context.Context, p *poslovi.Posao) (string, error)
+	sat    func() time.Time
+	gotovo chan struct{}
 
 	radi sync.Mutex
 }
@@ -86,6 +87,7 @@ func tjednaCvora(ctx context.Context, server posluziteljTjedne, uloge func() ulo
 	objavi func(context.Context, *prognoza.Ishod) error) *tjednaPriprema {
 	izdaje := func() bool { return uloge().Izdaje }
 	t := &tjednaPriprema{pb: pb, arhiva: arhiva, izdaje: izdaje, obrana: obrana, sat: time.Now,
+		gotovo: make(chan struct{}),
 		izdaj: func(ctx context.Context, p *poslovi.Posao) (string, error) {
 			return izdajNovimModelom(ctx, p, utijeku(), osvjezivac, objavi)
 		}}
@@ -97,12 +99,25 @@ func tjednaCvora(ctx context.Context, server posluziteljTjedne, uloge func() ulo
 	return t
 }
 
+// cekaj čeka da pozadinska petlja tjedne pripreme završi nakon otkaza konteksta.
+func (t *tjednaPriprema) cekaj() {
+	if t.gotovo != nil {
+		<-t.gotovo
+	}
+}
+
 // vrti provjerava svake minute je li priprema na redu, dok se ctx ne
 // otkaže.
 func (t *tjednaPriprema) vrti(ctx context.Context) {
+	if t.gotovo != nil {
+		defer close(t.gotovo)
+	}
 	tik := time.NewTicker(time.Minute)
 	defer tik.Stop()
 	for {
+		if ctx.Err() != nil {
+			return
+		}
 		t.provjeri(ctx)
 		select {
 		case <-ctx.Done():
