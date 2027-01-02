@@ -31,8 +31,10 @@ const (
 	kaoDaNe
 	kaoVrijeme
 	kaoDan
-	kaoLetva // oznaka letve, piše se njezino ime
-	kaoOsoba // oznaka računa, piše se ime osobe
+	kaoLetva            // oznaka letve, piše se njezino ime
+	kaoOsoba            // oznaka računa, piše se ime osobe
+	kaoVodostajOcitanja // vodostaj očitanja: kota u m n. J. m. uz jedinicu „m”, inače cm
+	kaoVodostajIliKota  // vodostaj bez jedinice u zapisu: kota u m n. J. m. po rasponu, inače cm
 )
 
 type poljeIspravka struct {
@@ -46,7 +48,7 @@ type poljeIspravka struct {
 var poljaIspravka = map[string][]poljeIspravka{
 	repository.EntityReadings: {
 		{"station_id", "Letva", kaoLetva, true}, {"measured_at", "Izmjereno", kaoVrijeme, true},
-		{"level_cm", "Vodostaj (cm)", kaoTekst, false}, {"temp_c", "Temperatura vode (°C)", kaoTekst, false},
+		{"level_cm", "Vodostaj", kaoVodostajOcitanja, false}, {"temp_c", "Temperatura vode (°C)", kaoTekst, false},
 		{"flow_m3s", "Protok (m³/s)", kaoTekst, false}, {"rain_mm", "Oborina (mm)", kaoTekst, false},
 		{"observer", "Očitao", kaoTekst, false}, {"note", "Napomena", kaoTekst, false},
 	},
@@ -97,12 +99,12 @@ var poljaIspravka = map[string][]poljeIspravka{
 	},
 	repository.EntityAkti: {
 		{"broj", "Broj", kaoTekst, true}, {"godina", "Godina", kaoTekst, true}, {"station_name", "Letva", kaoTekst, true},
-		{"vodostaj_cm", "Vodostaj (cm)", kaoTekst, false}, {"vrijedi", "Vrijedi", kaoTekst, false}, {"napomena", "Napomena", kaoTekst, false},
+		{"vodostaj_cm", "Vodostaj", kaoVodostajIliKota, false}, {"vrijedi", "Vrijedi", kaoTekst, false}, {"napomena", "Napomena", kaoTekst, false},
 		{"ovjerio", "Ovjerio", kaoTekst, false},
 	},
 	repository.EntityEpisodes: {
 		{"section_code", "Dionica", kaoTekst, true}, {"started_at", "Početak", kaoVrijeme, true}, {"ended_at", "Kraj", kaoVrijeme, false},
-		{"peak_cm", "Najviši vodostaj (cm)", kaoTekst, false}, {"note", "Napomena", kaoTekst, false},
+		{"peak_cm", "Najviši vodostaj", kaoVodostajIliKota, false}, {"note", "Napomena", kaoTekst, false},
 	},
 	repository.EntityContractors: {
 		{"name", "Naziv", kaoTekst, true}, {"address", "Adresa", kaoTekst, false}, {"phone", "Telefon", kaoTekst, false},
@@ -249,10 +251,10 @@ func usporedba(n repository.NestaoIspravak, imena imenaOznaka) (vidi, pisalo []s
 	razlika := repository.RazlikaZapisa(n.Ispravak, n.Vidljiva)
 	x, y := sadrzajIspravka(n.Vidljiva), sadrzajIspravka(n.Ispravak)
 	for _, p := range poljaIspravka[n.Ispravak.Entity] {
-		if !razlika[p.kljuc] {
+		if !razlikaPolja(p, razlika) {
 			continue
 		}
-		delete(razlika, p.kljuc)
+		obrisiRazlikuPolja(p, razlika)
 		if !n.Vidljiva.Archived {
 			vidi = append(vidi, redakPolja(p, x, imena))
 		}
@@ -268,12 +270,56 @@ func usporedba(n repository.NestaoIspravak, imena imenaOznaka) (vidi, pisalo []s
 	return vidi, pisalo
 }
 
+// razlikaPolja javlja razlikuje li se polje p (za vodostaj očitanja i njegova
+// jedinica) između vidljive verzije i ispravka.
+func razlikaPolja(p poljeIspravka, razlika map[string]bool) bool {
+	return razlika[p.kljuc] || (p.oblik == kaoVodostajOcitanja && razlika["jedinica"])
+}
+
+// obrisiRazlikuPolja miče ključ polja p iz skupa razlika, a uz vodostaj
+// očitanja i jedinicu jer je već prikazana uz broj.
+func obrisiRazlikuPolja(p poljeIspravka, razlika map[string]bool) {
+	delete(razlika, p.kljuc)
+	if p.oblik == kaoVodostajOcitanja {
+		delete(razlika, "jedinica")
+	}
+}
+
 func redakPolja(p poljeIspravka, sadrzaj map[string]any, imena imenaOznaka) string {
-	t := imena.tekst(p.oblik, sadrzaj[p.kljuc])
+	t := tekstPolja(p, sadrzaj, imena)
 	if t == "" {
 		t = "nije upisano"
 	}
 	return p.naziv + ": " + t
+}
+
+// tekstPolja piše vrijednost jednog polja ispravka, uz jedinicu očitanja kad
+// je vodostaj mogao biti upisan kao kota u m n. J. m.
+func tekstPolja(p poljeIspravka, sadrzaj map[string]any, imena imenaOznaka) string {
+	switch p.oblik {
+	case kaoVodostajOcitanja:
+		return tekstVodostaja(sadrzaj[p.kljuc], sadrzaj["jedinica"] == models.JedinicaM, false)
+	case kaoVodostajIliKota:
+		return tekstVodostaja(sadrzaj[p.kljuc], false, true)
+	}
+	return imena.tekst(p.oblik, sadrzaj[p.kljuc])
+}
+
+// tekstVodostaja oblikuje broj vodostaja u m n. J. m. ili cm kao drugdje u
+// programu; necijeli ili nepoznat unos vraća kroz obicanTekst.
+func tekstVodostaja(x any, jedinicaM, poRasponu bool) string {
+	n, ok := x.(json.Number)
+	if !ok {
+		return obicanTekst(x)
+	}
+	cm, err := strconv.Atoi(n.String())
+	if err != nil {
+		return obicanTekst(x)
+	}
+	if (jedinicaM || poRasponu) && models.JeKota(cm) {
+		return models.KotaTekst(cm)
+	}
+	return strconv.Itoa(cm) + " cm"
 }
 
 func sadrzajIspravka(v ledger.Version) map[string]any {

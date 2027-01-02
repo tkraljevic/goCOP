@@ -1020,8 +1020,9 @@ func stanjeRazmjene(ctx context.Context, p *peers.Service, rec *ledger.Recorder,
 	out := web.RazmjenaStanje{Disk: upozorenjaDiska(nd, p.Node())}
 	st, err := p.Status(ctx, false)
 	if err != nil {
+		log.Printf("razmjena: stanje se ne da pročitati: %v", err)
 		out.Neprocitano = true
-		out.Upozorenja = append(out.Upozorenja, "Stanje razmjene se ne da pročitati: "+err.Error())
+		out.Upozorenja = append(out.Upozorenja, "Stanje razmjene se ne da pročitati. Osvježi stranicu. Ako se ponovi, razlog je u dnevniku programa.")
 		return out
 	}
 	razmjenarijecima.Popuni(st)
@@ -1036,7 +1037,8 @@ func stanjeRazmjene(ctx context.Context, p *peers.Service, rec *ledger.Recorder,
 	// potpisom autora (zapis odbijenog, G7)
 	kvarovi, err := p.KvaroviRazmjene(ctx)
 	if err != nil {
-		out.Upozorenja = append(out.Upozorenja, razmjenarijecima.OdbijenoSeNeCita(err))
+		log.Printf("razmjena: zapis odbijenih razmjena se ne da pročitati: %v", err)
+		out.Upozorenja = append(out.Upozorenja, razmjenarijecima.OdbijenoSeNeCita())
 	}
 	out.Upozorenja = append(out.Upozorenja, razmjenarijecima.Ploca(kvarovi)...)
 	// zapisi koje je poslao noviji program, ovdje i na drugim računalima:

@@ -34,7 +34,7 @@ func (h *SectionsHandler) IzvoziPopisDionica(w http.ResponseWriter, r *http.Requ
 	areaFilter, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("area")))
 	sve, err := h.sectionService.ListSections(sectorFilter, areaFilter, searchQuery)
 	if err != nil {
-		http.Error(w, "Greška pri dohvatu dionica: "+err.Error(), http.StatusInternalServerError)
+		posaljiGreskuIzvoza(w, "dionice", "Popis dionica sada se ne da izvesti", err)
 		return
 	}
 	var redci []DionicaUPopisu

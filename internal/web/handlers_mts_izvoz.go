@@ -214,7 +214,7 @@ func (h *MtsHandler) ucitajPotvrdu(w http.ResponseWriter, r *http.Request) (*pot
 	data := h.pageData(r)
 	redci, err := h.svc().PrometPotvrde(r.Context(), r.PathValue("veza"))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		posaljiGreskuIzvoza(w, "sredstva", "Potvrda zahvata sada se ne da izraditi", err)
 		return nil, false
 	}
 	if len(redci) == 0 {
@@ -655,7 +655,7 @@ func (h *MtsHandler) IzvoziPromet(w http.ResponseWriter, r *http.Request) {
 	}
 	promet, err := h.svc().Promet(r.Context(), fl)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		posaljiGreskuIzvoza(w, "sredstva", "Knjiga prometa sada se ne da izvesti", err)
 		return
 	}
 	terms := models.Terms()

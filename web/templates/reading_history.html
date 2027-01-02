@@ -32,10 +32,10 @@
 {{with .KvarMjerila}}
 <div class="alert alert-warning" data-kvar-mjerila>
   {{if .NaDnu}}<strong>{{icon "triangle-alert"}} Voda je vjerojatno ispod dosega mjernog uređaja.</strong> {{.Tekst}}
-  Prognoza ova očitanja {{with .UzimaOd}}{{.}} {{end}}uzima, jer prava razina nije viša od njih. Okvir nestane sam kad se mjerenje opet pomakne.
+  {{if .UPrognozi}}Prognoza ova očitanja {{with .UzimaOd}}{{.}} {{end}}uzima, jer prava razina nije viša od njih. {{end}}Okvir nestane sam kad se mjerenje opet pomakne.
   {{else}}<strong>{{icon "triangle-alert"}} Mjerni uređaj je vjerojatno u kvaru.</strong> {{.Tekst}}
-  {{if .Izbacen}}Prognoza ova očitanja ne uzima dok kvar traje.{{else}}Prognoza ih {{with .UzimaOd}}{{.}} {{end}}ipak uzima, jer to ne potvrđuje susjedna letva.{{end}}
-  Očitanja se ne brišu, a okvir nestane sam kad mjerni uređaj opet radi.{{end}}
+  {{if .UPrognozi}}{{if .Izbacen}}Prognoza ova očitanja ne uzima dok kvar traje.{{else}}Prognoza ih {{with .UzimaOd}}{{.}} {{end}}ipak uzima, jer to ne potvrđuje susjedna letva.{{end}}
+  {{end}}Očitanja se ne brišu, a okvir nestane sam kad mjerni uređaj opet radi.{{end}}
 </div>
 {{end}}
 {{/* Ručna oznaka kvara mjernog uređaja (Odluke (18. 12. 2026.)) */}}
@@ -563,8 +563,12 @@
       <input type="hidden" name="polja" value="{{.PoljaIzmjena}}">
       <input type="hidden" name="obrisi" value="{{if .Brisati}}da{{end}}">
       <input type="hidden" name="vrijeme" value="{{.Novo.MeasuredAt.Format "2006-01-02T15:04:05Z07:00"}}">
-      <input type="hidden" name="vodostaj" value="{{if .Novo.LevelCm}}{{intOf .Novo.LevelCm}}{{end}}">
-      <input type="hidden" name="nizvodni" value="{{if .Novo.Level2Cm}}{{intOf .Novo.Level2Cm}}{{end}}">
+      <input type="hidden" name="vodostaj" value="{{if .Novo.KotaCm}}{{intOf .Novo.KotaCm}}{{else if .Novo.LevelCm}}{{intOf .Novo.LevelCm}}{{end}}">
+      <input type="hidden" name="jedinica" value="{{.Novo.Jedinica}}">
+      <input type="hidden" name="iz_kote" value="{{if .IzKote}}1{{end}}">
+      <input type="hidden" name="nizvodni" value="{{if .Novo.Kota2Cm}}{{intOf .Novo.Kota2Cm}}{{else if .Novo.Level2Cm}}{{intOf .Novo.Level2Cm}}{{end}}">
+      <input type="hidden" name="jedinica2" value="{{.Novo.Jedinica2}}">
+      <input type="hidden" name="iz_kote2" value="{{if .IzKote2}}1{{end}}">
       <input type="hidden" name="temperatura" value="{{unosD .Novo.TempC -1}}">
       <input type="hidden" name="oborina" value="{{unosD .Novo.RainMm -1}}">
       <input type="hidden" name="protok" value="{{unosD .Novo.FlowM3s -1}}">

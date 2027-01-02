@@ -493,8 +493,9 @@ func TestCSVIzvozKadSeRegistarNeCita(t *testing.T) {
 	} {
 		w := httptest.NewRecorder()
 		izvoz(w, httptest.NewRequest(http.MethodGet, "/izvoz.csv", nil))
-		if w.Code != http.StatusInternalServerError || strings.Contains(w.Header().Get("Content-Type"), "csv") {
-			t.Errorf("%s: status %d, vrsta %q; očekivana greška 500 bez tablice", ime, w.Code, w.Header().Get("Content-Type"))
+		if w.Code != http.StatusInternalServerError || strings.Contains(w.Header().Get("Content-Type"), "csv") ||
+			strings.Contains(w.Body.String(), "sql:") || !strings.Contains(w.Body.String(), "dnevniku programa") {
+			t.Errorf("%s: status %d, vrsta %q, tijelo %q; očekivana kratka greška 500 bez teksta baze", ime, w.Code, w.Header().Get("Content-Type"), w.Body.String())
 		}
 	}
 }

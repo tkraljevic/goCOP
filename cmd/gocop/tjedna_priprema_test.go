@@ -358,6 +358,11 @@ func TestTjednaCvora(t *testing.T) {
 	srv := &lazniPosluzitelj{}
 	tp := tjednaCvora(ctx, srv, func() ulogecvora.Uloge { return ulogecvora.Uloge{Izdaje: true} }, pb, nil, registar, nil,
 		func() bool { return true }, nil, nil)
+	t.Cleanup(func() {
+		otkazi()
+		tp.cekaj()
+	})
+	tp.cekaj()
 	if !tp.izdaje() {
 		t.Error("čvor koji izdaje")
 	}
@@ -381,8 +386,25 @@ func TestTjednaCvora(t *testing.T) {
 // Krug tjedne pripreme staje kad se program gasi.
 func TestTjednaVrtiStaje(t *testing.T) {
 	ctx, otkazi := context.WithCancel(context.Background())
+	tp := &tjednaPriprema{sat: func() time.Time { return subota(28, 2, 0) }, izdaje: func() bool {
+		otkazi()
+		return false
+	}}
+	tp.vrti(ctx)
+	tp.cekaj()
+}
+
+// Kad je kontekst već otkazan, petlja tjedne pripreme ne smije ni jednom
+// pokrenuti pripremu ni pisati u bazu, ni u subotu između 2:00 i 6:00.
+func TestTjednaVrtiNePokreceNakonOtkaza(t *testing.T) {
+	tp, l, pb := tjednaZaTest(t)
+	l.sada = subota(28, 2, 0)
+	ctx, otkazi := context.WithCancel(context.Background())
 	otkazi()
-	(&tjednaPriprema{sat: time.Now, izdaje: func() bool { return false }}).vrti(ctx)
+	tp.vrti(ctx)
+	if l.namjestanja != 0 || len(pripreme(t, pb)) != 0 {
+		t.Errorf("nakon otkaza konteksta priprema je ipak pokrenuta: namještanja %d, zapisa %d", l.namjestanja, len(pripreme(t, pb)))
+	}
 }
 
 // Rečenice za dnevnik i razlog preskočene pripreme.

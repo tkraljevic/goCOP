@@ -70,10 +70,22 @@ func nazivSQL(stupac string, oznake []string, naziv func(string) string) string 
 	return izraz + " END"
 }
 
+// vodostajSQL je SQL izraz za prikaz vodostaja očitanja: kotu ispisuje u
+// m n. J. m. (kao models.KotaTekst), a običan vodostaj u cm.
+func vodostajSQL(oznaka, stupac, uvjetKote string) string {
+	return fmt.Sprintf("COALESCE('%s ' || CASE WHEN %s IS NOT NULL THEN "+
+		"CASE WHEN %s THEN replace(printf('%%.2f', %s / 100.0), '.', ',') || ' %s' ELSE %s || ' cm' END "+
+		"END || '; ', '')",
+		oznaka, stupac, uvjetKote, stupac, models.JedinicaKote, stupac)
+}
+
 // vrijednostOcitanja je izraz za sve što je u očitanju upisano, riječima
 var vrijednostOcitanja = strings.Join([]string{
-	`COALESCE('vodostaj ' || level_cm || ' cm; ', '')`,
-	`COALESCE('nizvodno ' || level2_cm || ' cm; ', '')`,
+	vodostajSQL("vodostaj", "level_cm",
+		fmt.Sprintf("((kota_cm IS NOT NULL AND kota_cm = level_cm) OR (jedinica = '%s' AND level_cm BETWEEN %d AND %d))",
+			models.JedinicaM, models.KotaNajmanjeCm, models.KotaNajviseCm)),
+	vodostajSQL("nizvodno", "level2_cm",
+		fmt.Sprintf("level2_cm BETWEEN %d AND %d", models.KotaNajmanjeCm, models.KotaNajviseCm)),
 	`COALESCE('temperatura ' || replace(temp_c, '.', ',') || ' °C; ', '')`,
 	`COALESCE('protok ' || replace(flow_m3s, '.', ',') || ' m³/s; ', '')`,
 	`COALESCE('kiša ' || replace(rain_mm, '.', ',') || ' mm; ', '')`,
