@@ -1061,16 +1061,15 @@ func (r *Recorder) ObrisiVerzijeUPaketima(ctx context.Context, ids []string) (in
 }
 
 // obrisiVerzijeUPaketima briše verzije u paketima zadane veličine s predahom
-// između paketa.
+// između paketa. Svaki započeti paket dovrši se bez prekida kako bi broj
+// obrisanih pri prekidu uvijek uključio sve spremljene pakete.
 func (r *Recorder) obrisiVerzijeUPaketima(ctx context.Context, ids []string, velicina int, pauza time.Duration) (int64, error) {
 	var ukupno int64
 	for i := 0; i < len(ids); i += velicina {
-		if i > 0 {
-			if err := cekajPredah(ctx, pauza); err != nil {
-				return ukupno, fmt.Errorf("sažimanje knjige: %w", err)
-			}
+		if err := predPaketom(ctx, i > 0, pauza); err != nil {
+			return ukupno, fmt.Errorf("sažimanje knjige: %w", err)
 		}
-		n, err := r.obrisiPaketVerzija(ctx, ids[i:min(i+velicina, len(ids))])
+		n, err := r.obrisiPaketVerzija(context.WithoutCancel(ctx), ids[i:min(i+velicina, len(ids))])
 		ukupno += n
 		if err != nil {
 			return ukupno, fmt.Errorf("sažimanje knjige: %w", err)
@@ -1080,18 +1079,30 @@ func (r *Recorder) obrisiVerzijeUPaketima(ctx context.Context, ids []string, vel
 }
 
 // obrisiPaketVerzija briše jedan paket verzija iz knjige u jednoj kratkoj
-// transakciji.
+// transakciji, samo dok za svaku verziju u knjizi i dalje postoji novija
+// ispravna verzija istog zapisa.
 func (r *Recorder) obrisiPaketVerzija(ctx context.Context, dio []string) (int64, error) {
 	popis, _ := json.Marshal(dio) // popis tekstova uvijek je JSON
-	res, err := r.db.ExecContext(ctx, `DELETE FROM record_versions WHERE version_id IN (SELECT value FROM json_each(?))`, string(popis))
+	res, err := r.db.ExecContext(ctx, `DELETE FROM record_versions
+		WHERE version_id IN (SELECT value FROM json_each(?))
+		  AND EXISTS (SELECT 1 FROM record_versions n
+			WHERE n.entity = record_versions.entity AND n.entity_id = record_versions.entity_id
+			  AND n.version_id > record_versions.version_id AND `+UvjetVremena("n.created_at")+`)`, string(popis))
 	if err != nil {
 		return 0, err
 	}
 	return res.RowsAffected()
 }
 
-// cekajPredah čeka trajanje d ili prestaje odmah kad kontekst istekne.
-func cekajPredah(ctx context.Context, d time.Duration) error {
+// predPaketom provjerava je li kontekst već otkazan prije paketa, a između
+// paketa čeka trajanje d ili prestaje odmah kad kontekst istekne.
+func predPaketom(ctx context.Context, sPredahom bool, d time.Duration) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !sPredahom {
+		return nil
+	}
 	t := time.NewTimer(d)
 	defer t.Stop()
 	select {

@@ -254,7 +254,25 @@ func TestPopisSazimljivihIObrisiUPaketima(t *testing.T) {
 		t.Fatalf("prekid između paketa: n=%d err=%v", prekinutN, prekinutErr)
 	}
 	if n, err := rec.obrisiVerzijeUPaketima(prekinut, idsPrekid[1:], 1, 0); err == nil || n != 0 {
-		t.Errorf("otkazan kontekst u obrisiPaketVerzija: n=%d err=%v", n, err)
+		t.Errorf("otkazan kontekst prije prvog paketa: n=%d err=%v", n, err)
+	}
+	// Verzija s popisa koja je u međuvremenu postala zadnja ne smije se obrisati.
+	zadnjaPrekid, err := rec.Latest(ctx, "stations", "st-prekid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`DELETE FROM record_versions WHERE version_id = ?`, zadnjaPrekid.VersionID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := rec.ObrisiVerzijeUPaketima(ctx, idsPrekid[1:]); err != nil || n != 1 {
+		t.Errorf("kad najnovija nestane, smije se obrisati samo starija (1), a ne zadnja preostala: n=%d err=%v", n, err)
+	}
+	if ostalo, err := rec.History(ctx, "stations", "st-prekid"); err != nil || len(ostalo) != 1 {
+		t.Fatalf("zadnja preostala verzija nestala: %d (%v)", len(ostalo), err)
+	}
+	// Ponovno dodaj noviju verziju za provjeru okidača.
+	if _, err := rec.Record(ctx, db, "stations", "st-prekid", probni{"Primjerovo", 699}); err != nil {
+		t.Fatal(err)
 	}
 	// Greška čitanja retka u PopisSazimljivih (NULL umjesto teksta).
 	if _, err := rec.PopisSazimljivih(ctx, nullVerzijaExecer{db}, rok, nil); err == nil {
