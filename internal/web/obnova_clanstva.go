@@ -52,12 +52,14 @@ func porukaObnove(m *razmjena.Membership) string {
 }
 
 // HandleObnoviClana je gumb Obnovi uz člana: novo članstvo odmah, s istim
-// imenom i ključem. Izvana uz lozinku računa.
+// imenom i ključem. Potvrđuje samo opozive koje je stranica pokazala. Izvana uz
+// lozinku računa.
 func (h *SettingsHandler) HandleObnoviClana(w http.ResponseWriter, r *http.Request) {
-	if !h.smijeClanstvo(w, r) {
+	zahtjev, ok := h.zahtjevClanstva(w, r)
+	if !ok {
 		return
 	}
-	m, err := h.peers.ObnoviClana(r.Context(), r.PathValue("node"))
+	m, err := h.peers.ObnoviClana(r.Context(), r.PathValue("node"), zahtjev.Opozivi...)
 	if err != nil {
 		http.Error(w, "Članstvo nije obnovljeno: "+razmjenarijecima.Greska(err), http.StatusBadRequest)
 		return

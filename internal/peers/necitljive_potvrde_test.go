@@ -5,6 +5,9 @@ package peers
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -97,7 +100,7 @@ func TestNecitljivRedakNeZaustavljaOstale(t *testing.T) {
 			if _, err := osn.db.Exec(upit); err != nil {
 				t.Fatal(err)
 			}
-			saljeUpozorenje(t, osn, UpozorenjePotvrdaNecitljiva, "laptop-x")
+			saljeUpozorenje(t, osn, UpozorenjeRedakNecitljiv, "laptop-x")
 			if !pusta(t, osn, x) {
 				t.Error("članstvo iz knjige vrijedi i kad se redak ne da pročitati")
 			}
@@ -127,7 +130,7 @@ func TestNecitljivRedakNeZaustavljaOstale(t *testing.T) {
 					t.Error("ponovno primljeno računalo ne ulazi")
 				}
 			}
-			saljeUpozorenje(t, osn, UpozorenjePotvrdaNecitljiva)
+			saljeUpozorenje(t, osn, UpozorenjeRedakNecitljiv)
 		})
 	}
 }
@@ -326,5 +329,127 @@ func TestDrugiKljucIzNecitljivogRetka(t *testing.T) {
 	clanstva, err := osn.clanstvaBezMreze(ctxRub)
 	if err != nil || !imaDrugiKljuc(clanstva, "laptop-b", "prvi") {
 		t.Errorf("članstva: %+v, %v", clanstva, err)
+	}
+}
+
+// necitljivaOd upiše u knjigu računala s nečitljivu verziju potvrde nastalu u
+// trenutku kad, od nekog drugog računala
+func necitljivaOd(t *testing.T, s *Service, entitet, oznaka string, kad time.Time) {
+	t.Helper()
+	v := ledger.Version{VersionID: oznakaZaVrijeme(t, kad), Entity: entitet, EntityID: oznaka, NodeID: "ured-c",
+		Payload: json.RawMessage(`{"issuedAt":"jučer"}`), CreatedAt: kad.UTC(), SchemaVersion: 1}
+	if n, err := s.rec.Apply(ctxRub, []ledger.Version{v}); n != 1 || err != nil {
+		t.Fatal(n, err)
+	}
+}
+
+// Nečitljivo članstvo ili ovlast računala koje ne postoji nitko ne može ni
+// primiti ni opozvati, pa upozorenje i redak na popisu nestanu sami
+func TestNecitljivaPotvrdaNestajeZaMjesec(t *testing.T) {
+	for _, entitet := range []string{EntityMemberships, EntityOvlasti} {
+		osn, _ := mrezaPotvrda(t, "laptop-b")
+		necitljivaOd(t, osn, entitet, "izmisljeno-racunalo", odDanas(-31))
+		saljeUpozorenje(t, osn, UpozorenjePotvrdaNecitljiva)
+		if c := clanS(t, osn, "izmisljeno-racunalo"); c != nil {
+			t.Errorf("na popisu: %+v", c)
+		}
+		necitljivaOd(t, osn, entitet, "izmisljeno-racunalo", odDanas(-29))
+		saljeUpozorenje(t, osn, UpozorenjePotvrdaNecitljiva, "izmisljeno-racunalo")
+	}
+}
+
+// Gumb Obnovi na računalu s ključem mreže makne upozorenje o nečitljivom
+// opozivu i o nečitljivom retku, i za ovlast, i kad je članstvo mlađe od dana.
+// Bez takvog razloga gumb istog dana ne izdaje ništa.
+func TestGumbObnoviMiceUpozorenjeIstogDana(t *testing.T) {
+	prijeDvaSata := time.Now().Add(-2 * time.Hour)
+	for ime, sl := range map[string]struct {
+		vrsta   VrstaUpozorenja
+		pokvari func(t *testing.T, s, x *Service)
+	}{
+		"opoziv članstva": {UpozorenjeOpozivNeVrijedi, func(t *testing.T, s, x *Service) {
+			necitljivaOd(t, s, EntityOpozivi, OpozivClanstva+":"+x.node.PublicKey()+":1:ab", time.Now().Add(-time.Hour))
+		}},
+		"opoziv ovlasti": {UpozorenjeOpozivNeVrijedi, func(t *testing.T, s, x *Service) {
+			necitljivaOd(t, s, EntityOpozivi, OpozivOvlasti+":"+x.node.PublicKey()+":1:ab", time.Now().Add(-time.Hour))
+		}},
+		"redak članstva": {UpozorenjeRedakNecitljiv, func(t *testing.T, s, x *Service) {
+			if _, err := s.db.Exec(`UPDATE memberships SET issued_at = 'jučer' WHERE node_id = ?`, x.node.ID); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		"redak ovlasti": {UpozorenjeRedakNecitljiv, func(t *testing.T, s, x *Service) {
+			if _, err := s.db.Exec(`UPDATE ovlasti SET issued_at = 'jučer' WHERE node_id = ?`, x.node.ID); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		for _, sebe := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, sebi %v", ime, sebe), func(t *testing.T) {
+				osn := rubnaMreza(t, "ured-a")
+				x := rubniCvor(t, "laptop-x")
+				if sebe {
+					x = osn
+				}
+				if _, err := osn.db.Exec(`DELETE FROM memberships WHERE node_id = ?; DELETE FROM record_versions WHERE entity_id = ?`, x.node.ID, x.node.ID); err != nil {
+					t.Fatal(err)
+				}
+				if err := osn.saveMembership(ctxRub, potpisanoClanstvo(t, osn.network.Private(), x.node.ID, x.javni(), prijeDvaSata, prijeDvaSata.Add(MembershipValidity))); err != nil {
+					t.Fatal(err)
+				}
+				if err := osn.saveOvlast(ctxRub, potpisanaOvlast(t, osn.network.Private(), x.node.ID, x.javni(), prijeDvaSata, prijeDvaSata.Add(OvlastValidity))); err != nil {
+					t.Fatal(err)
+				}
+				klik := func() error {
+					if sebe {
+						_, err := osn.ZatraziObnovu(ctxRub)
+						return err
+					}
+					_, err := osn.ObnoviClana(ctxRub, x.node.ID)
+					return err
+				}
+				if !sebe {
+					if err := klik(); !errors.Is(err, errNeProduzuje) {
+						t.Fatalf("bez razloga: %v", err)
+					}
+				}
+				sl.pokvari(t, osn, x)
+				saljeUpozorenje(t, osn, sl.vrsta, x.node.ID)
+				if err := klik(); neuspjelaObnova(err) {
+					t.Fatal(err)
+				}
+				saljeUpozorenje(t, osn, sl.vrsta)
+				if n := verzijaZapisa(t, osn, EntityOvlasti, x.node.ID); strings.HasSuffix(ime, "ovlasti") != (n == 2) {
+					t.Errorf("verzija ovlasti: %d", n)
+				}
+			})
+		}
+	}
+}
+
+// Primatelj gumbom obnovi samo članstvo: ovlast izdaje ključ mreže, a tko nije
+// član ne dobije je ni od njega
+func TestUpitnaOvlastBezKljucaIliClanstva(t *testing.T) {
+	a := rubnaMreza(t, "cop-osijek")
+	p, c := rubniCvor(t, "ured-vukovar"), rubniCvor(t, "laptop-baranja")
+	primateljUMrezi(t, a, p)
+	uMrezuS(t, a, p, clanstvoKod(t, a, p.node.ID))
+	o := potpisanaOvlast(t, a.network.Private(), c.node.ID, c.javni(), odDanas(-3), odDanas(300))
+	for _, s := range []*Service{a, p} {
+		if err := s.saveOvlast(ctxRub, o); err != nil {
+			t.Fatal(err)
+		}
+		necitljivaOd(t, s, EntityOpozivi, OpozivOvlasti+":"+c.node.PublicKey()+":1:ab", odDanas(-2))
+	}
+	if err := p.obnoviUpitnuOvlast(ctxRub, c.node.ID, c.node.PublicKey()); err != nil {
+		t.Errorf("bez ključa mreže: %v", err)
+	}
+	if err := a.obnoviUpitnuOvlast(ctxRub, c.node.ID, c.node.PublicKey()); err == nil {
+		t.Error("računalo koje nije član dobilo je ovlast")
+	}
+	for _, s := range []*Service{a, p} {
+		if n := verzijaZapisa(t, s, EntityOvlasti, c.node.ID); n != 1 {
+			t.Errorf("%s: verzija ovlasti %d", s.node.ID, n)
+		}
 	}
 }

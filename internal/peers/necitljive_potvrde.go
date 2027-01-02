@@ -4,7 +4,9 @@ package peers
 //
 // Članstvo i ovlast koji se ne daju pročitati nikad ne vrijede, a ne smetaju
 // ostalima: preskoče se, jednom zapišu u dnevnik i vide na ploči i na popisu
-// članova. Greška same baze nije takav zapis i ostaje greška.
+// članova. Verziju iz knjige može poslati svaki član, i za računalo koje ne
+// postoji, pa se vidi najdulje trajanjeObavijesti. Greška same baze nije takav
+// zapis i ostaje greška.
 //
 // Opoziv je obrnut, jer nečitljiv ne smije tiho značiti „nije opozvan”:
 //   - redak tablice opoziva upisalo je ovo računalo, i to samo za opoziv koji
@@ -12,8 +14,8 @@ package peers
 //     ne vrijede (redoviOpoziva);
 //   - sadržaj verzije u knjizi može poslati svaki član, pa nečitljiv ne
 //     opoziva ništa: inače bi jedan član mogao isključiti drugoga. Ploča
-//     zato kaže na koga se odnosi, dok ga netko ne opozove ili mu ne obnovi
-//     članstvo.
+//     zato kaže na koga se odnosi, dok ga netko ne opozove ili mu računalo s
+//     ključem mreže ne obnovi članstvo, a s njim i ovlast (upitna).
 
 import (
 	"context"
@@ -89,6 +91,13 @@ type procitanaVerzija struct {
 	greska          error
 }
 
+// nastala je kad je verzija nastala, po njezinoj oznaci; bez ispravne oznake
+// nula
+func (v procitanaVerzija) nastala() time.Time {
+	kad, _ := ledger.VrijemeOznake(v.verzija)
+	return kad
+}
+
 // necitljiveVerzije su verzije potvrda vrste T u knjizi kojima se sadržaj ne
 // da pročitati, redom nastanka, i po oznaci zapisa njegova zadnja verzija.
 // Verzije s vremenom koje se ne da pročitati broji necitljivo_vrijeme.go.
@@ -117,10 +126,13 @@ func necitljiveVerzije[T any](ctx context.Context, s *Service, entitet string) (
 }
 
 // zadnjaNecitljiva su oznake zapisa vrste T kojima se zadnja verzija u
-// knjizi ne da pročitati, a nije brisanje
+// knjizi ne da pročitati, a nije brisanje ni starija od trajanjeObavijesti
 func zadnjaNecitljiva[T any](ctx context.Context, s *Service, entitet string) ([]string, error) {
 	_, zadnje, err := necitljiveVerzije[T](ctx, s, entitet)
-	maps.DeleteFunc(zadnje, func(_ string, v procitanaVerzija) bool { return v.greska == nil || v.arhivirana })
+	od := time.Now().Add(-trajanjeObavijesti)
+	maps.DeleteFunc(zadnje, func(_ string, v procitanaVerzija) bool {
+		return v.greska == nil || v.arhivirana || v.nastala().Before(od)
+	})
 	return slices.Sorted(maps.Keys(zadnje)), err
 }
 
@@ -184,39 +196,43 @@ func (s *Service) upozorenjaNecitljivih(ctx context.Context) []Upozorenje {
 	if err != nil {
 		return nil
 	}
-	out := s.upozorenjeImena(ctx, UpozorenjePotvrdaNecitljiva, append(s.bezCitljivogClanstva(ctx, p), s.bezCitljiveOvlasti(ctx, ovlasti)...))
+	redovi, izKnjige := s.bezCitljivogClanstva(ctx, p)
+	redoviOvlasti, ovlastiIzKnjige := s.bezCitljiveOvlasti(ctx, ovlasti)
+	out := s.upozorenjeImena(ctx, UpozorenjeRedakNecitljiv, append(redovi, redoviOvlasti...))
+	out = append(out, s.upozorenjeImena(ctx, UpozorenjePotvrdaNecitljiva, append(izKnjige, ovlastiIzKnjige...))...)
 	out = append(out, s.upozorenjeImena(ctx, UpozorenjeOpozivNeVrijedi, s.opoziviKojiNeVrijede(ctx, p, ovlasti))...)
 	return append(out, s.upozorenjeImena(ctx, UpozorenjeOpozivZatvara, s.opoziviKojiZatvaraju(ctx))...)
 }
 
-// bezCitljivogClanstva su računala s nečitljivim retkom članstva, i ona bez
-// valjanog članstva kojima se zadnja verzija u knjizi ne da pročitati
-func (s *Service) bezCitljivogClanstva(ctx context.Context, p *poznataClanstva) (out []string) {
+// bezCitljivogClanstva su računala s nečitljivim retkom članstva u tablici
+// (redovi), i ona bez valjanog članstva kojima se zadnja verzija u knjizi ne da
+// pročitati (izKnjige)
+func (s *Service) bezCitljivogClanstva(ctx context.Context, p *poznataClanstva) (redovi, izKnjige []string) {
 	uTablici, uKnjizi, _ := s.necitljivaClanstva(ctx) // grešku baze javlja popis članova
 	for _, m := range uTablici {
-		out = append(out, m.DeviceID)
+		redovi = append(redovi, m.DeviceID)
 	}
 	for _, m := range uKnjizi {
 		if p.izabrano(ctx, m.DeviceID) == nil {
-			out = append(out, m.DeviceID)
+			izKnjige = append(izKnjige, m.DeviceID)
 		}
 	}
-	return out
+	return redovi, izKnjige
 }
 
 // bezCitljiveOvlasti je isto za ovlasti za primanje; vazece su sve koje
 // vrijede
-func (s *Service) bezCitljiveOvlasti(ctx context.Context, vazece []razmjena.Ovlast) (out []string) {
+func (s *Service) bezCitljiveOvlasti(ctx context.Context, vazece []razmjena.Ovlast) (redovi, izKnjige []string) {
 	_, uTablici, _ := tablicaOvlasti.redovi(ctx, s, s.db, `ORDER BY node_id`) // kao gore
 	for _, o := range uTablici {
-		out = append(out, o.DeviceID)
+		redovi = append(redovi, o.DeviceID)
 	}
 	if uKnjizi, err := zadnjaNecitljiva[razmjena.Ovlast](ctx, s, EntityOvlasti); err == nil {
-		out = append(out, slices.DeleteFunc(uKnjizi, func(id string) bool {
+		izKnjige = slices.DeleteFunc(uKnjizi, func(id string) bool {
 			return slices.ContainsFunc(vazece, func(o razmjena.Ovlast) bool { return o.DeviceID == id })
-		})...)
+		})
 	}
-	return out
+	return redovi, izKnjige
 }
 
 // opoziviKojiNeVrijede su računala na koja se odnosi nečitljiv opoziv iz
@@ -225,9 +241,8 @@ func (s *Service) bezCitljiveOvlasti(ctx context.Context, vazece []razmjena.Ovla
 func (s *Service) opoziviKojiNeVrijede(ctx context.Context, p *poznataClanstva, ovlasti []razmjena.Ovlast) (out []string) {
 	necitljivi, _, _ := necitljiveVerzije[Opoziv](ctx, s, EntityOpozivi) // kao gore
 	for _, v := range necitljivi {
-		kad, _ := ledger.VrijemeOznake(v.verzija) // bez ispravne oznake nema ranije potvrde
-		vrsta, ostalo, _ := strings.Cut(v.oznaka, ":")
-		kljuc, _, _ := strings.Cut(ostalo, ":")
+		kad := v.nastala() // bez ispravne oznake nema ranije potvrde
+		vrsta, kljuc := v.opozivZa()
 		if vrsta == OpozivOvlasti {
 			out = append(out, ovlastiKljuca(ovlasti, kljuc, kad)...)
 			continue
@@ -237,14 +252,42 @@ func (s *Service) opoziviKojiNeVrijede(ctx context.Context, p *poznataClanstva, 
 	return out
 }
 
-// ovlastiKljuca su računala kojima je ovlast ključa izdana prije kad
-func ovlastiKljuca(ovlasti []razmjena.Ovlast, kljuc string, kad time.Time) (out []string) {
-	for _, o := range ovlasti {
-		if o.DeviceKey == kljuc && o.IssuedAt.Before(kad) {
-			out = append(out, o.DeviceID)
-		}
+// opozivZa su vrsta i ključ računala iz oznake verzije opoziva
+func (v procitanaVerzija) opozivZa() (vrsta, kljuc string) {
+	vrsta, ostalo, _ := strings.Cut(v.oznaka, ":")
+	kljuc, _, _ = strings.Cut(ostalo, ":")
+	return vrsta, kljuc
+}
+
+// upitna: na potvrdu te vrste i ključa, izdanu računalu id u trenutku izdano,
+// odnosi se kasniji nečitljiv opoziv, ili joj se redak tablice ne da pročitati.
+// Takvu potvrdu gumb Obnovi zamijeni novom i kad joj rok ne bi produljio.
+func (s *Service) upitna(ctx context.Context, vrsta, id, kljuc string, izdano time.Time) bool {
+	opozivi, _, _ := necitljiveVerzije[Opoziv](ctx, s, EntityOpozivi) // kao gore
+	return s.redakNecitljiv(ctx, vrsta, id) || slices.ContainsFunc(opozivi, func(v procitanaVerzija) bool {
+		cega, cijeg := v.opozivZa()
+		return cega == vrsta && cijeg == kljuc && izdano.Before(v.nastala())
+	})
+}
+
+// redakNecitljiv: redak tablice te vrste potvrde za računalo id ne da se
+// pročitati
+func (s *Service) redakNecitljiv(ctx context.Context, vrsta, id string) bool {
+	if vrsta == OpozivOvlasti {
+		_, losi, _ := tablicaOvlasti.redovi(ctx, s, s.db, `WHERE node_id = ?`, id) // kao gore
+		return len(losi) > 0
 	}
-	return out
+	_, losi, _ := tablicaClanstava.redovi(ctx, s, s.db, `WHERE node_id = ?`, id) // kao gore
+	return len(losi) > 0
+}
+
+// ovlastiKljuca je računalo kojem je zadnja ovlast tog ključa izdana prije kad;
+// kad je dobilo noviju, opoziv se na nju ne odnosi
+func ovlastiKljuca(ovlasti []razmjena.Ovlast, kljuc string, kad time.Time) []string {
+	if o := zadnjaOvlast(ovlasti, kljuc); o != nil && o.IssuedAt.Before(kad) {
+		return []string{o.DeviceID}
+	}
+	return nil
 }
 
 // valjanaKljuca su računala kojima zadnje valjano članstvo ima taj ključ, a

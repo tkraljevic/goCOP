@@ -10,20 +10,28 @@ package peers
 // dira računalo koje je poslije toga ponovno primljeno, i opoziva i članstvo
 // i ovlast. Ne piše ga kad uz obnovu vrijedi i nešto što ovo računalo nije
 // obnovilo: to može biti novo primanje ključem mreže, na bilo kojem računalu.
+// Obnova izdana dok je takvo primanje vrijedilo nastavak je tog primanja, pa je
+// opoziv ne povlači ni kad mu rok prođe. Kad je administrator ovdje gumbom
+// Obnovi potvrdio računalo i svaki njegov opoziv, ne povlači se ništa
+// (makniPotvrdjene).
 //
 // Tada, i za obnove od prije nego što ih je program pamtio, samo upozori
-// (upozorenjaNakonOpoziva). Upozorenje nestane kad se računalo opozove, ili
-// kad administrator na ovom računalu potvrdi da ga želi u mreži: ponovnim
-// primanjem ili gumbom Obnovi (svjesna_primanja).
+// (upozorenja_opoziva.go). Upozorenje nestane kad se računalo opozove, ili
+// kad administrator na ovom računalu gumbom Obnovi potvrdi da ga želi u mreži.
+// Pamti se koje je opozive time potvrdio (svjesne_potvrde), a ne kad: sat nekog
+// računala može kasniti ili ići naprijed, pa bi po trenutku i kasniji opoziv
+// izgledao kao potvrđen.
 //
 // U potpisanim zapisima i porukama nema ničeg novog: novi opoziv je opoziv
 // kao i svaki drugi, i razumije ga i stariji program.
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"log"
 	"maps"
 	"slices"
@@ -37,25 +45,28 @@ type izdanaPotvrda struct {
 	vrsta, cvor, kljuc, potpis string
 	izdano                     time.Time
 	mrezna                     bool                // potpisao ju je ključ mreže
-	uRoku                      bool                // rok joj nije prošao
+	kraj                       time.Time           // do kad traje, s pričuvom; nula: bez kraja
 	pokrivenaOd                time.Time           // opoziv od tog trenutka nadalje je opoziva
 	opozivatelji               []ed25519.PublicKey // čiji je opoziv opoziva
 }
 
 func potvrdaClanstva(mreza ed25519.PublicKey, m razmjena.Membership) izdanaPotvrda {
 	return izdanaPotvrda{vrsta: OpozivClanstva, cvor: m.DeviceID, kljuc: m.DeviceKey, potpis: m.Signature, izdano: m.IssuedAt,
-		mrezna: m.Primatelj == nil, uRoku: rokZa(m.ExpiresAt, time.Now(), true).Stanje != RokIsteklo,
+		mrezna: m.Primatelj == nil, kraj: m.ExpiresAt.Add(PricuvniRok),
 		pokrivenaOd: pokrivenoOd(m), opozivatelji: opozivateljiClanstva(mreza, m)}
 }
 
 func potvrdaOvlasti(mreza ed25519.PublicKey, o razmjena.Ovlast) izdanaPotvrda {
 	return izdanaPotvrda{vrsta: OpozivOvlasti, cvor: o.DeviceID, kljuc: o.DeviceKey, potpis: o.Signature, izdano: o.IssuedAt,
-		mrezna: true, uRoku: true, pokrivenaOd: o.IssuedAt, opozivatelji: []ed25519.PublicKey{mreza}}
+		mrezna: true, pokrivenaOd: o.IssuedAt, opozivatelji: []ed25519.PublicKey{mreza}}
 }
 
 func (p izdanaPotvrda) opozvana(opozivi []Opoziv) bool {
 	return pokrivaju(opozivi, p.pokrivenaOd, p.opozivatelji...)
 }
+
+// traje javlja da potvrdi u trenutku kad rok nije prošao
+func (p izdanaPotvrda) traje(kad time.Time) bool { return p.kraj.IsZero() || kad.Before(p.kraj) }
 
 // obnovaKljucem je obnova koju je izdalo ovo računalo ključem mreže, i
 // potvrda koju je obnovilo
@@ -65,28 +76,41 @@ type obnovaKljucem struct{ obnova, osnova izdanaPotvrda }
 // istekle i opozvane), opozivi tog ključa i obnove s ovog računala, redom
 // izdavanja
 type stanjePotvrda struct {
-	potvrde []izdanaPotvrda
-	opozivi []Opoziv
-	obnove  []obnovaKljucem
+	potvrde   []izdanaPotvrda
+	opozivi   []Opoziv
+	obnove    []obnovaKljucem
+	programom map[string]bool // oznake opoziva koje nije zadao administrator (oznaciOpoziveObnova)
+	svjesno   map[string]bool // što je administrator ovdje potvrdio (svjesnePotvrde)
 }
 
-// obnovljenoIPovuceno su potpisi obnova s ovog računala kojima je opozvano
-// ono što su obnovile, izravno ili preko ranije takve obnove
+// obnovljenoIPovuceno su potpisi povučenih obnova s ovog računala: opozvano je
+// ono što su obnovile, izravno ili preko ranije takve obnove, a kad su izdane
+// nije vrijedilo ništa drugo (vrijediloDrugo)
 func (st *stanjePotvrda) obnovljenoIPovuceno() map[string]bool {
 	out := map[string]bool{}
 	for _, o := range st.obnove {
-		out[o.obnova.potpis] = o.osnova.opozvana(st.opozivi) || out[o.osnova.potpis]
+		out[o.obnova.potpis] = (o.osnova.opozvana(st.opozivi) || out[o.osnova.potpis]) && !st.vrijediloDrugo(o.obnova, out)
 	}
 	return out
+}
+
+// vrijediloDrugo: kad je obnova izdana, računalo je imalo i drugu potvrdu,
+// izdanu prije nje, koja ni danas nije opozvana ni povučena. Računalo je dakle
+// nakon opoziva ponovno primljeno, pa je obnova nastavak tog primanja i ostaje
+// i kad mu rok prođe, makar ovo računalo za njega tada nije znalo.
+func (st *stanjePotvrda) vrijediloDrugo(obnova izdanaPotvrda, povucene map[string]bool) bool {
+	return slices.ContainsFunc(st.potvrde, func(p izdanaPotvrda) bool {
+		return !povucene[p.potpis] && p.izdano.Before(obnova.izdano) && p.traje(obnova.izdano) && !p.opozvana(st.opozivi)
+	})
 }
 
 // zaOpoziv je zadnja obnova s ovog računala koju još treba opozvati. Nil kad
 // takve nema, i kad za taj ključ vrijedi i nešto drugo.
 func (st *stanjePotvrda) zaOpoziv() *izdanaPotvrda {
-	povucene := st.obnovljenoIPovuceno()
+	povucene, sada := st.obnovljenoIPovuceno(), time.Now()
 	var zadnja *izdanaPotvrda
 	for _, p := range st.potvrde {
-		if !p.uRoku || p.opozvana(st.opozivi) {
+		if !p.traje(sada) || p.opozvana(st.opozivi) {
 			continue
 		}
 		if !povucene[p.potpis] {
@@ -110,31 +134,47 @@ func (st *stanjePotvrda) zadnjaNeopozvana(od time.Time) time.Time {
 	return od
 }
 
-// zadnjiOpoziv je trenutak zadnjeg opoziva koji je smio potpisati ključ mreže
-// ili primatelj neke od potvrda; nula kad takvog nema. Opoziv primatelja nosi
-// trenutak članstva koje opoziva, pa mu se gleda kad je potpisan.
-func (st *stanjePotvrda) zadnjiOpoziv(mreza ed25519.PublicKey) (zadnji time.Time) {
+// nepotvrdjeni su opozivi koje je zadao administrator, a na ovom računalu ih
+// još nije potvrdio, svaki jednom, zadnji potpisan prvi. Smio ih je potpisati
+// ključ mreže ili primatelj neke od potvrda. Opoziv koji je program napisao za
+// svoju obnovu samo provodi neki od njih.
+func (st *stanjePotvrda) nepotvrdjeni(mreza ed25519.PublicKey) (out []Opoziv) {
+	vidjeno := map[string]bool{}
 	for _, op := range st.opozivi {
-		kad := op.OpozvanoAt
-		if op.Potpisnik == razmjena.PublicKeyString(mreza) {
-			kad = op.IssuedAt
+		oznaka := op.Oznaka()
+		if !vidjeno[oznaka] && !st.programom[oznaka] && !st.svjesno[oznaka] && st.smioOpozvati(mreza, op) {
+			out = append(out, op)
 		}
-		if kad.After(zadnji) && slices.ContainsFunc(st.potvrde, func(p izdanaPotvrda) bool { return op.Potpisao(p.opozivatelji...) }) {
-			zadnji = kad
-		}
+		vidjeno[oznaka] = true
 	}
-	return zadnji
+	slices.SortStableFunc(out, func(a, b Opoziv) int { return b.OpozvanoAt.Compare(a.OpozvanoAt) })
+	return out
 }
 
-// vrijediNakonOpoziva je ime računala kojem uz opoziv vrijedi i potvrda
-// ključem mreže, a svjesno primanje (svjesno) nije poslije tog opoziva;
-// inače prazno
-func (st *stanjePotvrda) vrijediNakonOpoziva(mreza ed25519.PublicKey, svjesno time.Time) string {
-	if !st.zadnjiOpoziv(mreza).After(svjesno) {
+func (st *stanjePotvrda) smioOpozvati(mreza ed25519.PublicKey, op Opoziv) bool {
+	return op.Potpisao(mreza) || slices.ContainsFunc(st.potvrde, func(p izdanaPotvrda) bool { return op.Potpisao(p.opozivatelji...) })
+}
+
+// primljenoOvdje: neku od potvrda administrator je svjesno izdao ili potvrdio
+// na ovom računalu, a ne pokriva je nijedan od tih opoziva
+func (st *stanjePotvrda) primljenoOvdje(opozivi []Opoziv) bool {
+	return slices.ContainsFunc(st.potvrde, func(p izdanaPotvrda) bool { return st.svjesno[p.potpis] && !p.opozvana(opozivi) })
+}
+
+// vrijediNakonOpoziva je ime računala kojem uz opoziv koji administrator ovdje
+// nije potvrdio vrijedi i potvrda ključem mreže; inače prazno
+func (st *stanjePotvrda) vrijediNakonOpoziva(mreza ed25519.PublicKey) string {
+	if len(st.nepotvrdjeni(mreza)) == 0 {
 		return ""
 	}
+	return st.vrijediKljucemMreze()
+}
+
+// vrijediKljucemMreze je ime računala kojem vrijedi potvrda izdana ključem
+// mreže; prazno kad takve nema
+func (st *stanjePotvrda) vrijediKljucemMreze() string {
 	for _, p := range st.potvrde {
-		if p.mrezna && p.uRoku && !p.opozvana(st.opozivi) {
+		if p.mrezna && p.traje(time.Now()) && !p.opozvana(st.opozivi) {
 			return p.cvor
 		}
 	}
@@ -182,7 +222,11 @@ func (s *Service) ucitajStanja(ctx context.Context, mreza ed25519.PublicKey, obn
 		st := sp.za(o.obnova.vrsta, o.obnova.kljuc)
 		st.obnove = append(st.obnove, o)
 	}
-	return sp, s.dodajOpozive(ctx, sp)
+	if err := s.dodajOpozive(ctx, sp); err != nil {
+		return nil, err
+	}
+	sp.oznaciOpoziveObnova(mreza)
+	return sp, nil
 }
 
 // dodajPotvrde upiše u stanja članstva i ovlasti koje je potpisala mreža ili
@@ -201,14 +245,39 @@ func (sp stanjaPotvrda) dodajPotvrde(mreza ed25519.PublicKey, clanstva []razmjen
 	}
 }
 
-// dodajOpozive upiše u stanja opozive svakog ključa iz njih
-func (s *Service) dodajOpozive(ctx context.Context, sp stanjaPotvrda) (err error) {
-	for k, st := range sp {
-		if st.opozivi, err = s.opoziviKljuca(ctx, k.vrsta, k.kljuc); err != nil {
-			return err
+// dodajOpozive upiše u stanja opozive članstva i ovlasti svakog ključa iz
+// njih, i što je administrator ovdje potvrdio. Kad se potvrde ne daju
+// pročitati, kao da ih nema.
+func (s *Service) dodajOpozive(ctx context.Context, sp stanjaPotvrda) error {
+	svjesno, err := s.svjesnePotvrde(ctx)
+	if err != nil {
+		log.Printf("razmjena: potvrde administratora se ne daju pročitati: %v", err)
+	}
+	for _, kljuc := range sp.kljucevi() {
+		for _, vrsta := range []string{OpozivClanstva, OpozivOvlasti} {
+			st := sp.za(vrsta, kljuc)
+			st.svjesno = svjesno
+			if st.opozivi, err = s.poznatiOpozivi(ctx, vrsta, kljuc); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
+}
+
+// poznatiOpozivi su opozivi te vrste i ključa. Kad mu se redak tablice ne da
+// pročitati, to su opozivi iz knjige, da se ostali ključevi obrade i da se ono
+// što je sigurno opozvano opozove. Pristup se ovdje ne odlučuje: nečitljiv
+// redak ga i dalje zatvara (opozvano).
+func (s *Service) poznatiOpozivi(ctx context.Context, vrsta, kljuc string) ([]Opoziv, error) {
+	opozivi, err := s.opoziviKljuca(ctx, vrsta, kljuc)
+	if err == nil {
+		return opozivi, nil
+	}
+	s.javiPreskocen(EntityOpozivi, vrsta+":"+kljuc, err)
+	od, do := rasponOznaka(vrsta, kljuc)
+	opozivi, err = s.opoziviUKnjizi(ctx, od, do)
+	return samoKljuca(opozivi, vrsta, kljuc), err
 }
 
 // kljucMrezeOvdje je ključ mreže kad ga ovo računalo drži, inače nil
@@ -243,8 +312,23 @@ func (s *Service) opozoviSvojeObnove(ctx context.Context) {
 		s.javiOpozivObnove(err)
 		return
 	}
+	stanja.makniPotvrdjene(mreza.Public)
 	for _, kljuc := range stanja.kljucevi() {
 		s.javiOpozivObnove(s.opozoviObnovuKljuca(ctx, mreza.Private(), stanja, kljuc))
+	}
+}
+
+// makniPotvrdjene makne iz stanja obnove članstva računala koje je
+// administrator ovdje primio ili potvrdio gumbom Obnovi, dok ovdje nema
+// opoziva koji nije potvrdio. Takve ne povlači ni to što drugo računalo
+// naknadno opozove svoju obnovu na koju su se nastavile. Kad stigne opoziv
+// koji nije potvrđen, i ako je napisan prije potvrde, obnove se opet povlače po
+// lancu.
+func (sp stanjaPotvrda) makniPotvrdjene(mreza ed25519.PublicKey) {
+	for k, st := range sp {
+		if k.vrsta == OpozivClanstva && st.primljenoOvdje(nil) && len(st.nepotvrdjeni(mreza)) == 0 {
+			st.obnove = nil
+		}
 	}
 }
 
@@ -281,10 +365,12 @@ func (s *Service) opozoviObnovuKljuca(ctx context.Context, mrezni ed25519.Privat
 }
 
 // zapisiOpoziveObnove zapiše opozive ključa s trenutkom po vrsti i makne
-// redove s površine kad glase na taj ključ
+// redove s površine kad glase na taj ključ. Opoziv je uvijek potpisan poslije
+// tog trenutka, i kad sat kasni: po tome ga druga računala razlikuju od
+// opoziva koji je zadao administrator (opozivObnove).
 func (s *Service) zapisiOpoziveObnove(ctx context.Context, tx *sql.Tx, mrezni ed25519.PrivateKey, cvor, kljuc string, izdano map[string]time.Time) error {
 	for _, vrsta := range slices.Sorted(maps.Keys(izdano)) {
-		if err := s.zapisiOpoziv(ctx, tx, mrezni, vrsta, cvor, kljuc, izdano[vrsta]); err != nil {
+		if err := s.zapisiOpoziv(ctx, tx, mrezni, vrsta, cvor, kljuc, izdano[vrsta], kasniji(s.sadOpoziva(), izdano[vrsta].Add(time.Second))); err != nil {
 			return err
 		}
 	}
@@ -369,25 +455,84 @@ func procitajPotvrdu(mreza ed25519.PublicKey, vrsta, sadrzaj string) izdanaPotvr
 	return izdanaPotvrda{}
 }
 
-// zapamtiPrimanje zapamti da je administrator na ovom računalu, koje drži
-// ključ mreže, svjesno primio računalo s tim ključem ili mu dao ovlast: u
-// trenutku izdano (nula: samo je potvrdio ono što već vrijedi). Od tada se
-// na opozive poznate do sada ne upozorava. Kad upis ne uspije, ostaje samo
-// upozorenje.
-func (s *Service) zapamtiPrimanje(ctx context.Context, kljuc string, izdano time.Time, vrste ...string) {
+// ErrNeprikazanOpoziv: računalo ima opoziv koji stranica administratoru nije
+// pokazala, pa ga gumb Obnovi ne smije potvrditi
+var ErrNeprikazanOpoziv = errors.New("računalo je opozvano otkad je stranica otvorena")
+
+// NepotvrdjeniOpozivi su, po ključu računala, opozivi koje administrator na ovom
+// računalu još nije potvrdio (nepotvrdjeni): prvo članstva pa ovlasti, zadnji
+// potpisan prvi. Stranica ih pokaže uz računalo, a gumb Obnovi potvrđuje samo
+// prikazane. Bez ključa mreže nema nijednog, jer se ondje ne potvrđuju.
+func (s *Service) NepotvrdjeniOpozivi(ctx context.Context) (map[string][]Opoziv, error) {
 	mreza := s.kljucMrezeOvdje()
 	if mreza == nil {
-		return
+		return nil, nil
 	}
 	stanja, err := s.ucitajStanja(ctx, mreza.Public, nil)
-	for _, vrsta := range vrste {
-		if err == nil {
-			err = s.upisiSvjesno(ctx, vrsta, kljuc, kasniji(izdano, stanja.za(vrsta, kljuc).zadnjiOpoziv(mreza.Public)))
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]Opoziv{}
+	for _, kljuc := range stanja.kljucevi() {
+		out[kljuc] = slices.Concat(stanja.za(OpozivClanstva, kljuc).nepotvrdjeni(mreza.Public), stanja.za(OpozivOvlasti, kljuc).nepotvrdjeni(mreza.Public))
+	}
+	return out, nil
+}
+
+// prikazaniOpozivi su nepotvrđeni opozivi računala s tim ključem, kad ih je sve
+// pokazala stranica s koje je gumb kliknut (prikazani su njihove oznake); inače
+// ErrNeprikazanOpoziv
+func (s *Service) prikazaniOpozivi(ctx context.Context, kljuc string, prikazani []string) ([]Opoziv, error) {
+	svi, err := s.NepotvrdjeniOpozivi(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if slices.ContainsFunc(OznakeOpoziva(svi[kljuc]), func(oznaka string) bool { return !slices.Contains(prikazani, oznaka) }) {
+		return nil, ErrNeprikazanOpoziv
+	}
+	return svi[kljuc], nil
+}
+
+// OznakeOpoziva su oznake tih opoziva
+func OznakeOpoziva(opozivi []Opoziv) []string {
+	out := make([]string, 0, len(opozivi))
+	for _, op := range opozivi {
+		out = append(out, op.Oznaka())
+	}
+	return out
+}
+
+// zapamtiPotvrdu zapamti što je administrator na ovom računalu, koje drži ključ
+// mreže, svjesno potvrdio: potpis članstva ili ovlasti koju je izdao, a uz gumb
+// Obnovi i oznake opoziva unatoč kojima računalo ostaje. Samo primanje opozive
+// ne potvrđuje: administrator možda za njih ne zna, pa ploča upozori. Kad upis
+// ne uspije, upozorenje ostaje.
+func (s *Service) zapamtiPotvrdu(ctx context.Context, oznake ...string) {
+	if s.kljucMrezeOvdje() == nil {
+		return
+	}
+	for _, oznaka := range oznake {
+		if _, err := s.db.ExecContext(ctx, `INSERT INTO svjesne_potvrde (oznaka) VALUES (?) ON CONFLICT (oznaka) DO NOTHING`, oznaka); err != nil {
+			log.Printf("razmjena: potvrda administratora nije zapamćena, pa ploča može i dalje upozoravati na opoziv tog računala: %v", err)
+			return
 		}
 	}
+}
+
+// svjesnePotvrde je sve što je zapamtiPotvrdu upisalo
+func (s *Service) svjesnePotvrde(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT oznaka FROM svjesne_potvrde`)
 	if err != nil {
-		log.Printf("razmjena: ponovno primanje računala nije zapamćeno, pa na njegov raniji opoziv ploča može i dalje upozoravati: %v", err)
+		return nil, err
 	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for err == nil && rows.Next() {
+		var oznaka string
+		err = rows.Scan(&oznaka)
+		out[oznaka] = true
+	}
+	return out, cmp.Or(err, rows.Err())
 }
 
 func kasniji(a, b time.Time) time.Time {
@@ -395,62 +540,4 @@ func kasniji(a, b time.Time) time.Time {
 		return a
 	}
 	return b
-}
-
-// upisiSvjesno upiše do kojeg trenutka opoziv te vrste i ključa nije razlog
-// za upozorenje; ranijim trenutkom ne zamijeni kasniji
-func (s *Service) upisiSvjesno(ctx context.Context, vrsta, kljuc string, kad time.Time) error {
-	if kad.IsZero() {
-		return nil
-	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO svjesna_primanja (vrsta, public_key, do_trenutka) VALUES (?, ?, ?)
-		ON CONFLICT (vrsta, public_key) DO UPDATE SET do_trenutka = max(do_trenutka, excluded.do_trenutka)`, vrsta, kljuc, kad.Unix())
-	return err
-}
-
-// svjesnaPrimanja su po vrsti i ključu trenuci iz upisiSvjesno
-func (s *Service) svjesnaPrimanja(ctx context.Context) (map[vrstaIKljuc]time.Time, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT vrsta, public_key, do_trenutka FROM svjesna_primanja`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[vrstaIKljuc]time.Time{}
-	for rows.Next() {
-		var k vrstaIKljuc
-		var kad int64
-		if err := rows.Scan(&k.vrsta, &k.kljuc, &kad); err != nil {
-			return nil, err
-		}
-		out[k] = time.Unix(kad, 0)
-	}
-	return out, rows.Err()
-}
-
-// upozorenjaNakonOpoziva su, na računalu s ključem mreže, upozorenja o
-// računalima kojima uz opoziv članstva ili ovlasti vrijedi i potvrda
-// izdana ključem mreže, a administrator je ovdje nije potvrdio. Ovlast se
-// posebno javlja samo kad članstvo nije razlog.
-func (s *Service) upozorenjaNakonOpoziva(ctx context.Context) []Upozorenje {
-	mreza := s.kljucMrezeOvdje()
-	if mreza == nil {
-		return nil
-	}
-	svjesna, err := s.svjesnaPrimanja(ctx)
-	if err != nil {
-		log.Printf("razmjena: ponovna primanja se ne daju pročitati: %v", err)
-	}
-	stanja, err := s.ucitajStanja(ctx, mreza.Public, nil)
-	if err != nil {
-		return nil // javlja upozorenjeClanstavaNecitljivih
-	}
-	var clanstva, ovlasti []string
-	for _, k := range stanja.kljucevi() {
-		if id := stanja.za(OpozivClanstva, k).vrijediNakonOpoziva(mreza.Public, svjesna[vrstaIKljuc{OpozivClanstva, k}]); id != "" {
-			clanstva = append(clanstva, id)
-		} else if id := stanja.za(OpozivOvlasti, k).vrijediNakonOpoziva(mreza.Public, svjesna[vrstaIKljuc{OpozivOvlasti, k}]); id != "" {
-			ovlasti = append(ovlasti, id)
-		}
-	}
-	return append(s.upozorenjeImena(ctx, UpozorenjeClanNakonOpoziva, clanstva), s.upozorenjeImena(ctx, UpozorenjeOvlastNakonOpoziva, ovlasti)...)
 }

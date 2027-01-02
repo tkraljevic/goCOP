@@ -22,9 +22,11 @@ const (
 	UpozorenjeBezJavneAdrese     VrstaUpozorenja = "bez_javne_adrese"    // nijedno računalo nema javnu adresu
 	UpozorenjeNeispravniZapisi   VrstaUpozorenja = "neispravni_zapisi"   // Broj zapisa koje razmjena ne šalje
 	// potvrde koje se ne daju pročitati: najviše pet računala (Imena) od njih
-	// Broj. Članstvo ili ovlast ne vrijedi; opoziv iz knjige ne opoziva ništa;
-	// opoziv iz tablice ovdje zatvara pristup (necitljive_potvrde.go)
+	// Broj. Članstvo ili ovlast, iz knjige ili iz tablice, ne vrijedi; opoziv iz
+	// knjige ne opoziva ništa; opoziv iz tablice ovdje zatvara pristup
+	// (necitljive_potvrde.go)
 	UpozorenjePotvrdaNecitljiva VrstaUpozorenja = "potvrda_necitljiva"
+	UpozorenjeRedakNecitljiv    VrstaUpozorenja = "redak_necitljiv"
 	UpozorenjeOpozivNeVrijedi   VrstaUpozorenja = "opoziv_ne_vrijedi"
 	UpozorenjeOpozivZatvara     VrstaUpozorenja = "opoziv_zatvara"
 	// rokovi članstva i ovlasti ovog računala, Do je rok
@@ -54,6 +56,14 @@ const (
 	// (Imena) od njih Broj (obnova_opozvanog.go)
 	UpozorenjeClanNakonOpoziva   VrstaUpozorenja = "clan_nakon_opoziva"
 	UpozorenjeOvlastNakonOpoziva VrstaUpozorenja = "ovlast_nakon_opoziva"
+	// računala koja su ovdje ponovno primljena, ili su dobila ovlast za
+	// primanje, a opoziv s drugog računala s ključem mreže pokrio je i to:
+	// najviše pet (Imena) od njih Broj (upozorenja_opoziva.go)
+	UpozorenjePrimanjeOpozvano   VrstaUpozorenja = "primanje_opozvano"
+	UpozorenjeDanaOvlastOpozvana VrstaUpozorenja = "dana_ovlast_opozvana"
+	// računala koja je ovo računalo, bez ključa mreže, opozvalo, a i dalje su
+	// članovi ključem mreže: najviše pet (Imena) od njih Broj
+	UpozorenjeOpozvaniOstao VrstaUpozorenja = "opozvani_ostao"
 	// sat računala (Racunalo) ili ovog računala odstupa više od
 	// ledger.NajviseUnaprijed
 	UpozorenjeSatOdstupa VrstaUpozorenja = "sat_odstupa"
