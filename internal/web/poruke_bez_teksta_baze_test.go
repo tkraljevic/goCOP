@@ -15,8 +15,9 @@ import (
 	"gocop/internal/service"
 )
 
-// greskaIzBaze prepoznaje standardne greške baze i konteksta preko errors.Is,
-// bez oslanjanja na tekst, a za nil i poslovne greške vraća false.
+// greskaIzBaze prepoznaje standardne greške baze preko errors.Is, bez oslanjanja
+// na tekst. Istekao rok nije greška baze: razmjena ga javi i kad drugo računalo ne
+// odgovara. Poruka uz zahvat i tada ostaje bez sirovog teksta.
 func TestGreskaIzBazePrekoErrorsIs(t *testing.T) {
 	if greskaIzBaze(nil) {
 		t.Error("nil nije greška baze")
@@ -24,8 +25,6 @@ func TestGreskaIzBazePrekoErrorsIs(t *testing.T) {
 	for _, err := range []error{
 		fmt.Errorf("omot: %w", sql.ErrConnDone),
 		fmt.Errorf("omot: %w", sql.ErrTxDone),
-		fmt.Errorf("omot: %w", context.DeadlineExceeded),
-		fmt.Errorf("omot: %w", context.Canceled),
 		errors.New("database is locked"),
 	} {
 		if !greskaIzBaze(err) {
@@ -34,6 +33,14 @@ func TestGreskaIzBazePrekoErrorsIs(t *testing.T) {
 	}
 	if greskaIzBaze(errors.New("u skladištu stoji 0 kom")) {
 		t.Error("poslovna poruka prepoznata je kao greška baze")
+	}
+	for _, err := range []error{fmt.Errorf("čvor: %w", context.DeadlineExceeded), fmt.Errorf("čvor: %w", context.Canceled)} {
+		if greskaIzBaze(err) {
+			t.Errorf("%v nije greška baze", err)
+		}
+		if p := porukaBaze("sredstva", "Zahvat nije upisan", "Pokušaj ponovno.", err); strings.Contains(p, "context") || !strings.HasPrefix(p, "Zahvat nije upisan.") {
+			t.Errorf("poruka uz %v: %q", err, p)
+		}
 	}
 }
 
