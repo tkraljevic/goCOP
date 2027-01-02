@@ -622,7 +622,7 @@ func PotpisiStanjePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder,
 	n := 0
 	if err == nil {
 		defer tx.Rollback()
-		n, err = potpisiBezGubitkaUprave(ctx, tx, rec, potpis)
+		n, err = potpisiUzPregled(ctx, tx, rec, potpis)
 	}
 	preskoceno := ostaloPotpisano(err)
 	if err == nil || preskoceno {

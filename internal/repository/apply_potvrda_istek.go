@@ -33,6 +33,10 @@ func UskladiIstekleUprave(ctx context.Context, baza *sql.DB, rec *ledger.Recorde
 	if !drziKljuc(potpis) {
 		return zaboraviZaPregled(ctx, baza)
 	}
+	err := uJednojTransakciji(ctx, baza, func(tx *sql.Tx) error { return nadoknadiPregled(ctx, tx) })
+	if err != nil {
+		return err
+	}
 	racuni, err := racuniKojiCekaju(ctx, baza)
 	if err != nil || len(racuni) == 0 {
 		return err

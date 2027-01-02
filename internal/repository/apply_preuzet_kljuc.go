@@ -28,6 +28,15 @@ func (vlastiteCekaju) Error() string {
 
 func (vlastiteCekaju) Is(target error) bool { return target == ErrZadnjiAdministrator }
 
+// potpisiUzPregled je potpisiBezGubitkaUprave poslije nadoknadiPregled: što je računalo
+// primilo bez ključa usporedi se s odlukama prije nego što išta potpiše
+func potpisiUzPregled(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) (int, error) {
+	if err := nadoknadiPregled(ctx, tx); err != nil {
+		return 0, err
+	}
+	return potpisiBezGubitkaUprave(ctx, tx, rec, potpis)
+}
+
 // potpisiBezGubitkaUprave je potpisiSve koji vlastite izmjene ne potpiše kad bi zbog njih
 // svi ostali bez uprave; tada vraća vlastiteCekaju, uz ono što je preskočeno
 // (odvojiPreskoceno) kad je i toga bilo.
