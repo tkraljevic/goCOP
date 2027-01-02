@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -45,7 +46,9 @@ func citajPregledOpoziva(put string) (nalazOpoziva, error) {
 	}
 	defer baza.Close() //nolint:errcheck // baza je otvorena samo za čitanje
 	ctx := context.Background()
-	p.popis, err = repository.DuznostiZaOpoziv(ctx, baza)
+	if err = traziNovijuKopiju(ctx, baza); err == nil {
+		p.popis, err = repository.DuznostiZaOpoziv(ctx, baza)
+	}
 	if err == nil {
 		p.vracene, err = repository.BrojVracenihDuznosti(ctx, baza)
 	}
@@ -53,6 +56,20 @@ func citajPregledOpoziva(put string) (nalazOpoziva, error) {
 		p.bezUprave, err = repository.NitkoNakonOpoziva(ctx, baza, p.popis)
 	}
 	return p, err
+}
+
+// traziNovijuKopiju odbija kopiju koju još nije otvorio 0.0.101-alfa. Ondje nema stupca
+// po kojem se odluke o pravima razlikuju, pa se popis ne može složiti.
+func traziNovijuKopiju(ctx context.Context, baza *sql.DB) error {
+	var stupaca int
+	err := baza.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('prava_vlastite') WHERE name = 'kljucem'`).Scan(&stupaca)
+	if err != nil {
+		return err
+	}
+	if stupaca == 0 {
+		return errors.New("kopija je iz izdanja starijeg od 0.0.101-alfa, pa se popis iz nje ne može složiti. Nakon nadogradnje popis je u Održavanju baze, pod „Opozvane dužnosti koje više ne vrijede”")
+	}
+	return nil
 }
 
 func (p nalazOpoziva) ispisi(w io.Writer) {

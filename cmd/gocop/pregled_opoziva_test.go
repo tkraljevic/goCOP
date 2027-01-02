@@ -124,6 +124,32 @@ func TestPregledOpozivaGreske(t *testing.T) {
 	}
 }
 
+// Kopija iz izdanja starijeg od 0.0.101-alfa nema stupac koji popis treba. Poruka kaže
+// gdje je popis nakon nadogradnje, bez teksta baze.
+func TestPregledOpozivaStaraKopija(t *testing.T) {
+	put := bazaSOzivjelom(t)
+	baza, err := db.OpenDB(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`ALTER TABLE prava_vlastite DROP COLUMN kljucem`); err != nil {
+		t.Fatal(err)
+	}
+	if err := baza.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var b, zapis bytes.Buffer
+	stari := log.Writer()
+	log.SetOutput(&zapis)
+	t.Cleanup(func() { log.SetOutput(stari) })
+	if izlaz := pregledOpoziva(put, &b); izlaz != 1 || b.Len() != 0 {
+		t.Errorf("stara kopija: %d, %q", izlaz, b.String())
+	}
+	if s := zapis.String(); !strings.Contains(s, "starijeg od 0.0.101-alfa") || !strings.Contains(s, "Održavanju baze") || strings.Contains(s, "no such column") {
+		t.Errorf("poruka za staru kopiju: %q", s)
+	}
+}
+
 // Kad nakon nadogradnje trajna prava globalnog administratora ne bi imao nitko, pregled
 // to kaže prije nje
 func TestPregledOpozivaZadnjaUprava(t *testing.T) {
