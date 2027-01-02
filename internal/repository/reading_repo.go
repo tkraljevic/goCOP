@@ -499,7 +499,7 @@ func (r *ReadingRepository) ispraviPreuzeto(ctx context.Context, tx *sql.Tx, i m
 	var q sql.NullFloat64
 	var p models.ProtokOcitanja
 	err := tx.QueryRowContext(ctx, `SELECT measured_at, flow_m3s, flow_method, flow_note FROM readings
-		WHERE id = ? AND source = ? AND level_cm IS NOT NULL AND NOT `+models.UvjetZamijenjenog("readings"),
+		WHERE id = ? AND source = ? AND NOT `+models.UvjetZamijenjenog("readings"),
 		i.ID.String(), models.ReadingSourceImport).Scan(&kad, &q, &p.Metoda, &p.Biljeska)
 	if err == sql.ErrNoRows {
 		return nil // očitanje je u međuvremenu obrisano ili ga je čovjek upisao ili promijenio

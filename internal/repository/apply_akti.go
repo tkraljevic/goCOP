@@ -60,15 +60,11 @@ func verzijaZaPovrsinu(ctx context.Context, rec *ledger.Recorder, v ledger.Versi
 	return ostaloZaPovrsinu(ctx, rec, v)
 }
 
-// ostaloZaPovrsinu bira verziju izvornika prijave prema važećoj urudžbi,
-// verziju očitanja bez automatskog ispravka preko brisanja ili pražnjenja, a
-// za ostale entitete primjenjuje pravilo zadnje verzije.
+// ostaloZaPovrsinu bira verziju izvornika prijave prema važećoj urudžbi, a za
+// ostale entitete primjenjuje pravilo zadnje verzije.
 func ostaloZaPovrsinu(ctx context.Context, rec *ledger.Recorder, v ledger.Version) (ledger.Version, bool, error) {
-	switch v.Entity {
-	case EntityPrijaveIzvornici:
+	if v.Entity == EntityPrijaveIzvornici {
 		return izvornikPrijaveZaPovrsinu(ctx, rec, v)
-	case EntityReadings:
-		return verzijaOcitanjaZaPovrsinu(ctx, rec, v)
 	}
 	return zadnjaZaPovrsinu(ctx, rec, v)
 }

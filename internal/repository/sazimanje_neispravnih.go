@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"maps"
 	"slices"
 	"time"
@@ -60,7 +59,7 @@ func zapisiSNeispravnima(ctx context.Context, q citacRedaka) ([]string, error) {
 		}
 	}
 	if err == nil {
-		err = errors.Join(rows.Err(), dodajOcitanjaZaCuvanje(ctx, q, oznake))
+		err = rows.Err()
 	}
 	return slices.Collect(maps.Keys(oznake)), err
 }
