@@ -97,7 +97,8 @@ Proširenja su:
   - **Novi model prognoze, jedan umjesto dosadašnja dva.** Umjesto odvojenog
     satnog i dnevnog modela, koji se danas spajaju, jedan model računa cijelu
     prognozu. Uči se na jednim valovima, a ispituje na drugima, koje nije
-    vidio.
+    vidio. Od 0.0.102-alfa računa usporedno s dosadašnjim, a na zaslon dolazi
+    nakon usporedbe.
   - **Stranica o točnosti prognoze.** Svatko će moći pogledati koliko je
     prognoza griješila na prošlim valovima.
 - Arhiva vodostaja. Dolazi stranica na kojoj se krive vrijednosti u arhivi

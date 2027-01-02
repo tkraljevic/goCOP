@@ -42,7 +42,7 @@ su dovoljni izmišljeni podaci (npr. korisnik `pperic`, čvor `pperic-thinkpad`)
 | sva starija izdanja | ne |
 
 Ispravak izlazi samo kao novo izdanje; starija se ne krpaju. Čvorove treba
-držati na zadnjem izdanju, redoslijedom iz popisa izmjena (za 0.0.101-alfa
+držati na zadnjem izdanju, redoslijedom iz popisa izmjena (za 0.0.102-alfa
 prvo računalo s ključem mreže, ostala isti dan, a dotad ne mijenjati
 djelatnike i dužnosti; vidi [CHANGELOG.md](CHANGELOG.md) i
 [INSTALACIJA.md](docs/INSTALACIJA.md)).

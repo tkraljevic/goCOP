@@ -2,7 +2,7 @@
 
 Administratorske upute. Pregledane 15. 10. 2026., odjeljak o nadogradnji
 dopunjen 17. 11. 2026., natpisi usklađeni s programom 4. 12. 2026.,
-dopunjene za 0.0.101-alfa 1. 1. 2027.
+dopunjene za 0.0.102-alfa 2. 1. 2027.
 Kratki pregled projekta: [README](../README.md). Korisnički postupci su u Pomoći aplikacije.
 
 Operativni program za obranu od poplava Hrvatskih voda: povezuje organizaciju,
@@ -11,7 +11,7 @@ i bez interneta; kopije na različitim računalima međusobno se usklađuju.
 Repozitorij nosi program i praznu shemu baze, a podatke unosi ili uvozi
 organizacija koja ga koristi.
 
-> **Status: alfa, izdanje 0.0.101-alfa (1. 1. 2027.), za testiranje i daljnji
+> **Status: alfa, izdanje 0.0.102-alfa (2. 1. 2027.), za testiranje i daljnji
 > razvoj.** Nije za operativnu upotrebu. Sve se još mijenja. Što je u kojem
 > izdanju, piše u [popisu izmjena](../CHANGELOG.md).
 >
@@ -1195,9 +1195,9 @@ vraćanjem kopije nestaje s tog računala. Zapise koji su već stigli na druga
 računala razmjena vrati samo ako prije nje ništa ne upišeš; postupak je u
 odjeljku [Povrat izgubljene baze](#povrat-izgubljene-baze).
 
-Nadogradnja na 0.0.101-alfa ide redom: prvo nadogradi računalo s ključem
+Nadogradnja na 0.0.102-alfa ide redom: prvo nadogradi računalo s ključem
 mreže, a ostala isti dan (među njima i stalni čvor). Dok sva računala nisu
-na 0.0.101-alfa, ne mijenjaj djelatnike i dužnosti. Na kojem izdanju radi
+na 0.0.102-alfa, ne mijenjaj djelatnike i dužnosti. Na kojem izdanju radi
 koje računalo, pokazuju pločica „Razmjena s računalima” na Naslovnoj i
 stranica Stanje razmjene.
 
