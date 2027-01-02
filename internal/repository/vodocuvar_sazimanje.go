@@ -21,36 +21,59 @@ import (
 // prije sažimanja svaki takav list upisuje u knjigu kakav vrijedi, kao nova
 // verzija: ona je zadnja i nosi sve, pa sažimanje više ništa ne gubi.
 
-// SazmiKnjigu sažima knjigu (ledger.Recorder.CompactOsimIn) nakon što listove
-// vodočuvara složene iz povijesti upiše kao nove verzije; uz to čuva i
-// verzije koje traže pravilaSazimanja (ovjere akta). Zapis lista koji
-// drži dva potpisa (isti list predan na dva čvora) ne sažima se: oba
-// predana lista su potpisani dokumenti. Ne sažima se ni list s ispravkom
-// koji se ne vidi dok ga administrator ne pregleda, ni zapis kojem bi
-// neispravna verzija istisnula ispravnu (zapisiSNeispravnima). Sve ide u
-// jednoj transakciji upisa (BEGIN IMMEDIATE), pa istodobni prijem ne može
-// ubaciti verziju između provjere i brisanja. Kad upis ili brisanje ne
-// uspije, knjiga ostaje nepromijenjena.
+// SazmiKnjigu sažima knjigu u tri koraka kako brava upisa ne bi bila
+// zaključana tijekom cijelog sažimanja: prvo u kratkoj transakciji upisuje
+// listove vodočuvara složene iz povijesti (UpisiSlozeneListove), zatim u
+// transakciji samo za čitanje slaže popis verzija za brisanje
+// (PopisSazimljivih), a potom ih briše u kratkim transakcijama po 5.000
+// (ObrisiVerzijeUPaketima). Verzija koja stigne nakon slaganja popisa ne može
+// ući u već složen popis, a list koji se promijeni između prvog i drugog
+// koraka ostaje cijeli u knjizi. Prekid na pola ostavlja ispravnu knjigu.
 func SazmiKnjigu(ctx context.Context, db *sql.DB, rec *ledger.Recorder, olderThan time.Time) (int64, error) {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return 0, fmt.Errorf("dnevni listovi vodočuvara prije sažimanja: %w", err)
-	}
-	defer tx.Rollback()
 	r := NewVodocuvarRepository(db, rec)
-	_, cuvaj, err := r.pripremiSazimanjeTx(ctx, tx)
-	if err != nil {
+	if _, err := r.UpisiSlozeneListove(ctx); err != nil {
 		return 0, fmt.Errorf("dnevni listovi vodočuvara prije sažimanja: %w", err)
 	}
-	neispravni, err := zapisiSNeispravnima(ctx, tx)
-	if err != nil {
-		return 0, fmt.Errorf("neispravne verzije prije sažimanja: %w", err)
-	}
-	n, err := rec.CompactOsimIn(ctx, tx, olderThan, append(cuvaj, neispravni...), pravilaSazimanja...)
+	ids, err := popisZaSazimanje(ctx, db, rec, olderThan)
 	if err != nil {
 		return 0, err
 	}
-	return n, tx.Commit()
+	return rec.ObrisiVerzijeUPaketima(ctx, ids)
+}
+
+// popisZaSazimanje u jednoj transakciji samo za čitanje slaže popis oznaka
+// verzija koje SazmiKnjigu smije obrisati. Svaki list vodočuvara kojem je u
+// međuvremenu stigla verzija koja traži složeni upis ostaje cijeli u knjizi.
+func popisZaSazimanje(ctx context.Context, db *sql.DB, rec *ledger.Recorder, olderThan time.Time) ([]string, error) {
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, fmt.Errorf("dnevni listovi vodočuvara prije sažimanja: %w", err)
+	}
+	defer tx.Rollback()
+	cuvaj, err := cuvajListoveTx(ctx, tx, rec)
+	if err != nil {
+		return nil, fmt.Errorf("dnevni listovi vodočuvara prije sažimanja: %w", err)
+	}
+	neispravni, err := zapisiSNeispravnima(ctx, tx)
+	if err != nil {
+		return nil, fmt.Errorf("neispravne verzije prije sažimanja: %w", err)
+	}
+	return rec.PopisSazimljivih(ctx, tx, olderThan, append(cuvaj, neispravni...), pravilaSazimanja...)
+}
+
+// cuvajListoveTx vraća oznake zapisa listova vodočuvara koje sažimanje u
+// čitanju mora ostaviti cijelima: sve iz listoviZaSazimanje i one koji bi
+// nakon istodobnog prijema trebali novi složeni upis.
+func cuvajListoveTx(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder) ([]string, error) {
+	nepregledani, err := nepregledaniListova(ctx, tx, rec)
+	if err != nil {
+		return nil, err
+	}
+	listovi, cuvaj, err := listoviZaSazimanje(ctx, tx, nepregledani)
+	for _, l := range listovi {
+		cuvaj = append(cuvaj, l.ID)
+	}
+	return cuvaj, err
 }
 
 // UpisiSlozeneListove upisuje kao novu verziju svaki dnevni list vodočuvara

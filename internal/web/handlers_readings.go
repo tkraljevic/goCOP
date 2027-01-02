@@ -1561,7 +1561,7 @@ func (h *ReadingsHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	vec, err := h.readingService.CreateJednom(r.Context(), perms, rd, oznakaIzObrasca(r))
 	if err != nil {
-		redirectWith(w, r, natragNaNovoOcitanje(r, err), "error", err.Error())
+		redirectWith(w, r, natragNaNovoOcitanje(r, err), "error", porukaGreskeOcitanja("upis", err, true))
 		return
 	}
 	poruka := h.porukaUpisaOcitanja(r, rd, vec)
@@ -1614,11 +1614,11 @@ func (h *ReadingsHandler) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.dopuniIzmjenu(r, perms, rd); err != nil {
-		redirectWith(w, r, natragNaIspravak(r, rd), "error", err.Error())
+		redirectWith(w, r, natragNaIspravak(r, rd), "error", porukaGreskeOcitanja("izmjena", err, false))
 		return
 	}
 	if err := h.readingService.Update(r.Context(), perms, rd); err != nil {
-		redirectWith(w, r, natragNaIspravak(r, rd), "error", err.Error())
+		redirectWith(w, r, natragNaIspravak(r, rd), "error", porukaGreskeOcitanja("izmjena", err, false))
 		return
 	}
 	redirectWith(w, r, rd.GaugeURL(), "success", "Očitanje je izmijenjeno.")
@@ -1633,10 +1633,31 @@ func (h *ReadingsHandler) HandleDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	deleted, err := h.readingService.Delete(r.Context(), perms, id)
 	if err != nil {
-		redirectWith(w, r, "/readings", "error", err.Error())
+		redirectWith(w, r, "/readings", "error", porukaGreskeOcitanja("brisanje", err, false))
 		return
 	}
 	redirectWith(w, r, deleted.GaugeURL(), "success", "Očitanje je obrisano; zapis ostaje u povijesti.")
+}
+
+// porukaGreskeOcitanja pretvara tehničke greške baze (osobito SQLITE_BUSY) u
+// jasnu poruku na hrvatskom, dok tehnički opis ide samo u dnevnik programa.
+// Naše vlastite poruke (prava, rasponi, sukobi) ostaju nepromijenjene.
+func porukaGreskeOcitanja(radnja string, err error, uObrascu bool) string {
+	if service.JeZauzetaBaza(err) {
+		log.Printf("očitanje (%s): baza zauzeta: %v", radnja, err)
+		if uObrascu {
+			return "Baza je trenutačno zauzeta. Pokušaj ponovno za nekoliko sekundi, upisano je ostalo u obrascu."
+		}
+		return "Baza je trenutačno zauzeta. Pokušaj ponovno za nekoliko sekundi."
+	}
+	if service.JeTehnickaGreskaBaze(err) {
+		log.Printf("očitanje (%s): %v", radnja, err)
+		if uObrascu {
+			return "Očitanje trenutačno nije spremljeno. Pokušaj ponovno, upisano je ostalo u obrascu."
+		}
+		return "Očitanje trenutačno nije spremljeno. Pokušaj ponovno."
+	}
+	return err.Error()
 }
 
 // HandleFollow uključuje ili isključuje čuvanje cijele povijesti jedne letve
@@ -1980,7 +2001,7 @@ func (h *ReadingsHandler) HandleZalijepiPotvrda(w http.ResponseWriter, r *http.R
 	}
 	n, err := h.readingService.UveziZalijepljena(r.Context(), perms, station, ocitanja)
 	if err != nil {
-		redirectWith(w, r, back, "error", err.Error())
+		redirectWith(w, r, back, "error", porukaGreskeOcitanja("skupni unos", err, false))
 		return
 	}
 	poruka := fmt.Sprintf("Upisano %d od %d očitanja.", n, len(ocitanja))

@@ -992,22 +992,93 @@ func (r *Recorder) Compact(ctx context.Context, olderThan time.Time, zadrzi ...Z
 // koji drži dva potpisa. Pravila zadrzi čuvaju i druge verzije entiteta
 // (ZadrziPo).
 func (r *Recorder) CompactOsim(ctx context.Context, olderThan time.Time, cuvaj []string, zadrzi ...ZadrziPo) (int64, error) {
-	return r.CompactOsimIn(ctx, r.db, olderThan, cuvaj, zadrzi...)
+	uvjet, args, err := sazimljive(ctx, r.db, olderThan, cuvaj, zadrzi)
+	if err != nil {
+		return 0, fmt.Errorf("sažimanje knjige: %w", err)
+	}
+	res, err := r.db.ExecContext(ctx, `DELETE FROM record_versions WHERE `+uvjet, args...)
+	if err != nil {
+		return 0, fmt.Errorf("sažimanje knjige: %w", err)
+	}
+	return res.RowsAffected()
 }
 
-// CompactOsimIn je CompactOsim unutar postojeće transakcije, da provjera
-// prije sažimanja i brisanje vide isto stanje knjige dok nitko drugi ne piše.
-func (r *Recorder) CompactOsimIn(ctx context.Context, tx Execer, olderThan time.Time, cuvaj []string, zadrzi ...ZadrziPo) (int64, error) {
+const (
+	paketBrisanja = 5000
+	pauzaBrisanja = 20 * time.Millisecond
+)
+
+// PopisSazimljivih vraća oznake verzija koje bi sažimanje obrisalo po stanju
+// u transakciji pozivatelja (obično samo za čitanje), bez zaključavanja upisa.
+func (r *Recorder) PopisSazimljivih(ctx context.Context, tx Execer, olderThan time.Time, cuvaj []string, zadrzi ...ZadrziPo) ([]string, error) {
 	uvjet, args, err := sazimljive(ctx, tx, olderThan, cuvaj, zadrzi)
 	if err != nil {
-		return 0, fmt.Errorf("sažimanje knjige: %w", err)
+		return nil, fmt.Errorf("sažimanje knjige: %w", err)
 	}
-	res, err := tx.ExecContext(ctx, `DELETE FROM record_versions WHERE `+uvjet, args...)
+	rows, err := tx.QueryContext(ctx, `SELECT version_id FROM record_versions WHERE `+uvjet, args...)
 	if err != nil {
-		return 0, fmt.Errorf("sažimanje knjige: %w", err)
+		return nil, fmt.Errorf("sažimanje knjige: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	return n, nil
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("sažimanje knjige: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// ObrisiVerzijeUPaketima briše navedene verzije u kratkim transakcijama po
+// paketBrisanja, s kratkim predahom između paketa kako drugi upisi ne bi
+// čekali bravu cijelo sažimanje. Prekid na pola ostavlja knjigu ispravnom i
+// vraća broj do tada obrisanih verzija uz grešku.
+func (r *Recorder) ObrisiVerzijeUPaketima(ctx context.Context, ids []string) (int64, error) {
+	return r.obrisiVerzijeUPaketima(ctx, ids, paketBrisanja, pauzaBrisanja)
+}
+
+// obrisiVerzijeUPaketima briše verzije u paketima zadane veličine s predahom
+// između paketa.
+func (r *Recorder) obrisiVerzijeUPaketima(ctx context.Context, ids []string, velicina int, pauza time.Duration) (int64, error) {
+	var ukupno int64
+	for i := 0; i < len(ids); i += velicina {
+		if i > 0 {
+			if err := cekajPredah(ctx, pauza); err != nil {
+				return ukupno, fmt.Errorf("sažimanje knjige: %w", err)
+			}
+		}
+		n, err := r.obrisiPaketVerzija(ctx, ids[i:min(i+velicina, len(ids))])
+		ukupno += n
+		if err != nil {
+			return ukupno, fmt.Errorf("sažimanje knjige: %w", err)
+		}
+	}
+	return ukupno, nil
+}
+
+// obrisiPaketVerzija briše jedan paket verzija iz knjige u jednoj kratkoj
+// transakciji.
+func (r *Recorder) obrisiPaketVerzija(ctx context.Context, dio []string) (int64, error) {
+	popis, _ := json.Marshal(dio) // popis tekstova uvijek je JSON
+	res, err := r.db.ExecContext(ctx, `DELETE FROM record_versions WHERE version_id IN (SELECT value FROM json_each(?))`, string(popis))
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// cekajPredah čeka trajanje d ili prestaje odmah kad kontekst istekne.
+func cekajPredah(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
 }
 
 // Compactable broji verzije koje bi Compact obrisao, za pregled prije radnje

@@ -881,7 +881,7 @@ func (h *ReadingsHandler) HandleOcitanjaPotvrda(w http.ResponseWriter, r *http.R
 		}
 		if da(nth(r.Form["obrisi"], i)) {
 			if _, err := h.readingService.Delete(r.Context(), perms, id); err != nil {
-				greske = append(greske, err.Error())
+				greske = append(greske, porukaGreskeOcitanja("brisanje iz tablice", err, false))
 				continue
 			}
 			obrisano++
@@ -900,7 +900,7 @@ func (h *ReadingsHandler) HandleOcitanjaPotvrda(w http.ResponseWriter, r *http.R
 			continue
 		}
 		if err := h.readingService.Update(r.Context(), perms, &novo); err != nil {
-			greske = append(greske, err.Error())
+			greske = append(greske, porukaGreskeOcitanja("ispravak iz tablice", err, false))
 			continue
 		}
 		promijenjeno++
