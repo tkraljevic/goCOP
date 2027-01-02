@@ -1,7 +1,6 @@
 package web
 
 import (
-	"fmt"
 	"math"
 	"net/url"
 	"strconv"
@@ -134,11 +133,7 @@ func natpisZadnjeg(kad, sad time.Time) string {
 	if razlika < 3*time.Hour && razlika >= -time.Hour {
 		return "sada"
 	}
-	z := kad.In(models.Zagreb)
-	if z.Minute() != 0 {
-		return fmt.Sprintf("%d. %d. u %d:%02d", z.Day(), z.Month(), z.Hour(), z.Minute())
-	}
-	return fmt.Sprintf("%d. %d. u %d h", z.Day(), z.Month(), z.Hour())
+	return danISatNaGrafu(kad)
 }
 
 // oznaciZadnjeMjerenje postavlja okomitu crtu, točku, natpis i vrijednost

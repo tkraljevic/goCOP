@@ -133,7 +133,7 @@ func TestZadnjeMjerenjeCrtaINatpis(t *testing.T) {
 
 // Legenda ispod grafa stoji samo uz prognozu i nosi postotak iz PrognozaNiza.Udio;
 // crta prognoze jednako je debela kao izmjerena; okomite crte postoje na svakom grafu.
-func TestLegendaCrteIOkomitaMreza(t *testing.T) {
+func TestRedakIspodGrafaCrteIOkomitaMreza(t *testing.T) {
 	izdano := time.Date(2026, 12, 25, 7, 0, 0, 0, models.Zagreb)
 	sVremenomGrafa(t, izdano)
 	st := models.Station{ID: uuid.New(), Name: "Primjerovo", Code: "primjerovo"}
@@ -144,7 +144,7 @@ func TestLegendaCrteIOkomitaMreza(t *testing.T) {
 		Station:     &st, GaugeName: "Primjerovo", LetvaStranica: "ocitanja",
 		Pogled: "7", PogledOpis: "zadnjih 7 dana", Chart: c,
 	})
-	for _, zeli := range []string{`class="grid grid-v"`, `class="zadnje-crta"`, `class="graf-legenda"`, "izmjereno", "prognoza", "raspon 68 %"} {
+	for _, zeli := range []string{`class="grid grid-v"`, `class="zadnje-crta"`, `class="odabrani-sat"`, `class="graf-odabir"`, `data-niz="nasa"`, "u 68\u00a0% slučajeva"} {
 		if !strings.Contains(sPrognozom, zeli) {
 			t.Errorf("graf s prognozom nema %q", zeli)
 		}
@@ -159,8 +159,12 @@ func TestLegendaCrteIOkomitaMreza(t *testing.T) {
 	if !strings.Contains(bezPrognoze, `class="grid grid-v"`) {
 		t.Error("graf bez prognoze mora dobiti okomite crte uz datume")
 	}
-	if strings.Contains(bezPrognoze, `class="graf-legenda"`) {
-		t.Error("graf bez prognoze ne smije imati legendu")
+	// Graf s prognozom ima redak i gumbe umjesto oblačića, a bez nje oblačić.
+	if strings.Contains(bezPrognoze, "graf-odabir") || !strings.Contains(bezPrognoze, `class="graf-oblacic"`) {
+		t.Error("graf bez prognoze treba imati oblačić, a ne redak s prognozama")
+	}
+	if strings.Contains(sPrognozom, `class="graf-oblacic"`) || strings.Contains(sPrognozom, `class="pokazivac"`) {
+		t.Error("graf s prognozom i dalje ima oblačić")
 	}
 
 	css, err := webassets.Files.ReadFile("static/css/style.css")

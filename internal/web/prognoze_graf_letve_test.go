@@ -91,7 +91,7 @@ func TestGrafLetveZadanoIBezSkoljke(t *testing.T) {
 	for _, zeli := range []string{
 		`data-graf-izvadak`, `href="/readings/station/` + id + `?pogled=7"`, `href="/readings/station/` + id + `?pogled=30"`,
 		`data-pogled="7" aria-pressed="true"`, `data-pogled="30" aria-pressed="false"`,
-		`class="prognoza-crta"`, `class="prognoza-pojas"`, `class="graf-natpis"`, `68 %`,
+		`class="prognoza-crta"`, `class="prognoza-pojas"`, `class="graf-natpis"`, "68\u00a0%",
 	} {
 		if !strings.Contains(tijelo, zeli) {
 			t.Errorf("zadani graf nema %q", zeli)

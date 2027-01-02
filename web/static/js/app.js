@@ -1216,6 +1216,17 @@ function renderMarkdown(md) {
     });
   }
 
+  // Najbliža točka niza, poredanog po vodoravnoj osi.
+  function najbliza(niz, x) {
+    var lo = 0, hi = niz.length - 1;
+    while (lo < hi) {
+      var sr = (lo + hi) >> 1;
+      if (niz[sr][0] < x) lo = sr + 1; else hi = sr;
+    }
+    if (lo > 0 && Math.abs(niz[lo - 1][0] - x) < Math.abs(niz[lo][0] - x)) lo--;
+    return niz[lo];
+  }
+
   function postavi(box) {
     if (box.dataset.pokazivacPostavljen) return;
     var svg = box.querySelector('svg');
@@ -1224,71 +1235,30 @@ function renderMarkdown(md) {
     if (!svg || !oblacic || !pokazivac) return;
     box.dataset.pokazivacPostavljen = '1';
 
-    // Pokazivač ide i preko prognoze: gledatelj koji hoće znati koliko će biti u
-    // utorak u 6 h ne smije ostati bez odgovora samo zato što taj utorak još nije
-    // došao. Izdanje je starije od zadnjeg očitanja, pa se prvi sati prognoze
-    // preklapaju s izmjerenim; zato dva niza ostaju odvojena, svaki poredan po
-    // vodoravnoj osi.
-    var mjereno, prognoza;
-    try {
-      mjereno = JSON.parse(box.dataset.tocke || '[]');
-      prognoza = JSON.parse(box.dataset.prognoza || '[]');
-    } catch (e) { return; }
-    if (!mjereno.length && !prognoza.length) return;
+    var mjereno;
+    try { mjereno = JSON.parse(box.dataset.tocke || '[]'); } catch (e) { return; }
+    if (!mjereno.length) return;
 
     var vodilja = pokazivac.querySelector('.vodilja');
     var biljeg = pokazivac.querySelector('.biljeg');
     var vb = svg.viewBox.baseVal;
 
-    function najbliza(niz, x) {
-      var lo = 0, hi = niz.length - 1;
-      while (lo < hi) {
-        var sr = (lo + hi) >> 1;
-        if (niz[sr][0] < x) lo = sr + 1; else hi = sr;
-      }
-      if (lo > 0 && Math.abs(niz[lo - 1][0] - x) < Math.abs(niz[lo][0] - x)) lo--;
-      return niz[lo];
-    }
-
-    // Dok ima izmjerenog, pokazuje se izmjereno; prognoza je glavna samo u rupi
-    // i iza zadnjeg očitanja.
-    function glavna(x) {
-      var m = najbliza(mjereno, x);
-      var p = najbliza(prognoza, x);
-      if (!m) return p;
-      return p && !p[6] && Math.abs(p[0] - x) < Math.abs(m[0] - x) ? p : m;
-    }
-
-    // Prognoza za isti dan i uru kao očitanje, za drugi redak oblačića.
-    function istiSat(t) {
-      if (t[5] === 1) return null;
-      return prognoza.filter(function (p) { return p[2] === t[2] && p[4] === t[4]; })[0];
-    }
-
     function pomak(ev) {
       var r = svg.getBoundingClientRect();
       if (!r.width) return;
       var x = (ev.clientX - r.left) / r.width * vb.width;
-      var t = glavna(x);
+      var t = najbliza(mjereno, x);
       pokazivac.removeAttribute('hidden');
       vodilja.setAttribute('x1', t[0]);
       vodilja.setAttribute('x2', t[0]);
       biljeg.setAttribute('cx', t[0]);
       biljeg.setAttribute('cy', t[1]);
 
-      var jePrognoza = t[5] === 1;
-      var uzOcitanje = istiSat(t);
-      biljeg.classList.toggle('prognoza', jePrognoza);
-      vodilja.classList.toggle('prognoza', jePrognoza);
-
       oblacic.hidden = false;
       // Ura ide pod datum: na satnom nizu sam datum ne kaže koje se od dvadeset
       // četiri očitanja gleda.
-      oblacic.classList.toggle('prognoza', jePrognoza);
       oblacic.innerHTML = '<strong>' + t[3] + '</strong><span>' + t[2] + '</span>' +
-        (t[4] ? '<span class="ura">' + t[4] + '</span>' : '') +
-        (jePrognoza ? '<span class="znak">prognoza</span>' : '') +
-        (uzOcitanje ? '<span class="uz-ocitanje">prognoza ' + uzOcitanje[3] + '</span>' : '');
+        (t[4] ? '<span class="ura">' + t[4] + '</span>' : '');
       // oblačić prati miša, ali ne izlazi iz okvira
       var lijevo = (t[0] / vb.width) * r.width;
       var sirina = oblacic.offsetWidth || 120;
@@ -1315,6 +1285,157 @@ function renderMarkdown(md) {
     svg.addEventListener('touchmove', function (ev) {
       if (ev.touches.length) pomak(ev.touches[0]);
     }, { passive: true });
+  }
+
+  // Graf s prognozom umjesto oblačića ima redak ispod sebe: odabrani sat i
+  // vrijednost svake prognoze. Miš odabire sat dok je nad grafom, a klik, dodir
+  // ili povlačenje prstom ga zadrži. Isti sat odabran još jednom ili tipka Esc
+  // vraća sljedećih 7 h, kako ih je ispisao poslužitelj. Široki i uski oblik
+  // pokazuju isti sat i iste crte.
+  var DANI = ['nedjelja', 'ponedjeljak', 'utorak', 'srijeda', 'četvrtak', 'petak', 'subota'];
+
+  function minute(sat) { return +sat.slice(0, 2) * 60 + +sat.slice(3); }
+
+  function satZaRedak(sat) { return sat.slice(3) === '00' ? +sat.slice(0, 2) + ' h' : +sat.slice(0, 2) + sat.slice(2); }
+
+  function danISat(dan, sat) {
+    var d = dan.split('.');
+    return DANI[new Date(+d[2], d[1] - 1, +d[0]).getDay()] + ' ' + +d[0] + '. ' + +d[1] + '. u ' + satZaRedak(sat);
+  }
+
+  // Vrijednost prognoze u odabranom satu i ono što uz nju piše sitno. Kad baš tog
+  // sata nema, uzima se najbliži istog dana i piše koji je; naša ima svaki puni
+  // sat, pa se od nje ne uzima ništa dalje od sata. Isto pravilo ima poslužitelj
+  // (vrijednostiDana.u).
+  function vrijednostU(poDanu, dan, sat, nasa) {
+    var naj = null, razlika = nasa ? 60 : 24 * 60;
+    ((poDanu || {})[dan] || []).forEach(function (v) {
+      var d = Math.abs(minute(v[0]) - minute(sat));
+      if (d < razlika) { naj = v; razlika = d; }
+    });
+    if (!naj) return ['nema', ''];
+    if (razlika === 0) return [naj[1], naj[2]];
+    return [naj[1], 'u ' + satZaRedak(naj[0]) + (naj[2] ? ', ' + naj[2] : '')];
+  }
+
+  function procitajGraf(box) {
+    var svg = box.querySelector('svg');
+    var ploha = (box.dataset.ploha || '0 1').split(' ').map(Number);
+    return {
+      svg: svg, vodilja: svg.querySelector('.odabrani-sat'), tocka: svg.querySelector('.odabrana-tocka'),
+      od: ploha[0], sirina: ploha[1] - ploha[0],
+      mjereno: JSON.parse(box.dataset.tocke || '[]'),
+      prognoza: JSON.parse(box.dataset.prognoza || '[]').concat(JSON.parse(box.dataset.tude || '[]'))
+        .sort(function (a, b) { return a[0] - b[0]; })
+    };
+  }
+
+  // Dok ima izmjerenog, bira se izmjereno; prognoza samo u rupi i iza zadnjeg
+  // očitanja.
+  function tockaNa(g, x) {
+    var m = najbliza(g.mjereno, x);
+    var p = najbliza(g.prognoza, x);
+    if (!m) return p;
+    return p && !p[6] && Math.abs(p[0] - x) < Math.abs(m[0] - x) ? p : m;
+  }
+
+  function oznaciSat(g, x) {
+    var t = tockaNa(g, x);
+    g.vodilja.setAttribute('x1', t[0]);
+    g.vodilja.setAttribute('x2', t[0]);
+    g.tocka.setAttribute('cx', t[0]);
+    g.tocka.setAttribute('cy', t[1]);
+    g.tocka.classList.toggle('izmjerena', t[5] !== 1);
+    // sat koji ima samo tuđa prognoza nema našu točku
+    if (t[3]) g.tocka.removeAttribute('hidden'); else g.tocka.setAttribute('hidden', '');
+    return t;
+  }
+
+  function postaviOdabir(okvir) {
+    var redak = okvir.querySelector('.graf-odabir');
+    if (!redak || okvir.dataset.odabirPostavljen) return;
+    var grafovi, vrijednosti;
+    try {
+      vrijednosti = JSON.parse(redak.dataset.vrijednosti || '{}');
+      grafovi = Array.from(okvir.querySelectorAll('.graf-niza')).map(procitajGraf);
+    } catch (e) { return; }
+    okvir.dataset.odabirPostavljen = '1';
+
+    var sat = redak.querySelector('[data-sat]');
+    var izmjereno = redak.querySelector('[data-izmjereno]');
+    var izmjerenoCm = izmjereno.querySelector('strong');
+    var gumbi = Array.from(redak.querySelectorAll('.graf-prognoza')).map(function (g) {
+      return { niz: g.dataset.niz, gumb: g, cm: g.querySelector('[data-cm]'), uz: g.querySelector('[data-uz]') };
+    });
+
+    function upisi(naslov, mjereno, prognoze) {
+      sat.textContent = naslov;
+      izmjerenoCm.textContent = mjereno;
+      izmjereno.hidden = !mjereno;
+      gumbi.forEach(function (g, i) {
+        g.cm.textContent = prognoze[i][0];
+        g.uz.textContent = prognoze[i][1];
+      });
+    }
+
+    function pokazi(g, x) {
+      var t = oznaciSat(g, x);
+      var udio = (t[0] - g.od) / g.sirina;
+      grafovi.forEach(function (d) { if (d !== g) oznaciSat(d, d.od + udio * d.sirina); });
+      upisi(danISat(t[2], t[4]), t[5] === 1 ? '' : t[3], gumbi.map(function (b) {
+        return vrijednostU(vrijednosti[b.niz], t[2], t[4], b.niz === 'nasa');
+      }));
+      return t[2] + t[4];
+    }
+
+    // Početno stanje pamti se kakvo je stiglo i vraća kad odabira nema.
+    var pocetno = {
+      sat: sat.textContent, izmjereno: izmjereno.hidden ? '' : izmjerenoCm.textContent,
+      prognoze: gumbi.map(function (b) { return [b.cm.textContent, b.uz.textContent]; }),
+      x: grafovi.map(function (g) { return +g.vodilja.getAttribute('x1'); })
+    };
+    var zadrzano = null;
+
+    function vrati() {
+      if (zadrzano) { pokazi(zadrzano.graf, zadrzano.x); return; }
+      grafovi.forEach(function (g, i) { oznaciSat(g, pocetno.x[i]); });
+      upisi(pocetno.sat, pocetno.izmjereno, pocetno.prognoze);
+    }
+
+    grafovi.forEach(function (g) {
+      var dolje = 0, povuceno = false;
+      function xOd(ev) {
+        var r = g.svg.getBoundingClientRect();
+        return r.width ? (ev.clientX - r.left) / r.width * g.svg.viewBox.baseVal.width : g.od;
+      }
+      g.svg.addEventListener('pointerdown', function (ev) { dolje = ev.clientX; povuceno = false; });
+      g.svg.addEventListener('pointermove', function (ev) {
+        if (ev.pointerType !== 'mouse' && Math.abs(ev.clientX - dolje) > 8) povuceno = true;
+        pokazi(g, xOd(ev));
+      });
+      g.svg.addEventListener('pointerup', function (ev) {
+        if (povuceno) zadrzano = { graf: g, x: xOd(ev), sat: pokazi(g, xOd(ev)) };
+      });
+      g.svg.addEventListener('pointerleave', vrati);
+      g.svg.addEventListener('pointercancel', vrati);
+      g.svg.addEventListener('click', function (ev) {
+        if (povuceno) return;
+        var odabrano = { graf: g, x: xOd(ev), sat: pokazi(g, xOd(ev)) };
+        zadrzano = zadrzano && zadrzano.sat === odabrano.sat ? null : odabrano;
+        vrati();
+      });
+    });
+    okvir.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && zadrzano) { zadrzano = null; vrati(); }
+    });
+
+    gumbi.forEach(function (b) {
+      b.gumb.addEventListener('click', function () {
+        var skrivena = b.gumb.getAttribute('aria-pressed') === 'true';
+        b.gumb.setAttribute('aria-pressed', skrivena ? 'false' : 'true');
+        okvir.classList.toggle('bez-' + b.niz, skrivena);
+      });
+    });
   }
 
   // Graf letve na stranici Prognoze: dohvaća se tek pri prvom otvaranju,
@@ -1392,6 +1513,7 @@ function renderMarkdown(md) {
         stanje = 'ucitano';
         ucitanoU = Date.now();
         prostor.querySelectorAll('.graf-niza').forEach(postavi);
+        prostor.querySelectorAll('.graf-s-prognozom').forEach(postaviOdabir);
       }).catch(function () {
         if (moj !== zahtjev) return;
         stanje = 'greska';
@@ -1444,6 +1566,7 @@ function renderMarkdown(md) {
 
   document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('.graf-niza').forEach(postavi);
+    document.querySelectorAll('.graf-s-prognozom').forEach(postaviOdabir);
     document.querySelectorAll('.prog-graf-gumb').forEach(postaviGumbGrafa);
   });
 })();

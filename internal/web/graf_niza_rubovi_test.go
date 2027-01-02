@@ -33,8 +33,8 @@ func TestStaraPrognozaNeIzlaziIzGrafa(t *testing.T) {
 		if len(tocke) != 10*24+1 || tocke[0][0].(float64) != c.Lijevo {
 			t.Errorf("%s: točaka prognoze %d, prva na %v", oblik, len(tocke), tocke[0])
 		}
-		if !strings.Contains(c.PrognozaNatpis, "Prognoza izdana 16.12.2026. u 15:00.") {
-			t.Errorf("%s: ispod grafa ne piše pravo vrijeme izdanja: %s", oblik, c.PrognozaNatpis)
+		if got := c.Odabir.Prognoze[0].Izdana; got != "izdana 16. 12. u 15 h" {
+			t.Errorf("%s: ispod grafa ne piše pravo vrijeme izdanja: %s", oblik, got)
 		}
 		if c = crtaj(nizOcitanja(zadnje, 7*24), "vodostaj", nil, nil, nizPrognoze(zadnje.AddDate(0, 0, -20), 144)); c.ImaPrognozu {
 			t.Errorf("%s: crta se prognoza koja je cijela starija od grafa", oblik)

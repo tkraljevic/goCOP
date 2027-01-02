@@ -158,45 +158,28 @@ func okviriTudih(c *Chart) []okvirSVG {
 	return out
 }
 
-// tudeUzTocku su visine oznaka tuđih prognoza u istom satu, dakle ispod ili
-// iznad broja uz našu točku.
-func tudeUzTocku(c *Chart, o OznakaPrognoze, font float64) []float64 {
+// visineUzTude su visine tik iznad i ispod oznaka tuđih prognoza u istom satu,
+// za broj kojem one zauzmu mjesto uz našu točku.
+func visineUzTude(c *Chart, o OznakaPrognoze, font float64) []float64 {
 	var out []float64
 	for _, t := range c.Tude {
 		for _, z := range t.Oznake {
 			if math.Abs(z.X-o.X) < krugTocke+sirinaBroja(o.Tekst, font)/2 {
-				out = append(out, z.Y)
+				out = append(out, z.Y-krugTocke-4, z.Y+krugTocke+4+visinaBroja*font)
 			}
 		}
-	}
-	return out
-}
-
-// visineUzTude su visine tik iznad i ispod tuđih oznaka u istom satu, za broj
-// kojem oznake zauzmu mjesto uz našu točku.
-func visineUzTude(c *Chart, o OznakaPrognoze, font float64) []float64 {
-	var out []float64
-	for _, y := range tudeUzTocku(c, o, font) {
-		out = append(out, y-krugTocke-4, y+krugTocke+4+visinaBroja*font)
 	}
 	return out
 }
 
 // odmakniOdTudih od visina na kojima broj u 7 h smije stajati bira onu koju
-// tuđe crte i oznake najmanje pokrivaju, a od jednakih prvu. Broj iza tuđe
-// oznake izgleda kao njezin, pa se takvo mjesto uzima tek kad boljeg nema.
+// tuđe crte i oznake najmanje pokrivaju, a od jednakih prvu.
 func odmakniOdTudih(c *Chart, o OznakaPrognoze, visine []float64, font float64, crte [][]parXY) float64 {
-	oznake, tude := okviriTudih(c), tudeUzTocku(c, o, font)
+	oznake := okviriTudih(c)
 	naj, najKazna := visine[0], math.MaxInt
 	for _, y := range visine {
 		o.TekstY = y
-		kazna := brojSudara(o.mjesto(font).okvir(font), oznake, crte)
-		for _, t := range tude {
-			if math.Min(o.Y, y) < t && t < math.Max(o.Y, y) {
-				kazna += 5
-			}
-		}
-		if kazna < najKazna {
+		if kazna := brojSudara(o.mjesto(font).okvir(font), oznake, crte); kazna < najKazna {
 			naj, najKazna = y, kazna
 		}
 	}

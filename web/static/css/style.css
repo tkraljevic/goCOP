@@ -5147,21 +5147,46 @@ table.akt-poveznice { margin-top: 0.75rem; }
 .chart .prognoza-crta,
 .graf-niza .prognoza-crta { fill: none; stroke: var(--graf-prognoza); stroke-width: 2.5;
   stroke-linejoin: round; stroke-linecap: round; }
-.graf-legenda { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 6px 0 2px; font-size: 0.8125rem; color: var(--text-secondary); }
-.graf-legenda > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.graf-uzorak-mjereno { display: inline-block; width: 16px; height: 3px; border-radius: 2px; background: var(--text); }
-.graf-uzorak-prognoza { display: inline-block; width: 16px; height: 3px; border-radius: 2px; background: var(--graf-prognoza); }
-.graf-uzorak-raspon { display: inline-block; width: 16px; height: 10px; border-radius: 2px; background: var(--graf-prognoza); opacity: 0.22; }
+/* Odabrani sat: okomita crta i veća točka na grafu, a ispod njega redak s
+   vremenom i gumb za svaku prognozu, s istim uzorkom crte kao na grafu. Gumb
+   kojem je crta skrivena ima precrtan naziv i isprekidan rub. */
+.graf-s-prognozom .graf-niza svg { touch-action: pan-y pinch-zoom; cursor: pointer; }
+.odabrani-sat { stroke: var(--text-muted); stroke-width: 1.2; stroke-dasharray: 3 4; }
+.graf-uski .odabrani-sat { stroke-width: 1.8; }
+.odabrana-tocka { fill: var(--graf-prognoza); stroke: var(--surface); stroke-width: 2.5; }
+.odabrana-tocka.izmjerena { fill: var(--text); }
+.odabrana-tocka[hidden] { display: none; }
+.bez-nasa .prognoza-pojas, .bez-nasa .prognoza-crta, .bez-nasa .prognoza-tocka, .bez-nasa .prognoza-vrijednost,
+.bez-nasa .odabrana-tocka:not(.izmjerena), .bez-hu .tuda-hu, .bez-rs .tuda-rs { display: none; }
+.graf-sat { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 12px 0 6px; font-size: 0.9375rem; font-weight: 600; color: var(--text); }
+.graf-sat [data-izmjereno] { font-weight: 400; }
+.graf-sat [hidden] { display: none; }
+.graf-sat strong, .graf-prognoza-cm { font-variant-numeric: tabular-nums; }
+.graf-prognoze { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 8px; }
+.graf-prognoza { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 5px 14px 5px 12px; border: 1px solid var(--md-sys-color-outline-variant, var(--border)); border-radius: 12px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 0.875rem; line-height: 1.25; text-align: left; cursor: pointer; }
+.graf-prognoza:only-child { max-width: 26rem; }
+.graf-prognoza:hover { background: var(--md-sys-color-surface-container-high, var(--bg-subtle)); }
+.graf-prognoza small { display: block; font-size: 0.75rem; font-weight: 400; color: var(--text-secondary); }
+.graf-prognoza small:empty { display: none; }
+.graf-prognoza-ime { flex: 1; min-width: 0; }
+.graf-prognoza-cm { text-align: right; }
+.graf-prognoza-cm strong { font-size: 1.0625rem; white-space: nowrap; }
+.graf-uzorak { flex: none; width: 30px; height: 16px; fill: currentColor; stroke: currentColor; stroke-width: 2; }
+.graf-prognoza[data-niz="nasa"] .graf-uzorak { color: var(--graf-prognoza); stroke-width: 2.5; }
+.graf-prognoza[data-niz="hu"] .graf-uzorak { color: var(--graf-madjarska); }
+.graf-prognoza[data-niz="rs"] .graf-uzorak { color: var(--graf-srpska); }
+.graf-uzorak circle, .graf-uzorak path { stroke: none; }
+.graf-uzorak .graf-uzorak-raspon { fill-opacity: 0.2; stroke: none; }
+.graf-prognoza[data-niz="hu"] circle { fill: var(--surface); stroke: currentColor; }
+.graf-prognoza[aria-pressed="false"] { border-style: dashed; background: none; }
+.graf-prognoza[aria-pressed="false"] .graf-uzorak { opacity: 0.35; }
+.graf-prognoza[aria-pressed="false"] .graf-prognoza-ime > span { text-decoration: line-through; }
+.graf-odabir .graf-natpis { margin-top: 6px; }
+@media print { .graf-uputa { display: none; } }
 .graf-natpis { margin: 4px 0 0; font-size: 0.82rem; color: var(--text-muted); }
 
-/* Pokazivač nad prognozom: ista oznaka drugom bojom, da se mjereno i računato
-   ne pomiješaju ni kad se gleda jedna jedina točka. */
-.graf-niza .biljeg.prognoza { fill: var(--graf-prognoza); }
-.graf-niza .vodilja.prognoza { stroke: var(--graf-prognoza); }
-.graf-oblacic .ura,
-.graf-oblacic .uz-ocitanje { display: block; font-variant-numeric: tabular-nums; }
-.graf-oblacic .znak { display: block; margin-top: 2px; font-size: 0.72rem;
-  text-transform: uppercase; letter-spacing: 0.04em; color: var(--graf-prognoza); }
+.graf-oblacic .ura { display: block; font-variant-numeric: tabular-nums; }
 
 /* ── Pregled prognoza (goCOP-m3, 13 · Prognoze) ──────────────────────────
    Zaglavlje: izdanje, udio i kiša lijevo, radnje kao tekstni gumbi desno; na
