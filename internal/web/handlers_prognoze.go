@@ -800,7 +800,7 @@ func (h *PrognozeHandler) zadnjeMjerenjeIKvar(ctx context.Context, st models.Sta
 	if zadnje == nil {
 		return "", razlog
 	}
-	return fmt.Sprintf("Zadnje mjerenje: %d cm, %s", *zadnje.LevelCm, satUpozorenja(zadnje.MeasuredAt)), razlog
+	return fmt.Sprintf("Zadnje mjerenje: %s, %s", zadnje.VodostajTekst(), satUpozorenja(zadnje.MeasuredAt)), razlog
 }
 
 // zadnjeIzbacenoPoslije nalazi najkasnije automatsko očitanje s vodostajem

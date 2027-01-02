@@ -615,6 +615,15 @@ func vodostajHR(o models.Reading) string {
 	return brojHR(*o.LevelCm) + " cm"
 }
 
+// vodostaj2HR je nizvodni vodostaj očitanja za dokument: „1.012 cm” ili kota
+// u metrima kad je upisana u m n. J. m.
+func vodostaj2HR(o models.Reading) string {
+	if o.Jedinica2 == models.JedinicaM && models.JeKota(*o.Level2Cm) {
+		return o.Vodostaj2Tekst()
+	}
+	return brojHR(*o.Level2Cm) + " cm"
+}
+
 // ocitanjaPoglavlje je operativni dio: što je u odabranom razdoblju upisano na
 // ovoj letvi. Za razliku od arhive, ovo su vrijednosti koje su ljudi unijeli i
 // po kojima se vodi obrana, pa uz svaku stoji tko je očitao i odakle je došla.
@@ -662,7 +671,7 @@ func (iz IzvjesceLetve) ocitanjaPoglavlje(d *docx.Dokument) {
 		if o.LevelCm != nil {
 			red[1] = vodostajHR(o)
 			if o.Level2Cm != nil {
-				red[1] += " / " + brojHR(*o.Level2Cm) + " cm nizvodno"
+				red[1] += " / " + vodostaj2HR(o) + " nizvodno"
 			}
 		} else {
 			red[1] = "—"

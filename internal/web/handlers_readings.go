@@ -1155,7 +1155,7 @@ func (data *ReadingHistoryData) vodaUKoritu(zadnji *models.Reading) {
 			k.postaviProtok(natpis)
 		}
 	}
-	data.KoritoOpis = fmt.Sprintf("%d cm, %s", *zadnji.LevelCm,
+	data.KoritoOpis = fmt.Sprintf("%s, %s", zadnji.VodostajTekst(),
 		zadnji.LocalTime().Format("2.1.2006. 15:04"))
 	if s := data.KvarOcitanja[zadnji.ID]; s.Slucaj == service.KvarNeprovjeren {
 		data.KoritoOpis += " · " + s.Razlog
