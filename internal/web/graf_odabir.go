@@ -17,6 +17,9 @@ import (
 // klasaNase je oznaka naše prognoze u retku ispod grafa; tuđe imaju svoju.
 const klasaNase = "nasa"
 
+// klasaSrpske je oznaka prognoze srpske službe.
+const klasaSrpske = "rs"
+
 // bezVrijednosti piše uz prognozu koja za odabrani dan nema vrijednosti.
 const bezVrijednosti = "nema"
 
@@ -82,7 +85,7 @@ func postaviOdabir(c *Chart, velicina string, prog *PrognozaNiza, xOf func(time.
 	dodaj := func(klasa, naziv, za string, izdano time.Time, tocke []TockaPrognoze) {
 		sve[klasa] = vrijednostiPoDanu(tocke)
 		v, uz := sve[klasa].u(z.Format(danUKljucu), z.Format(satUKljucu), klasa)
-		o.Prognoze = append(o.Prognoze, PrognozaOdabira{klasa, naziv, kadIzdana(za, izdano), v, uz})
+		o.Prognoze = append(o.Prognoze, PrognozaOdabira{klasa, naziv, kadIzdana(klasa, za, izdano), v, uz})
 	}
 	dodaj(klasaNase, "naša", "", izdano, prog.Tocke)
 	var tude []string
@@ -97,11 +100,16 @@ func postaviOdabir(c *Chart, velicina string, prog *PrognozaNiza, xOf func(time.
 	c.Odabir = o
 }
 
-// kadIzdana je redak ispod naziva prognoze na gumbu: „izdana 1. 1. u 12 h”, a kad
+// kadIzdana je redak ispod naziva prognoze na gumbu: „izdana 1. 1. u 7 h”, a kad
 // je preračunata, ispred toga i za koju je letvu izdana. Tada na uskom zaslonu ide
-// u više redaka, pa se datum i sat ne lome.
-func kadIzdana(za string, izdano time.Time) string {
+// u više redaka, pa se datum i sat ne lome. Srpska služba sat izdavanja ne objavljuje
+// (12 h je dogovoreni sat u bazi), pa uz nju stoji samo dan.
+func kadIzdana(klasa, za string, izdano time.Time) string {
 	kad := "izdana " + danISatNaGrafu(izdano)
+	if klasa == klasaSrpske {
+		z := izdano.In(models.Zagreb)
+		kad = fmt.Sprintf("izdana %d. %d.", z.Day(), z.Month())
+	}
 	if za == "" {
 		return kad
 	}

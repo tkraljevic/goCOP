@@ -2299,8 +2299,8 @@ textarea {
 .graf-oblacic strong { display: block; font-variant-numeric: tabular-nums; }
 .graf-oblacic span { opacity: 0.75; font-size: 0.75rem; }
 /* Dio grafa koji je upravo u tablici ispod njega */
-.graf-niza .istaknuto { fill: var(--primary); fill-opacity: 0.10; stroke: var(--primary);
-  stroke-opacity: 0.35; stroke-width: 1; }
+.graf-niza .istaknuto { fill: none; stroke: var(--text-muted); stroke-opacity: 0.7; stroke-width: 1;
+  stroke-dasharray: 2 3; }
 
 /* ── Telefon: graf, tablice i popis očitanja ─────────────────────────────
    Isti podaci, drugi oblik. Uski graf crta poslužitelj u vlastitom

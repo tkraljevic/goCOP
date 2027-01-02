@@ -385,7 +385,7 @@ type tudiIzvor struct{ izvor, oznaka, klasa, naslov, naGrafu string }
 // tudiIzvori su tuđe prognoze koje se na pregledu stavljaju uz naše.
 var tudiIzvori = []tudiIzvor{
 	{prognoza.Podrijetlo, "HU", "hu", "Mađarska prognoza (hydroinfo.hu) za isti termin", "mađarska"},
-	{prognoza.PodrijetloHidmet, "RS", "rs", "Srpska prognoza (hidmet.gov.rs) za isti termin", "srpska"},
+	{prognoza.PodrijetloHidmet, "RS", klasaSrpske, "Srpska prognoza (hidmet.gov.rs) za isti termin", "srpska"},
 	{prognoza.PodrijetloNOEL, "AT", "at", "Austrijska prognoza (noel.gv.at, Donja Austrija) za isti termin", ""},
 }
 

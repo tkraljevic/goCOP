@@ -122,7 +122,7 @@ func TestUzPreracunatuPiseZaKojuJeLetvu(t *testing.T) {
 	p := o.h.PrikazZaLetvu(context.Background(), "s-donja", "vodostaj")
 	c := crtajNizSPrognozom(nizOcitanja(p.Izdano, 24), "vodostaj", nil, nil, p)
 	if g := c.Odabir.Prognoze; len(g) != 2 || g[0].Izdana != "izdana 9. 10. u 19 h" || g[1].Naziv != "srpska" ||
-		strings.ReplaceAll(g[1].Izdana, "\u00a0", " ") != "za Primjerovu Palanku, preračunato · izdana 9. 10. u 12 h" {
+		strings.ReplaceAll(g[1].Izdana, "\u00a0", " ") != "za Primjerovu Palanku, preračunato · izdana 9. 10." {
 		t.Errorf("gumbi ispod grafa: %+v", g)
 	}
 }
