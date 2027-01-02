@@ -1289,9 +1289,10 @@ function renderMarkdown(md) {
 
   // Graf s prognozom umjesto oblačića ima redak ispod sebe: odabrani sat i
   // vrijednost svake prognoze. Miš odabire sat dok je nad grafom, a klik, dodir
-  // ili povlačenje prstom ga zadrži. Isti sat odabran još jednom ili tipka Esc
-  // vraća sljedećih 7 h, kako ih je ispisao poslužitelj. Široki i uski oblik
-  // pokazuju isti sat i iste crte.
+  // ili povlačenje prstom ga zadrži. Tipkovnicom se do grafa dođe tipkom Tab, a
+  // strelice lijevo i desno zadrže susjedni sat. Isti sat odabran još jednom ili
+  // tipka Esc vraća sljedećih 7 h, kako ih je ispisao poslužitelj. Široki i uski
+  // oblik pokazuju isti sat i iste crte.
   var DANI = ['nedjelja', 'ponedjeljak', 'utorak', 'srijeda', 'četvrtak', 'petak', 'subota'];
 
   function minute(sat) { return +sat.slice(0, 2) * 60 + +sat.slice(3); }
@@ -1351,6 +1352,35 @@ function renderMarkdown(md) {
     return t;
   }
 
+  // Mjesto susjednog sata, lijevo (smjer -1) ili desno (1) od označenog; null na
+  // kraju grafa. Sat prognoze koji ima izmjereno ne bira se, kao ni u tockaNa.
+  function susjedniSat(g, smjer) {
+    var sad = +g.vodilja.getAttribute('x1'), naj = null;
+    g.mjereno.concat(g.prognoza.filter(function (p) { return !p[6]; })).forEach(function (t) {
+      var korak = (t[0] - sad) * smjer;
+      if (korak > 0 && (naj === null || korak < (naj - sad) * smjer)) naj = t[0];
+    });
+    return naj;
+  }
+
+  // Oznake kako ih je nacrtao poslužitelj. Vraćaju se doslovno: u početnom satu
+  // ne mora biti nijedne točke, pa bi oznaciSat crtu odveo na neki drugi sat, a
+  // ispod grafa bi i dalje pisao početni.
+  function procitajOznake(g) {
+    var tocka = {};
+    ['cx', 'cy', 'hidden'].forEach(function (a) { tocka[a] = g.tocka.getAttribute(a); });
+    return { x: g.vodilja.getAttribute('x1'), tocka: tocka, izmjerena: g.tocka.classList.contains('izmjerena') };
+  }
+
+  function vratiOznake(g, o) {
+    g.vodilja.setAttribute('x1', o.x);
+    g.vodilja.setAttribute('x2', o.x);
+    Object.keys(o.tocka).forEach(function (a) {
+      if (o.tocka[a] == null) g.tocka.removeAttribute(a); else g.tocka.setAttribute(a, o.tocka[a]);
+    });
+    g.tocka.classList.toggle('izmjerena', o.izmjerena);
+  }
+
   function postaviOdabir(okvir) {
     var redak = okvir.querySelector('.graf-odabir');
     if (!redak || okvir.dataset.odabirPostavljen) return;
@@ -1392,41 +1422,61 @@ function renderMarkdown(md) {
     var pocetno = {
       sat: sat.textContent, izmjereno: izmjereno.hidden ? '' : izmjerenoCm.textContent,
       prognoze: gumbi.map(function (b) { return [b.cm.textContent, b.uz.textContent]; }),
-      x: grafovi.map(function (g) { return +g.vodilja.getAttribute('x1'); })
+      oznake: grafovi.map(procitajOznake)
     };
     var zadrzano = null;
 
     function vrati() {
       if (zadrzano) { pokazi(zadrzano.graf, zadrzano.x); return; }
-      grafovi.forEach(function (g, i) { oznaciSat(g, pocetno.x[i]); });
+      grafovi.forEach(function (g, i) { vratiOznake(g, pocetno.oznake[i]); });
       upisi(pocetno.sat, pocetno.izmjereno, pocetno.prognoze);
     }
 
     grafovi.forEach(function (g) {
-      var dolje = 0, povuceno = false;
+      // dolje je mjesto na kojem prst dira graf, null dok ga ne dira; zadnji je
+      // sat koji je pokazan dok je prst vukao
+      var dolje = null, povuceno = false, zadnji = null;
+      function odaberi(x) { return { graf: g, x: x, sat: pokazi(g, x) }; }
       function xOd(ev) {
         var r = g.svg.getBoundingClientRect();
         return r.width ? (ev.clientX - r.left) / r.width * g.svg.viewBox.baseVal.width : g.od;
       }
       g.svg.addEventListener('pointerdown', function (ev) { dolje = ev.clientX; povuceno = false; });
       g.svg.addEventListener('pointermove', function (ev) {
-        if (ev.pointerType !== 'mouse' && Math.abs(ev.clientX - dolje) > 8) povuceno = true;
-        pokazi(g, xOd(ev));
+        if (ev.pointerType !== 'mouse' && dolje !== null && Math.abs(ev.clientX - dolje) > 8) povuceno = true;
+        zadnji = odaberi(xOd(ev));
       });
       g.svg.addEventListener('pointerup', function (ev) {
-        if (povuceno) zadrzano = { graf: g, x: xOd(ev), sat: pokazi(g, xOd(ev)) };
+        if (povuceno) zadrzano = odaberi(xOd(ev));
+        dolje = null;
       });
-      g.svg.addEventListener('pointerleave', vrati);
-      g.svg.addEventListener('pointercancel', vrati);
+      // Prst koji vuče i prijeđe rub zadrži zadnji sat, kao da je ondje dignut.
+      // Miš koji ode s grafa ne zadrži ništa.
+      g.svg.addEventListener('pointerleave', function () {
+        if (povuceno && dolje !== null) zadrzano = zadnji;
+        dolje = null;
+        vrati();
+      });
+      g.svg.addEventListener('pointercancel', function () { dolje = null; vrati(); });
       g.svg.addEventListener('click', function (ev) {
         if (povuceno) return;
-        var odabrano = { graf: g, x: xOd(ev), sat: pokazi(g, xOd(ev)) };
+        var odabrano = odaberi(xOd(ev));
         zadrzano = zadrzano && zadrzano.sat === odabrano.sat ? null : odabrano;
         vrati();
       });
+      g.svg.addEventListener('keydown', function (ev) {
+        var smjer = { ArrowLeft: -1, ArrowRight: 1 }[ev.key];
+        if (!smjer || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+        ev.preventDefault();
+        var x = susjedniSat(g, smjer);
+        if (x !== null) zadrzano = odaberi(x);
+      });
     });
-    okvir.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Escape' && zadrzano) { zadrzano = null; vrati(); }
+    // Esc vrijedi ma gdje na stranici bio fokus, pa i poslije klika ili dodira.
+    // Graf koji je zamijenjen novim (7 ili 30 dana) više ne sluša.
+    document.addEventListener('keydown', function naEsc(ev) {
+      if (!okvir.isConnected) document.removeEventListener('keydown', naEsc);
+      else if (ev.key === 'Escape' && zadrzano) { zadrzano = null; vrati(); }
     });
 
     gumbi.forEach(function (b) {

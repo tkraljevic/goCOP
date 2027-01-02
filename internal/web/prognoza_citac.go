@@ -244,7 +244,8 @@ type TudaVrijednost struct {
 
 // Tude čita najnovije izdanje tuđe prognoze za svaku letvu, ako nije starije
 // od dva dana: letva → ciljni sat → vrijednost. Jutarnje mjerenje koje stoji
-// uz izdanje kao sidro ne vraća se — to nije prognoza. Uz ranije izdanje
+// uz izdanje kao sidro ne vraća se — to nije prognoza, pa se ni izdanje koje za
+// letvu ima samo sidro ne uzima ispred starijeg s prognozom. Uz ranije izdanje
 // novije od onoga što je izdavač tada imao ne uzima se.
 func (c *CitacPrognoza) Tude(izvor string, sada time.Time) (map[string]map[int64]TudaVrijednost, error) {
 	out := map[string]map[int64]TudaVrijednost{}
@@ -254,7 +255,7 @@ func (c *CitacPrognoza) Tude(izvor string, sada time.Time) (map[string]map[int64
 	od := sada.Add(-48*time.Hour).Unix() / 3600
 	r, err := c.db.Query(`SELECT t.letva, t.izdano, t.ciljni, t.vrijednost, t.raspon FROM tude t
 		JOIN (SELECT letva, max(izdano) AS izdano FROM tude WHERE izvor = ? AND izdano >= ? AND izdano <= ?
-			GROUP BY letva) z ON z.letva = t.letva AND z.izdano = t.izdano
+			AND ciljni > izdano GROUP BY letva) z ON z.letva = t.letva AND z.izdano = t.izdano
 		WHERE t.izvor = ? AND t.ciljni > t.izdano`, izvor, od, c.doTudih(izvor), izvor)
 	if err != nil {
 		return out, err
@@ -290,7 +291,7 @@ func (c *CitacPrognoza) SidraTudih(izvor string, sada time.Time) (map[string]Sid
 	}
 	r, err := c.db.Query(`SELECT t.letva, t.izdano, t.ciljni, t.vrijednost FROM tude t
 		JOIN (SELECT letva, max(izdano) AS izdano FROM tude WHERE izvor = ?1 AND izdano >= ?2 AND izdano <= ?3
-			GROUP BY letva) z ON z.letva = t.letva AND z.izdano = t.izdano
+			AND ciljni > izdano GROUP BY letva) z ON z.letva = t.letva AND z.izdano = t.izdano
 		WHERE t.izvor = ?1 AND t.ciljni <= t.izdano ORDER BY t.ciljni`, izvor, sada.Add(-48*time.Hour).Unix()/3600, c.doTudih(izvor))
 	if err != nil {
 		return out, err
@@ -325,7 +326,7 @@ func (c *CitacPrognoza) TudaLetve(izvor, letva string, od, do int64) (int64, map
 	}
 	r, err := c.db.Query(`SELECT t.izdano, t.ciljni, t.vrijednost, t.raspon FROM tude t
 		WHERE t.izvor = ?1 AND t.letva = ?2 AND t.ciljni > t.izdano AND t.izdano = (SELECT max(izdano) FROM tude
-			WHERE izvor = ?1 AND letva = ?2 AND izdano BETWEEN ?3 AND ?4)`, izvor, letva, od, do)
+			WHERE izvor = ?1 AND letva = ?2 AND izdano BETWEEN ?3 AND ?4 AND ciljni > izdano)`, izvor, letva, od, do)
 	if err != nil {
 		return 0, nil, err
 	}

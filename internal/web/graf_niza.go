@@ -139,8 +139,11 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 	}
 	xOf := func(t time.Time) float64 { return left + t.Sub(c.From).Seconds()/span*plotW }
 
-	nacrtajDionice(c, prorijediDionice(dioniceNiza(pts), g.Najvise), xOf, yOf,
-		func(v float64) string { return oznakaVelicine(velicina, dec, v, jed) })
+	tocka := func(p models.SpojenaVrijednost) ChartPoint {
+		return ChartPoint{X: xOf(p.Kad), Y: yOf(p.Vrijednost), Level: int(math.Round(p.Vrijednost)), At: p.Kad,
+			Vrijednost: p.Vrijednost, Oznaka: oznakaVelicine(velicina, dec, p.Vrijednost, jed)}
+	}
+	nacrtajDionice(c, prorijediDionice(dioniceNiza(pts), g.Najvise), tocka)
 
 	nacrtajIliNapisiPrognozu(c, prog, neprocitano, xOf, yOf, left+plotW, velicina, dec, jed)
 	nacrtajTude(c, prog, xOf, yOf)
@@ -153,22 +156,13 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 	oznaciZadnjeMjerenje(c, velicina, dec, prog, pragY, xOf, yOf)
 	oznaciPrognozu7h(c, velicina, prog, pragY, xOf, yOf)
 	smjestiPragove(c, pragovi, velicina, prog, xOf, yOf)
-	postaviOdabir(c, velicina, prog, xOf, yOf)
+	postaviOdabir(c, velicina, prog, pts, xOf, yOf)
 
 	// Točke za pokazivač uz miša. Sam SVG ih ne crta — sedamsto kružića je
 	// teška slika i nečitljiva crta — nego ih čita skripta i pokazuje onu nad
 	// kojom je miš. Uz datum ide i ura: na satnom nizu sam datum ne kaže koje
 	// se od dvadeset četiri očitanja gleda.
-	var sj strings.Builder
-	sj.WriteByte('[')
-	for i, p := range c.Points {
-		if i > 0 {
-			sj.WriteByte(',')
-		}
-		zapisiTocku(&sj, p.X, p.Y, p.At, p.Oznaka, false, true)
-	}
-	sj.WriteByte(']')
-	c.Tocke = sj.String()
+	c.Tocke = zapisTocaka(tockeZaPokazivac(c, pts, tocka))
 
 	// Opis za čitač zaslona: što je nacrtano i za koje razdoblje. Bez njega je
 	// graf slika bez imena, a slijepom dežurnom ostaje samo tablica.
@@ -178,6 +172,39 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 		c.Opis += ", s prognozom do kraja razdoblja"
 	}
 	return c
+}
+
+// najviseZaOdabir je koliko mjerenja najviše ide na stranicu za odabir sata.
+// Satnih 30 dana stane cijelo, i s ručnim očitanjima. Na duljem grafu na isto
+// mjesto ionako padne više sati, a stranica bi narasla na megabajte.
+const najviseZaOdabir = 1500
+
+// tockeZaPokazivac su mjerenja koja se na grafu mogu pokazati. Uz odabir sata to
+// su sva, i ona koja je prorjeđivanje izbacilo s crte, inače bi za njih pisalo da
+// nisu izmjerena. Ostali grafovi i predugačak niz uzimaju točke s crte.
+func tockeZaPokazivac(c *Chart, pts []models.SpojenaVrijednost, tocka func(models.SpojenaVrijednost) ChartPoint) []ChartPoint {
+	if c.Odabir == nil || len(pts) > najviseZaOdabir {
+		return c.Points
+	}
+	out := make([]ChartPoint, len(pts))
+	for i, p := range pts {
+		out[i] = tocka(p)
+	}
+	return out
+}
+
+// zapisTocaka su izmjerene točke kao JSON.
+func zapisTocaka(tocke []ChartPoint) string {
+	var sj strings.Builder
+	sj.WriteByte('[')
+	for i, p := range tocke {
+		if i > 0 {
+			sj.WriteByte(',')
+		}
+		zapisiTocku(&sj, p.X, p.Y, p.At, p.Oznaka, false, true)
+	}
+	sj.WriteByte(']')
+	return sj.String()
 }
 
 // razdvojiPrognozu izdvaja poruku nepročitanog izdanja iz prognoze prije

@@ -11,15 +11,20 @@ import (
 	"gocop/internal/models"
 )
 
-// probaOdabira slaže ono što skripta nađe na stranici (oba oblika grafa i redak
-// ispod njih s početnim stanjem iz Chart.Odabir) i redom izvodi korake: miš na x,
-// odlazak, klik, povlačenje prstom, Esc i dodir na gumb. Poslije svakog koraka
-// bilježi što piše u retku i gdje stoje oznake.
-const probaOdabira = `
-const sKlasama = (e) => { const k = new Set(); e.klase = k; e.classList = {toggle: (n, ima) => ima ? k.add(n) : k.delete(n)}; return e; };
+// slozenOdabir slaže ono što skripta nađe na stranici (oba oblika grafa i redak
+// ispod njih s početnim stanjem iz Chart.Odabir). izvediKorake redom izvodi korake: miš na x,
+// odlazak, klik, povlačenje prstom, tipka i dodir na gumb. Tipka stiže grafu pa
+// dokumentu, kao u pregledniku kad je fokus na grafu, a samo dokumentu kad nije.
+// Poslije svakog koraka bilježi što piše u retku i gdje stoje oznake.
+const slozenOdabir = `
+const sKlasama = (e) => { const k = new Set(); e.klase = k; e.classList = {toggle: (n, ima) => ima ? k.add(n) : k.delete(n), contains: (n) => k.has(n)}; return e; };
 const svgovi = ulaz.grafovi.map((g) => {
   const vodilja = element(), tocka = sKlasama(element());
   vodilja.setAttribute('x1', g.x);
+  tocka.setAttribute('cx', g.x);
+  tocka.setAttribute('cy', g.y);
+  if (!g.imaTocku) tocka.setAttribute('hidden', '');
+  tocka.classList.toggle('izmjerena', !!ulaz.izmjereno);
   const svg = Object.assign(element({'.odabrani-sat': vodilja, '.odabrana-tocka': tocka}),
     {viewBox: {baseVal: {width: g.sirina, height: 400}}, getBoundingClientRect: () => ({left: 0, width: g.sirina}), vodilja, tocka});
   svg.box = Object.assign(element({svg}), {dataset: {tocke: g.tocke, prognoza: g.prognoza, tude: g.tude, ploha: g.ploha}});
@@ -35,14 +40,14 @@ const gumbi = ulaz.prognoze.map((p) => {
   return g;
 });
 const redak = Object.assign(element({'[data-sat]': sat, '[data-izmjereno]': izmjereno}), {dataset: {vrijednosti: ulaz.vrijednosti}, querySelectorAll: () => gumbi});
-const okvir = sKlasama(Object.assign(element({'.graf-odabir': redak}), {querySelectorAll: () => svgovi.map((s) => s.box)}));
-popisi['.graf-s-prognozom'] = [okvir];
-pokreni.forEach((f) => f());
-console.log(JSON.stringify([null].concat(ulaz.koraci).map((k) => {
+const okvir = sKlasama(Object.assign(element({'.graf-odabir': redak}), {isConnected: true, querySelectorAll: () => svgovi.map((s) => s.box)}));
+const izvediKorake = () => console.log(JSON.stringify([null].concat(ulaz.koraci).map((k) => {
   if (k) {
-    const s = svgovi[k.graf || 0], ev = {clientX: k.x, pointerType: k.prst ? 'touch' : 'mouse', key: k.tipka};
-    if (k.tipka) okvir.javi('keydown', ev);
-    else if (k.gumb !== undefined) gumbi[k.gumb].javi('click');
+    const s = svgovi[k.graf || 0], ev = {clientX: k.x, pointerType: k.prst ? 'touch' : 'mouse', key: k.tipka, ctrlKey: !!k.ctrl, preventDefault() {}};
+    if (k.tipka) {
+      if (!k.izvan) s.javi('keydown', ev);
+      naTipku.forEach((f) => f(ev));
+    } else if (k.gumb !== undefined) gumbi[k.gumb].javi('click');
     else s.javi(k.sto, ev);
   }
   return {sat: sat.textContent, izmjereno: izmjereno.hidden ? '' : cm.textContent, prognoze: gumbi.map((g) => [g.c.textContent, g.uz.textContent]),
@@ -51,14 +56,24 @@ console.log(JSON.stringify([null].concat(ulaz.koraci).map((k) => {
 })));
 `
 
+// probaOdabira izvodi korake na grafu koji je na stranici od početka.
+const probaOdabira = slozenOdabir + `
+popisi['.graf-s-prognozom'] = [okvir];
+pokreni.forEach((f) => f());
+izvediKorake();
+`
+
 // korakOdabira je jedan korak probe: sto je događaj na grafu (graf 0 je široki,
-// 1 uski) na mjestu x; inače tipka ili redni broj gumba.
+// 1 uski) na mjestu x; inače tipka (izvan: dok fokus nije na grafu) ili redni
+// broj gumba.
 type korakOdabira struct {
 	Sto   string  `json:"sto,omitempty"`
 	X     float64 `json:"x"`
 	Graf  int     `json:"graf"`
 	Prst  bool    `json:"prst"`
 	Tipka string  `json:"tipka,omitempty"`
+	Ctrl  bool    `json:"ctrl"`
+	Izvan bool    `json:"izvan"`
 	Gumb  *int    `json:"gumb,omitempty"`
 }
 
@@ -76,9 +91,18 @@ type stanjeOdabira struct {
 // stanje prije prvog koraka i poslije svakog.
 func odaberiNaGrafu(t *testing.T, siroki, uski *Chart, koraci []korakOdabira) []stanjeOdabira {
 	t.Helper()
+	var out []stanjeOdabira
+	izvediSkriptuGrafa(t, ulazOdabira(siroki, uski, koraci), probaOdabira, &out)
+	return out
+}
+
+// ulazOdabira je ono što proba zna o grafu: što je poslužitelj nacrtao i ispisao.
+func ulazOdabira(siroki, uski *Chart, koraci []korakOdabira) any {
 	type graf struct {
 		Sirina   int     `json:"sirina"`
 		X        float64 `json:"x"`
+		Y        float64 `json:"y"`
+		ImaTocku bool    `json:"imaTocku"`
 		Tocke    string  `json:"tocke"`
 		Prognoza string  `json:"prognoza"`
 		Tude     string  `json:"tude"`
@@ -94,12 +118,10 @@ func odaberiNaGrafu(t *testing.T, siroki, uski *Chart, koraci []korakOdabira) []
 	}{Sat: siroki.Odabir.Sat, Izmjereno: siroki.Odabir.Izmjereno, Prognoze: siroki.Odabir.Prognoze,
 		Vrijednosti: siroki.Odabir.Vrijednosti, Koraci: koraci}
 	for _, c := range []*Chart{siroki, uski} {
-		ulaz.Grafovi = append(ulaz.Grafovi, graf{c.Width, math.Round(c.Odabir.X*10) / 10, c.Tocke, c.PrognozaTocke, c.Odabir.SamoTude,
+		ulaz.Grafovi = append(ulaz.Grafovi, graf{c.Width, math.Round(c.Odabir.X*10) / 10, math.Round(c.Odabir.Y*10) / 10, c.Odabir.ImaTocku, c.Tocke, c.PrognozaTocke, c.Odabir.SamoTude,
 			fmt.Sprintf("%.1f %.1f", c.LijevoX(), c.DesnoX())})
 	}
-	var out []stanjeOdabira
-	izvediSkriptuGrafa(t, ulaz, probaOdabira, &out)
-	return out
+	return ulaz
 }
 
 // grafOdabira je izmišljena letva sa sedam dana očitanja do 15 h i prognozom od
@@ -189,6 +211,8 @@ func TestOdabraniSatOstajeIVracaSe(t *testing.T) {
 		{korakOdabira{Sto: "pointerup", X: xU, Graf: 1, Prst: true}, sBuducim},
 		{korakOdabira{Sto: "pointerleave", Graf: 1, Prst: true}, sBuducim},
 		{korakOdabira{Tipka: "Escape"}, pocetni},
+		{korakOdabira{Sto: "click", X: xS}, sProslim},
+		{korakOdabira{Tipka: "Escape", Izvan: true}, pocetni},
 	}
 	var k []korakOdabira
 	for _, x := range koraci {

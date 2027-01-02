@@ -64,16 +64,19 @@ func danISatNaGrafu(t time.Time) string {
 	return fmt.Sprintf("%d. %d. u %s", z.Day(), z.Month(), satIzZapisa(z.Format(satUKljucu)))
 }
 
-// postaviOdabir puni redak ispod grafa za sljedećih 7 h.
-func postaviOdabir(c *Chart, velicina string, prog *PrognozaNiza, xOf func(time.Time) float64, yOf func(float64) float64) {
+// postaviOdabir puni redak ispod grafa za sljedećih 7 h. Izmjereno traži u cijelom
+// nizu mjerenja pts, a ne među točkama crte, jer je ona na dugom grafu prorijeđena.
+func postaviOdabir(c *Chart, velicina string, prog *PrognozaNiza, pts []models.SpojenaVrijednost,
+	xOf func(time.Time) float64, yOf func(float64) float64) {
 	if !jeGrafPrognozeVodostaja(velicina, prog) {
 		return
 	}
 	kad := zadaniSat(c, prog, sadZaGraf())
 	z := kad.In(models.Zagreb)
 	o := &OdabirGrafa{X: xOf(kad), Sat: daniTjednaPuno[z.Weekday()] + " " + danISatNaGrafu(kad), SamoTude: tockeSamoTudih(c, prog, xOf, yOf)}
-	if p, ima := tockaU(c.Points, kad); ima {
-		o.Y, o.ImaTocku, o.Izmjereno = p.Y, true, p.Oznaka
+	if p, ima := izmjerenoU(pts, kad); ima {
+		o.Y, o.ImaTocku = yOf(p.Vrijednost), true
+		o.Izmjereno = oznakaVelicine(velicina, decimalaVelicine(velicina), p.Vrijednost, models.JedinicaVelicine(velicina))
 	} else if q, ima := prognozaU(prog.Tocke, kad); ima {
 		o.Y, o.ImaTocku = yOf(q.Vrijednost), true
 	}
@@ -136,14 +139,14 @@ func zadaniSat(c *Chart, prog *PrognozaNiza, sad time.Time) time.Time {
 	return zadnji
 }
 
-// tockaU je izmjerena točka grafa u zadanom trenutku.
-func tockaU(tocke []ChartPoint, kad time.Time) (ChartPoint, bool) {
-	for _, p := range tocke {
-		if p.At.Equal(kad) {
+// izmjerenoU je mjerenje u zadanom trenutku.
+func izmjerenoU(pts []models.SpojenaVrijednost, kad time.Time) (models.SpojenaVrijednost, bool) {
+	for _, p := range pts {
+		if p.Kad.Equal(kad) {
 			return p, true
 		}
 	}
-	return ChartPoint{}, false
+	return models.SpojenaVrijednost{}, false
 }
 
 // prognozaU je vrijednost prognoze u zadanom trenutku.

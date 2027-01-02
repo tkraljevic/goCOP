@@ -22,15 +22,16 @@ const poId = {};
 function element(dijelovi) {
   const slusaci = {}, atributi = {};
   return {dataset: {}, style: {}, hidden: true, innerHTML: '', textContent: '', offsetWidth: 90, offsetHeight: 60, atributi,
-    classList: {toggle() {}}, setAttribute: (k, v) => { atributi[k] = String(v); }, getAttribute: (k) => atributi[k], removeAttribute: (k) => { delete atributi[k]; },
+    classList: {toggle() {}, contains: () => false}, setAttribute: (k, v) => { atributi[k] = String(v); }, getAttribute: (k) => atributi[k], removeAttribute: (k) => { delete atributi[k]; },
     querySelector: (s) => (dijelovi || {})[s] || null, querySelectorAll: () => [], replaceChildren(d) { this.dijete = d; },
     addEventListener: (tip, f) => (slusaci[tip] = slusaci[tip] || []).push(f),
     javi: (tip, ev) => (slusaci[tip] || []).forEach((f) => f(ev || {}))};
 }
-let pokreni = [];
+let pokreni = [], naTipku = [];
 globalThis.window = {addEventListener() {}};
 globalThis.document = {querySelectorAll: (s) => popisi[s] || [], getElementById: (id) => poId[id] || null, adoptNode: (n) => n,
-  addEventListener: (tip, f) => pokreni.push(f)};
+  addEventListener: (tip, f) => (tip === 'keydown' ? naTipku : pokreni).push(f),
+  removeEventListener: (tip, f) => { naTipku = naTipku.filter((g) => g !== f); }};
 `
 
 // izvediSkriptuGrafa izvodi u Nodeu dio app.js koji vodi graf (pokazivač i gumb

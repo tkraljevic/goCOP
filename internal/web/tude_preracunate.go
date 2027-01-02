@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -71,7 +72,7 @@ func (h *PrognozeHandler) dodajPreracunate(ctx context.Context, c *CitacPrognoza
 			continue
 		}
 		if cm, ima := h.izmjerenoOko(ctx, postaje[nasa], sidro.Sat, c.mjerenjaDo(izdano)); ima {
-			tude[nasa] = pomaknute(tude[druga], sidro, cm, zaLetvu(imeLetve(postaje, druga)))
+			tude[nasa] = pomaknute(tude[druga], sidro, cm, cmp.Or(zaLetvu(imeLetve(postaje, druga)), druga))
 		}
 	}
 	return nil
@@ -96,7 +97,9 @@ func naseZaPreracun(postaje map[string]models.Station, samo string) []string {
 
 // izmjerenoOko je izmjereni vodostaj letve najbliži zadanom satu, najviše
 // PreracunNajdalje od njega i ne poslije do. Uzima se s izmjerene crte grafa:
-// bez procjene, kote i kvara, a i bez očitanja u koje program sumnja.
+// bez procjene, kote i kvara, a i bez očitanja u koje program sumnja. U satu s
+// ručnim očitanjem vrijedi ono koje uzima i ostatak stranice
+// (prednostUSatuSRucnim), pa ne i uređaj kojem ručno proturječi.
 func (h *PrognozeHandler) izmjerenoOko(ctx context.Context, st models.Station, sat int64, do time.Time) (float64, bool) {
 	if h.readings == nil {
 		return 0, false
@@ -105,11 +108,12 @@ func (h *PrognozeHandler) izmjerenoOko(ctx context.Context, st models.Station, s
 	if kraj := kad.Add(PreracunNajdalje); kraj.Before(do) {
 		do = kraj
 	}
-	rs, err := h.mjerenjaBezKvara(ctx, st, kad.Add(-PreracunNajdalje), do)
+	rs, sud, err := h.ocitanjaISito(ctx, st, kad.Add(-PreracunNajdalje), do)
 	if err != nil && !errors.Is(err, context.Canceled) {
 		h.greske.zapisi(time.Now(), "preračunate prognoze", "prognoze: čitanje očitanja letve %s za preračun tuđe prognoze: %v", st.Code, err)
 	}
 	rs = slices.DeleteFunc(rs, func(rd models.Reading) bool { return !rd.VodostajURacunu() })
+	rs = prosijano(prednostUSatuSRucnim(rs, sud), sud, izbacenoIliUKvaru)
 	if err != nil || len(rs) == 0 {
 		return 0, false
 	}
