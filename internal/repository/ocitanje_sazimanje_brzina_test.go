@@ -233,8 +233,8 @@ func TestMjerenjeSazimanjeDrziBravu(t *testing.T) {
 	t.Logf("ZaSazimanje (poslije sažimanja): %s, %d (%v)", time.Since(p).Round(time.Millisecond), nPoslije, err)
 }
 
-// TestUpitKandidataOcitanja mjeri upitKandidataSazimanjaOcitanja i provjeru po
-// zapisu na zadanoj bazi BAZA.
+// TestUpitKandidataOcitanja mjeri upitOdlukaOcitanja i zapisiSNeispravnima na
+// zadanoj bazi BAZA.
 func TestUpitKandidataOcitanja(t *testing.T) {
 	iz := os.Getenv("BAZA")
 	if iz == "" {
@@ -245,7 +245,7 @@ func TestUpitKandidataOcitanja(t *testing.T) {
 	for k := 0; k < 2; k++ {
 		p := time.Now()
 		n := 0
-		rows, err := baza.QueryContext(ctx, upitKandidataSazimanjaOcitanja)
+		rows, err := baza.QueryContext(ctx, upitOdlukaOcitanja)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -255,7 +255,7 @@ func TestUpitKandidataOcitanja(t *testing.T) {
 		_ = rows.Close()
 		a := time.Since(p)
 		p = time.Now()
-		c, err := ocitanjaZaCuvanje(ctx, baza)
-		t.Logf("upit %s (%d kandidata); s provjerom %s (čuva %d, %v)", a.Round(time.Millisecond), n, time.Since(p).Round(time.Millisecond), len(c), err)
+		c, err := zapisiSNeispravnima(ctx, baza)
+		t.Logf("upit %s (%d redaka); zapisiSNeispravnima %s (čuva %d, %v)", a.Round(time.Millisecond), n, time.Since(p).Round(time.Millisecond), len(c), err)
 	}
 }

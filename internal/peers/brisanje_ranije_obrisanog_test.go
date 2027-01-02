@@ -21,7 +21,7 @@ import (
 // uKanaluU su podaci koje koraci pripreme knjige dobivaju za kanal
 func uKanaluU(s *Service, kanal string, obrisi bool) brisanjeKanalaU {
 	oblik, najvisa := ledger.OznakeGranice(ledger.Sada())
-	return brisanjeKanalaU{kanal: kanal, obrisi: obrisi, uGranicama: []any{
+	return brisanjeKanalaU{kanal: kanal, najvisa: najvisa, obrisi: obrisi, uGranicama: []any{
 		sql.Named("kanal", kanal), sql.Named("cvor", s.rec.Cvor()), sql.Named("oblik", oblik), sql.Named("najvisa", najvisa),
 	}}
 }
@@ -446,4 +446,28 @@ func planUpita(t *testing.T, s *Service, upit string, args []any) string {
 		t.Fatal(err)
 	}
 	return plan.String()
+}
+
+// Rubni slučajevi i grane grešaka za ponoviRanijePoPravilu, ozivioPoPravilu,
+// prvaIspred i spomenikZaPravilo.
+func TestPonoviRanijePoPraviluRubniIGreske(t *testing.T) {
+	if got := prvaIspred([]ledger.Version{{VersionID: "2"}}, "1"); got != "" {
+		t.Errorf("prvaIspred bez ranije verzije: %q", got)
+	}
+	s := rubniCvor(t, "laptop")
+	s.strogiEntiteti = map[string]bool{"strogi_ent": true}
+	tx := uTx(t, s)
+	sp, err := s.spomenikZaPravilo(ctxRub, tx, zapisVerzija{zapisKnjige: zapisKnjige{"strogi_ent", "z1"}, verzija: "2"}, false)
+	if err != nil || len(sp.sadrzaj) != 0 {
+		t.Errorf("strogi entitet ne smije dobiti spomenik: %+v, %v", sp, err)
+	}
+	otkazan, odustani := context.WithCancel(ctxRub)
+	odustani()
+	z := zapisVerzija{zapisKnjige: zapisKnjige{"ocit_test", "z1"}, verzija: "2"}
+	if _, _, err := s.ozivioPoPravilu(otkazan, tx, z, brisanjeKanalaU{kanal: "ocitanja/1/2026"}); err == nil {
+		t.Error("ozivioPoPravilu s otkazanim kontekstom nije vratio grešku")
+	}
+	if _, err := s.spomenikZaPravilo(otkazan, tx, z, false); err == nil {
+		t.Error("spomenikZaPravilo s otkazanim kontekstom nije vratio grešku")
+	}
 }

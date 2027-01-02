@@ -214,10 +214,10 @@ func (s StavkaVracanja) ima(rd models.Reading) bool {
 	return s.SirovoCm == nil && rd.LevelCm != nil && float64(*rd.LevelCm) == s.Vrijednost
 }
 
-// zadnjaVerzijaOcitanja je očitanje iz zadnje verzije u knjizi; nil kad ga
-// u knjizi nema.
+// zadnjaVerzijaOcitanja je očitanje iz važeće verzije u knjizi (po pravilu
+// ocitanjeNaPovrsini); nil kad ga u knjizi nema.
 func (r *ReadingRepository) zadnjaVerzijaOcitanja(ctx context.Context, id string) (*models.Reading, error) {
-	v, err := r.rec.Latest(ctx, EntityReadings, id)
+	v, err := r.rec.Vazeca(ctx, EntityReadings, id)
 	if errors.Is(err, ledger.ErrNoVersion) {
 		return nil, nil
 	}
@@ -228,6 +228,7 @@ func (r *ReadingRepository) zadnjaVerzijaOcitanja(ctx context.Context, id string
 	if err := json.Unmarshal(v.Payload, &rd); err != nil {
 		return nil, err
 	}
+	rd.Program = nil
 	return &rd, nil
 }
 

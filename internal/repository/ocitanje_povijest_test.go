@@ -2,7 +2,6 @@ package repository
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"testing"
 	"time"
@@ -372,8 +371,15 @@ func TestOcitanjePovijestRubniSlucajevi(t *testing.T) {
 		t.Errorf("odlukaOsobe za neispravan JSON: %q", got)
 	}
 	if jeBrziProgramBezOdluke([]byte(`{"program":{}}`)) || jeBrziProgramBezOdluke([]byte(`{"iza":""}`)) ||
-		jeBrziProgramBezOdluke([]byte(`{"iza":"","kad":""}`)) || jeBrziProgramBezOdluke([]byte(`{"iza":"","kad":"2026-01-01T00:00:00Z","updated_at":"2026-01-02T00:00:00Z"}`)) {
+		jeBrziProgramBezOdluke([]byte(`{"program":{"kad":"","iza":""}}`)) ||
+		jeBrziProgramBezOdluke([]byte(`{"program":{"kad":"nije-datum","iza":""},"updated_at":"nije-datum"}`)) ||
+		jeBrziProgramBezOdluke([]byte(`{"program":{"kad":"2026-01-01T00:00:00Z","iza":""},"updated_at":"2026-01-02T00:00:00Z"}`)) ||
+		jeBrziProgramBezOdluke([]byte(`{"program":{"kad":"2026-01-01T00:00:00Z","iza":""},"extra":{},"updated_at":"2026-01-01T00:00:00Z"}`)) {
 		t.Error("jeBrziProgramBezOdluke je lažno prihvatio neispravan ili različit zapis")
+	}
+	if jeBrzoPreuzeto([]byte(`{"source":"UVOZ","origin":"GOCOP"}`)) || jeBrzoPreuzeto([]byte(`{"source":"UVOZ"}`)) ||
+		jeBrzoPreuzeto([]byte(`{"source":"UVOZ","origin":"hdv.voda.hr","x":{}}`)) {
+		t.Error("jeBrzoPreuzeto je lažno prihvatio nepreuzeto ili ugniježđeno očitanje")
 	}
 
 	// Starije izdanje prenese polje program kroz spojiNepoznata, ali promijeni
@@ -428,16 +434,16 @@ func TestOcitanjePovijestRubniSlucajevi(t *testing.T) {
 
 	// Sažimanje čuva odluku osobe (Iza) i kad je upis programa zadnja verzija,
 	// te radi i bez tablice readings.
-	oznacena, err := ocitanjaZaCuvanje(ctx, c.cv[0].db)
+	oznacena, err := zapisiSNeispravnima(ctx, c.cv[0].db)
 	if err != nil || len(oznacena) != 1 || oznacena[0] != c.p.id.String() {
-		t.Errorf("ocitanjaZaCuvanje s Iza: %v, %v", oznacena, err)
+		t.Errorf("zapisiSNeispravnima s Iza: %v, %v", oznacena, err)
 	}
 	if _, err := c.cv[0].db.Exec(`ALTER TABLE readings RENAME TO readings_sakrivena`); err != nil {
 		t.Fatal(err)
 	}
-	oznacenaBez, err := ocitanjaZaCuvanje(ctx, c.cv[0].db)
+	oznacenaBez, err := zapisiSNeispravnima(ctx, c.cv[0].db)
 	if err != nil || len(oznacenaBez) != 1 {
-		t.Errorf("ocitanjaZaCuvanje bez tablice readings: %v, %v", oznacenaBez, err)
+		t.Errorf("zapisiSNeispravnima bez tablice readings: %v, %v", oznacenaBez, err)
 	}
 	if _, err := c.cv[0].db.Exec(`ALTER TABLE readings_sakrivena RENAME TO readings`); err != nil {
 		t.Fatal(err)
@@ -445,13 +451,19 @@ func TestOcitanjePovijestRubniSlucajevi(t *testing.T) {
 
 	// Kad je očitanje obrisano, a iza brisanja stoji automatski ispravak bez
 	// znanja o brisanju: Postojeca ga i dalje vodi kao obrisano (spornoBrisanje),
-	// ocitanjaZaCuvanje ga štiti, a ocitanjeVerzijaNaPovrsini vraća false.
+	// zapisiSNeispravnima ga štiti, a ocitanjeVerzijaNaPovrsini štiti važeći
+	// spomenik (dok za nadređeni ispravak programa vraća false).
 	c2 := noviCiljOcitanja(t)
 	c2.brise(0)
 	c2.program(1, -20)
 	c2.doMira()
-	if cuvana, err := ocitanjaZaCuvanje(ctx, c2.cv[0].db); err != nil || len(cuvana) != 1 || cuvana[0] != c2.p.id.String() {
-		t.Errorf("ocitanjaZaCuvanje za obrisano ispod programa: %v, %v", cuvana, err)
+	if cuvana, err := zapisiSNeispravnima(ctx, c2.cv[0].db); err != nil || len(cuvana) != 1 || cuvana[0] != c2.p.id.String() {
+		t.Errorf("zapisiSNeispravnima za obrisano ispod programa: %v, %v", cuvana, err)
+	}
+	// VazeceVerzijeOcitanja vraća važeći spomenik, ne nadređeni ispravak programa.
+	vazece, err := VazeceVerzijeOcitanja(ctx, c2.cv[0].rec, []string{c2.p.id.String(), uuid.NewString()})
+	if err != nil || len(vazece) != 1 || !vazece[c2.p.id.String()].Archived {
+		t.Errorf("VazeceVerzijeOcitanja: %+v, %v", vazece, err)
 	}
 	// Sažimanje na c2 čuva spomenik brisanja ispod novijeg automatskog ispravka.
 	c2.sazmi(0)
@@ -473,11 +485,20 @@ func TestOcitanjePovijestRubniSlucajevi(t *testing.T) {
 		t.Fatal(err)
 	}
 	pov2, err := povijestOcitanjaQ(ctx, tx2, c2.p.id.String())
-	if err != nil || len(pov2) == 0 {
+	if err != nil || len(pov2) < 2 {
 		t.Fatal(err)
 	}
 	if prikazana, err := ocitanjeVerzijaNaPovrsini(ctx, tx2, pov2[0]); err != nil || prikazana {
-		t.Errorf("obrisano očitanje ne smije biti prikazano na površini: %v, %v", prikazana, err)
+		t.Errorf("ispravak programa iznad brisanja ne smije biti na površini: %v, %v", prikazana, err)
+	}
+	var spomenik ledger.Version
+	for _, v := range pov2 {
+		if v.Archived {
+			spomenik = v
+		}
+	}
+	if prikazana, err := ocitanjeVerzijaNaPovrsini(ctx, tx2, spomenik); err != nil || !prikazana {
+		t.Errorf("važeći spomenik ispod ispravka programa mora biti zaštićen: %v, %v", prikazana, err)
 	}
 	_ = tx2.Rollback()
 
@@ -521,15 +542,8 @@ func TestOcitanjePovijestGreskeBaze(t *testing.T) {
 	otkazan, odustani := context.WithCancel(ctx)
 	odustani()
 
-	if _, err := ocitanjaZaCuvanje(otkazan, c.cv[0].db); err == nil {
-		t.Error("ocitanjaZaCuvanje s otkazanim kontekstom nije vratio grešku")
-	}
-	// Prvi upit vrati kandidata, drugi (cuvaSeOcitanje) vrati grešku baze.
-	c.osoba(0, cmProbe(300), "potvrda")
-	c.program(0, -10)
-	qDrugiPada := &citacSDrugomGreskom{q: c.cv[0].db}
-	if _, err := ocitanjaZaCuvanje(ctx, qDrugiPada); err == nil {
-		t.Error("ocitanjaZaCuvanje kad drugi upit padne nije vratio grešku")
+	if _, err := VazeceVerzijeOcitanja(otkazan, c.cv[0].rec, []string{c.p.id.String()}); err == nil {
+		t.Error("VazeceVerzijeOcitanja s otkazanim kontekstom nije vratio grešku")
 	}
 	if _, err := cuvaSeOcitanje(otkazan, c.cv[0].db, c.p.id.String()); err == nil {
 		t.Error("cuvaSeOcitanje s otkazanim kontekstom nije vratio grešku")
@@ -564,7 +578,7 @@ func TestOcitanjePovijestGreskeBaze(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := txScan.ExecContext(ctx, `UPDATE record_versions SET archived = 'ne' WHERE entity = ?`, EntityReadings); err != nil {
+	if _, err := txScan.ExecContext(ctx, `UPDATE record_versions SET archived = 'ne', supersedes = 'x' WHERE entity = ?`, EntityReadings); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.oznaceneOdlukom(ctx, txScan, map[string]bool{}); err == nil {
@@ -621,18 +635,4 @@ func TestOcitanjePovijestGreskeBaze(t *testing.T) {
 		t.Error("upisiBezKvaraUTx bez tablice stations nije vratio grešku")
 	}
 	_ = txKota.Rollback()
-}
-
-// citacSDrugomGreskom propušta prvi upit, a na drugom vraća grešku baze.
-type citacSDrugomGreskom struct {
-	q     citacRedaka
-	poziv int
-}
-
-func (c *citacSDrugomGreskom) QueryContext(ctx context.Context, upit string, args ...any) (*sql.Rows, error) {
-	c.poziv++
-	if c.poziv > 1 {
-		return nil, context.Canceled
-	}
-	return c.q.QueryContext(ctx, upit, args...)
 }

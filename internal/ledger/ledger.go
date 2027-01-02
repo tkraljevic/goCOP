@@ -337,21 +337,16 @@ func (r *Recorder) SmijePisati(ctx context.Context, tx Execer, entity, entityID 
 // zadnja). Prazna je kad zapisa u knjizi nema. Verzija čije se vrijeme
 // nastanka ne da pročitati ne broji se (UvjetVremena).
 func (r *Recorder) prethodnaVerzija(ctx context.Context, tx Execer, entity, entityID string) (Version, error) {
-	izbor, granica := izborPrethodne(entity), ""
-	if izbor == nil {
+	granica := ""
+	if !ImaPraviloPrethodne(entity) {
 		granica = " LIMIT 1"
 	}
 	verzije, err := r.citajVerzije(ctx, tx, `SELECT `+columns+` FROM record_versions
 		WHERE entity = ? AND entity_id = ? AND NOT `+izvanGodina+` ORDER BY version_id DESC`+granica, entity, entityID)
-	if err != nil || len(verzije) == 0 {
+	if err != nil {
 		return Version{}, err
 	}
-	if izbor != nil {
-		if v := izbor(verzije); v.VersionID != "" {
-			return v, nil
-		}
-	}
-	return verzije[0], nil
+	return VazecaVerzija(entity, verzije), nil
 }
 
 // smijeIza javlja smije li ovaj program svoju verziju (shema) upisati iza
@@ -409,6 +404,32 @@ func (r *Recorder) LatestIn(ctx context.Context, tx Execer, entity, entityID str
 		return nil, ErrNoVersion
 	}
 	return &versions[0], nil
+}
+
+// Vazeca vraća važeću verziju zapisa po pravilu entiteta (PostaviPrethodnu),
+// odnosno zadnju verziju kad entitet nema posebno pravilo.
+func (r *Recorder) Vazeca(ctx context.Context, entity, entityID string) (*Version, error) {
+	return r.VazecaIn(ctx, r.db, entity, entityID)
+}
+
+// VazecaIn vraća važeću verziju zapisa u zadanoj transakciji ili bazi po
+// pravilu entiteta (PostaviPrethodnu), odnosno zadnju kad pravila nema.
+func (r *Recorder) VazecaIn(ctx context.Context, tx Execer, entity, entityID string) (*Version, error) {
+	v, err := r.prethodnaVerzija(ctx, tx, entity, entityID)
+	if err != nil {
+		return nil, err
+	}
+	if v.VersionID == "" {
+		return nil, ErrNoVersion
+	}
+	return &v, nil
+}
+
+// PovijestU vraća sve valjane verzije zapisa u zadanoj transakciji ili bazi,
+// od najnovije prema najstarijoj.
+func (r *Recorder) PovijestU(ctx context.Context, tx Execer, entity, entityID string) ([]Version, error) {
+	return r.citajVerzije(ctx, tx, `SELECT `+columns+` FROM record_versions
+		WHERE entity = ? AND entity_id = ? AND NOT `+izvanGodina+` ORDER BY version_id DESC`, entity, entityID)
 }
 
 // LatestOf vraća zadnju verziju svakog zapisa navedenih entiteta, redom

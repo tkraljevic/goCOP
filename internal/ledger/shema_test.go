@@ -426,4 +426,24 @@ func TestPrethodnaPoPravilu(t *testing.T) {
 			t.Errorf("%s/%s: preneseno %v, a treba %v", s.entitet, s.id, m["boja"], s.boja)
 		}
 	}
+	// VazecaVerzija, Vazeca, VazecaIn i PovijestU za prazan zapis, entitet s
+	// pravilom i entitet bez pravila te zatvorenu bazu.
+	if v := VazecaVerzija("prethodna_a", nil); v.VersionID != "" {
+		t.Errorf("VazecaVerzija na praznoj povijesti: %+v", v)
+	}
+	if _, err := rec.Vazeca(ctx, "prethodna_a", "nema-takvog"); !errors.Is(err, ErrNoVersion) {
+		t.Errorf("Vazeca za nepostojeći zapis: %v", err)
+	}
+	novijaVerzija(t, rec, "prethodna_a", "z-v", `{"boja":"prva"}`, 1)
+	novijaVerzija(t, rec, "prethodna_a", "z-v", `{"boja":"druga","prijava":1}`, 1)
+	if v, err := rec.Vazeca(ctx, "prethodna_a", "z-v"); err != nil || !strings.Contains(string(v.Payload), "prva") {
+		t.Errorf("Vazeca s pravilom: %+v, %v", v, err)
+	}
+	if pov, err := rec.PovijestU(ctx, baza, "prethodna_a", "z-v"); err != nil || len(pov) != 2 {
+		t.Errorf("PovijestU: len=%d err=%v", len(pov), err)
+	}
+	baza.Close()
+	if _, err := rec.Vazeca(ctx, "prethodna_a", "z-v"); err == nil {
+		t.Error("Vazeca na zatvorenoj bazi nije javio grešku")
+	}
 }

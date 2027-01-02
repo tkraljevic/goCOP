@@ -6,6 +6,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"slices"
+	"strings"
+	"time"
 
 	"gocop/internal/ledger"
 	"gocop/internal/models"
@@ -25,7 +27,29 @@ func init() {
 // prethodnaVerzijaOcitanja bira važeću prethodnu verziju očitanja za provjere
 // i spajanje nepoznatih polja u knjizi verzija.
 func prethodnaVerzijaOcitanja(povijest []ledger.Version) ledger.Version {
+	return VazecaVerzijaOcitanja(povijest)
+}
+
+// VazecaVerzijaOcitanja bira važeću verziju očitanja iz povijesti u knjizi
+// (od najnovije prema najstarijoj), zanemarujući verzije s tuđom oznakom.
+func VazecaVerzijaOcitanja(povijest []ledger.Version) ledger.Version {
 	return ocitanjeNaPovrsini(sIstomOznakom(povijest))
+}
+
+// VazeceVerzijeOcitanja vraća za svako navedeno očitanje važeću verziju po
+// istom pravilu kao površina (VazecaVerzijaOcitanja).
+func VazeceVerzijeOcitanja(ctx context.Context, rec *ledger.Recorder, ids []string) (map[string]ledger.Version, error) {
+	out := make(map[string]ledger.Version, len(ids))
+	for _, id := range ids {
+		povijest, err := rec.History(ctx, EntityReadings, id)
+		if err != nil {
+			return nil, err
+		}
+		if v := VazecaVerzijaOcitanja(povijest); v.VersionID != "" {
+			out[id] = v
+		}
+	}
+	return out, nil
 }
 
 // ocitanjeNaPovrsini bira važeću verziju očitanja iz povijesti od najnovije
@@ -67,40 +91,63 @@ func jeUpisPrograma(rd models.Reading) bool {
 	return rd.Program != nil && rd.Program.Kad.Equal(rd.UpdatedAt)
 }
 
-// ocitanjeVerzijaNaPovrsini javlja prikazuje li se verzija očitanja na
-// površini prema istom pravilu kao ocitanjeNaPovrsini, ili je zadnja odluka
-// osobe na koju se prikazani upis programa poziva.
+// ocitanjeVerzijaNaPovrsini javlja drži li verzija očitanja važeće stanje na
+// površini (živo ili spomenik brisanja) ili je odluka osobe na koju se važeći
+// upis programa poziva.
 func ocitanjeVerzijaNaPovrsini(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
 	povijest, err := povijestTx(ctx, tx, v.Entity, v.EntityID)
 	if err != nil || len(povijest) == 0 {
 		return false, err
 	}
 	izabrana := ocitanjeNaPovrsini(povijest)
-	if izabrana.Archived {
-		return false, nil
-	}
 	return izabrana.VersionID == v.VersionID || odlukaOsobe(izabrana) == v.VersionID, nil
 }
 
-// programBezOdlukeSQL je SQL uvjet da payload očitanja nosi automatski upis
-// programa bez prethodne odluke osobe (iza="") čiji se kad poklapa s
-// updated_at u istom JSON zapisu; lažni promašaj je bezopasan jer redak tada
-// provjeri Go.
+// nepreuzetaPodrijetla su vrijednosti polja origin za koje models.Reading.JePreuzeto
+// vraća false; SQL i brza provjera moraju ga pratiti točno.
+var nepreuzetaPodrijetla = []string{
+	"",
+	models.ReadingOriginGoCOP,
+	models.ReadingOriginBP16,
+	models.ReadingOriginArchive,
+	models.ReadingOriginPomocnik,
+}
+
+// programBezOdlukeSQL je SQL uvjet da payload očitanja nosi uobičajeni
+// automatski upis programa bez prethodne odluke osobe (iza="") čiji se kad
+// poklapa s updated_at na vrhu JSON objekta; svaki nesiguran oblik ide u Go.
 func programBezOdlukeSQL(p string) string {
-	k := `instr(` + p + `, '"kad":"')`
-	return `instr(` + p + `, '"iza":""') > 0 AND ` + k + ` > 0
-		AND instr(` + p + `, '"updated_at":"' || substr(` + p + `, ` + k + ` + 7, instr(substr(` + p + `, ` + k + ` + 7, 40), '"'))) > 0`
+	k := `instr(` + p + `, '"program":{"kad":"')`
+	kraj := `instr(substr(` + p + `, ` + k + ` + 18, 40), '"')`
+	return `substr(` + p + `, 1, 1) = '{' AND instr(` + p + `, '\"') = 0 AND ` + k + ` > 0` +
+		` AND instr(substr(` + p + `, 2, ` + k + ` - 2), '{') = 0 AND instr(substr(` + p + `, ` + k + ` + 11), '{') = 0` +
+		` AND ` + kraj + ` > 1 AND substr(` + p + `, ` + k + ` + 17 + ` + kraj + `, 11) = '","iza":""}'` +
+		` AND substr(` + p + `, ` + k + ` + 18, 4) GLOB '[0-9][0-9][0-9][0-9]'` +
+		` AND instr(` + p + `, '"updated_at":"' || substr(` + p + `, ` + k + ` + 18, ` + kraj + `)) > 0`
+}
+
+// preuzetoBezOdlukeSQL je SQL uvjet da payload prve verzije očitanja nosi
+// uobičajeno preuzeto očitanje (JePreuzeto) bez ugniježđenih objekata ni polja
+// program; svaki nesiguran oblik ide u Go.
+func preuzetoBezOdlukeSQL(p string) string {
+	var b strings.Builder
+	b.WriteString(`substr(` + p + `, 1, 1) = '{' AND instr(` + p + `, '\"') = 0 AND instr(substr(` + p + `, 2), '{') = 0` +
+		` AND instr(` + p + `, '"program"') = 0 AND instr(` + p + `, '"source":"` + models.ReadingSourceImport + `"') > 0` +
+		` AND instr(` + p + `, '"origin":"') > 0`)
+	for _, pod := range nepreuzetaPodrijetla {
+		b.WriteString(` AND instr(` + p + `, '"origin":"` + pod + `"') = 0`)
+	}
+	return b.String()
 }
 
 // uvjetOdlukeOcitanjaSQL je SQL uvjet za verzije očitanja koje mogu nositi
 // odluku osobe ili upis programa s nepraznim iza; bez GROUP BY i bez
-// json_valid/json_extract jer nečitljivi JSON ionako ne ide na površinu
-// (sIstomOznakom).
+// json_valid/json_extract jer nesiguran oblik ide na punu provjeru u Go.
 func uvjetOdlukeOcitanjaSQL(t string) string {
 	p := t + `payload`
 	return `(` + t + `archived = 1
-		OR (` + t + `supersedes <> '' AND NOT (instr(` + p + `, '"program":') > 0 AND ` + programBezOdlukeSQL(p) + `))
-		OR (` + t + `supersedes = '' AND instr(` + p + `, '"source":"` + models.ReadingSourceImport + `"') = 0))`
+		OR (` + t + `supersedes <> '' AND NOT (` + programBezOdlukeSQL(p) + `))
+		OR (` + t + `supersedes = '' AND NOT (` + preuzetoBezOdlukeSQL(p) + `) AND NOT (` + programBezOdlukeSQL(p) + `)))`
 }
 
 // upitOdlukaOcitanja prolazi knjigu očitanja jednim slijednim čitanjem i vraća
@@ -111,50 +158,6 @@ var upitOdlukaOcitanja = `SELECT entity_id, version_id, COALESCE(supersedes, '')
 	FROM record_versions
 	WHERE +entity = '` + EntityReadings + `'
 		AND ` + uvjetOdlukeOcitanjaSQL("")
-
-// upitKandidataSazimanjaOcitanja nalazi iz knjige verzija očitanja čiju
-// povijest sažimanje treba provjeriti jer na površini možda ne stoji zadnja
-// verzija ili zadnji upis programa upućuje na stariju odluku osobe.
-var upitKandidataSazimanjaOcitanja = `SELECT DISTINCT a.entity_id
-	FROM record_versions a
-	WHERE +a.entity = '` + EntityReadings + `'
-		AND ` + uvjetOdlukeOcitanjaSQL("a.") + `
-		AND ` + ledger.UvjetVremena("a.created_at") + `
-		AND (EXISTS (SELECT 1 FROM record_versions b
-				WHERE b.entity = '` + EntityReadings + `' AND b.entity_id = a.entity_id
-					AND b.version_id > a.version_id AND ` + ledger.UvjetVremena("b.created_at") + `
-					AND b.archived = 0 AND (b.supersedes = '' OR instr(b.payload, '"program":') > 0))
-			OR (instr(a.payload, '"program":') > 0 AND NOT (` + programBezOdlukeSQL("a.payload") + `)
-				AND EXISTS (SELECT 1 FROM record_versions b
-					WHERE b.entity = '` + EntityReadings + `' AND b.entity_id = a.entity_id
-						AND b.version_id <> a.version_id AND ` + ledger.UvjetVremena("b.created_at") + `)))`
-
-// ocitanjaZaCuvanje vraća oznake očitanja čiju povijest sažimanje ne smije
-// skratiti jer važeća verzija nije zadnja u knjizi ili se zadnja verzija
-// programa poziva na stariju odluku osobe.
-func ocitanjaZaCuvanje(ctx context.Context, q citacRedaka) ([]string, error) {
-	var kandidati []string
-	err := citajRedove(ctx, q, upitKandidataSazimanjaOcitanja, nil, func(rows *sql.Rows) error {
-		var id string
-		err := rows.Scan(&id)
-		kandidati = append(kandidati, id)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, id := range kandidati {
-		cuvaj, err := cuvaSeOcitanje(ctx, q, id)
-		if err != nil {
-			return nil, err
-		}
-		if cuvaj {
-			out = append(out, id)
-		}
-	}
-	return out, nil
-}
 
 // pracenjeOcitanja skuplja iz već pročitanih zadnjih verzija u
 // zapisiSNeispravnima očitanja čiju povijest sažimanje mora provjeriti.
@@ -181,19 +184,16 @@ func (p *pracenjeOcitanja) zabiljezi(v ledger.Version) {
 	}
 }
 
-// brzaOdlukaOcitanja prepoznaje najčešće oblike verzije očitanja bez čitanja
-// cijelog JSON zapisa; false znači da treba puni odlukaOsobe.
+// brzaOdlukaOcitanja prepoznaje uobičajene oblike verzije očitanja bez čitanja
+// cijelog JSON zapisa; false znači da redak ide na puni odlukaOsobe.
 func brzaOdlukaOcitanja(v ledger.Version) (string, bool) {
-	imaProgram := bytes.Contains(v.Payload, []byte(`"program":`))
-	switch {
-	case v.Supersedes != "" && !imaProgram:
-		return v.VersionID, true
-	case imaProgram && jeBrziProgramBezOdluke(v.Payload):
-		return "", true
-	case !imaProgram && bytes.Contains(v.Payload, []byte(`"source":"`+models.ReadingSourceImport+`"`)):
-		return "", true
+	if bytes.Contains(v.Payload, []byte(`"program"`)) {
+		return "", jeBrziProgramBezOdluke(v.Payload)
 	}
-	return "", false
+	if v.Supersedes != "" {
+		return v.VersionID, true
+	}
+	return "", jeBrzoPreuzeto(v.Payload)
 }
 
 // dodajBezOdluke pamti najnoviju verziju očitanja koja ne nosi odluku osobe.
@@ -203,25 +203,66 @@ func (p *pracenjeOcitanja) dodajBezOdluke(id, versionID string) {
 	}
 }
 
-// jeBrziProgramBezOdluke brzo prepoznaje u bajtovima JSON-a automatski upis
-// programa bez prethodne odluke (iza="") čiji je kad jednak updated_at.
+// jeBrziProgramBezOdluke brzo prepoznaje u bajtovima JSON-a uobičajeni
+// automatski upis programa bez prethodne odluke (iza="") čiji je kad jednak
+// updated_at na vrhu JSON objekta; nesiguran oblik vraća false.
 func jeBrziProgramBezOdluke(payload []byte) bool {
-	if !bytes.Contains(payload, []byte(`"iza":""`)) {
-		return false
-	}
-	i := bytes.Index(payload, []byte(`"kad":"`))
-	if i < 0 {
-		return false
-	}
-	ostatak := payload[i+len(`"kad":"`):]
-	kraj := bytes.IndexByte(ostatak, '"')
-	if kraj <= 0 || kraj > 40 {
+	kad, ok := kadProgramaBezOdluke(payload)
+	if !ok {
 		return false
 	}
 	var trazeno [64]byte
 	n := copy(trazeno[:], `"updated_at":"`)
-	n += copy(trazeno[n:], ostatak[:kraj+1])
-	return bytes.Contains(payload, trazeno[:n])
+	n += copy(trazeno[n:], kad)
+	trazeno[n] = '"'
+	return bytes.Contains(payload, trazeno[:n+1])
+}
+
+// kadProgramaBezOdluke vadi valjani RFC3339Nano niz polja kad iz vršnog
+// objekta "program":{"kad":"...","iza":""}; vraća false kad oblik nije siguran.
+func kadProgramaBezOdluke(payload []byte) ([]byte, bool) {
+	if !jeRavanObjekt(payload, 2) {
+		return nil, false
+	}
+	const poc = `"program":{"kad":"`
+	i := bytes.Index(payload, []byte(poc))
+	if i < 0 {
+		return nil, false
+	}
+	ostatak := payload[i+len(poc):]
+	kraj := bytes.IndexByte(ostatak, '"')
+	if kraj <= 0 || kraj > 40 || !bytes.HasPrefix(ostatak[kraj:], []byte(`","iza":""}`)) {
+		return nil, false
+	}
+	if _, err := time.Parse(time.RFC3339Nano, string(ostatak[:kraj])); err != nil {
+		return nil, false
+	}
+	return ostatak[:kraj], true
+}
+
+// jeBrzoPreuzeto brzo prepoznaje u bajtovima JSON-a uobičajeno prvo preuzeto
+// očitanje po istom pravilu kao models.Reading.JePreuzeto; nesiguran oblik
+// vraća false.
+func jeBrzoPreuzeto(payload []byte) bool {
+	if !jeRavanObjekt(payload, 1) ||
+		!bytes.Contains(payload, []byte(`"source":"`+models.ReadingSourceImport+`"`)) ||
+		!bytes.Contains(payload, []byte(`"origin":"`)) {
+		return false
+	}
+	for _, pod := range nepreuzetaPodrijetla {
+		if bytes.Contains(payload, []byte(`"origin":"`+pod+`"`)) {
+			return false
+		}
+	}
+	return true
+}
+
+// jeRavanObjekt javlja da JSON počinje s '{', nema navodnika s kosom crtom
+// (pa tekst napomene ne može glumiti ključ) i sadrži točno zadan broj '{'.
+func jeRavanObjekt(payload []byte, zagrada int) bool {
+	return len(payload) > 1 && payload[0] == '{' &&
+		!bytes.Contains(payload, []byte(`\"`)) &&
+		bytes.Count(payload, []byte{'{'}) == zagrada
 }
 
 // dodajZaCuvanje dodaje u oznake očitanja koja sažimanje mora čuvati. Kad

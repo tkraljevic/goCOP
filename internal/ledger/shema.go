@@ -95,6 +95,25 @@ func izborPrethodne(entity string) Prethodna {
 	return prethodne[entity]
 }
 
+// ImaPraviloPrethodne javlja ima li entitet posebno pravilo izbora važeće
+// verzije (PostaviPrethodnu).
+func ImaPraviloPrethodne(entity string) bool { return izborPrethodne(entity) != nil }
+
+// VazecaVerzija bira važeću verziju zapisa iz povijesti (od najnovije prema
+// najstarijoj) po pravilu entiteta (PostaviPrethodnu), odnosno prvu kad
+// pravila nema.
+func VazecaVerzija(entity string, povijest []Version) Version {
+	if len(povijest) == 0 {
+		return Version{}
+	}
+	if izbor := izborPrethodne(entity); izbor != nil {
+		if v := izbor(povijest); v.VersionID != "" {
+			return v
+		}
+	}
+	return povijest[0]
+}
+
 // Nestao javlja je li ispravak nestao, tj. pokazuje li zapis i dalje onu
 // izmjenu koju je ispravak u času pisanja zamijenio. Povijest su verzije
 // zapisa od najnovije prema najstarijoj.
