@@ -139,14 +139,17 @@ func preracunato(za string) string {
 	return "za " + za + ", preračunato"
 }
 
+// NapomenaPreracunate je napomena kartice: „RS: za Bezdan, preračunato”.
+type NapomenaPreracunate struct{ Oznaka, Klasa, Opis string }
+
 // Preracunate su napomene kartice o tuđim prognozama preračunatim s druge obale,
-// po jedna za svaku službu: „RS: za Bezdan, preračunato”. Na mobitelu se naslov
-// uz vrijednost ne vidi, pa isto piše i ispod termina.
-func (l LetvaPrognoze) Preracunate() []string {
-	var out []string
+// po jedna za svaku službu. Na mobitelu se naslov uz vrijednost ne vidi, pa isto
+// piše i ispod termina.
+func (l LetvaPrognoze) Preracunate() []NapomenaPreracunate {
+	var out []NapomenaPreracunate
 	for _, d := range l.Dani {
 		for _, t := range d.Tude {
-			if n := t.Oznaka + ": " + preracunato(t.Za); t.Za != "" && !slices.Contains(out, n) {
+			if n := (NapomenaPreracunate{t.Oznaka, t.Klasa, preracunato(t.Za)}); t.Za != "" && !slices.Contains(out, n) {
 				out = append(out, n)
 			}
 		}

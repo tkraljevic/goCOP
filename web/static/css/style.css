@@ -5173,12 +5173,16 @@ table.akt-poveznice { margin-top: 0.75rem; }
 .graf-prognoza-cm { text-align: right; }
 .graf-prognoza-cm strong { font-size: 1.0625rem; white-space: nowrap; }
 .graf-uzorak { flex: none; width: 30px; height: 16px; fill: currentColor; stroke: currentColor; stroke-width: 2; }
-.graf-prognoza[data-niz="nasa"] .graf-uzorak { color: var(--graf-prognoza); stroke-width: 2.5; }
-.graf-prognoza[data-niz="hu"] .graf-uzorak { color: var(--graf-madjarska); }
-.graf-prognoza[data-niz="rs"] .graf-uzorak { color: var(--graf-srpska); }
+.graf-uzorak-mjereno { color: var(--text); stroke-width: 2.5; }
+.graf-uzorak-nasa, .graf-uzorak-prognoza, .graf-uzorak-raspon { color: var(--graf-prognoza); stroke-width: 2.5; }
+.graf-uzorak-hu { color: var(--graf-madjarska); }
+.graf-uzorak-rs { color: var(--graf-srpska); }
 .graf-uzorak circle, .graf-uzorak path { stroke: none; }
-.graf-uzorak .graf-uzorak-raspon { fill-opacity: 0.2; stroke: none; }
-.graf-prognoza[data-niz="hu"] circle { fill: var(--surface); stroke: currentColor; }
+.graf-uzorak .graf-uzorak-pojas { fill-opacity: 0.2; stroke: none; }
+.graf-uzorak-hu circle { fill: var(--surface); stroke: currentColor; }
+.graf-legenda { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 6px 0 2px; font-size: 0.8125rem; color: var(--text-secondary); }
+.graf-legenda > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.graf-legenda .graf-uzorak { width: 24px; height: 13px; }
 .graf-prognoza[aria-pressed="false"] { border-style: dashed; background: none; }
 .graf-prognoza[aria-pressed="false"] .graf-uzorak { opacity: 0.35; }
 .graf-prognoza[aria-pressed="false"] .graf-prognoza-ime > span { text-decoration: line-through; }
@@ -5285,7 +5289,11 @@ table.akt-poveznice { margin-top: 0.75rem; }
 .prog-termin .prog-raspon, .prog-termin .prog-druga { font-size: 0.8125rem; color: var(--text-muted); white-space: nowrap; }
 .prog-slabija { opacity: 0.45; }
 .prog-termin .prog-tuda { font-size: 0.8125rem; font-weight: 500; white-space: nowrap; }
-.prog-tuda, .prog-tuda-hu, .prog-tuda-rs, .prog-tuda-at { color: var(--tuđa-prognoza); }
+/* Mađarska i srpska imaju boje kao na grafu letve, ali u nijansi koja se na
+   podlozi termina, i onoj u boji faze, može čitati sitnim slovima. */
+.prog-tuda, .prog-tuda-at { color: var(--tuđa-prognoza); }
+.prog-tuda-hu { color: var(--graf-madjarska-tekst); }
+.prog-tuda-rs { color: var(--graf-srpska-tekst); }
 .prog-termin.dan-prep { background: var(--faza-p-bg); border-color: var(--faza-p-crta); }
 .prog-termin.dan-regular { background: var(--faza-r-bg); border-color: var(--faza-r-crta); }
 .prog-termin.dan-emerg { background: var(--faza-i-bg); border-color: var(--faza-i-crta); }
@@ -5298,7 +5306,7 @@ table.akt-poveznice { margin-top: 0.75rem; }
 .prog-termin.dan-moguce-emerg { border-color: var(--faza-i-crta); }
 .prog-termin.dan-moguce-crit { border-color: var(--faza-s-crta); }
 .prog-tudji-sektor { font-weight: 500; color: var(--md-sys-color-on-surface, var(--text)); }
-.prog-preracunato { margin: 8px 0 0; font-size: 0.75rem; color: var(--tuđa-prognoza); }
+.prog-preracunato { margin: 8px 0 0; font-size: 0.75rem; }
 .prog-povuci { display: none; margin: 8px 0 0; font-size: 0.75rem; color: var(--text-muted); }
 .prog-graf-okvir { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--md-sys-color-outline-variant, var(--border)); }
 .btn.btn-sm.btn-link.prog-graf-gumb { border: 0; padding-inline: 0; }

@@ -62,10 +62,12 @@
   --graf-mjereno: #173E74;
   --graf-mjerenoploha: #E1E9F5;
   --graf-ocekivano: #AAC7FF;
-  /* crte prognoza na grafovima: naša, mađarska i srpska; krug je satni krug na Potrošnji */
+  /* crte prognoza na grafovima: naša, mađarska i srpska, a -tekst su iste boje za sitna slova; krug je satni krug na Potrošnji */
   --graf-prognoza: #257DE0;
   --graf-madjarska: #E0601F;
   --graf-srpska: #008F73;
+  --graf-madjarska-tekst: #AA4918;
+  --graf-srpska-tekst: #00755E;
   --graf-krug: #E65100;
   --graf-raspon: #FBE3D6;
   --graf-buducnost: #F1F1F4;
@@ -155,6 +157,8 @@
   --graf-prognoza: #4D9DF2;
   --graf-madjarska: #EF7A3C;
   --graf-srpska: #1FB394;
+  --graf-madjarska-tekst: #F18A54;
+  --graf-srpska-tekst: #20BA99;
   --graf-krug: #FFB68F;
   --graf-raspon: #4A2A1A;
   --graf-buducnost: #1A1B1E;

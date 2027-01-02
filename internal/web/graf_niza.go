@@ -274,13 +274,15 @@ func nacrtajPrognozu(c *Chart, prog *PrognozaNiza, xOf func(time.Time) float64,
 		pocetak = prog.Izdano
 	}
 	c.ImaPrognozu = true
+	c.PrognozaUdio = prog.Udio
 	c.PrognozaPut = crta.String()
 	c.PrognozaPojas = pojas.String() + " Z"
 	c.PrognozaOd = math.Max(c.Lijevo, xOf(pocetak)) // izdanje može biti starije od grafa
 	c.PrognozaSir = math.Max(0, desniRub-c.PrognozaOd)
 	c.PrognozaTocke = sj.String()
 	c.PrognozaIzdano = pocetak.In(models.Zagreb).Format("2.1.2006. u 15:04")
-	c.PrognozaNatpis = "Očekuje se da vrijednost ostane unutar raspona u " +
+	c.PrognozaNatpis = "Prognoza izdana " + c.PrognozaIzdano +
+		". Očekuje se da vrijednost ostane unutar raspona u " +
 		strconv.Itoa(prog.Udio) + "\u00a0% slučajeva." + natpisUpitnog(prog.Upitno)
 }
 

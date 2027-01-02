@@ -550,6 +550,7 @@ type Chart struct {
 	PrognozaOd     float64 // x na kojem prognoza počinje
 	PrognozaSir    float64
 	PrognozaTocke  string           // točke prognoze kao JSON, za pokazivač uz miša
+	PrognozaUdio   int              // postotak ostanka u rasponu, za legendu
 	PrognozaIzdano string           // vrijeme izdanja prognoze na grafu (Zagreb)
 	PrognozaNatpis string           // što piše ispod grafa
 	Odabir         *OdabirGrafa     // redak s odabranim satom i gumbima prognoza ispod grafa

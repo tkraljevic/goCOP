@@ -97,8 +97,8 @@ func tudeOd(tude []TudaPrognoza, od time.Time) []TudaPrognoza {
 // je služba izdala. Mađarska ima kružiće, a srpska rombove, da se razlikuju i
 // bez boje.
 type CrtaTude struct {
-	Klasa, Put string
-	Oznake     []OznakaTude
+	Klasa, Naziv, Put string // naziv („mađarska”) stoji u legendi
+	Oznake            []OznakaTude
 }
 
 // OznakaTude je oznaka jedne vrijednosti: kružić polumjera R ili, kad je Romb
@@ -128,7 +128,7 @@ func nacrtajTude(c *Chart, prog *PrognozaNiza, xOf func(time.Time) float64, yOf 
 		r = 5.5
 	}
 	for _, t := range prog.Tude {
-		crta := CrtaTude{Klasa: t.Klasa}
+		crta := CrtaTude{Klasa: t.Klasa, Naziv: t.Naziv}
 		var put strings.Builder
 		for i, q := range t.Tocke {
 			o := OznakaTude{X: xOf(q.Kad), Y: yOf(q.Vrijednost), R: r}

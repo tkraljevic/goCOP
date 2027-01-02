@@ -600,6 +600,24 @@
      lijevi i desni rub plohe, da se odabrani sat prenese na drugi oblik. */}}
 {{define "grafPodaci"}}data-tocke="{{.Tocke}}"{{if .ImaPrognozu}} data-prognoza="{{.PrognozaTocke}}"{{end}}{{with .Odabir}} data-tude="{{.SamoTude}}" data-ploha="{{printf "%.1f %.1f" $.LijevoX $.DesnoX}}"{{end}}{{end}}
 
+{{/* Uzorak crte kao na grafu, za legendu i gumbe: mjereno, prognoza (naša crta),
+     raspon, nasa (crta s rasponom), hu ili rs. */}}
+{{define "grafUzorak"}}<svg class="graf-uzorak graf-uzorak-{{.}}" viewBox="0 0 30 16" aria-hidden="true" focusable="false">
+  {{- if eq . "raspon" "nasa"}}<rect class="graf-uzorak-pojas" x="0" y="1" width="30" height="14"/>{{end}}
+  {{- if ne . "raspon"}}<line x1="1" y1="8" x2="29" y2="8"/>{{end}}
+  {{- if eq . "rs"}}<path d="M15 2.5 L20.5 8 L15 13.5 L9.5 8 Z"/>{{else if eq . "prognoza" "nasa" "hu"}}<circle cx="15" cy="8" r="4"/>{{end -}}
+</svg>{{end}}
+
+{{/* Legenda ispod grafa s prognozom; tuđe prognoze su u njoj samo kad su i na grafu. */}}
+{{define "grafLegenda"}}
+  <div class="graf-legenda" aria-hidden="true">
+    <span>{{template "grafUzorak" "mjereno"}}izmjereno</span>
+    <span>{{template "grafUzorak" "prognoza"}}prognoza</span>
+    <span>{{template "grafUzorak" "raspon"}}raspon {{.PrognozaUdio}} %</span>
+    {{range .Tude}}<span>{{template "grafUzorak" .Klasa}}{{.Naziv}}</span>
+    {{end}}</div>
+{{end}}
+
 {{/* Redak ispod grafa s prognozom: odabrani sat i gumb za svaku prognozu. Gumb
      skriva i vraća njezinu crtu, a uzorak je isti kao na grafu. */}}
 {{define "grafOdabir"}}
@@ -608,10 +626,7 @@
     <div class="graf-prognoze" role="group" aria-label="Prognoze na grafu">
       {{range .Prognoze}}
       <button type="button" class="graf-prognoza" data-niz="{{.Klasa}}" aria-pressed="true">
-        <svg class="graf-uzorak" viewBox="0 0 30 16" aria-hidden="true" focusable="false">
-          {{- if eq .Klasa "nasa"}}<rect class="graf-uzorak-raspon" x="0" y="1" width="30" height="14"/><line x1="1" y1="8" x2="29" y2="8"/><circle cx="15" cy="8" r="4"/>
-          {{- else}}<line x1="1" y1="8" x2="29" y2="8"/>{{if eq .Klasa "rs"}}<path d="M15 2.5 L20.5 8 L15 13.5 L9.5 8 Z"/>{{else}}<circle cx="15" cy="8" r="4"/>{{end}}{{end -}}
-        </svg>
+        {{template "grafUzorak" .Klasa}}
         <span class="graf-prognoza-ime"><span>{{.Naziv}}</span><small>{{.Izdana}}</small></span>
         <span class="graf-prognoza-cm"><strong data-cm>{{.Vrijednost}}</strong><small data-uz>{{.Uz}}</small></span>
       </button>
@@ -646,9 +661,10 @@
   </div>
   {{end}}
   {{if .Chart.ImaPrognozu}}
+  {{template "grafLegenda" .Chart}}
+  <p class="graf-natpis">{{.Chart.PrognozaNatpis}}</p>
   {{with .Chart.Odabir}}{{template "grafOdabir" .}}{{end}}
   {{with .Chart.TudeNeProcitane}}<p class="graf-natpis" role="status">{{.}}</p>{{end}}
-  <p class="graf-natpis">{{.Chart.PrognozaNatpis}}</p>
   </div>
   {{else if .Chart.PrognozaNatpis}}
   <p class="graf-natpis">{{.Chart.PrognozaNatpis}}</p>

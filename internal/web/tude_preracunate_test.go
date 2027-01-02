@@ -114,7 +114,7 @@ func TestUzPreracunatuPiseZaKojuJeLetvu(t *testing.T) {
 	data := podaciRanijeg(o.h, 0)
 	data.CurrentUser = &models.User{FullName: "Iva Ivić"}
 	html := iscrtaj(t, "prognoze.html", data)
-	for _, zeli := range []string{`za isti termin, za Primjerovu Palanku, preračunato">RS 125</div>`, `<p class="prog-preracunato">RS: za Primjerovu Palanku, preračunato</p>`} {
+	for _, zeli := range []string{`za isti termin, za Primjerovu Palanku, preračunato">RS 125</div>`, `<p class="prog-preracunato prog-tuda-rs">RS: za Primjerovu Palanku, preračunato</p>`} {
 		if strings.Count(html, zeli) != 1 {
 			t.Errorf("na kartici nema jednom %q", zeli)
 		}
