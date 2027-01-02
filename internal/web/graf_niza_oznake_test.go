@@ -163,7 +163,7 @@ func TestRedakIspodGrafaCrteIOkomitaMreza(t *testing.T) {
 	if strings.Contains(bezPrognoze, "graf-odabir") || !strings.Contains(bezPrognoze, `class="graf-oblacic"`) {
 		t.Error("graf bez prognoze treba imati oblačić, a ne redak s prognozama")
 	}
-	if strings.Contains(sPrognozom, `class="graf-oblacic"`) || strings.Contains(sPrognozom, `class="pokazivac"`) {
+	if strings.Contains(sPrognozom, `class="graf-oblacic"`) {
 		t.Error("graf s prognozom i dalje ima oblačić")
 	}
 

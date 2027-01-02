@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -51,6 +52,22 @@ func bazaSTudima(t *testing.T) string {
 	return put
 }
 
+// tudeUTablici su mađarske i srpske vrijednosti letve u tablici na Prognozama,
+// po službi i satu.
+func tudeUTablici(h *PrognozeHandler, letva string, ciljevi []int64) map[string]string {
+	out := map[string]string{}
+	for _, l := range podaciRanijeg(h, 0).Letve {
+		for i, d := range l.Dani {
+			for _, tc := range d.Tude {
+				if l.Kod == letva && tc.Klasa != "at" {
+					out[tc.Klasa+" "+satOdEpohe(ciljevi[i]).String()] = tc.Cm
+				}
+			}
+		}
+	}
+	return out
+}
+
 // Graf letve pokazuje mađarsku i srpsku prognozu iz istog izdanja i s istim
 // brojevima kao tablica na Prognozama. Austrijska ostaje samo u tablici.
 func TestTudeNaGrafuIsteKaoUTablici(t *testing.T) {
@@ -64,29 +81,20 @@ func TestTudeNaGrafuIsteKaoUTablici(t *testing.T) {
 		rs.Naziv != "srpska" || !rs.Izdano.Equal(satOdEpohe(satNovog-7)) {
 		t.Errorf("nazivi i vrijeme izdanja: %+v", p.Tude)
 	}
-	uTablici := map[string]string{}
-	for _, l := range podaciRanijeg(h, 0).Letve {
-		for i, d := range l.Dani {
-			for _, tc := range d.Tude {
-				if l.Kod == "s-donja" && tc.Klasa != "at" {
-					uTablici[tc.Klasa+satOdEpohe(ciljevi[i]).String()] = tc.Cm
-				}
-			}
-		}
-	}
-	naGrafu := 0
+	naGrafu := map[string]string{}
 	for _, niz := range p.Tude {
 		for _, q := range niz.Tocke {
-			naGrafu++
-			if zeli := uTablici[niz.Klasa+q.Kad.String()]; cmPrognoze(q.Vrijednost) != zeli {
-				t.Errorf("%s %v: na grafu %s, u tablici %q", niz.Naziv, q.Kad, cmPrognoze(q.Vrijednost), zeli)
-			}
+			naGrafu[niz.Klasa+" "+q.Kad.String()] = cmPrognoze(q.Vrijednost)
 		}
 	}
-	if naGrafu != 5 || len(uTablici) != 5 {
-		t.Errorf("na grafu %d tuđih vrijednosti, u tablici %d", naGrafu, len(uTablici))
+	if uTablici := tudeUTablici(h, "s-donja", ciljevi); len(uTablici) != 5 || !maps.Equal(naGrafu, uTablici) {
+		t.Errorf("na grafu %v\nu tablici %v", naGrafu, uTablici)
 	}
-	// Letva bez tuđih prognoza ih nema ni na grafu, a protok ih nikad nema.
+}
+
+// Letva bez tuđih prognoza ih nema ni na grafu.
+func TestLetvaBezTudihNemaIhNaGrafu(t *testing.T) {
+	h := rukovateljBaze(t, bazaSTudima(t))
 	if p := h.PrikazZaLetvu(context.Background(), "s-gornja", "vodostaj"); p == nil || len(p.Tude) != 0 {
 		t.Errorf("letva bez tuđih prognoza: %+v", p)
 	}
