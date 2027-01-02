@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"fmt"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -124,12 +125,14 @@ func TestNatpisZadatkaOd(t *testing.T) {
 	if n := bytes.Count(pdf, []byte("/Type /Page /Parent")); n != 1 {
 		t.Errorf("PDF s jednim zadatkom ima %d stranica, očekivana 1", n)
 	}
-	tekst := pdfTekst(t, pdf)
-	if !strings.Contains(tekst, "(od: Ana Anić, 2. 1.)") {
-		t.Errorf("PDF nema natpis „(od: Ana Anić, 2. 1.)”:\n%s", tekst)
-	}
-	if strings.Contains(tekst, "zadao ") {
-		t.Errorf("PDF i dalje sadrži „zadao ”:\n%s", tekst)
+	if _, err := exec.LookPath("pdftotext"); err == nil {
+		tekst := pdfTekst(t, pdf)
+		if !strings.Contains(tekst, "(od: Ana Anić, 2. 1.)") {
+			t.Errorf("PDF nema natpis „(od: Ana Anić, 2. 1.)”:\n%s", tekst)
+		}
+		if strings.Contains(tekst, "zadao ") {
+			t.Errorf("PDF i dalje sadrži „zadao ”:\n%s", tekst)
+		}
 	}
 
 	// PDF redak ne smije biti dulji od starog zapisa „(zadao Ime, 02.01.)”
