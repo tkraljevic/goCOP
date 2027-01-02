@@ -40,7 +40,7 @@
 
 {{if not $obrazac}}
 {{/* Prenesen list pokazuje samo rubrike u kojima nešto piše: radno vrijeme, potpis i ovjeru nije ni imao. */}}
-{{if $prenesen}}<p class="list-napomena list-napomena-prenesen">{{icon "history"}}<span>Ovjereno prijenosom, bez potpisa vodočuvara. List je prenesen iz ranije evidencije.</span></p>
+{{if $prenesen}}<p class="list-napomena list-napomena-prenesen">{{icon "history"}}<span>Ovjereno prijenosom, bez potpisa vodočuvara. {{if .Moj}}List za ovaj dan prenesen je iz starog programa, pa se ovdje ne mijenja. Ako taj dan trebaš voditi u goCOP-u, javi se rukovoditelju ili administratoru.{{else}}List je prenesen iz ranije evidencije.{{end}}</span></p>
 {{else if and .Moj (not $l.Potvrden)}}<p class="list-napomena">{{icon "check"}}<span>List je predan i više se ne mijenja. Rukovoditelj ga još nije ovjerio.</span></p>{{end}}
 {{with .ObjasnjenjeNaVrhu}}<p class="page-desc list-objasnjenje">{{.}}</p>{{end}}
 {{end}}

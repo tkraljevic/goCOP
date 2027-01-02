@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -68,29 +67,52 @@ func (r *ReadingRepository) ObrisanaPodrijetla(ctx context.Context, podrijetlo s
 	return ocitanjaIzVerzija(rows, err)
 }
 
-// upitUklonjenih nalazi zadnju verziju očitanja letve koje danas nema
-// vodostaj: ispražnjeno je (stoji na površini bez vodostaja) ili obrisano
-// (zadnja verzija je spomenik), a neka njegova verzija imala je vodostaj
-// uređaja. Redoslijed čitanja je zadan: prvo očitanja letve, a verzije samo
-// za njih.
+// upitUklonjenih nalazi oznake očitanja letve koja danas možda nemaju
+// vodostaj (ispražnjena na površini ili s tragom brisanja u knjizi), a neka
+// njihova verzija imala je vodostaj uređaja. Važeću verziju za svako takvo
+// očitanje bira ocitanjeNaPovrsini.
 var upitUklonjenih = `WITH bez(id) AS (
 		SELECT id FROM readings WHERE station_id = ?1 AND level_cm IS NULL
 		UNION
 		SELECT entity_id FROM record_versions INDEXED BY idx_versions_arhivirane
 		WHERE entity = ?2 AND archived = 1 AND json_extract(payload, '$.station_id') = ?1)
-	SELECT z.payload FROM bez CROSS JOIN record_versions z ON z.entity = ?2 AND z.entity_id = bez.id
-	WHERE z.version_id = (SELECT MAX(n.version_id) FROM record_versions n WHERE n.entity = ?2 AND n.entity_id = bez.id AND ` + ledger.UvjetVremena("n.created_at") + `)
-		AND (z.archived = 1 OR json_extract(z.payload, '$.level_cm') IS NULL)
-		AND EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = ?2 AND v.entity_id = bez.id
-			AND json_extract(v.payload, '$.level_cm') IS NOT NULL AND json_extract(v.payload, '$.source') <> ?3)`
+	SELECT bez.id FROM bez
+	WHERE EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = ?2 AND v.entity_id = bez.id
+		AND json_extract(v.payload, '$.level_cm') IS NOT NULL AND json_extract(v.payload, '$.source') <> ?3)`
 
 // UklonjeniVodostaji su očitanja letve s kojih je netko u goCOP-u uklonio
 // vodostaj uređaja: ispraznio ga je ili obrisao cijelo očitanje. Premještanje
 // u arhivu briše i verzije, pa takvih očitanja ovdje nema, a nema ni
 // ispražnjenih kojima je sažimanje knjige obrisalo raniju verziju.
 func (r *ReadingRepository) UklonjeniVodostaji(ctx context.Context, letva string) ([]models.Reading, error) {
-	rows, err := r.db.QueryContext(ctx, upitUklonjenih, letva, EntityReadings, models.ReadingSourceManual)
-	return ocitanjaIzVerzija(rows, err)
+	ids, err := idsOf(ctx, r.db, upitUklonjenih, letva, EntityReadings, models.ReadingSourceManual)
+	if err != nil {
+		return nil, fmt.Errorf("čitanje obrisanih očitanja: %w", err)
+	}
+	var out []models.Reading
+	for _, id := range ids {
+		rd, ok, err := r.uklonjenoOcitanje(ctx, id)
+		if err != nil {
+			return nil, fmt.Errorf("čitanje obrisanih očitanja: %w", err)
+		}
+		if ok {
+			out = append(out, rd)
+		}
+	}
+	return out, nil
+}
+
+// uklonjenoOcitanje vraća važeću verziju očitanja id ako je po pravilu
+// ocitanjeNaPovrsini obrisano ili ispražnjeno (bez vodostaja).
+func (r *ReadingRepository) uklonjenoOcitanje(ctx context.Context, id string) (models.Reading, bool, error) {
+	povijest, err := povijestOcitanjaQ(ctx, r.db, id)
+	if err != nil || len(povijest) == 0 {
+		return models.Reading{}, false, err
+	}
+	v := ocitanjeNaPovrsini(povijest)
+	var rd models.Reading
+	err = json.Unmarshal(v.Payload, &rd)
+	return rd, err == nil && rd.StationID != "" && (v.Archived || rd.LevelCm == nil), err
 }
 
 // ocitanjaIzVerzija čita očitanja letava iz sadržaja verzija

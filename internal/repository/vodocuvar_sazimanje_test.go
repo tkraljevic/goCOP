@@ -3,12 +3,15 @@ package repository
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -232,4 +235,315 @@ func TestNajavaSazimanjaGreskeBaze(t *testing.T) {
 	if _, err := ZaSazimanje(ctxRaz, c.db, c.rec, time.Now()); err == nil {
 		t.Error("zatvorena baza: nema greške")
 	}
+}
+
+// Pokus sažimanja knjige dok istodobno stižu verzije s drugog računala:
+// predani dnevni list vodočuvara i zadnja ispravna verzija zadatka ne smiju
+// nestati iz knjige kad nacrt ili neispravna verzija stignu usred sažimanja.
+func TestSazimanjeIIstodobniPrijem(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	const listova = 40
+	const zadataka = 30
+	davno := time.Now().UTC().AddDate(0, 0, -200)
+	rok := time.Now().UTC().AddDate(0, 0, -90)
+
+	srv := noviCvor(t, "posluzitelj")
+	lap := noviCvor(t, "laptop")
+	repoSrv := NewVodocuvarRepository(srv.db, srv.rec)
+
+	// dodatni listovi s dvije verzije usporavaju pripremu da se sažimanje i
+	// prijem doista preklope u stvarnom vremenu
+	var pozadina []ledger.Version
+	for i := range 250 {
+		id := fmt.Sprintf("z-poz-%03d", i)
+		z := models.Zadatak{ID: id, AreaID: 16, ZadanoAt: davno, UpdatedAt: davno}
+		for range 2 {
+			v := verzijaZa(t, EntityZadaci, id, noviVid(t), z)
+			v.CreatedAt = davno
+			pozadina = append(pozadina, v)
+		}
+	}
+	samoUKnjigu(t, srv, pozadina)
+
+	// 40 predanih listova i 30 ispravnih zadataka na poslužitelju
+	listIDs := make([]string, listova)
+	var paketi [][]ledger.Version
+	for i := range listova {
+		dan := danIve.AddDate(0, 0, i+10)
+		kad := davno
+		l := &models.VodocuvarskiList{
+			UserID: ivoIvic, AreaID: 16, Datum: dan,
+			Opis: fmt.Sprintf("predani obilazak %d", i), PredanoAt: &kad,
+		}
+		nuzno(t, repoSrv.Predaj(ctx, l, nil))
+		listIDs[i] = l.ID
+	}
+	// još jedan noviji list na poslužitelju da predani listovi nisu zadnja
+	// verzija autora u kanalu (granica razmjene)
+	zadnji := &models.VodocuvarskiList{UserID: ivoIvic, AreaID: 16, Datum: danIve.AddDate(0, 0, listova+20), Opis: "noviji"}
+	nuzno(t, repoSrv.Save(ctx, zadnji))
+	ostariVerzije(t, srv)
+
+	for i := range listova {
+		dan := danIve.AddDate(0, 0, i+10)
+		nacrt := &models.VodocuvarskiList{
+			ID: listIDs[i], UserID: ivoIvic, AreaID: 16, Datum: dan,
+			Opis: fmt.Sprintf("kasniji nacrt %d", i),
+		}
+		v := verzijaZa(t, EntityVodocuvarski, listIDs[i], noviVid(t), nacrt)
+		v.NodeID = lap.ime
+		v.Channel = listChannel(nacrt)
+		v.CreatedAt = davno
+		paketi = append(paketi, []ledger.Version{v})
+	}
+
+	zadatakIDs := make([]string, zadataka)
+	for i := range zadataka {
+		id := fmt.Sprintf("z-ispr-%03d", i)
+		zadatakIDs[i] = id
+		z := models.Zadatak{ID: id, AreaID: 16, ZadanoAt: davno, UpdatedAt: davno}
+		v1 := verzijaZa(t, EntityZadaci, id, noviVid(t), z)
+		v1.NodeID = srv.ime
+		v1.CreatedAt = davno
+		samoUKnjigu(t, srv, []ledger.Version{v1})
+
+		v2 := verzijaZa(t, EntityZadaci, id, noviVid(t), z)
+		v2.NodeID = lap.ime
+		v2.CreatedAt = davno
+		v2.Payload, _ = sNemogucimVremenima(t, v2.Payload)
+		paketi = append(paketi, []ledger.Version{v2})
+	}
+	// noviji zadatak istog autora u zajedničkom kanalu da v1 nije na granici
+	granicni := verzijaZa(t, EntityZadaci, "z-granica", noviVid(t), models.Zadatak{ID: "z-granica", ZadanoAt: davno, UpdatedAt: davno})
+	granicni.NodeID = srv.ime
+	granicni.CreatedAt = davno
+	samoUKnjigu(t, srv, []ledger.Version{granicni})
+
+	// istodobno: jedna gorutina prima verzije po jednu, druga sažima knjigu
+	kreni := make(chan struct{})
+	var wg sync.WaitGroup
+	var errPrijem, errSazimanje error
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		<-kreni
+		for _, p := range paketi {
+			if _, err := srv.rec.Apply(ctx, p); err != nil {
+				errPrijem = err
+				return
+			}
+			if err := ApplyVersions(ctx, srv.db, srv.rec, p); err != nil {
+				errPrijem = err
+				return
+			}
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		<-kreni
+		for range 8 {
+			if _, err := SazmiKnjigu(ctx, srv.db, srv.rec, rok); err != nil {
+				errSazimanje = err
+				return
+			}
+		}
+	}()
+	close(kreni)
+	wg.Wait()
+	if errPrijem != nil {
+		t.Fatalf("prijem: %v", errPrijem)
+	}
+	if errSazimanje != nil {
+		t.Fatalf("sažimanje: %v", errSazimanje)
+	}
+
+	// nakon obnove površine iz knjige svaki predani list mora ostati predan,
+	// a svaki zadatak s kasnijom neispravnom verzijom mora ostati na površini
+	if _, err := ReplaySurface(ctx, srv.db, srv.rec); err != nil {
+		t.Fatalf("ReplaySurface: %v", err)
+	}
+	izgubljenihListova := 0
+	for _, id := range listIDs {
+		l, err := repoSrv.Get(ctx, id)
+		if err != nil || l == nil || !l.Predan() {
+			if izgubljenihListova == 0 {
+				var vcnt int
+				nuzno(t, srv.db.QueryRow(`SELECT COUNT(*) FROM record_versions WHERE entity = ? AND entity_id = ?`, EntityVodocuvarski, id).Scan(&vcnt))
+				t.Logf("prvi izgubljeni list %s: l=%+v err=%v verzija=%d", id, l, err, vcnt)
+			}
+			izgubljenihListova++
+		}
+	}
+	if izgubljenihListova > 0 {
+		t.Errorf("izgubljeno %d od %d predanih dnevnih listova nakon istodobnog sažimanja i prijema", izgubljenihListova, listova)
+	}
+	izgubljenihZadataka := 0
+	for _, id := range zadatakIDs {
+		var n int
+		nuzno(t, srv.db.QueryRow(`SELECT COUNT(*) FROM vodocuvarski_zadaci WHERE id = ?`, id).Scan(&n))
+		if n != 1 {
+			izgubljenihZadataka++
+		}
+	}
+	if izgubljenihZadataka > 0 {
+		t.Errorf("izgubljeno %d od %d ispravnih zadataka nakon istodobnog sažimanja i prijema", izgubljenihZadataka, zadataka)
+	}
+}
+
+// Kad brisanje u sažimanju padne ili je baza zatvorena, sažimanje javlja
+// grešku, a pripremni upis složenog lista i sve verzije ostaju ispravni.
+func TestSazmiKnjiguGreskeIPonistenje(t *testing.T) {
+	a, b := noviCvor(t, "laptop"), noviCvor(t, "posluzitelj")
+	predajIvu(t, a, "obilazak nasipa")
+	nacrtSUpisom(t, b, "pojačati ophodnju", time.Date(2026, time.October, 14, 22, 0, 0, 0, models.Zagreb))
+	posalji(t, a, b)
+	ostariVerzije(t, b)
+	prije := verzijeUKnjizi(t, b)
+	uBazi(t, b, `CREATE TRIGGER odbij_sazimanje BEFORE DELETE ON record_versions BEGIN SELECT RAISE(ABORT, 'ne'); END`)
+	if _, err := SazmiKnjigu(ctxRaz, b.db, b.rec, time.Now().AddDate(0, 0, -90)); err == nil {
+		t.Fatal("sažimanje uz odbijeno brisanje nije javilo grešku")
+	}
+	// Upis složenog lista bio je u svojoj kratkoj transakciji prije brisanja,
+	// pa je knjiga dobila složenu verziju, a nijedna verzija nije obrisana.
+	if poslije := verzijeUKnjizi(t, b); poslije != prije+1 {
+		t.Errorf("očekivano %d verzija (s upisanim složenim listom, bez brisanja), a ima %d", prije+1, poslije)
+	}
+	if _, err := ReplaySurface(ctxRaz, b.db, b.rec); err != nil {
+		t.Fatalf("ReplaySurface nakon neuspjelog brisanja: %v", err)
+	}
+	if l := jedanListIve(t, b); !l.Predan() || !imaUpis(l, "pojačati ophodnju") {
+		t.Errorf("list nakon neuspjelog brisanja nije ispravan: %+v", l)
+	}
+	// nečitljiva knjiga zaustavlja UpisiSlozeneListove i popisZaSazimanje
+	uBazi(t, a, `DROP TABLE record_versions`)
+	if _, err := NewVodocuvarRepository(a.db, a.rec).UpisiSlozeneListove(ctxRaz); err == nil {
+		t.Error("UpisiSlozeneListove bez tablice nije javio grešku")
+	}
+	if _, err := popisZaSazimanje(ctxRaz, a.db, a.rec, time.Now()); err == nil {
+		t.Error("popisZaSazimanje bez tablice nije javio grešku")
+	}
+	nuzno(t, b.db.Close())
+	if _, err := SazmiKnjigu(ctxRaz, b.db, b.rec, time.Now()); err == nil {
+		t.Error("SazmiKnjigu na zatvorenoj bazi nije javio grešku")
+	}
+	if _, err := popisZaSazimanje(ctxRaz, b.db, b.rec, time.Now()); err == nil {
+		t.Error("popisZaSazimanje na zatvorenoj bazi nije javio grešku")
+	}
+}
+
+// Istodobni prijem kasnijeg nacrta ni između upisa složenih listova i čitanja
+// popisa za brisanje, ni između čitanja popisa i paketnog brisanja, ne može
+// izgubiti predani dnevni list. Prekid paketnog brisanja na pola ostavlja
+// ispravnu knjigu.
+func TestSazimanjeNeGubiPredaniListIzmedjuKoraka(t *testing.T) {
+	davno := time.Now().UTC().AddDate(0, 0, -200)
+	rok := time.Now().UTC().AddDate(0, 0, -90)
+
+	t.Run("prijem između upisa složenih listova i slaganja popisa", func(t *testing.T) {
+		srv := noviCvor(t, "posluzitelj")
+		repo := NewVodocuvarRepository(srv.db, srv.rec)
+		predan := &models.VodocuvarskiList{UserID: ivoIvic, AreaID: 16, Datum: danIve, Opis: "predan obilazak", PredanoAt: &davno}
+		nuzno(t, repo.Predaj(ctxRaz, predan, nil))
+		sutra := &models.VodocuvarskiList{UserID: ivoIvic, AreaID: 16, Datum: danIve.AddDate(0, 0, 1), Opis: "drugi dan"}
+		nuzno(t, repo.Save(ctxRaz, sutra))
+		ostariVerzije(t, srv)
+
+		// 1. korak: kratka transakcija upisa složenih listova završi.
+		if n, err := repo.UpisiSlozeneListove(ctxRaz); err != nil || n != 0 {
+			t.Fatalf("UpisiSlozeneListove: %d %v", n, err)
+		}
+		// Između 1. i 2. koraka stiže kasniji nacrt s laptopa preko predanog lista.
+		nacrt := &models.VodocuvarskiList{ID: predan.ID, UserID: ivoIvic, AreaID: 16, Datum: danIve, Opis: "kasniji nacrt"}
+		vNacrt := verzijaZa(t, EntityVodocuvarski, predan.ID, noviVid(t), nacrt)
+		vNacrt.NodeID = "laptop"
+		vNacrt.Channel = listChannel(nacrt)
+		vNacrt.CreatedAt = davno
+		nuzno(t, primiPaket(t, srv, vNacrt))
+
+		// 2. i 3. korak: popis u čitanju mora sačuvati predani list jer mu je
+		// stigao nacrt, pa brisanje ne smije obrisati predanu verziju.
+		ids, err := popisZaSazimanje(ctxRaz, srv.db, srv.rec, rok)
+		nuzno(t, err)
+		if _, err := srv.rec.ObrisiVerzijeUPaketima(ctxRaz, ids); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ReplaySurface(ctxRaz, srv.db, srv.rec); err != nil {
+			t.Fatal(err)
+		}
+		got := jedanListIve(t, srv)
+		if !got.Predan() || got.Opis != "predan obilazak" {
+			t.Errorf("izgubljen predani list pristigao između upisa i popisa: %+v", got)
+		}
+	})
+
+	t.Run("prijem između slaganja popisa i paketnog brisanja", func(t *testing.T) {
+		srv := noviCvor(t, "posluzitelj")
+		repo := NewVodocuvarRepository(srv.db, srv.rec)
+		predan := &models.VodocuvarskiList{UserID: ivoIvic, AreaID: 16, Datum: danIve, Opis: "predan obilazak", PredanoAt: &davno}
+		nuzno(t, repo.Predaj(ctxRaz, predan, nil))
+		sutra := &models.VodocuvarskiList{UserID: ivoIvic, AreaID: 16, Datum: danIve.AddDate(0, 0, 1), Opis: "drugi dan"}
+		nuzno(t, repo.Save(ctxRaz, sutra))
+		ostariVerzije(t, srv)
+
+		_, err := repo.UpisiSlozeneListove(ctxRaz)
+		nuzno(t, err)
+		ids, err := popisZaSazimanje(ctxRaz, srv.db, srv.rec, rok)
+		nuzno(t, err)
+
+		// Između 2. i 3. koraka stiže kasniji nacrt s laptopa.
+		nacrt := &models.VodocuvarskiList{ID: predan.ID, UserID: ivoIvic, AreaID: 16, Datum: danIve, Opis: "kasniji nacrt"}
+		vNacrt := verzijaZa(t, EntityVodocuvarski, predan.ID, noviVid(t), nacrt)
+		vNacrt.NodeID = "laptop"
+		vNacrt.Channel = listChannel(nacrt)
+		vNacrt.CreatedAt = davno
+		nuzno(t, primiPaket(t, srv, vNacrt))
+
+		if _, err := srv.rec.ObrisiVerzijeUPaketima(ctxRaz, ids); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ReplaySurface(ctxRaz, srv.db, srv.rec); err != nil {
+			t.Fatal(err)
+		}
+		got := jedanListIve(t, srv)
+		if !got.Predan() || got.Opis != "predan obilazak" {
+			t.Errorf("izgubljen predani list pristigao između popisa i brisanja: %+v", got)
+		}
+	})
+
+	t.Run("prekid paketnog brisanja na pola ostavlja ispravnu knjigu", func(t *testing.T) {
+		srv := noviCvor(t, "posluzitelj")
+		for i := range 8 {
+			id := fmt.Sprintf("z-prekid-%02d", i)
+			z := models.Zadatak{ID: id, AreaID: 16, ZadanoAt: davno, UpdatedAt: davno}
+			for range 3 {
+				v := verzijaZa(t, EntityZadaci, id, noviVid(t), z)
+				v.CreatedAt = davno
+				samoUKnjigu(t, srv, []ledger.Version{v})
+			}
+		}
+		ids, err := popisZaSazimanje(ctxRaz, srv.db, srv.rec, rok)
+		nuzno(t, err)
+		if len(ids) < 10 {
+			t.Fatalf("očekivano barem 10 sažimljivih verzija, ima %d", len(ids))
+		}
+		// Obriši prvu polovicu, pa simuliraj prekid prije druge polovice.
+		pola := len(ids) / 2
+		n, err := srv.rec.ObrisiVerzijeUPaketima(ctxRaz, ids[:pola])
+		if err != nil || int(n) != pola {
+			t.Fatalf("prva polovica: obrisano %d (%v)", n, err)
+		}
+		if _, err := ReplaySurface(ctxRaz, srv.db, srv.rec); err != nil {
+			t.Fatalf("ReplaySurface nakon prekida na pola: %v", err)
+		}
+		for i := range 8 {
+			id := fmt.Sprintf("z-prekid-%02d", i)
+			var br int
+			nuzno(t, srv.db.QueryRow(`SELECT COUNT(*) FROM vodocuvarski_zadaci WHERE id = ?`, id).Scan(&br))
+			if br != 1 {
+				t.Errorf("zadatak %s nestao nakon prekida na pola", id)
+			}
+		}
+	})
 }

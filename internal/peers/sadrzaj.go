@@ -171,7 +171,8 @@ func (s *Service) sadrzajZa(ctx context.Context, otisci []string, njihovi *Wants
 		if err != nil {
 			continue
 		}
-		if smije != nil && kanal != "" && !smije(kanal) {
+		kanal, dopusteno := s.kanalZaSlanje(ctx, sp, o, kanal, smije)
+		if !dopusteno {
 			continue
 		}
 		// pojedini sadržaj prelazi ogradu po razmjeni sam, ali ovaj bi kao
@@ -187,6 +188,93 @@ func (s *Service) sadrzajZa(ctx context.Context, otisci []string, njihovi *Wants
 		out = append(out, stavkaSadrzaja{Otisak: o, Vrsta: vrsta, Kanal: kanal, Bajtova: len(b), Podaci: b})
 	}
 	return out
+}
+
+// entitetiIzvornika su nazivi entiteta izvornika u knjizi verzija za vlasnike
+// koji u sadrzaj_veze stoje pod svojim nazivom entiteta.
+var entitetiIzvornika = map[string]string{
+	"prijave":              "prijave_izvornici",
+	"journals":             "journal_izvornici",
+	"vodocuvarski_listovi": "vodocuvarski_izvornici",
+	"akti":                 "akti_izvornici",
+}
+
+// kanalZaSlanje provjerava smije li druga strana dobiti sadržaj: po kanalu
+// upisanom uz datoteku ili po kanalu nekog zapisa uz koji je sadržaj vezan.
+func (s *Service) kanalZaSlanje(ctx context.Context, sp *sadrzaj.Spremiste, otisak, kanal string, smije func(string) bool) (string, bool) {
+	if smije == nil || kanal == "" || smije(kanal) {
+		return kanal, true
+	}
+	return s.kanalIzVeza(ctx, sp, otisak, smije)
+}
+
+// kanalIzVeza traži među zapisima uz koje je sadržaj vezan kanal koji druga
+// strana prati.
+func (s *Service) kanalIzVeza(ctx context.Context, sp *sadrzaj.Spremiste, otisak string, smije func(string) bool) (string, bool) {
+	veze, err := sp.ZapisiSadrzaja(ctx, otisak)
+	if err != nil {
+		log.Printf("sinkronizacija: čitanje veza sadržaja %.12s: %v", otisak, err)
+		return "", false
+	}
+	for _, v := range veze {
+		if k, ok := s.kanalVezeZaSlanje(ctx, v[0], v[1], smije); ok {
+			return k, true
+		}
+	}
+	return "", false
+}
+
+// kanalVezeZaSlanje vraća kanal vezanog zapisa iz knjige verzija koji druga
+// strana prati. Kazalo paketa arhive stoji u zajedničkom kanalu, pa njegov
+// redak u knjizi ne otvara pristup bajtovima paketa.
+func (s *Service) kanalVezeZaSlanje(ctx context.Context, entitet, entitetID string, smije func(string) bool) (string, bool) {
+	if entitet == "arhiva_paket" {
+		return "", false
+	}
+	if k, ok := s.kanalEntitetaZaSlanje(ctx, entitet, entitetID, smije); ok {
+		return k, true
+	}
+	if izv, ima := entitetiIzvornika[entitet]; ima {
+		return s.kanalEntitetaZaSlanje(ctx, izv, entitetID, smije)
+	}
+	return "", false
+}
+
+// kanalEntitetaZaSlanje čita kanale verzija jednog zapisa iz knjige i vraća
+// prvi koji druga strana prati.
+func (s *Service) kanalEntitetaZaSlanje(ctx context.Context, entitet, entitetID string, smije func(string) bool) (string, bool) {
+	kanali, err := s.kanaliZapisa(ctx, entitet, entitetID)
+	if err != nil {
+		log.Printf("sinkronizacija: čitanje kanala zapisa %s/%s: %v", entitet, entitetID, err)
+		return "", false
+	}
+	for _, k := range kanali {
+		if smije(k) {
+			return k, true
+		}
+	}
+	return "", false
+}
+
+// kanaliZapisa vraća kanale svih verzija jednog zapisa iz knjige po kazalu
+// idx_versions_entity, od najnovije verzije prema starijima.
+func (s *Service) kanaliZapisa(ctx context.Context, entitet, entitetID string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT channel FROM record_versions WHERE entity = ? AND entity_id = ? ORDER BY version_id DESC`,
+		entitet, entitetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var kanali []string
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			return nil, err
+		}
+		kanali = append(kanali, k)
+	}
+	return kanali, rows.Err()
 }
 
 // primiSadrzaj upisuje primljene sadržaje; što ne prođe otisak, ne ulazi.

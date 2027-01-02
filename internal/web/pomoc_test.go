@@ -304,6 +304,7 @@ func TestPomocOPrenesenomListuIProslomDanu(t *testing.T) {
 		"„za 09.10.2026. nema dnevnog lista, a list za dan koji je prošao više se ne otvara: dnevni list otvara se na svoj dan”",
 		"nema lista ili mu je list tog dana prenesen iz ranije evidencije, na današnji list",
 		"Listovi preneseni iz ranije evidencije nikad ne dobivaju redni broj",
+		"Takav list služi kao prijepis i ovdje se ne mijenja; ako taj dan trebaš voditi u goCOP-u, javi se rukovoditelju ili administratoru.",
 		"rukovoditeljeva bilješka za taj dan upisuje se na prenesen list",
 		"Upisuje se obrascem uz knjigu vodočuvara, jer na stranici prenesenog lista obrasca nema",
 		"Obrazac uz knjigu ima samo onaj tko tom vodočuvaru smije upisivati danas",

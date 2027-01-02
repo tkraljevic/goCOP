@@ -590,7 +590,7 @@ func (s *Spremiste) trebaZapisu(ctx context.Context, otisak string, treba TrebaZ
 	if treba == nil {
 		return false, nil
 	}
-	veze, err := s.zapisiSadrzaja(ctx, otisak)
+	veze, err := s.ZapisiSadrzaja(ctx, otisak)
 	if err != nil {
 		return false, err
 	}
@@ -602,8 +602,8 @@ func (s *Spremiste) trebaZapisu(ctx context.Context, otisak string, treba TrebaZ
 	return false, nil
 }
 
-// zapisiSadrzaja su zapisi (entitet, oznaka) uz koje je sadržaj vezan
-func (s *Spremiste) zapisiSadrzaja(ctx context.Context, otisak string) ([][2]string, error) {
+// ZapisiSadrzaja vraća parove (entitet, oznaka) zapisa uz koje je sadržaj vezan.
+func (s *Spremiste) ZapisiSadrzaja(ctx context.Context, otisak string) ([][2]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT entitet, entitet_id FROM sadrzaj_veze WHERE otisak = ? AND entitet <> ''`, otisak)
 	if err != nil {
 		return nil, err

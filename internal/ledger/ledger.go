@@ -339,21 +339,16 @@ func (r *Recorder) SmijePisati(ctx context.Context, tx Execer, entity, entityID 
 // zadnja). Prazna je kad zapisa u knjizi nema. Verzija čije se vrijeme
 // nastanka ne da pročitati ne broji se (UvjetVremena).
 func (r *Recorder) prethodnaVerzija(ctx context.Context, tx Execer, entity, entityID string) (Version, error) {
-	izbor, granica := izborPrethodne(entity), ""
-	if izbor == nil {
+	granica := ""
+	if !ImaPraviloPrethodne(entity) {
 		granica = " LIMIT 1"
 	}
 	verzije, err := r.citajVerzije(ctx, tx, `SELECT `+columns+` FROM record_versions
 		WHERE entity = ? AND entity_id = ? AND NOT `+izvanGodina+` ORDER BY version_id DESC`+granica, entity, entityID)
-	if err != nil || len(verzije) == 0 {
+	if err != nil {
 		return Version{}, err
 	}
-	if izbor != nil {
-		if v := izbor(verzije); v.VersionID != "" {
-			return v, nil
-		}
-	}
-	return verzije[0], nil
+	return VazecaVerzija(entity, verzije), nil
 }
 
 // smijeIza javlja smije li ovaj program svoju verziju (shema) upisati iza
@@ -411,6 +406,32 @@ func (r *Recorder) LatestIn(ctx context.Context, tx Execer, entity, entityID str
 		return nil, ErrNoVersion
 	}
 	return &versions[0], nil
+}
+
+// Vazeca vraća važeću verziju zapisa po pravilu entiteta (PostaviPrethodnu),
+// odnosno zadnju verziju kad entitet nema posebno pravilo.
+func (r *Recorder) Vazeca(ctx context.Context, entity, entityID string) (*Version, error) {
+	return r.VazecaIn(ctx, r.db, entity, entityID)
+}
+
+// VazecaIn vraća važeću verziju zapisa u zadanoj transakciji ili bazi po
+// pravilu entiteta (PostaviPrethodnu), odnosno zadnju kad pravila nema.
+func (r *Recorder) VazecaIn(ctx context.Context, tx Execer, entity, entityID string) (*Version, error) {
+	v, err := r.prethodnaVerzija(ctx, tx, entity, entityID)
+	if err != nil {
+		return nil, err
+	}
+	if v.VersionID == "" {
+		return nil, ErrNoVersion
+	}
+	return &v, nil
+}
+
+// PovijestU vraća sve valjane verzije zapisa u zadanoj transakciji ili bazi,
+// od najnovije prema najstarijoj.
+func (r *Recorder) PovijestU(ctx context.Context, tx Execer, entity, entityID string) ([]Version, error) {
+	return r.citajVerzije(ctx, tx, `SELECT `+columns+` FROM record_versions
+		WHERE entity = ? AND entity_id = ? AND NOT `+izvanGodina+` ORDER BY version_id DESC`, entity, entityID)
 }
 
 // LatestOf vraća zadnju verziju svakog zapisa navedenih entiteta, redom
@@ -1020,8 +1041,96 @@ func (r *Recorder) CompactOsim(ctx context.Context, olderThan time.Time, cuvaj [
 	if err != nil {
 		return 0, fmt.Errorf("sažimanje knjige: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	return n, nil
+	return res.RowsAffected()
+}
+
+const (
+	paketBrisanja = 5000
+	pauzaBrisanja = 20 * time.Millisecond
+)
+
+// PopisSazimljivih vraća oznake verzija koje bi sažimanje obrisalo po stanju
+// u transakciji pozivatelja (obično samo za čitanje), bez zaključavanja upisa.
+func (r *Recorder) PopisSazimljivih(ctx context.Context, tx Execer, olderThan time.Time, cuvaj []string, zadrzi ...ZadrziPo) ([]string, error) {
+	uvjet, args, err := sazimljive(ctx, tx, olderThan, cuvaj, zadrzi)
+	if err != nil {
+		return nil, fmt.Errorf("sažimanje knjige: %w", err)
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT version_id FROM record_versions WHERE `+uvjet, args...)
+	if err != nil {
+		return nil, fmt.Errorf("sažimanje knjige: %w", err)
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("sažimanje knjige: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// ObrisiVerzijeUPaketima briše navedene verzije u kratkim transakcijama po
+// paketBrisanja, s kratkim predahom između paketa kako drugi upisi ne bi
+// čekali bravu cijelo sažimanje. Prekid na pola ostavlja knjigu ispravnom i
+// vraća broj do tada obrisanih verzija uz grešku.
+func (r *Recorder) ObrisiVerzijeUPaketima(ctx context.Context, ids []string) (int64, error) {
+	return r.obrisiVerzijeUPaketima(ctx, ids, paketBrisanja, pauzaBrisanja)
+}
+
+// obrisiVerzijeUPaketima briše verzije u paketima zadane veličine s predahom
+// između paketa. Svaki započeti paket dovrši se bez prekida kako bi broj
+// obrisanih pri prekidu uvijek uključio sve spremljene pakete.
+func (r *Recorder) obrisiVerzijeUPaketima(ctx context.Context, ids []string, velicina int, pauza time.Duration) (int64, error) {
+	var ukupno int64
+	for i := 0; i < len(ids); i += velicina {
+		if err := predPaketom(ctx, i > 0, pauza); err != nil {
+			return ukupno, fmt.Errorf("sažimanje knjige: %w", err)
+		}
+		n, err := r.obrisiPaketVerzija(context.WithoutCancel(ctx), ids[i:min(i+velicina, len(ids))])
+		ukupno += n
+		if err != nil {
+			return ukupno, fmt.Errorf("sažimanje knjige: %w", err)
+		}
+	}
+	return ukupno, nil
+}
+
+// obrisiPaketVerzija briše jedan paket verzija iz knjige u jednoj kratkoj
+// transakciji, samo dok za svaku verziju u knjizi i dalje postoji novija
+// ispravna verzija istog zapisa.
+func (r *Recorder) obrisiPaketVerzija(ctx context.Context, dio []string) (int64, error) {
+	popis, _ := json.Marshal(dio) // popis tekstova uvijek je JSON
+	res, err := r.db.ExecContext(ctx, `DELETE FROM record_versions
+		WHERE version_id IN (SELECT value FROM json_each(?))
+		  AND EXISTS (SELECT 1 FROM record_versions n
+			WHERE n.entity = record_versions.entity AND n.entity_id = record_versions.entity_id
+			  AND n.version_id > record_versions.version_id AND `+UvjetVremena("n.created_at")+`)`, string(popis))
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// predPaketom provjerava je li kontekst već otkazan prije paketa, a između
+// paketa čeka trajanje d ili prestaje odmah kad kontekst istekne.
+func predPaketom(ctx context.Context, sPredahom bool, d time.Duration) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !sPredahom {
+		return nil
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
 }
 
 // Compactable broji verzije koje bi Compact obrisao, za pregled prije radnje

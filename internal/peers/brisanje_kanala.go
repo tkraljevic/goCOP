@@ -263,7 +263,7 @@ func (s *Service) vlastitoUKnjizi(ctx context.Context, tx *sql.Tx, kanal string,
 			return v, err
 		}
 	}
-	if err := s.ponoviRanija(ctx, tx, &v, tudji, brisanjeKanalaU{kanal, uGranicama, drugiKljuc, obrisi}); err != nil {
+	if err := s.ponoviRanija(ctx, tx, &v, tudji, brisanjeKanalaU{kanal, najvisa, uGranicama, drugiKljuc, obrisi}); err != nil {
 		return v, err
 	}
 	zapisi, err := citajZapise(ctx, tx, s.prijavaBrisanja().UpitObnove(), args, false)

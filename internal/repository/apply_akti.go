@@ -33,6 +33,7 @@ var izCijelePovijesti = map[string]func([]ledger.Version) ledger.Version{
 	EntityJournals: dnevnikNaPovrsini,
 	EntityUsers:    vazeciRacun,
 	EntityPrijave:  prijavaNaPovrsini,
+	EntityReadings: ocitanjeNaPovrsini,
 }
 
 // verzijaZaPovrsinu je verzija zapisa koja ide na površinu kad razmjena

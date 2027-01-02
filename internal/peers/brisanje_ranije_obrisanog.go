@@ -32,10 +32,11 @@ import (
 // drugog čvora nosi samo oznaku iz upisa napisanog ovdje.
 
 // brisanjeKanalaU je ono što svi koraci pripreme knjige trebaju: kanal,
-// parametri upita s granicama oznake i vremena, postoji li članstvo s drugim
-// ključem pod ovim imenom i upisuje li se ili samo broji
+// gornja granica oznake verzija (OznakeGranice), parametri upita s granicama
+// oznake i vremena, postoji li članstvo s drugim ključem pod ovim imenom i
+// upisuje li se ili samo broji
 type brisanjeKanalaU struct {
-	kanal              string
+	kanal, najvisa     string
 	uGranicama         []any
 	drugiKljuc, obrisi bool
 }
@@ -46,13 +47,13 @@ func (k brisanjeKanalaU) zapisa(z zapisKnjige, jos ...any) []any {
 }
 
 // ranijaTudjaBrisanja su tuđi spomenici u kanalu iza kojih stoji novija verzija istog
-// zapisa, a ispred njih verzija pod imenom ovog računala. Granice oznake i
+// zapisa, a zapis ima i verziju pod imenom ovog računala. Granice oznake i
 // vremena iste su kao u tudjiSpomeniciVlastitih.
 var ranijaTudjaBrisanja = `SELECT z.entity, z.entity_id, z.version_id FROM record_versions z
 	WHERE z.channel = @kanal AND z.archived = 1 AND z.node_id <> @cvor
 	  AND z.version_id GLOB @oblik AND z.version_id <= @najvisa AND ` + ledger.UvjetVremena("z.created_at") + `
 	  AND EXISTS (SELECT 1 FROM record_versions o WHERE o.entity = z.entity AND o.entity_id = z.entity_id
-	              AND +o.node_id = @cvor AND o.version_id < z.version_id)
+	              AND +o.node_id = @cvor)
 	  AND EXISTS (SELECT 1 FROM record_versions n WHERE n.entity = z.entity AND n.entity_id = z.entity_id
 	              AND n.version_id > z.version_id AND n.version_id GLOB @oblik AND n.version_id <= @najvisa
 	              AND ` + ledger.UvjetVremena("n.created_at") + `)
@@ -107,6 +108,9 @@ func (r *ranijaBrisanja) zabiljeziNeponovljene(v *vlastitoKanala) {
 // ponoviRanije ponovi jedno tuđe brisanje (z) iza kojeg je zapis ponovno
 // napisan, ako bi se bez njega nešto vratilo
 func (s *Service) ponoviRanije(ctx context.Context, tx *sql.Tx, v *vlastitoKanala, r *ranijaBrisanja, z zapisVerzija, k brisanjeKanalaU) error {
+	if ledger.ImaPraviloPrethodne(z.entitet) {
+		return s.ponoviRanijePoPravilu(ctx, tx, v, r, z, k)
+	}
 	nakon, obrisana, err := kojaOstaje(ctx, tx, zadnjaIspredBrisanja, z.zapisKnjige, k.zapisa(z.zapisKnjige, sql.Named("brisanje", z.verzija)))
 	zadnja, _, errZadnje := kojaOstaje(ctx, tx, zadnjaKojaOstaje, z.zapisKnjige, k.zapisa(z.zapisKnjige))
 	if err = errors.Join(err, errZadnje); err != nil || nakon == "" || obrisana || r.iza[nakon] {
@@ -119,6 +123,113 @@ func (s *Service) ponoviRanije(ctx context.Context, tx *sql.Tx, v *vlastitoKanal
 	}
 	r.iza[nakon] = true
 	return s.upisiIspred(ctx, tx, v, z, sp, nakon, k)
+}
+
+// ponoviRanijePoPravilu za entitet s pravilom izbora (ledger.PostaviPrethodnu)
+// ponovi vlastitim spomenikom tuđe brisanje z koje vrijedi i iza novijeg
+// upisa programa, kad bi brisanje kanala inače vratilo zapis u život.
+func (s *Service) ponoviRanijePoPravilu(ctx context.Context, tx *sql.Tx, v *vlastitoKanala, r *ranijaBrisanja, z zapisVerzija, k brisanjeKanalaU) error {
+	ozivio, nakon, err := s.ozivioPoPravilu(ctx, tx, z, k)
+	if err != nil || !ozivio {
+		return err
+	}
+	sp, err := s.spomenikZaPravilo(ctx, tx, z, k.drugiKljuc)
+	if pisi := r.trebaSpomenik(v, z.zapisKnjige, sp, true, err); !pisi {
+		return err
+	}
+	return s.upisiIspred(ctx, tx, v, z, sp, nakon, k)
+}
+
+// ozivioPoPravilu javlja bi li zapis bez tuđih verzija kanala opet bio živ, a uz
+// samo tuđi spomenik z ne bi, i vraća najveću oznaku verzije ispred z iza koje
+// ide vlastiti spomenik. Tuđi upis iza spomenika zato se ne gleda: odlazi s
+// kanalom, a broj otprije brisanja ne smije doći na njegovo mjesto.
+func (s *Service) ozivioPoPravilu(ctx context.Context, tx *sql.Tx, z zapisVerzija, k brisanjeKanalaU) (bool, string, error) {
+	povijest, err := s.rec.PovijestU(ctx, tx, z.entitet, z.id)
+	if err != nil {
+		return false, "", err
+	}
+	povijest = uGranicamaVerzije(povijest, k.najvisa)
+	uzBrisanje := ledger.VazecaVerzija(z.entitet, s.ostaleNakonKanala(povijest, k.kanal, z.verzija))
+	if uzBrisanje.VersionID != z.verzija {
+		return false, "", nil
+	}
+	poslije := ledger.VazecaVerzija(z.entitet, s.ostaleNakonKanala(povijest, k.kanal, ""))
+	if poslije.VersionID == "" || poslije.Archived {
+		return false, "", nil
+	}
+	return true, prvaIspred(povijest, z.verzija), nil
+}
+
+// uGranicamaVerzije ostavlja samo verzije koje bi razmjena primila (ispravna
+// oznaka do najvisa), kako verzija iz budućnosti ne bi utjecala na izbor.
+func uGranicamaVerzije(povijest []ledger.Version, najvisa string) []ledger.Version {
+	out := make([]ledger.Version, 0, len(povijest))
+	for _, v := range povijest {
+		if ledger.IspravnaOznaka(v.VersionID) && v.VersionID <= najvisa {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// ostaleNakonKanala vraća verzije iz povijesti koje ostaju nakon brisanja kanala, i
+// uz njih verziju s oznakom uz (prazno: nijednu).
+func (s *Service) ostaleNakonKanala(povijest []ledger.Version, kanal, uz string) []ledger.Version {
+	cvor := s.rec.Cvor()
+	out := make([]ledger.Version, 0, len(povijest))
+	for _, v := range povijest {
+		if v.NodeID == cvor || v.Channel != kanal || v.VersionID == uz {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// prvaIspred vraća najveću oznaku verzije iz povijesti (od najnovije prema
+// najstarijoj) koja je strogo ispred brisanja; prazno kad takve nema.
+func prvaIspred(povijest []ledger.Version, brisanje string) string {
+	for _, v := range povijest {
+		if v.VersionID < brisanje {
+			return v.VersionID
+		}
+	}
+	return ""
+}
+
+// spomenikZaPravilo slaže sadržaj vlastitog spomenika za zapis kojem je tuđe
+// brisanje važeće i iza kasnijeg vlastitog upisa programa.
+func (s *Service) spomenikZaPravilo(ctx context.Context, tx *sql.Tx, tudji zapisVerzija, drugiKljuc bool) (vlastitiSpomenik, error) {
+	if s.strogiEntiteti[tudji.entitet] {
+		return vlastitiSpomenik{}, nil
+	}
+	vlastite, err := s.rec.VlastiteZapisa(ctx, tx, tudji.entitet, tudji.id)
+	if err != nil {
+		return vlastitiSpomenik{}, err
+	}
+	nasa, ok := s.nasaZaSpomenik(vlastite, tudji.verzija, drugiKljuc)
+	if !ok {
+		return vlastitiSpomenik{}, nil
+	}
+	return s.spomenikIz(ctx, tx, tudji, nasa)
+}
+
+// nasaZaSpomenik bira zadnju vlastitu verziju nastalu ovdje, preferirajući
+// onu ispred tuđeg brisanja.
+func (s *Service) nasaZaSpomenik(vlastite []ledger.Vlastita, brisanje string, drugiKljuc bool) (ledger.Version, bool) {
+	var zadnja ledger.Version
+	for _, v := range vlastite {
+		if !s.nastalaOvdje(v, drugiKljuc) {
+			continue
+		}
+		if v.VersionID < brisanje {
+			return v.Version, true
+		}
+		if zadnja.VersionID == "" {
+			zadnja = v.Version
+		}
+	}
+	return zadnja, zadnja.VersionID != ""
 }
 
 // trebaSpomenik zabilježi što biva sa zapisom z i javlja dobiva li vlastiti

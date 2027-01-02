@@ -105,7 +105,7 @@ func glavniIzZapisa(svi map[string]ZapisLetve, pokvareni map[string]error, o Okv
 		}
 	}
 	for letva, z := range svi {
-		if !GlavnaLetva(letva) {
+		if !GlavnaLetva(letva) || z.Metoda == MetodaDnevni {
 			continue
 		}
 		if err := z.ProvjeriGlavni(o, svi); err != nil {
@@ -177,7 +177,7 @@ func lanacSaZapisom(zapisi map[string]ZapisLetve, z ZapisLetve) map[string]Zapis
 	lanac := map[string]ZapisLetve{}
 	for letva := range racuniLanca() {
 		lanac[letva], _ = ZapisIzLanca(letva)
-		if redak, ima := zapisi[letva]; ima {
+		if redak, ima := zapisi[letva]; ima && redak.Metoda == MetodaLanac {
 			lanac[letva] = ZapisLetve{Letva: letva, Racun: redak.Racun}
 		}
 	}

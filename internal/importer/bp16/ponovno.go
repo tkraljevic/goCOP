@@ -22,13 +22,26 @@ type Knjiga interface {
 	Latest(ctx context.Context, entity, entityID string) (*ledger.Version, error)
 }
 
-// obrisanoUKnjizi javlja je li zapis u goCOP-u obrisan: zadnja mu je verzija
-// brisanje. Zapis kojeg u knjizi nema nije obrisan.
+// knjigaVazecih je knjiga verzija koja zna izabrati važeću verziju po pravilu
+// entiteta (ledger.Recorder.Vazeca).
+type knjigaVazecih interface {
+	Vazeca(ctx context.Context, entity, entityID string) (*ledger.Version, error)
+}
+
+// obrisanoUKnjizi javlja je li zapis u goCOP-u obrisan: važeća mu je verzija
+// brisanje (po pravilu entiteta kad ga knjiga podržava, inače zadnja). Zapis
+// kojeg u knjizi nema nije obrisan.
 func obrisanoUKnjizi(ctx context.Context, knjiga Knjiga, entitet, oznaka string) (bool, error) {
 	if knjiga == nil {
 		return false, nil
 	}
-	v, err := knjiga.Latest(ctx, entitet, oznaka)
+	var v *ledger.Version
+	var err error
+	if kv, ok := knjiga.(knjigaVazecih); ok {
+		v, err = kv.Vazeca(ctx, entitet, oznaka)
+	} else {
+		v, err = knjiga.Latest(ctx, entitet, oznaka)
+	}
 	if errors.Is(err, ledger.ErrNoVersion) {
 		return false, nil
 	}

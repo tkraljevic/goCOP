@@ -86,13 +86,16 @@ func TestPreneseniListStranica(t *testing.T) {
 		sadrzi  []string
 		nesadrz []string
 	}{
-		{"rukovoditelj", p.rukovoditelj, "← Vodočuvarski dnevnik", []string{"· Pero Perić · BP 1<"}, []string{"← Moja knjiga"}},
-		{"vodočuvar", p.pero, "← Moja knjiga", nil, []string{"← Vodočuvarski dnevnik", "· Pero Perić · BP 1<", `action="/vodocuvar/spremi"`, "Današnji"}},
+		{"rukovoditelj", p.rukovoditelj, "← Vodočuvarski dnevnik",
+			[]string{"· Pero Perić · BP 1<", "Ovjereno prijenosom, bez potpisa vodočuvara. List je prenesen iz ranije evidencije."},
+			[]string{"← Moja knjiga", "ne mijenja", "javi se rukovoditelju"}},
+		{"vodočuvar", p.pero, "← Moja knjiga",
+			[]string{"Ovjereno prijenosom, bez potpisa vodočuvara. List za ovaj dan prenesen je iz starog programa, pa se ovdje ne mijenja. Ako taj dan trebaš voditi u goCOP-u, javi se rukovoditelju ili administratoru."},
+			[]string{"← Vodočuvarski dnevnik", "· Pero Perić · BP 1<", `action="/vodocuvar/spremi"`, "Današnji", "List je predan", "List je prenesen iz ranije evidencije."}},
 	} {
 		s := p.stranica(t, x.u)
 		for _, da := range append(x.sadrzi, x.povrat,
 			`<span class="oznaka-stanja pozor">ovjereno prijenosom</span>`,
-			"Ovjereno prijenosom, bez potpisa vodočuvara. List je prenesen iz ranije evidencije.",
 			`<span class="zadatak-oznaka BEZ_ODGOVORA">bez upisanog odgovora</span>`,
 			`<span class="zadatak-oznaka OBAVLJEN">obavljeno</span></div><div>Ustava pregledana, sve radi.</div>`,
 			"27°C, vjetar 1–3 m/s", "naknadno, iz arhive vremena",
@@ -106,7 +109,7 @@ func TestPreneseniListStranica(t *testing.T) {
 			"Radno vrijeme", "ukupno", "Potpis vodočuvara", "Ovjera rukovoditelja", "čeka ovjeru",
 			"Opis radnih aktivnosti", "Posebna zapažanja",
 			"Upis u dnevnik", `action="/vodocuvar/upis"`, `value="ovjeri"`, `value="parafiraj"`,
-			">nije obavljen<", "ne mijenja", "Open-Meteo", "Odgovor nije upisan",
+			">nije obavljen<", "Open-Meteo", "Odgovor nije upisan",
 		) {
 			if strings.Contains(s, ne) {
 				t.Errorf("%s: na stranici stoji %q", x.ime, ne)

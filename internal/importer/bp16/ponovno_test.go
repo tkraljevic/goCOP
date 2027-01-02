@@ -619,3 +619,38 @@ func TestPrvihRazlika(t *testing.T) {
 		t.Errorf("%d stavki", len(got))
 	}
 }
+
+// obrisanoUKnjizi prepoznaje obrisano očitanje i kad iznad spomenika u knjizi
+// stoji noviji automatski ispravak programa (koristi ledger.Recorder.Vazeca).
+func TestObrisanoUKnjiziOcitanjeIzaPrograma(t *testing.T) {
+	ctx := context.Background()
+	baza, err := db.BazaIzPredloska(t.TempDir() + "/bp16-prog.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = baza.Close() }()
+	rec := ledger.New(baza, "ured")
+	drugi := ledger.New(baza, "teren")
+	kad := time.Date(2026, 3, 1, 8, 0, 0, 0, time.UTC)
+	l, m := 300, 258
+	id := uuid.New()
+	rd := models.Reading{ID: id, StationID: uuid.NewString(), MeasuredAt: kad, LevelCm: &l, Source: models.ReadingSourceImport, Origin: "hdv.voda.hr", CreatedAt: kad, UpdatedAt: kad}
+	if _, err := rec.Record(ctx, baza, repository.EntityReadings, id.String(), rd); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2 * time.Millisecond)
+	if _, err := rec.Archive(ctx, baza, repository.EntityReadings, id.String(), rd); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2 * time.Millisecond)
+	pr := rd
+	pr.LevelCm, pr.SirovoCm, pr.UpdatedAt = &m, &l, kad.Add(time.Hour)
+	pr.Program = &models.UpisPrograma{Kad: pr.UpdatedAt}
+	if _, err := drugi.Record(ctx, baza, repository.EntityReadings, id.String(), pr); err != nil {
+		t.Fatal(err)
+	}
+	obrisano, err := obrisanoUKnjizi(ctx, rec, repository.EntityReadings, id.String())
+	if err != nil || !obrisano {
+		t.Errorf("obrisanoUKnjizi iza programa: obrisano=%v err=%v", obrisano, err)
+	}
+}

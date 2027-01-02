@@ -73,18 +73,57 @@ func uRasponu(najmanje *float64, v float64, najvise *float64) bool {
 // jesu dodaje u n.losi. Niz -kvar se ne dijeli dalje.
 func odvojiKvarove(n *niz, z []zapis) []zapis {
 	moja := pravilaNiza(n)
-	if len(moja) == 0 {
+	if len(moja) == 0 && len(n.kvarniVodostaj) == 0 {
 		return z
 	}
 	dobri := z[:0:0]
 	for _, x := range z {
-		if slices.ContainsFunc(moja, func(k pravilo) bool { return k.pogada(x) }) {
+		if n.kvarniVodostaj[x.t] || slices.ContainsFunc(moja, func(k pravilo) bool { return k.pogada(x) }) {
 			n.losi = append(n.losi, x)
 		} else {
 			dobri = append(dobri, x)
 		}
 	}
 	return dobri
+}
+
+// protokIzVodostaja javlja zna li se u kodu da izvor daje protok iz vodostaja
+// istog uređaja ili krivuljom iz tog vodostaja, bez miješanja sa službenim
+// uvezenim nizovima.
+func protokIzVodostaja(izvor string) bool {
+	if jeKvar(izvor) || JeIspravljeno(izvor) {
+		return false
+	}
+	return slices.Contains([]string{"hv-uzivo", "mletva-uzivo", "geolux"}, izvor) ||
+		strings.HasPrefix(izvor, "geolux-")
+}
+
+// pratiKvarVodostaja javlja gubi li niz protoka sat u kojem je popis
+// kvarova izbacio vodostaj istog izvora.
+func pratiKvarVodostaja(n *niz) bool {
+	return n.velicina == "protok" && n.vrsta == "satni" && protokIzVodostaja(n.izvor)
+}
+
+// praviloZaNiz javlja može li redak k popisa kvarova odvojiti zapise
+// niza n, izravno ili preko vodostaja istog izvora.
+func praviloZaNiz(n *niz, k pravilo) bool {
+	if k.izvor != n.izvor {
+		return false
+	}
+	return k.velicina == n.velicina || (k.velicina == "vodostaj" && pratiKvarVodostaja(n))
+}
+
+// praviloZaNizDirektno javlja primjenjuje li se redak k izravno na zapise
+// niza n: iste veličine, ili vremenski redak vodostaja bez raspona
+// vrijednosti za satni protok izračunat iz tog vodostaja.
+func praviloZaNizDirektno(n *niz, k pravilo) bool {
+	if k.izvor != n.izvor {
+		return false
+	}
+	if k.velicina == n.velicina {
+		return true
+	}
+	return k.velicina == "vodostaj" && k.najmanje == nil && k.najvise == nil && pratiKvarVodostaja(n)
 }
 
 // pravilaNiza izdvaja iz popisa letve retke koji se tiču baš ovog niza.
@@ -94,7 +133,7 @@ func pravilaNiza(n *niz) []pravilo {
 	}
 	var moja []pravilo
 	for _, k := range n.pravila {
-		if k.izvor == n.izvor && k.velicina == n.velicina {
+		if praviloZaNizDirektno(n, k) {
 			moja = append(moja, k)
 		}
 	}
@@ -260,7 +299,7 @@ func predvidiKvarne(nizovi map[string]*niz, kvarovi map[string][]pravilo) {
 			continue
 		}
 		for _, k := range kvarovi[n.letva] {
-			if k.izvor != n.izvor || k.velicina != n.velicina {
+			if !praviloZaNiz(n, k) {
 				continue
 			}
 			kk := kljucNiza(n.letva, n.izvor+nastavakKvara, n.velicina, n.vrsta)
@@ -323,21 +362,26 @@ func kvaroviGradnje(db *sql.DB, koren string, nizovi map[string]*niz, nedostupni
 	return kvarovi, dodajZateceneKvarne(db, nizovi, nedostupni)
 }
 
-// redGradnje vraća ključeve nizova redom kojim se grade. Nizovi -kvar idu
-// zadnji: u njih se slijeva ono što je popis kvarova izdvojio iz izvornih
-// nizova, pa izvorni moraju biti pročitani prije.
+// redGradnje vraća ključeve nizova redom kojim se grade. Vodostaji idu
+// prije ostalih veličina da sati izbačenog vodostaja stignu do protoka
+// istog izvora, a nizovi -kvar idu zadnji jer se u njih slijeva ono što
+// je popis kvarova izdvojio iz izvornih nizova.
 func redGradnje(nizovi map[string]*niz) []string {
-	var kljucevi, kvarni []string
+	var vodostaji, ostali, kvarni []string
 	for k, n := range nizovi {
-		if jeKvar(n.izvor) {
+		switch {
+		case jeKvar(n.izvor):
 			kvarni = append(kvarni, k)
-		} else {
-			kljucevi = append(kljucevi, k)
+		case n.velicina == "vodostaj":
+			vodostaji = append(vodostaji, k)
+		default:
+			ostali = append(ostali, k)
 		}
 	}
-	sort.Strings(kljucevi)
+	sort.Strings(vodostaji)
+	sort.Strings(ostali)
 	sort.Strings(kvarni)
-	return append(kljucevi, kvarni...)
+	return slices.Concat(vodostaji, ostali, kvarni)
 }
 
 // gradiNizove gradi nizove redom (redGradnje), a nizove koje popis kvarova
@@ -447,11 +491,31 @@ func predajKvaru(nizovi map[string]*niz, n *niz, zapisi io.Writer) {
 	if len(n.losi) == 0 {
 		return
 	}
+	predajKvarVodostajaProtoku(nizovi, n)
 	kk := kljucNiza(n.letva, n.izvor+nastavakKvara, n.velicina, n.vrsta)
 	nizovi[kk].odvojeni = append(nizovi[kk].odvojeni, n.losi...)
 	_, _ = fmt.Fprintf(zapisi, "%-8s %-16s %-22s odvojeno po popisu kvarova: %d zapisa\n",
 		"", n.letva, n.izvor, len(n.losi))
 	n.losi = nil
+}
+
+// predajKvarVodostajaProtoku bilježi sate u kojima je popis kvarova
+// izdvojio vodostaj na satnom nizu protoka istog izvora, kad taj izvor
+// protok daje iz svog vodostaja.
+func predajKvarVodostajaProtoku(nizovi map[string]*niz, n *niz) {
+	if n.velicina != "vodostaj" {
+		return
+	}
+	p := nizovi[kljucNiza(n.letva, n.izvor, "protok", n.vrsta)]
+	if p == nil || !pratiKvarVodostaja(p) {
+		return
+	}
+	if p.kvarniVodostaj == nil {
+		p.kvarniVodostaj = make(map[int64]bool, len(n.losi))
+	}
+	for _, z := range n.losi {
+		p.kvarniVodostaj[z.t] = true
+	}
 }
 
 // popisiSKvarovima popisuje datoteke stabla i dodaje nizove -kvar koji iz

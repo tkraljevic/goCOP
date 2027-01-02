@@ -162,3 +162,46 @@ func TestTrebaLiZapisu(t *testing.T) {
 		t.Error("greška provjere nije vraćena")
 	}
 }
+
+// ZapisiSadrzaja vraća sve jedinstvene parove (entitet, oznaka) vezane uz isti
+// sadržaj i vraća grešku kad se tablica veza ne da pročitati.
+func TestZapisiSadrzaja(t *testing.T) {
+	ctx := context.Background()
+	s, err := Otvori("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Zatvori() //nolint:errcheck // memorijsko spremište testa; zatvara se izričito pri kraju
+
+	pdf := []byte("%PDF-1.4\nisti dokument za dva zapisa")
+	o, err := s.Upisi(ctx, "application/pdf", pdf, "ovdje",
+		Veza{Entitet: "prijave", EntitetID: "p-3", Uloga: "izvornik", Kanal: "prijave/3/2026"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Upisi(ctx, "application/pdf", pdf, "ovdje",
+		Veza{Entitet: "prijave", EntitetID: "p-16", Uloga: "izvornik", Kanal: "prijave/16/2026"}); err != nil {
+		t.Fatal(err)
+	}
+	veze, err := s.ZapisiSadrzaja(ctx, o)
+	if err != nil || len(veze) != 2 {
+		t.Fatalf("veze sadržaja: %+v %v", veze, err)
+	}
+	if prazno, err := s.ZapisiSadrzaja(ctx, "nema-ga"); err != nil || len(prazno) != 0 {
+		t.Errorf("nepostojeći sadržaj: %+v %v", prazno, err)
+	}
+	// nečitljiv redak (NULL u stupcu entitet_id) javlja grešku skeniranja
+	if _, err := s.db.Exec(`DROP TABLE sadrzaj_veze; CREATE TABLE sadrzaj_veze (otisak TEXT, entitet TEXT, entitet_id TEXT, uloga TEXT);
+		INSERT INTO sadrzaj_veze VALUES (?, 'prijave', NULL, 'izvornik')`, o); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ZapisiSadrzaja(ctx, o); err == nil {
+		t.Error("nečitljiv redak veze morao je vratiti grešku")
+	}
+	if err := s.Zatvori(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ZapisiSadrzaja(ctx, o); err == nil {
+		t.Error("zatvoreno spremište moralo je vratiti grešku")
+	}
+}

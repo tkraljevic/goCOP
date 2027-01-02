@@ -240,6 +240,10 @@ type niz struct {
 	// odbijeno koliko ih je izgubio (bezOdbijenih)
 	odbijeni []KvarPrograma
 	odbijeno int
+	// kvarniVodostaj su trenuci (UTC sekunde) u kojima je popis kvarova
+	// izdvojio vodostaj istog izvora i vrste, za satni protok izračunat iz
+	// tog vodostaja.
+	kvarniVodostaj map[int64]bool
 }
 
 // Zagreb je vremenska zona hrvatskih izvora.
