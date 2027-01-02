@@ -180,6 +180,10 @@ func TestSazimanjeCuvaNavedeneZapise(t *testing.T) {
 // ostavljaju ispravnu knjigu.
 func TestPopisSazimljivihIObrisiUPaketima(t *testing.T) {
 	db := openTestDB(t)
+	// kao u programu: čitanje ispod ne smije zaustaviti brisanje paketa
+	if _, err := db.Exec(`PRAGMA journal_mode = WAL`); err != nil {
+		t.Fatal(err)
+	}
 	rec := New(db, "ured")
 	ctx := context.Background()
 	for i := range 6 {
