@@ -84,8 +84,8 @@ func TestStranicaSinkronizacijeOdbijeno(t *testing.T) {
 	if _, err := baza.Exec(`DROP TABLE razmjena_odbijeno`); err != nil {
 		t.Fatal(err)
 	}
-	if b := otvori(admin); !strings.Contains(b, "Zapis odbijenih razmjena se ne da pročitati") || strings.Contains(b, "Ništa nije odbijeno.") {
-		t.Error("stranica ne javlja da se zapis ne da pročitati")
+	if b := otvori(admin); !strings.Contains(b, "Zapis odbijenih razmjena se ne da pročitati") || strings.Contains(b, "Ništa nije odbijeno.") || strings.Contains(b, "no such table") {
+		t.Error("stranica ne javlja da se zapis ne da pročitati, ili pokazuje tekst iz baze")
 	}
 }
 

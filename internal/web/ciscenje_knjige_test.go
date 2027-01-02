@@ -119,7 +119,7 @@ func TestCiscenjeKnjigePorukePoBroju(t *testing.T) {
 	w := httptest.NewRecorder()
 	hKvar.HandleOcistiKnjigu(w, zahtjevPostavki(http.MethodPost, "/administracija/baza/ocisti-knjigu", nil, kaoAdmin))
 	_, upit := preusmjerenje(t, w)
-	if got := upit.Get("error"); !strings.HasPrefix(got, "Obrisana je 1 neispravna verzija, ali zapisi nisu obnovljeni iz povijesti izmjena:") {
+	if got := upit.Get("error"); !strings.HasPrefix(got, "Obrisana je 1 neispravna verzija, ali zapisi nisu obnovljeni iz povijesti izmjena. Razlog je u dnevniku programa. Pokreni Obnovi zapise iz povijesti.") {
 		t.Errorf("greška obnove za n=1: %q", got)
 	}
 }

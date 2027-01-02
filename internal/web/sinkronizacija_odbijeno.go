@@ -6,6 +6,7 @@ package web
 
 import (
 	"context"
+	"log"
 	"strings"
 	"time"
 
@@ -110,6 +111,7 @@ func (h *SyncHandler) dodajOdbijeno(ctx context.Context, perms *models.UserPermi
 	odbijeno, err := h.odbijenoZaStranicu(ctx)
 	data.Odbijeno = odbijeno
 	if err != nil {
-		data.OdbijenoGreska = "Zapis odbijenih razmjena se ne da pročitati: " + err.Error()
+		log.Printf("razmjena: zapis odbijenih razmjena se ne da pročitati: %v", err)
+		data.OdbijenoGreska = "Zapis odbijenih razmjena se ne da pročitati. Osvježi stranicu. Ako se ponovi, razlog je u dnevniku programa."
 	}
 }

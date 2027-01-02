@@ -479,6 +479,11 @@ func (h *SettingsHandler) HandleSyncNow(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	applied, sent, err := h.peers.SyncWith(ctx, nodeID)
+	if err != nil && greskaIzBaze(err) {
+		log.Printf("sinkronizacija s %s: %v", nodeID, err)
+		http.Error(w, razmjenaZbogBaze, http.StatusInternalServerError)
+		return
+	}
 	if err != nil {
 		http.Error(w, porukaVeze(r, err, opcaPorukaRazmjene), http.StatusBadGateway)
 		return

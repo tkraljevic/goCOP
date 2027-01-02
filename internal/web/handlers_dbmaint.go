@@ -182,10 +182,19 @@ func (h *DBMaintHandler) HandlePohrana(w http.ResponseWriter, r *http.Request) {
 		o.SlikeOdmah = slikeOdmah
 	})
 	if err != nil {
-		redirectWith(w, r, natragNaPohranu(r), "error", "Rok čuvanja fotografija nije spremljen: "+err.Error()+".")
+		redirectWith(w, r, natragNaPohranu(r), "error", porukaPohrane(err))
 		return
 	}
 	redirectWith(w, r, "/administracija/baza", "success", "Rok čuvanja fotografija je spremljen i vrijedi na svim računalima.")
+}
+
+// porukaPohrane je poruka kad rok čuvanja fotografija nije spremljen
+func porukaPohrane(err error) string {
+	const poruka = "Rok čuvanja fotografija nije spremljen"
+	if greskaIzBaze(err) {
+		return uDnevnik(poruka, err) + " Pokušaj ponovno."
+	}
+	return poruka + ": " + err.Error() + "."
 }
 
 func (h *DBMaintHandler) brisanjePovijesti(ctx context.Context) bool {
@@ -213,7 +222,7 @@ func (h *DBMaintHandler) HandlePurgeTombstones(w http.ResponseWriter, r *http.Re
 	}
 	n, err := h.rec.PurgeArchived(r.Context())
 	if err != nil {
-		redirectWith(w, r, "/administracija/baza", "error", err.Error())
+		redirectWith(w, r, "/administracija/baza", "error", uDnevnik("Spomenici obrisanih zapisa nisu obrisani", err)+" Pokušaj ponovno.")
 		return
 	}
 	log.Printf("Knjiga verzija: %s je s adrese %s obrisao %d %s", opisOsobe(prijavljeni(r)), klijentIz(r), n, models.UzBrojHR(int(n), "spomenik obrisanog zapisa", "spomenika obrisanih zapisa", "spomenika obrisanih zapisa"))
@@ -382,7 +391,7 @@ func (h *DBMaintHandler) dodajPopravljeno(ctx context.Context, baza *sql.DB, dat
 // popis zapisa s nečitljivim vremenom
 func (h *DBMaintHandler) HandlePopravljenoPregledano(w http.ResponseWriter, r *http.Request) {
 	if err := repository.PotvrdiPopravljenaVremena(r.Context(), h.db()); err != nil {
-		redirectWith(w, r, "/administracija/baza", "error", "Potvrda nije spremljena: "+err.Error())
+		redirectWith(w, r, "/administracija/baza", "error", uDnevnik("Potvrda nije spremljena", err)+" Pokušaj ponovno.")
 		return
 	}
 	redirectWith(w, r, "/administracija/baza", "success", "Popis zapisa s neispravnim vremenom je pregledan.")
@@ -529,7 +538,7 @@ func (h *DBMaintHandler) HandleCompact(w http.ResponseWriter, r *http.Request) {
 	// vrijedi, da sažimanje ne vrati nacrt preko predanog lista
 	n, err := repository.SazmiKnjigu(r.Context(), h.db(), h.rec, time.Now().AddDate(0, 0, -days))
 	if err != nil {
-		redirectWith(w, r, "/administracija/baza", "error", err.Error())
+		redirectWith(w, r, "/administracija/baza", "error", uDnevnik("Povijest izmjena nije sažeta", err)+" Pokušaj ponovno.")
 		return
 	}
 	log.Printf("Knjiga verzija: %s je s adrese %s sažeo knjigu uz rok od %d dana i obrisao %d %s", opisOsobe(prijavljeni(r)), klijentIz(r), days, n, models.UzBrojHR(int(n), "stariju verziju", "starije verzije", "starijih verzija"))
@@ -537,15 +546,16 @@ func (h *DBMaintHandler) HandleCompact(w http.ResponseWriter, r *http.Request) {
 }
 
 // uskladiIstekle na računalu s ključem mreže usklađuje račune kojima je
-// privremena uprava istekla. Ide prije svake obnove iz knjige: obnova bi promjenu
-// koja na njima čeka provela bez ičije odluke. Što s greškom, kaže
-// bezNeuskladjenih. h.peers se gleda posebno, jer nil u sučelju nije nil.
+// privremena uprava istekla ili im primljene izmjene čekaju usporedbu s odlukama.
+// Ide prije svake obnove iz knjige: obnova bi promjenu koja na njima čeka provela
+// bez ičije odluke. Što s greškom, kaže bezNeuskladjenih. h.peers se gleda posebno,
+// jer nil u sučelju nije nil.
 func (h *DBMaintHandler) uskladiIstekle(ctx context.Context) error {
 	if h.peers == nil {
 		return nil
 	}
 	if err := repository.UskladiIstekleUprave(ctx, h.db(), h.rec, h.peers); err != nil {
-		return fmt.Errorf("računi kojima je istekla privremena uprava nisu usklađeni: %w", err)
+		return fmt.Errorf("računi nisu usklađeni s odlukama: %w", err)
 	}
 	return nil
 }
@@ -599,18 +609,34 @@ func (h *DBMaintHandler) HandleReplay(w http.ResponseWriter, r *http.Request) {
 }
 
 // porukaObnoveZapisa bira vrstu i poruku ishoda obnove zapisa iz povijesti
-// izmjena: sve obnovljeno, dio obnovljen ili ništa nije obnovljeno.
+// izmjena: sve obnovljeno, dio obnovljen ili ništa nije obnovljeno. Razlog ide u
+// dnevnik programa.
 func porukaObnoveZapisa(n int, err error) (vrsta, poruka string) {
 	switch {
 	case err == nil:
 		return "success", fmt.Sprintf("Zapisi su obnovljeni iz povijesti izmjena: %d %s.",
 			n, models.UzBrojHR(n, "zapis", "zapisa", "zapisa"))
 	case n == 0:
-		return "error", fmt.Sprintf("Nijedan zapis nije obnovljen iz povijesti izmjena: %v", err)
+		return "error", uDnevnik("Nijedan zapis nije obnovljen iz povijesti izmjena", err)
 	default:
-		return "error", fmt.Sprintf("Obnovljeno iz povijesti izmjena: %d %s; neki su zapisi preskočeni: %v",
-			n, models.UzBrojHR(n, "zapis", "zapisa", "zapisa"), err)
+		return "error", uDnevnik(fmt.Sprintf("Obnovljeno iz povijesti izmjena: %d %s, a neki su zapisi preskočeni",
+			n, models.UzBrojHR(n, "zapis", "zapisa", "zapisa")), err)
 	}
+}
+
+// uDnevnik je poruka o radnji koja nije uspjela. Sama greška, često na engleskom i iz
+// baze, ide u dnevnik programa.
+func uDnevnik(poruka string, err error) string {
+	log.Printf("Održavanje baze: %s: %v", poruka, err)
+	return poruka + ". Razlog je u dnevniku programa."
+}
+
+// razlogIliDnevnik je razlog koji je program sam napisao, a za grešku baze uDnevnik
+func razlogIliDnevnik(poruka string, err error) string {
+	if greskaIzBaze(err) {
+		return uDnevnik(poruka, err)
+	}
+	return razmjenarijecima.Greska(err)
 }
 
 // uzPreskocene poruci o obnovi dodaje koji su računi preskočeni i što s njima treba
@@ -619,9 +645,11 @@ func uzPreskocene(vrsta, poruka string, racuni []string) (string, string) {
 	case 0:
 		return vrsta, poruka
 	case 1:
-		return "error", poruka + " Preskočen je račun " + racuni[0] + ", jer na njemu promjena čeka odluku na stranici Stanje razmjene."
+		return "error", poruka + " Račun " + racuni[0] + " nije se dao uskladiti, pa nije obnovljen. Odluči o promjeni na stranici Stanje razmjene, " +
+			"a ako ni to ne prođe, razlog je u dnevniku programa."
 	default:
-		return "error", poruka + " Preskočeni su računi " + strings.Join(racuni, ", ") + ", jer na njima promjene čekaju odluku na stranici Stanje razmjene."
+		return "error", poruka + " Računi " + strings.Join(racuni, ", ") + " nisu se dali uskladiti, pa nisu obnovljeni. Odluči o promjenama na stranici Stanje razmjene, " +
+			"a ako ni to ne prođe, razlog je u dnevniku programa."
 	}
 }
 
@@ -651,7 +679,7 @@ func (h *DBMaintHandler) HandleOcistiKnjigu(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if err != nil {
-		redirectWith(w, r, "/administracija/baza", "error", "Povijest izmjena nije očišćena: "+err.Error())
+		redirectWith(w, r, "/administracija/baza", "error", uDnevnik("Povijest izmjena nije očišćena", err)+" Pokušaj ponovno.")
 		return
 	}
 	log.Printf("Knjiga verzija: %s je s adrese %s obrisao %d neispravnih verzija (potvrda da je sat točan: %v)", opisOsobe(prijavljeni(r)), klijentIz(r), len(obrisane), satJeTocan)
@@ -682,7 +710,7 @@ func (h *DBMaintHandler) HandleVacuum(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := db.ExecContext(r.Context(), `VACUUM`); err != nil {
-		redirectWith(w, r, "/administracija/baza", "error", "VACUUM nije uspio: "+err.Error())
+		redirectWith(w, r, "/administracija/baza", "error", uDnevnik("Baza nije sažeta na disku", err)+" Pokušaj ponovno.")
 		return
 	}
 	after := int64(0)
@@ -716,7 +744,7 @@ func (h *DBMaintHandler) HandleExport(w http.ResponseWriter, r *http.Request) {
 		var b bytes.Buffer
 		m, err := h.peers.IzveziCop(r.Context(), obuhvat, channels, r.URL.Query().Get("sadrzaj") != "0", &b)
 		if err != nil {
-			redirectWith(w, r, "/administracija/baza", "error", err.Error())
+			redirectWith(w, r, "/administracija/baza", "error", razlogIliDnevnik("Paket nije izdan", err))
 			return
 		}
 		w.Header().Set("Content-Type", "application/octet-stream")
@@ -729,7 +757,7 @@ func (h *DBMaintHandler) HandleExport(w http.ResponseWriter, r *http.Request) {
 	tmp := h.peers.TempArchivePath(name)
 	defer os.Remove(tmp)
 	if _, err := h.peers.ExportFile(r.Context(), tmp, channels); err != nil {
-		redirectWith(w, r, "/administracija/baza", "error", err.Error())
+		redirectWith(w, r, "/administracija/baza", "error", razlogIliDnevnik("Arhiva nije izvezena", err))
 		return
 	}
 	f, err := os.Open(tmp)
@@ -802,7 +830,7 @@ func (h *DBMaintHandler) zabranaNeprovjerenog(r *http.Request) string {
 func (h *DBMaintHandler) uveziCop(w http.ResponseWriter, r *http.Request, tmp string) {
 	rep, err := h.peers.UveziCop(r.Context(), tmp)
 	if err != nil {
-		redirectWith(w, r, "/administracija/baza", "error", velikimSlovom(razmjenarijecima.Greska(err)))
+		redirectWith(w, r, "/administracija/baza", "error", velikimSlovom(razlogIliDnevnik("Paket nije ugrađen", err)))
 		return
 	}
 	poruka := fmt.Sprintf("Ugrađeno izdanje %d (%s) računala %s: %d %s u paketu, %d %s; sadržaja upisano %d, za dohvat %d.",
@@ -831,7 +859,7 @@ func (h *DBMaintHandler) uveziStaruArhivu(w http.ResponseWriter, r *http.Request
 	}
 	rep, err := h.peers.ImportFile(r.Context(), tmp)
 	if err != nil {
-		redirectWith(w, r, "/administracija/baza", "error", err.Error())
+		redirectWith(w, r, "/administracija/baza", "error", razlogIliDnevnik("Arhiva nije uvezena", err))
 		return
 	}
 	var parts []string

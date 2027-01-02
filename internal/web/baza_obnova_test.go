@@ -52,6 +52,7 @@ func TestHandleReplayTriIshoda(t *testing.T) {
 	})
 
 	t.Run("obnovljen dio", func(t *testing.T) {
+		dnevnik := dnevnikPrograma(t)
 		_, rec, baza := cvorZaUvoz(t, "cop-proba-dio")
 		if _, err := rec.Record(context.Background(), baza, repository.EntitySectors, "SP-1",
 			models.Sector{ID: "SP-1", Name: "Sektor Proba", Level: 2}); err != nil {
@@ -65,8 +66,8 @@ func TestHandleReplayTriIshoda(t *testing.T) {
 		w := pozovi(h, true)
 		_, upit := preusmjerenje(t, w)
 		got := upit.Get("error")
-		if !strings.HasPrefix(got, "Obnovljeno iz povijesti izmjena: 1 zapis; neki su zapisi preskočeni:") ||
-			!strings.Contains(got, "settlements/991001") {
+		if !strings.HasPrefix(got, "Obnovljeno iz povijesti izmjena: 1 zapis, a neki su zapisi preskočeni. Razlog je u dnevniku programa.") ||
+			!strings.Contains(dnevnik.String(), "settlements/991001") {
 			t.Errorf("djelomična obnova: dobiveno %q", got)
 		}
 	})
@@ -80,7 +81,7 @@ func TestHandleReplayTriIshoda(t *testing.T) {
 		w := pozovi(h, true)
 		_, upit := preusmjerenje(t, w)
 		got := upit.Get("error")
-		if !strings.HasPrefix(got, "Nijedan zapis nije obnovljen iz povijesti izmjena:") {
+		if !strings.HasPrefix(got, "Nijedan zapis nije obnovljen iz povijesti izmjena. Razlog je u dnevniku programa.") {
 			t.Errorf("ništa nije obnovljeno: dobiveno %q", got)
 		}
 		if strings.Contains(got, "neki su zapisi preskočeni") {
@@ -102,7 +103,7 @@ func TestHandleReplayTriIshoda(t *testing.T) {
 		w := pozovi(h, true)
 		_, upit := preusmjerenje(t, w)
 		got := upit.Get("error")
-		if !strings.HasPrefix(got, "Nijedan zapis nije obnovljen iz povijesti izmjena:") {
+		if !strings.HasPrefix(got, "Nijedan zapis nije obnovljen iz povijesti izmjena. Razlog je u dnevniku programa.") {
 			t.Errorf("kvar pri upisu: dobiveno %q", got)
 		}
 		if strings.Contains(got, "neki su zapisi preskočeni") {
@@ -111,6 +112,7 @@ func TestHandleReplayTriIshoda(t *testing.T) {
 	})
 
 	t.Run("jedini zapis ne prođe na površinu", func(t *testing.T) {
+		dnevnik := dnevnikPrograma(t)
 		_, rec, baza := cvorZaUvoz(t, "cop-proba-jedini")
 		if _, err := rec.Record(context.Background(), baza, repository.EntitySettlements, "991001",
 			models.Settlement{ID: 991001, MunicipalityID: 991999, CountyID: 991998, Name: "Proba Selo"}); err != nil {
@@ -120,8 +122,8 @@ func TestHandleReplayTriIshoda(t *testing.T) {
 		w := pozovi(h, true)
 		_, upit := preusmjerenje(t, w)
 		got := upit.Get("error")
-		if !strings.HasPrefix(got, "Nijedan zapis nije obnovljen iz povijesti izmjena:") ||
-			!strings.Contains(got, "settlements/991001") {
+		if !strings.HasPrefix(got, "Nijedan zapis nije obnovljen iz povijesti izmjena. Razlog je u dnevniku programa.") ||
+			!strings.Contains(dnevnik.String(), "settlements/991001") {
 			t.Errorf("jedini neuspjeli zapis: dobiveno %q", got)
 		}
 		if strings.Contains(got, "neki su zapisi preskočeni") || strings.Contains(got, "ostale jesu") {

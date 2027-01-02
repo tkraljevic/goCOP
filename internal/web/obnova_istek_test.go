@@ -116,13 +116,14 @@ func TestObnovaNakonIstekaUpraveNePropustaPromjenu(t *testing.T) {
 			t.Fatal(err)
 		}
 		kvar(`ALTER TABLE prava_na_potvrdi RENAME TO sklonjeno`)
-		if p := posalji("error"); !strings.Contains(p, "istekla privremena uprava nisu usklađeni") {
+		if p := posalji("error"); !strings.Contains(p, "u dnevniku programa") || strings.Contains(p, "no such table") {
 			t.Errorf("%s: %q", put, p)
 		}
 		obnovljen(false)
 		kvar(`ALTER TABLE sklonjeno RENAME TO prava_na_potvrdi`)
 		kvar(`CREATE TRIGGER kvar BEFORE INSERT ON record_versions BEGIN SELECT RAISE(ABORT, 'proba kvara'); END`)
-		if p := posalji("error"); !strings.HasSuffix(p, ". Preskočen je račun Ana Anić (ana.anic), jer na njemu promjena čeka odluku na stranici Stanje razmjene.") {
+		if p := posalji("error"); !strings.HasSuffix(p, " Račun Ana Anić (ana.anic) nije se dao uskladiti, pa nije obnovljen. "+
+			"Odluči o promjeni na stranici Stanje razmjene, a ako ni to ne prođe, razlog je u dnevniku programa.") {
 			t.Errorf("%s: %q", put, p)
 		}
 		if stanje, lozinka := i.stanje(t); stanje != repository.PravaCeka || lozinka != "prava" {
@@ -203,9 +204,11 @@ func TestUzPreskocene(t *testing.T) {
 		vrsta, poruka string
 	}{
 		{nil, "success", "Obnovljeno."},
-		{[]string{"Ana Anić (ana.anic)"}, "error", "Obnovljeno. Preskočen je račun Ana Anić (ana.anic), jer na njemu promjena čeka odluku na stranici Stanje razmjene."},
+		{[]string{"Ana Anić (ana.anic)"}, "error", "Obnovljeno. Račun Ana Anić (ana.anic) nije se dao uskladiti, pa nije obnovljen. " +
+			"Odluči o promjeni na stranici Stanje razmjene, a ako ni to ne prođe, razlog je u dnevniku programa."},
 		{[]string{"Ana Anić (ana.anic)", "Iva Ivić (iva.ivic)"}, "error",
-			"Obnovljeno. Preskočeni su računi Ana Anić (ana.anic), Iva Ivić (iva.ivic), jer na njima promjene čekaju odluku na stranici Stanje razmjene."},
+			"Obnovljeno. Računi Ana Anić (ana.anic), Iva Ivić (iva.ivic) nisu se dali uskladiti, pa nisu obnovljeni. " +
+				"Odluči o promjenama na stranici Stanje razmjene, a ako ni to ne prođe, razlog je u dnevniku programa."},
 	} {
 		if vrsta, poruka := uzPreskocene("success", "Obnovljeno.", x.racuni); vrsta != x.vrsta || poruka != x.poruka {
 			t.Errorf("%v: %s %q", x.racuni, vrsta, poruka)

@@ -151,8 +151,15 @@ func TestPromjenePravaNaStanjuRazmjene(t *testing.T) {
 	if _, err := baza.Exec(`DROP TABLE prava_na_potvrdi`); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(stranica(kaoAdmin), "Promjene prava nisu pročitane") {
-		t.Error("greška čitanja nije na stranici")
+	if str := stranica(kaoAdmin); !strings.Contains(str, "Promjene prava nisu pročitane. Osvježi stranicu.") || strings.Contains(str, "no such table") {
+		t.Error("greška čitanja nije na stranici, ili je ondje tekst iz baze")
+	}
+	dnevnik := dnevnikPrograma(t)
+	if loc := odluci(kaoAdmin, "odbij", druga.VersionID).Header().Get("Location"); !strings.Contains(loc, "error=") || strings.Contains(loc, "such") {
+		t.Errorf("odluka uz kvar baze: %s", loc)
+	}
+	if !strings.Contains(dnevnik.String(), "no such table") {
+		t.Errorf("razlog nije u dnevniku programa: %s", dnevnik.String())
 	}
 }
 
