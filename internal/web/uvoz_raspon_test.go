@@ -90,7 +90,7 @@ func TestIspravakIzDatotekePoRetku(t *testing.T) {
 	redci[1].Brisati = true
 	oznaciIzvanRasponaIspravaka(redci, service.LetveOcitanja{{Name: "Brestik"}, {Name: "Jezerce", AkumulacijaRetencija: true}}, sada)
 	for i, zeli := range []string{"", "", "vrijeme očitanja ne može biti u budućnosti", "vodostaj 9999 cm je izvan raspona", "",
-		"letva nema kotu nule, pa je u datoteci kota vode u cm: za 112,50 m n. J. m. upiši 11250"} {
+		"letva nema kotu nule, pa se kota vode upisuje u stupac nizvodna_kota_m (npr. 112,50 za 112,50 m n. J. m.)"} {
 		if g := redci[i].Greska; (g == "") != (zeli == "") || !strings.Contains(g, zeli) {
 			t.Errorf("%d. redak: %q, a treba %q", i+1, g, zeli)
 		}

@@ -96,7 +96,7 @@ func oznaciIzvanRasponaIspravaka(redci []RedakOcitanja, letve service.LetveOcita
 			red.Greska = o.Error()
 			continue
 		}
-		if err := jedinicaIspravka(letve, red.Staro, &red.Novo); err != nil {
+		if err := jedinicaIspravka(letve, red.Staro, &red.Novo, red.IzKote, red.IzKote2); err != nil {
 			red.Greska = err.Error()
 			continue
 		}
@@ -108,29 +108,53 @@ func oznaciIzvanRasponaIspravaka(redci []RedakOcitanja, letve service.LetveOcita
 	}
 }
 
-// jedinicaIspravka uz vodostaj promijenjen u datoteci zabilježi je li kota. U
-// datoteci su svi vodostaji u cm: na letvi bez kote nule to su cm kote (21638
-// za 216,38 m n. J. m.), a na ostalima cm na letvi, pa takav broj zamijeni
-// upisanu kotu.
-func jedinicaIspravka(letve service.LetveOcitanja, staro models.Reading, novo *models.Reading) error {
-	jedinica, err := jedinicaIzDatoteke(letve[0], staro.LevelCm, novo.LevelCm)
+// jedinicaIspravka uz vodostaj promijenjen u datoteci provjerava i bilježi
+// jedinicu: kota iz stupca kota_m/nizvodna_kota_m provjerava se pravilima
+// letve, a u stupcima za centimetre stara datoteka bez stupca kote na letvi
+// bez kote nule i dalje prima kotu u cm.
+func jedinicaIspravka(letve service.LetveOcitanja, staro models.Reading, novo *models.Reading, izKote, izKote2 bool) error {
+	jedinica, err := jedinicaIzDatoteke(letve[0], staro.LevelCm, staro.Jedinica, novo.LevelCm, novo.Jedinica, izKote, "kota_m")
 	if err != nil {
 		return err
 	}
 	if jedinica != "" {
 		novo.Jedinica = jedinica
 	}
-	if jedinica, err = jedinicaIzDatoteke(letve[1], staro.Level2Cm, novo.Level2Cm); jedinica != "" {
+	if jedinica, err = jedinicaIzDatoteke(letve[1], staro.Level2Cm, staro.Jedinica2, novo.Level2Cm, novo.Jedinica2, izKote2, "nizvodna_kota_m"); jedinica != "" {
 		novo.Jedinica2 = jedinica
 	}
-	letve.NaPovrsinu(novo) // da pregled kotu piše u metrima
+	letve.NaPovrsinu(novo) // da pregled kotu piše u metrima ili preračuna na letvu
 	return err
 }
 
-// jedinicaIzDatoteke je jedinica vodostaja promijenjenog u datoteci na letvi
-// st: m kad je to kota, a prazno kad jedinica ostaje kakva jest. Greška je za
-// broj koji letva ne prima.
-func jedinicaIzDatoteke(st *models.Station, staro, novo *int) (string, error) {
+// jedinicaIzDatoteke provjerava i određuje jedinicu jednog vodostaja iz
+// datoteke za ispravak na letvi st.
+func jedinicaIzDatoteke(st *models.Station, staro *int, staraJedinica string, novo *int, jedinica string, izKote bool, stupacKota string) (string, error) {
+	if novo == nil || (istiCm(staro, novo) && staraJedinica == jedinica) {
+		return "", nil
+	}
+	if izKote {
+		return provjeriKotuIzDatoteke(st, *novo, stupacKota)
+	}
+	return jedinicaIzCmDatoteke(st, staro, novo, stupacKota)
+}
+
+// provjeriKotuIzDatoteke provjerava kotu upisanu u stupac kota_m ili
+// nizvodna_kota_m istim pravilima kao obrazac očitanja.
+func provjeriKotuIzDatoteke(st *models.Station, kotaCm int, stupacKota string) (string, error) {
+	if st == nil {
+		return "", fmt.Errorf("stupac %s prima samo letva s uključenom kvačicom „Akumulacija ili retencija”", stupacKota)
+	}
+	if _, err := st.RazinaIzUnosa(float64(kotaCm)/100, 2, models.JedinicaM); err != nil {
+		return "", err
+	}
+	return models.JedinicaM, nil
+}
+
+// jedinicaIzCmDatoteke određuje jedinicu vodostaja upisanog u stupac za cm na
+// letvi koja prima kotu. Stara datoteka bez stupca kote na letvi bez nule i
+// dalje prolazi s kotom u cm.
+func jedinicaIzCmDatoteke(st *models.Station, staro, novo *int, stupacKota string) (string, error) {
 	if !promijenjenUzKotu(st, staro, novo) {
 		return "", nil
 	}
@@ -139,9 +163,9 @@ func jedinicaIzDatoteke(st *models.Station, staro, novo *int) (string, error) {
 	case kota && samoKota:
 		return models.JedinicaM, nil
 	case kota:
-		return "", fmt.Errorf("%d cm izgleda kao kota vode, a u datoteci su centimetri na letvi", *novo)
+		return "", fmt.Errorf("%d cm izgleda kao kota vode, a u stupcu su centimetri na letvi — kotu upiši u metrima u stupac %s", *novo, stupacKota)
 	case samoKota && !upisanUCm(staro):
-		return "", fmt.Errorf("letva nema kotu nule, pa je u datoteci kota vode u cm: za %s upiši 11250", models.KotaTekst(11250))
+		return "", fmt.Errorf("letva nema kotu nule, pa se kota vode upisuje u stupac %s (npr. 112,50 za %s)", stupacKota, models.KotaTekst(11250))
 	}
 	return "", nil
 }
