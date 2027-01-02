@@ -22,12 +22,6 @@ Popravljeno je više od sto grešaka.
   drugima. Ako zapne, redovita prognoza izlazi kao i dosad.
 - **Kartica „Jača kiša”.** Traka se vidi i za kišu koja tek dolazi, a piše i koliko
   je već palo.
-- **Priprema modela.** Dok traje, postavke računa i snijega ne mogu se mijenjati,
-  pa izmjena više ne nestane. Izdanje uvijek nastaje iz jednog potpunog modela.
-- **Kiša koja kasni.** Napomena kaže otkad podaci kasne. Sati poslije zadnjeg
-  preuzimanja više se ne zovu palom kišom.
-- **Uzdužni profil.** Letva više ne nestaje zato što joj je uređaj kratko stao.
-  Crta „voda zadnjih 30 dana” osvježi se čim se označi kvar ili ispravi očitanje.
 
 **Očitanja i arhiva**
 
@@ -36,9 +30,6 @@ Popravljeno je više od sto grešaka.
   mjerenje. Protok izračunat iz njega izlazi iz arhive.
 - **Kota vode.** Na letvama bez kote nule piše u m n. J. m. i u izvozu, popisima i
   porukama, a ne u centimetrima.
-- **Ručno i uređaj.** Ručno upisan protok više ne skriva vodostaj u istom satu.
-  Kad su dva ručna očitanja jako različita, profil uzima ono s kojim se slaže
-  ispravan uređaj.
 - **Pomak sata.** U noći povratka na zimsko vrijeme čuvaju se oba očitanja između
   2 i 3 sata.
 - **Paketi arhive.** Paket više ne može otići nepotpun ni prepisati novija
@@ -100,7 +91,7 @@ Popravljeno je više od sto grešaka.
   slanje se može prekinuti.
 - **Više obrazaca na stranici.** Kad pošalješ jedan, upisano u drugom ostaje.
 - **Cijeli zaslon.** Obavijesti i traka otvaranja vide se i na karti preko cijelog
-  zaslona. Na srednje širokim zaslonima brojevi u prognozi više ne izlaze iz polja.
+  zaslona.
 
 **Administratorima**
 
