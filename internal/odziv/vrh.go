@@ -88,6 +88,7 @@ func (v Vrh) iznadDna(x float64) float64 {
 func (q polaziste) prognoza(v Vrh) ([]float64, string) {
 	dani := q.srednjaciDana(v.Dnevni)
 	o, razlog := q.satni(v, v.Satni, dani)
+	q.r.dodajUzVrh(v.Letva, q.bezPodataka(v))
 	if razlog != "" || v.VelikaVoda == nil {
 		return o, razlog
 	}
@@ -105,8 +106,36 @@ func (q polaziste) prognoza(v Vrh) ([]float64, string) {
 			break
 		}
 	}
-	q.r.uzVrh[v.Letva] = q.izostavljene(v, koristi)
+	q.r.dodajUzVrh(v.Letva, q.izostavljene(v, koristi))
 	return o, ""
+}
+
+func (r *racun) dodajUzVrh(letva, napomena string) {
+	if prije := r.uzVrh[letva]; prije != "" && napomena != "" {
+		napomena = prije + "; " + napomena
+	}
+	if napomena != "" {
+		r.uzVrh[letva] = napomena
+	}
+}
+
+// bezPodataka je napomena kad uzvodna postaja nema podatke, pa je u računu
+// zamjenjuje procjena iz ostalih.
+func (q polaziste) bezPodataka(v Vrh) string {
+	znacajke := v.Satni.Znacajke
+	if v.Dnevni != nil {
+		znacajke = slices.Concat(znacajke, v.Dnevni.Znacajke)
+	}
+	nema := map[string]bool{}
+	for _, z := range znacajke {
+		if z.Skupina != "" && math.IsNaN(q.znacajka(z)) {
+			nema[z.Skupina] = true
+		}
+	}
+	if len(nema) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("vrh %s računa se bez podataka uzvodnih postaja: %s", v.Letva, strings.Join(imena(nema), ", "))
 }
 
 // izostavljene je napomena kad neka elektrana mjeri, a drugi račun je ne čita,

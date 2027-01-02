@@ -100,6 +100,23 @@ func TestSpojiArhivuIOcitanja(t *testing.T) {
 	}
 }
 
+// Protok elektrane već sadrži i ono što ide preko brane, pa se preljev ne smije
+// pribrojiti ni kad ga arhiva i očitanja imaju.
+func TestPreljevSeNePribraja(t *testing.T) {
+	a := arhiva{db: probnaArhiva(t)}
+	izvrsi(t, a.db, `INSERT INTO spoj VALUES ('elektrana', 'protok', 'satni', ?1, 900), ('brana-elektrana', 'protok', 'satni', ?1, 400)`, (satProbe-1000)*3600)
+	a.provjeri(satProbe - 1000)
+	o := &probnaOcitanja{protok: map[string]map[int64]float64{"elektrana": {satProbe: 800}, "brana-elektrana": {satProbe: 300}}}
+	p := &Parametri{nizovi: []niz{{ime: "elektrana", letva: "elektrana", protok: true}}, letve: map[string]bool{"elektrana": true, "brana-elektrana": true}}
+	n, err := a.nizovi(context.Background(), o, p, satProbe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	y := n["elektrana"]
+	blizu(t, "protok iz arhive", y[0], 900, 0)
+	blizu(t, "protok iz očitanja", y[len(y)-1], 800, 0)
+}
+
 func TestProtociIzArhive(t *testing.T) {
 	db := probnaArhiva(t)
 	izvrsi(t, db, `INSERT INTO spoj VALUES ('srednja', 'protok', 'satni', ?, 77)`, (satProbe-2)*3600)
