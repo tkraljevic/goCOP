@@ -55,13 +55,16 @@ func TestBrisanjeKanalaOcitanjeIzaPrograma(t *testing.T) {
 		vlastitiProgram bool
 		vlastitoBris    bool
 		vratilaOsoba    bool
+		uredUpisao      bool
 		ocekivano       int
 	}{
-		{"tuđi program iznad tuđeg brisanja", true, false, false, false, 0},
-		{"vlastiti program iznad tuđeg brisanja", true, true, false, false, 0},
-		{"vlastiti program bez ranijeg vlastitog uvoza", false, true, false, false, 0},
-		{"vlastito brisanje već čuva obrisano", true, true, true, false, 0},
-		{"osoba vratila nakon tuđeg brisanja", true, false, false, true, 1},
+		{"tuđi program iznad tuđeg brisanja", true, false, false, false, false, 0},
+		{"vlastiti program iznad tuđeg brisanja", true, true, false, false, false, 0},
+		{"vlastiti program bez ranijeg vlastitog uvoza", false, true, false, false, false, 0},
+		{"vlastito brisanje već čuva obrisano", true, true, true, false, false, 0},
+		{"osoba vratila nakon tuđeg brisanja", true, false, false, true, false, 1},
+		// broj ureda ode s kanalom, a ovaj otprije brisanja ne smije se vratiti
+		{"ured obrisao pa upisao novi broj", true, false, false, false, true, 0},
 	} {
 		t.Run(s.ime, func(t *testing.T) {
 			n, drugi, kanal, letva := pripremi(t)
@@ -88,7 +91,7 @@ func TestBrisanjeKanalaOcitanjeIzaPrograma(t *testing.T) {
 			time.Sleep(2 * time.Millisecond)
 			pr := rd
 			pr.LevelCm, pr.SirovoCm, pr.UpdatedAt = &m, &l, kad.Add(time.Hour)
-			if !s.vratilaOsoba {
+			if !s.vratilaOsoba && !s.uredUpisao {
 				pr.Program = &models.UpisPrograma{Kad: pr.UpdatedAt}
 			}
 			r := drugi

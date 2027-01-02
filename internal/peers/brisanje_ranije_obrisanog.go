@@ -140,19 +140,21 @@ func (s *Service) ponoviRanijePoPravilu(ctx context.Context, tx *sql.Tx, v *vlas
 	return s.upisiIspred(ctx, tx, v, z, sp, nakon, k)
 }
 
-// ozivioPoPravilu javlja je li tuđi spomenik z važeća verzija zapisa prije
-// brisanja kanala, a bez tuđih verzija kanala bi zapis opet bio živ, i vraća
-// najveću oznaku verzije ispred z iza koje ide vlastiti spomenik.
+// ozivioPoPravilu javlja bi li zapis bez tuđih verzija kanala opet bio živ, a uz
+// samo tuđi spomenik z ne bi, i vraća najveću oznaku verzije ispred z iza koje
+// ide vlastiti spomenik. Tuđi upis iza spomenika zato se ne gleda: odlazi s
+// kanalom, a broj otprije brisanja ne smije doći na njegovo mjesto.
 func (s *Service) ozivioPoPravilu(ctx context.Context, tx *sql.Tx, z zapisVerzija, k brisanjeKanalaU) (bool, string, error) {
 	povijest, err := s.rec.PovijestU(ctx, tx, z.entitet, z.id)
 	if err != nil {
 		return false, "", err
 	}
 	povijest = uGranicamaVerzije(povijest, k.najvisa)
-	if ledger.VazecaVerzija(z.entitet, povijest).VersionID != z.verzija {
+	uzBrisanje := ledger.VazecaVerzija(z.entitet, s.ostaleNakonKanala(povijest, k.kanal, z.verzija))
+	if uzBrisanje.VersionID != z.verzija {
 		return false, "", nil
 	}
-	poslije := ledger.VazecaVerzija(z.entitet, s.ostaleNakonKanala(povijest, k.kanal))
+	poslije := ledger.VazecaVerzija(z.entitet, s.ostaleNakonKanala(povijest, k.kanal, ""))
 	if poslije.VersionID == "" || poslije.Archived {
 		return false, "", nil
 	}
@@ -171,12 +173,13 @@ func uGranicamaVerzije(povijest []ledger.Version, najvisa string) []ledger.Versi
 	return out
 }
 
-// ostaleNakonKanala vraća verzije iz povijesti koje ostaju nakon brisanja kanala.
-func (s *Service) ostaleNakonKanala(povijest []ledger.Version, kanal string) []ledger.Version {
+// ostaleNakonKanala vraća verzije iz povijesti koje ostaju nakon brisanja kanala, i
+// uz njih verziju s oznakom uz (prazno: nijednu).
+func (s *Service) ostaleNakonKanala(povijest []ledger.Version, kanal, uz string) []ledger.Version {
 	cvor := s.rec.Cvor()
 	out := make([]ledger.Version, 0, len(povijest))
 	for _, v := range povijest {
-		if v.NodeID == cvor || v.Channel != kanal {
+		if v.NodeID == cvor || v.Channel != kanal || v.VersionID == uz {
 			out = append(out, v)
 		}
 	}
