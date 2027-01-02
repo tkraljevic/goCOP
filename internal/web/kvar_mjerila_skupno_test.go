@@ -186,7 +186,7 @@ func TestZnakoviMjerilaSkupnoIRok(t *testing.T) {
 			}
 			var ocekivano ZnakLetve
 			if k != nil {
-				okv := okvirKvara(ctx, ref, k)
+				okv := okvirKvara(ctx, ref, g.Sifra, k)
 				if ref.Izuzeta(ctx, g.Sifra) {
 					if okv.Oznacen {
 						ocekivano = ZnakLetve{Kvar: okv.Tekst, Oznacen: true}

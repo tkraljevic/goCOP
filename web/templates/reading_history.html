@@ -32,10 +32,10 @@
 {{with .KvarMjerila}}
 <div class="alert alert-warning" data-kvar-mjerila>
   {{if .NaDnu}}<strong>{{icon "triangle-alert"}} Voda je vjerojatno ispod dosega mjernog uređaja.</strong> {{.Tekst}}
-  Prognoza ova očitanja {{with .UzimaOd}}{{.}} {{end}}uzima, jer prava razina nije viša od njih. Okvir nestane sam kad se mjerenje opet pomakne.
+  {{if .UPrognozi}}Prognoza ova očitanja {{with .UzimaOd}}{{.}} {{end}}uzima, jer prava razina nije viša od njih. {{end}}Okvir nestane sam kad se mjerenje opet pomakne.
   {{else}}<strong>{{icon "triangle-alert"}} Mjerni uređaj je vjerojatno u kvaru.</strong> {{.Tekst}}
-  {{if .Izbacen}}Prognoza ova očitanja ne uzima dok kvar traje.{{else}}Prognoza ih {{with .UzimaOd}}{{.}} {{end}}ipak uzima, jer to ne potvrđuje susjedna letva.{{end}}
-  Očitanja se ne brišu, a okvir nestane sam kad mjerni uređaj opet radi.{{end}}
+  {{if .UPrognozi}}{{if .Izbacen}}Prognoza ova očitanja ne uzima dok kvar traje.{{else}}Prognoza ih {{with .UzimaOd}}{{.}} {{end}}ipak uzima, jer to ne potvrđuje susjedna letva.{{end}}
+  {{end}}Očitanja se ne brišu, a okvir nestane sam kad mjerni uređaj opet radi.{{end}}
 </div>
 {{end}}
 {{/* Ručna oznaka kvara mjernog uređaja (Odluke (18. 12. 2026.)) */}}

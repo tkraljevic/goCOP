@@ -11,6 +11,7 @@ import (
 
 	"gocop/internal/models"
 	"gocop/internal/plato"
+	"gocop/internal/prognoza"
 	"gocop/internal/service"
 )
 
@@ -46,11 +47,12 @@ func (h *ReadingsHandler) mjerila() KvaroviMjerila {
 
 // KvarLetve je ono što stranica letve kaže o kvaru mjerila koji traje.
 type KvarLetve struct {
-	Tekst   string // npr. „Mjerenje stoji na 412 cm od 25. 10. u 7 h, već 30 h, a …”
-	Izbacen bool   // prognoza ova očitanja ne uzima (potvrđuje susjedna letva)
-	NaDnu   bool   // vjerojatno nije kvar, nego je voda ispod dosega mjerila; prognoza ih uzima
-	Oznacen bool   // kvar je označio operater (ručna oznaka)
-	UzimaOd string // od kada prognoza ipak uzima kvar koji je počeo pod zatvorenom oznakom, npr. „od 20. 10. u 16 h”
+	Tekst     string // npr. „Mjerenje stoji na 412 cm od 25. 10. u 7 h, već 30 h, a …”
+	Izbacen   bool   // prognoza ova očitanja ne uzima (potvrđuje susjedna letva)
+	NaDnu     bool   // vjerojatno nije kvar, nego je voda ispod dosega mjerila; prognoza ih uzima
+	Oznacen   bool   // kvar je označio operater (ručna oznaka)
+	UzimaOd   string // od kada prognoza ipak uzima kvar koji je počeo pod zatvorenom oznakom, npr. „od 20. 10. u 16 h”
+	UPrognozi bool   // prognoza čita očitanja ove letve (prognoza.LetvaUlaziUPrognozu)
 }
 
 // NajviseUPopisu: okvir čestih skokova nabraja najviše toliko zadnjih.
@@ -234,7 +236,7 @@ func (h *ReadingsHandler) upozorenjaMjerila(ctx context.Context, data *ReadingHi
 		return
 	}
 	if k != nil && k.Oznaka == nil {
-		data.KvarMjerila = okvirKvara(ctx, m, k)
+		data.KvarMjerila = okvirKvara(ctx, m, st.Code, k)
 	}
 	data.CestiSkokovi = h.cestiSkokovi(ctx, data.GaugeKey, time.Now())
 }
@@ -260,10 +262,10 @@ func stanjeMjerila(ctx context.Context, m KvaroviMjerila, sifra string) *plato.K
 	return k
 }
 
-// okvirKvara je ono što stranica i popis kažu o kvaru k.
-func okvirKvara(ctx context.Context, m KvaroviMjerila, k *plato.Kvar) *KvarLetve {
+// okvirKvara je ono što stranica i popis kažu o kvaru k letve sa šifrom sifra.
+func okvirKvara(ctx context.Context, m KvaroviMjerila, sifra string, k *plato.Kvar) *KvarLetve {
 	return &KvarLetve{Tekst: plato.Recenica(*k, func(s string) string { return m.Ime(ctx, s) }), Izbacen: k.BezPrognoze(), NaDnu: k.NaDnu,
-		Oznacen: k.Oznaka != nil, UzimaOd: plato.UzimaOd(*k)}
+		Oznacen: k.Oznaka != nil, UzimaOd: plato.UzimaOd(*k), UPrognozi: prognoza.LetvaUlaziUPrognozu(sifra)}
 }
 
 // cestiSkokovi su odbačeni skokovi letve u zadnjih CestiSkokoviDana dana od
@@ -388,7 +390,7 @@ func kvarIzStanja(ctx context.Context, m KvaroviMjerila, sifra string, stanja ma
 		return nil, true
 	}
 	if kv := stanja[sifra]; kv != nil {
-		return okvirKvara(ctx, m, kv), false
+		return okvirKvara(ctx, m, sifra, kv), false
 	}
 	return nil, false
 }

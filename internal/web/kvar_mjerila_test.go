@@ -19,6 +19,7 @@ import (
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/plato"
+	"gocop/internal/prognoza"
 	"gocop/internal/repository"
 	"gocop/internal/service"
 	webassets "gocop/web"
@@ -195,10 +196,13 @@ func TestOkvirIZnakKvaraMjerila(t *testing.T) {
 	tijelo := zoviKao(t, mux, "/readings/station/"+donji.ID.String())
 	for _, want := range []string{"data-kvar-mjerila", "Mjerni uređaj je vjerojatno u kvaru.",
 		"Mjerenje stoji na 412 cm od 25. 10. u 7 h, već 30 h, a susjedna letva Gornji Brod se u tom vremenu pomaknula za 38 cm.",
-		"Prognoza ova očitanja ne uzima dok kvar traje.", "data-cesti-skokovi", "Broj lažnih skokova u zadnjih 7 dana: 3.", "skok na 832 cm"} {
+		"Očitanja se ne brišu, a okvir nestane sam kad mjerni uređaj opet radi.", "data-cesti-skokovi", "Broj lažnih skokova u zadnjih 7 dana: 3.", "skok na 832 cm"} {
 		if !strings.Contains(tijelo, want) {
 			t.Errorf("stranica letve nema %q", want)
 		}
+	}
+	if strings.Contains(strings.ToLower(okvirKvaraHTML(t, tijelo)), "prognoz") {
+		t.Error("letva izvan prognoze u okviru kvara spominje prognozu")
 	}
 	tijelo = zoviKao(t, mux, "/readings/station/"+srednji.ID.String())
 	if strings.Contains(tijelo, "data-kvar-mjerila") || strings.Contains(tijelo, "data-cesti-skokovi") {
@@ -220,13 +224,32 @@ func TestOkvirIZnakKvaraMjerila(t *testing.T) {
 	}
 }
 
-// Kvar bez potvrde susjeda: okvir kaže da ga prognoza ipak uzima. Kad se
-// kvar ne da provjeriti ili prepoznavača nema, okvira nema.
+// Kvar bez potvrde susjeda: na letvi u prognozi okvir kaže da ga prognoza
+// ipak uzima. Kad se kvar ne da provjeriti ili prepoznavača nema, okvira nema.
 func TestOkvirKvaraBezSusjedaIGreska(t *testing.T) {
+	sifraProg := prognoza.RezerveBudimpeste[0]
+	stranicaUPrognozi := func(kv kvaroviZadani) (*http.ServeMux, *models.Station) {
+		p := novaPostavaKvara(t, kv)
+		uProg := &models.Station{ID: uuid.New(), Code: sifraProg, Name: "Letva prognoze"}
+		if err := p.stanice.CreateStation(context.Background(), uProg); err != nil {
+			t.Fatal(err)
+		}
+		cm := 19
+		if _, err := p.ocitanja.ImportBatch(context.Background(), []models.Reading{{
+			ID: uuid.New(), StationID: uProg.ID.String(), MeasuredAt: time.Now().Add(-time.Hour).Truncate(time.Hour),
+			LevelCm: &cm, Source: models.ReadingSourceImport, Origin: "hdv.voda.hr",
+		}}); err != nil {
+			t.Fatal(err)
+		}
+		if kv.sifre != nil {
+			kv.sifre[uProg.ID.String()] = sifraProg
+		}
+		return p.mux, uProg
+	}
 	odskok := &plato.Kvar{Vrsta: plato.Odskocio, Od: time.Date(2026, 10, 25, 7, 0, 0, 0, models.Zagreb), Do: time.Date(2026, 10, 25, 22, 0, 0, 0, models.Zagreb),
 		Cm: 1385, Prije: -77, ImaPrije: true, Traje: true, Izvan: true}
-	mux, donji, _, _ := stranicaKvara(t, kvaroviZadani{stanje: map[string]*plato.Kvar{"donji-brod": odskok}})
-	tijelo := zoviKao(t, mux, "/readings/station/"+donji.ID.String())
+	mux, uProg := stranicaUPrognozi(kvaroviZadani{stanje: map[string]*plato.Kvar{sifraProg: odskok}})
+	tijelo := zoviKao(t, mux, "/readings/station/"+uProg.ID.String())
 	if !strings.Contains(tijelo, "Mjerenje je 25. 10. u 7 h skočilo s −77 na oko 1385 cm i ondje se drži već 15 h, a to je daleko izvan uobičajenog raspona letve.") ||
 		!strings.Contains(tijelo, "Prognoza ih ipak uzima, jer to ne potvrđuje susjedna letva.") {
 		t.Error("okvir odskoka bez potvrde susjeda")
@@ -234,17 +257,16 @@ func TestOkvirKvaraBezSusjedaIGreska(t *testing.T) {
 	// kvar je počeo prije zatvorene oznake: okvir kaže od kada ga prognoza uzima
 	iza := *odskok
 	iza.Od, iza.Izvorni = odskok.Od.Add(9*time.Hour), odskok.Od
-	mux, donji, _, _ = stranicaKvara(t, kvaroviZadani{stanje: map[string]*plato.Kvar{"donji-brod": &iza}})
-	if tijelo := zoviKao(t, mux, "/readings/station/"+donji.ID.String()); !strings.Contains(tijelo, "25. 10. u 7 h skočilo") ||
+	mux, uProg = stranicaUPrognozi(kvaroviZadani{stanje: map[string]*plato.Kvar{sifraProg: &iza}})
+	if tijelo := zoviKao(t, mux, "/readings/station/"+uProg.ID.String()); !strings.Contains(tijelo, "25. 10. u 7 h skočilo") ||
 		!strings.Contains(tijelo, "Prognoza ih od 25. 10. u 16 h ipak uzima, jer to ne potvrđuje susjedna letva.") {
 		t.Error("okvir kvara iza zatvorene oznake")
 	}
 	naDnu := &plato.Kvar{Vrsta: plato.Zaglavljen, Od: odskok.Od, Do: odskok.Do, Cm: 19, Traje: true, NaDnu: true, DnoSusjed: true,
 		Susjed: &plato.Pomak{Letva: "gornji-brod", Cm: 42}}
-	kv := kvaroviZadani{stanje: map[string]*plato.Kvar{"donji-brod": naDnu}, sifre: map[string]string{}}
-	mux, donji, _, _ = stranicaKvara(t, kv)
-	kv.sifre[donji.ID.String()] = "donji-brod"
-	tijelo = zoviKao(t, mux, "/readings/station/"+donji.ID.String())
+	kv := kvaroviZadani{stanje: map[string]*plato.Kvar{sifraProg: naDnu}, sifre: map[string]string{}}
+	mux, uProg = stranicaUPrognozi(kv)
+	tijelo = zoviKao(t, mux, "/readings/station/"+uProg.ID.String())
 	for _, want := range []string{"Voda je vjerojatno ispod dosega mjernog uređaja.", "Prognoza ova očitanja uzima, jer prava razina nije viša od njih.",
 		"nijedna susjedna letva se u tom vremenu nije digla iznad razine s početka"} {
 		if !strings.Contains(tijelo, want) {
@@ -257,7 +279,7 @@ func TestOkvirKvaraBezSusjedaIGreska(t *testing.T) {
 	if popis := zoviKao(t, mux, "/readings"); !strings.Contains(popis, "Voda je vjerojatno ispod dosega mjernog uređaja.</span>") {
 		t.Error("znak dna mjerila u popisu")
 	}
-	mux, donji, _, _ = stranicaKvara(t, kvaroviZadani{greska: errors.New("baza zaključana")})
+	mux, donji, _, _ := stranicaKvara(t, kvaroviZadani{greska: errors.New("baza zaključana")})
 	if strings.Contains(zoviKao(t, mux, "/readings/station/"+donji.ID.String()), "data-kvar-mjerila") {
 		t.Error("okvir uz grešku")
 	}
@@ -351,5 +373,95 @@ func TestCestiSkokoviSkraceniPopis(t *testing.T) {
 	if !strings.Contains(okvir, "Broj lažnih skokova u zadnjih 7 dana: 25.") || !strings.Contains(okvir, "Popis pokazuje zadnjih 20.") ||
 		strings.Count(okvir, "<li>") != NajviseUPopisu || !strings.Contains(okvir, "skok na 830 cm") || strings.Contains(okvir, "skok na 850 cm") {
 		t.Errorf("skraćeni popis: %d stavki", strings.Count(okvir, "<li>"))
+	}
+}
+
+// okvirKvaraHTML izdvaja sadržaj okvira automatskog kvara (data-kvar-mjerila)
+// iz HTML-a stranice letve.
+func okvirKvaraHTML(t *testing.T, tijelo string) string {
+	t.Helper()
+	i := strings.Index(tijelo, "data-kvar-mjerila")
+	if i < 0 {
+		t.Fatal("stranica letve nema okvir data-kvar-mjerila")
+	}
+	kraj := strings.Index(tijelo[i:], "</div>")
+	if kraj < 0 {
+		t.Fatal("okvir data-kvar-mjerila nije zatvoren")
+	}
+	return tijelo[i : i+kraj]
+}
+
+// Okvir prepoznatog kvara spominje prognozu samo na letvi koju prognoza čita
+// (prognoza.LetvaUlaziUPrognozu); na ostalim letvama prognozu ne spominje ni
+// kod potvrđenog kvara, ni bez potvrde susjeda, ni kod vode ispod dosega.
+func TestOkvirKvaraSpominjePrognozuSamoGdjeUlazi(t *testing.T) {
+	od := time.Date(2026, 10, 25, 7, 0, 0, 0, models.Zagreb)
+	sifraUPrognozi := prognoza.RezerveBudimpeste[0]
+	if !prognoza.LetvaUlaziUPrognozu(sifraUPrognozi) {
+		t.Fatalf("očekivana letva prognoze %q ne ulazi u prognozu", sifraUPrognozi)
+	}
+	if prognoza.LetvaUlaziUPrognozu("donji-brod") {
+		t.Fatal("izmišljena letva donji-brod ne smije ulaziti u prognozu")
+	}
+	slucajevi := []struct {
+		naziv     string
+		kvar      *plato.Kvar
+		uPrognozi string
+		bezZavr   string
+	}{
+		{
+			naziv: "potvrdjen_kvar",
+			kvar: &plato.Kvar{Vrsta: plato.Zaglavljen, Od: od, Do: od.Add(30 * time.Hour),
+				Cm: 412, Traje: true, Susjed: &plato.Pomak{Letva: "gornji-brod", Cm: 38}},
+			uPrognozi: "Prognoza ova očitanja ne uzima dok kvar traje.",
+			bezZavr:   "Očitanja se ne brišu, a okvir nestane sam kad mjerni uređaj opet radi.",
+		},
+		{
+			naziv: "bez_susjeda",
+			kvar: &plato.Kvar{Vrsta: plato.Odskocio, Od: od, Do: od.Add(15 * time.Hour),
+				Cm: 1385, Prije: -77, ImaPrije: true, Traje: true, Izvan: true},
+			uPrognozi: "Prognoza ih ipak uzima, jer to ne potvrđuje susjedna letva.",
+			bezZavr:   "Očitanja se ne brišu, a okvir nestane sam kad mjerni uređaj opet radi.",
+		},
+		{
+			naziv: "bez_susjeda_iza_oznake",
+			kvar: &plato.Kvar{Vrsta: plato.Odskocio, Od: od.Add(9 * time.Hour), Do: od.Add(15 * time.Hour),
+				Izvorni: od, Cm: 1385, Prije: -77, ImaPrije: true, Traje: true, Izvan: true},
+			uPrognozi: "Prognoza ih od 25. 10. u 16 h ipak uzima, jer to ne potvrđuje susjedna letva.",
+			bezZavr:   "Očitanja se ne brišu, a okvir nestane sam kad mjerni uređaj opet radi.",
+		},
+		{
+			naziv: "na_dnu",
+			kvar: &plato.Kvar{Vrsta: plato.Zaglavljen, Od: od, Do: od.Add(15 * time.Hour),
+				Cm: 19, Traje: true, NaDnu: true, DnoSusjed: true, Susjed: &plato.Pomak{Letva: "gornji-brod", Cm: 42}},
+			uPrognozi: "Prognoza ova očitanja uzima, jer prava razina nije viša od njih.",
+			bezZavr:   "Okvir nestane sam kad se mjerenje opet pomakne.",
+		},
+	}
+	for _, sl := range slucajevi {
+		t.Run(sl.naziv, func(t *testing.T) {
+			kv := kvaroviZadani{stanje: map[string]*plato.Kvar{
+				"donji-brod":   sl.kvar,
+				sifraUPrognozi: sl.kvar,
+			}}
+			p := novaPostavaKvara(t, kv)
+			uProg := &models.Station{ID: uuid.New(), Code: sifraUPrognozi, Name: "Letva prognoze"}
+			if err := p.stanice.CreateStation(context.Background(), uProg); err != nil {
+				t.Fatal(err)
+			}
+
+			okvirProg := okvirKvaraHTML(t, zoviKao(t, p.mux, "/readings/station/"+uProg.ID.String()))
+			if !strings.Contains(okvirProg, sl.uPrognozi) || !strings.Contains(okvirProg, sl.bezZavr) {
+				t.Errorf("letva u prognozi: očekivano %q i %q, dobiveno:\n%s", sl.uPrognozi, sl.bezZavr, okvirProg)
+			}
+
+			okvirBez := okvirKvaraHTML(t, zoviKao(t, p.mux, "/readings/station/"+p.donji.ID.String()))
+			if strings.Contains(strings.ToLower(okvirBez), "prognoz") {
+				t.Errorf("letva izvan prognoze ne smije spominjati prognozu, dobiveno:\n%s", okvirBez)
+			}
+			if !strings.Contains(okvirBez, sl.bezZavr) {
+				t.Errorf("letva izvan prognoze nema završnu rečenicu %q:\n%s", sl.bezZavr, okvirBez)
+			}
+		})
 	}
 }
