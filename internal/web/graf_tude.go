@@ -137,7 +137,7 @@ func nacrtajTude(c *Chart, prog *PrognozaNiza, xOf func(time.Time) float64, yOf 
 				potez = "M"
 			}
 			fmt.Fprintf(&put, "%s%.1f %.1f", potez, o.X, o.Y)
-			if t.Klasa == "rs" {
+			if t.Klasa == klasaSrpske {
 				o.Romb = romb(o.X, o.Y, r*1.3)
 			}
 			crta.Oznake = append(crta.Oznake, o)

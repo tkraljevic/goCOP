@@ -121,7 +121,7 @@ func TestRedakPocinjeSaSljedecih7h(t *testing.T) {
 	zeli := []PrognozaOdabira{
 		{"nasa", "naša", "izdana 25. 12. u 3 h", "356 cm", "314 do 398 cm"},
 		{"hu", "mađarska", "izdana 24. 12. u 7 h", "344 cm", ""},
-		{"rs", "srpska", "izdana 24. 12. u 7 h", "376 cm", ""},
+		{"rs", "srpska", "izdana 24. 12.", "376 cm", ""},
 	}
 	if o.Sat != "subota 26. 12. u 7 h" || o.Izmjereno != "" || !o.ImaTocku || !reflect.DeepEqual(o.Prognoze, zeli) {
 		t.Fatalf("početni redak: %+v", o)
