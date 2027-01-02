@@ -85,6 +85,17 @@ func statusBezPrognoze(data PrognozePageData) int {
 	return http.StatusNotFound
 }
 
+// izravnaTuda vraća prognozu koju je služba izdala baš za tu letvu. Prognoza
+// preračunata s obližnje letve ne ide u izvoz.
+func izravnaTuda(tude []TudaCelija, oznaka string) *TudaCelija {
+	for i := range tude {
+		if tude[i].Oznaka == oznaka && tude[i].Za == "" {
+			return &tude[i]
+		}
+	}
+	return nil
+}
+
 // listPrognoze piše jednu vodu.
 func listPrognoze(k *xlsxw.Knjiga, z ZaglavljeIzvoza, data PrognozePageData, t TablicaPrognoza) {
 	T, N := xlsxw.T, xlsxw.N
@@ -228,16 +239,7 @@ func listPrognoze(k *xlsxw.Knjiga, z ZaglavljeIzvoza, data PrognozePageData, t T
 		redak("", "model", xlsxw.Tablica, func(x LetvaPrognoze) xlsxw.Celija { return T(dan(x).Model(), xlsxw.TablicaSredina) })
 		l.SakrijRedak(l.Redak() - 1) // tko želi vidjeti model, otkrije ga
 		for _, iz := range tudiIzvori {
-			// u izvoz ide samo prognoza koju je služba izdala za tu letvu, a ne
-			// preračunata s obližnje letve
-			tuda := func(x LetvaPrognoze) *TudaCelija {
-				for _, tc := range dan(x).Tude {
-					if tc.Oznaka == iz.oznaka && tc.Za == "" {
-						return &tc
-					}
-				}
-				return nil
-			}
+			tuda := func(x LetvaPrognoze) *TudaCelija { return izravnaTuda(dan(x).Tude, iz.oznaka) }
 			if !ima(func(x LetvaPrognoze) bool { return tuda(x) != nil }) {
 				continue
 			}
