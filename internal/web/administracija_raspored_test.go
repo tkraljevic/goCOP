@@ -598,3 +598,56 @@ func TestVidljivostModulaStupciISkupine(t *testing.T) {
 		t.Errorf("u skupinama %d redaka, a uloga je %d", n, len(rows))
 	}
 }
+
+// Kad pri prvom postavljanju mreža nije osnovana, Administracija globalnom
+// administratoru pokazuje poruku s razlogom i poveznicom na osnivanje mreže;
+// ne-administratoru, za nepoznatu oznaku i kad je mreža već osnovana poruke
+// nema
+func TestAdministracijaMrezaNijeOsnovana(t *testing.T) {
+	o := novaOkolinaAdministracije(t)
+	prikaziUpit := func(perms *models.UserPermissions, moduli models.Visibility, upit string) string {
+		t.Helper()
+		u := perms.User
+		r := zahtjevSKorisnikom(httptest.NewRequest(http.MethodGet, "/administracija"+upit, nil), &u, perms)
+		r = r.WithContext(context.WithValue(r.Context(), contextKeyModules, moduli))
+		w := httptest.NewRecorder()
+		o.h.ShowAdmin(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("ulazna stranica %s: %d %s", upit, w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+
+	html := prikaziUpit(administrator, nil, "?mreza_greska=kljuc-upis")
+	for _, dio := range []string{
+		`id="mreza-nije-osnovana"`,
+		"Mreža nije osnovana.",
+		"Ključ mreže nije se dao zapisati na disk",
+		"dnevniku programa",
+		`href="/settings#mreza"`,
+	} {
+		if !strings.Contains(html, dio) {
+			t.Errorf("stranici nedostaje %q", dio)
+		}
+	}
+
+	if html := prikaziUpit(administrator, nil, "?mreza_greska=izmisljeno"); strings.Contains(html, `id="mreza-nije-osnovana"`) {
+		t.Error("nepoznata oznaka greške prikazala je traku")
+	}
+
+	obicni := &models.UserPermissions{User: models.User{FullName: "Ana Anić"}}
+	if html := prikaziUpit(obicni, samoModulAdm, "?mreza_greska=kljuc-upis"); strings.Contains(html, `id="mreza-nije-osnovana"`) {
+		t.Error("običan korisnik vidio je poruku o neosnovanoj mreži")
+	}
+
+	if err := o.peers.CreateNetwork(context.Background(), "Probna mreža"); err != nil {
+		t.Fatal(err)
+	}
+	rec := ledger.New(o.baza, "cop-osijek")
+	dk := service.NewDrugiKorak(repository.NewDrugiKorakRepository(o.baza), repository.NewRacuniSustavaRepository(o.baza),
+		o.korisnci, repository.NewAktiRepository(o.baza, rec))
+	o.h.SetDrugiKorak(func() *service.DrugiKorak { return dk })
+	if html := prikaziUpit(administrator, nil, "?mreza_greska=kljuc-upis"); strings.Contains(html, `id="mreza-nije-osnovana"`) {
+		t.Error("poruka ostaje i nakon što je mreža osnovana")
+	}
+}

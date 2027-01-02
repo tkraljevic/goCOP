@@ -32,10 +32,10 @@
 {{with .KvarMjerila}}
 <div class="alert alert-warning" data-kvar-mjerila>
   {{if .NaDnu}}<strong>{{icon "triangle-alert"}} Voda je vjerojatno ispod dosega mjernog uređaja.</strong> {{.Tekst}}
-  Prognoza ova očitanja {{with .UzimaOd}}{{.}} {{end}}uzima, jer prava razina nije viša od njih. Okvir nestane sam kad se mjerenje opet pomakne.
+  {{if .UPrognozi}}Prognoza ova očitanja {{with .UzimaOd}}{{.}} {{end}}uzima, jer prava razina nije viša od njih. {{end}}Okvir nestane sam kad se mjerenje opet pomakne.
   {{else}}<strong>{{icon "triangle-alert"}} Mjerni uređaj je vjerojatno u kvaru.</strong> {{.Tekst}}
-  {{if .Izbacen}}Prognoza ova očitanja ne uzima dok kvar traje.{{else}}Prognoza ih {{with .UzimaOd}}{{.}} {{end}}ipak uzima, jer to ne potvrđuje susjedna letva.{{end}}
-  Očitanja se ne brišu, a okvir nestane sam kad mjerni uređaj opet radi.{{end}}
+  {{if .UPrognozi}}{{if .Izbacen}}Prognoza ova očitanja ne uzima dok kvar traje.{{else}}Prognoza ih {{with .UzimaOd}}{{.}} {{end}}ipak uzima, jer to ne potvrđuje susjedna letva.{{end}}
+  {{end}}Očitanja se ne brišu, a okvir nestane sam kad mjerni uređaj opet radi.{{end}}
 </div>
 {{end}}
 {{/* Ručna oznaka kvara mjernog uređaja (Odluke (18. 12. 2026.)) */}}
@@ -563,8 +563,12 @@
       <input type="hidden" name="polja" value="{{.PoljaIzmjena}}">
       <input type="hidden" name="obrisi" value="{{if .Brisati}}da{{end}}">
       <input type="hidden" name="vrijeme" value="{{.Novo.MeasuredAt.Format "2006-01-02T15:04:05Z07:00"}}">
-      <input type="hidden" name="vodostaj" value="{{if .Novo.LevelCm}}{{intOf .Novo.LevelCm}}{{end}}">
-      <input type="hidden" name="nizvodni" value="{{if .Novo.Level2Cm}}{{intOf .Novo.Level2Cm}}{{end}}">
+      <input type="hidden" name="vodostaj" value="{{if .Novo.KotaCm}}{{intOf .Novo.KotaCm}}{{else if .Novo.LevelCm}}{{intOf .Novo.LevelCm}}{{end}}">
+      <input type="hidden" name="jedinica" value="{{.Novo.Jedinica}}">
+      <input type="hidden" name="iz_kote" value="{{if .IzKote}}1{{end}}">
+      <input type="hidden" name="nizvodni" value="{{if .Novo.Kota2Cm}}{{intOf .Novo.Kota2Cm}}{{else if .Novo.Level2Cm}}{{intOf .Novo.Level2Cm}}{{end}}">
+      <input type="hidden" name="jedinica2" value="{{.Novo.Jedinica2}}">
+      <input type="hidden" name="iz_kote2" value="{{if .IzKote2}}1{{end}}">
       <input type="hidden" name="temperatura" value="{{unosD .Novo.TempC -1}}">
       <input type="hidden" name="oborina" value="{{unosD .Novo.RainMm -1}}">
       <input type="hidden" name="protok" value="{{unosD .Novo.FlowM3s -1}}">
@@ -596,6 +600,46 @@
 </section>
 {{end}}
 
+{{/* Točke grafa za skriptu. Uz prognozu idu i točke koje ima samo tuđa te
+     lijevi i desni rub plohe, da se odabrani sat prenese na drugi oblik. */}}
+{{define "grafPodaci"}}data-tocke="{{.Tocke}}"{{if .ImaPrognozu}} data-prognoza="{{.PrognozaTocke}}"{{end}}{{with .Odabir}} data-tude="{{.SamoTude}}" data-ploha="{{printf "%.1f %.1f" $.LijevoX $.DesnoX}}"{{end}}{{end}}
+
+{{/* Uzorak crte kao na grafu, za legendu i gumbe: mjereno, prognoza (naša crta),
+     raspon, nasa (crta s rasponom), hu ili rs. */}}
+{{define "grafUzorak"}}<svg class="graf-uzorak graf-uzorak-{{.}}" viewBox="0 0 30 16" aria-hidden="true" focusable="false">
+  {{- if eq . "raspon" "nasa"}}<rect class="graf-uzorak-pojas" x="0" y="1" width="30" height="14"/>{{end}}
+  {{- if ne . "raspon"}}<line x1="1" y1="8" x2="29" y2="8"/>{{end}}
+  {{- if eq . "rs"}}<path d="M15 2.5 L20.5 8 L15 13.5 L9.5 8 Z"/>{{else if eq . "prognoza" "nasa" "hu"}}<circle cx="15" cy="8" r="4"/>{{end -}}
+</svg>{{end}}
+
+{{/* Legenda ispod grafa s prognozom; tuđe prognoze su u njoj samo kad su i na grafu. */}}
+{{define "grafLegenda"}}
+  <div class="graf-legenda" aria-hidden="true">
+    <span>{{template "grafUzorak" "mjereno"}}izmjereno</span>
+    <span>{{template "grafUzorak" "prognoza"}}prognoza</span>
+    <span>{{template "grafUzorak" "raspon"}}raspon {{.PrognozaUdio}} %</span>
+    {{range .Tude}}<span>{{template "grafUzorak" .Klasa}}{{.Naziv}}</span>
+    {{end}}</div>
+{{end}}
+
+{{/* Redak ispod grafa s prognozom: odabrani sat i gumb za svaku prognozu. Gumb
+     skriva i vraća njezinu crtu, a uzorak je isti kao na grafu. */}}
+{{define "grafOdabir"}}
+  <div class="graf-odabir" data-vrijednosti="{{.Vrijednosti}}">
+    <p class="graf-sat"><span data-sat>{{.Sat}}</span><span data-izmjereno{{if not .Izmjereno}} hidden{{end}}>izmjereno <strong>{{.Izmjereno}}</strong></span></p>
+    <div class="graf-prognoze" role="group" aria-label="Prognoze na grafu">
+      {{range .Prognoze}}
+      <button type="button" class="graf-prognoza" data-niz="{{.Klasa}}" aria-pressed="true">
+        {{template "grafUzorak" .Klasa}}
+        <span class="graf-prognoza-ime"><span>{{.Naziv}}</span><small>{{.Izdana}}</small></span>
+        <span class="graf-prognoza-cm"><strong data-cm>{{.Vrijednost}}</strong><small data-uz>{{.Uz}}</small></span>
+      </button>
+      {{end}}
+    </div>
+    <p class="graf-natpis"><span class="graf-uputa">Dodir na naziv skriva crtu.</span>{{with .ZaUsporedbu}} {{.}}{{end}}</p>
+  </div>
+{{end}}
+
 {{/* Graf vodostaja i prognoze: koriste ga i stranica letve i izvadak na
      stranici Prognoze (GET /readings/station/{id}/graf). */}}
 {{define "letvaGraf"}}
@@ -609,23 +653,23 @@
   </div>
   {{if .Chart}}
   {{if not .SamoGraf}}<h2>Vodostaj i prognoza <span class="reg-chip">{{.PogledOpis}}</span>{{if .Chart.Praznina}} <span class="reg-chip">{{.Chart.Praznina}} {{uzBroj .Chart.Praznina "prekid" "prekida" "prekida"}} u nizu</span>{{end}}{{if .Chart.ImaPrognozu}} <span class="reg-chip">s prognozom</span>{{end}}</h2>{{end}}
-  <div class="reg-card chart graf-niza graf-siroki" data-tocke="{{.Chart.Tocke}}" data-prognoza="{{.Chart.PrognozaTocke}}">
+  {{if .Chart.ImaPrognozu}}<div class="graf-s-prognozom">{{end}}
+  <div class="reg-card chart graf-niza graf-siroki" {{template "grafPodaci" .Chart}}>
     {{template "grafNiza" .Chart}}
-    <div class="graf-oblacic" hidden></div>
+    {{if not .Chart.Odabir}}<div class="graf-oblacic" hidden></div>{{end}}
   </div>
   {{if .ChartUzak}}
-  <div class="reg-card chart graf-niza graf-uski" data-tocke="{{.ChartUzak.Tocke}}" data-prognoza="{{.ChartUzak.PrognozaTocke}}">
+  <div class="reg-card chart graf-niza graf-uski" {{template "grafPodaci" .ChartUzak}}>
     {{template "grafNiza" .ChartUzak}}
-    <div class="graf-oblacic" hidden></div>
+    {{if not .ChartUzak.Odabir}}<div class="graf-oblacic" hidden></div>{{end}}
   </div>
   {{end}}
   {{if .Chart.ImaPrognozu}}
-  <div class="graf-legenda" aria-hidden="true">
-    <span><i class="graf-uzorak-mjereno"></i>izmjereno</span>
-    <span><i class="graf-uzorak-prognoza"></i>prognoza</span>
-    <span><i class="graf-uzorak-raspon"></i>raspon {{.Chart.PrognozaUdio}} %</span>
-  </div>
+  {{template "grafLegenda" .Chart}}
   <p class="graf-natpis">{{.Chart.PrognozaNatpis}}</p>
+  {{with .Chart.Odabir}}{{template "grafOdabir" .}}{{end}}
+  {{with .Chart.TudeNeProcitane}}<p class="graf-natpis" role="status">{{.}}</p>{{end}}
+  </div>
   {{else if .Chart.PrognozaNatpis}}
   <p class="graf-natpis">{{.Chart.PrognozaNatpis}}</p>
   {{end}}

@@ -507,7 +507,7 @@ Uz ikonu u traci isto se radi iz njezina izbornika, *Nadogradi na …*
 
 Napomene:
 
-- Redoslijed ažuriranja ovisi o izdanju: za 0.0.101-alfa prvo se nadograđuje
+- Redoslijed ažuriranja ovisi o izdanju: za 0.0.102-alfa prvo se nadograđuje
   računalo s ključem mreže, a ostala isti dan, a dotad se ne mijenjaju
   djelatnici i dužnosti (vidi [popis izmjena](../CHANGELOG.md) i
   [INSTALACIJA.md](INSTALACIJA.md)).

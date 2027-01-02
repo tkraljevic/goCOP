@@ -193,8 +193,15 @@ func TestDokumentTrebaZapisuKojiOstaje(t *testing.T) {
 	upis(ured, "p-ureda", false, "fotografija-1")
 	upis(s.rec, "p-ured-ispravio", false, "fotografija-1")
 	upis(ured, "p-ured-ispravio", false, "fotografija-2")
-	// uredovo brisanje brisanje kanala ponovi vlastitim spomenikom
-	treba := s.trebaZapisuKojiOstaje(kanal, map[zapisKnjige]bool{{"prijave", "p-ured-obrisao"}: true})
+	upis(s.rec, "p-obrisan-pa-ured", false, "fotografija-1")
+	upis(ured, "p-obrisan-pa-ured", true, "fotografija-1")
+	upis(ured, "p-obrisan-pa-ured", false, "fotografija-2")
+	upis(s.rec, "p-obrisan-pa-nas", false, "fotografija-1")
+	upis(ured, "p-obrisan-pa-nas", true, "fotografija-1")
+	upis(s.rec, "p-obrisan-pa-nas", false, "fotografija-2")
+	// uredovo brisanje brisanje kanala ponovi vlastitim spomenikom i kad je
+	// ured zapis poslije opet napisao
+	treba := s.trebaZapisuKojiOstaje(kanal, map[zapisKnjige]bool{{"prijave", "p-ured-obrisao"}: true, {"prijave", "p-obrisan-pa-ured"}: true})
 	for _, c := range []struct {
 		id, otisak string
 		treba      bool
@@ -206,6 +213,8 @@ func TestDokumentTrebaZapisuKojiOstaje(t *testing.T) {
 		{"p-ureda", "fotografija-1", false},
 		{"p-ured-ispravio", "fotografija-1", true},
 		{"p-ured-ispravio", "fotografija-2", false},
+		{"p-obrisan-pa-ured", "fotografija-1", false},
+		{"p-obrisan-pa-nas", "fotografija-2", true},
 		{"p-nema", "fotografija-1", false},
 	} {
 		if treba, err := treba(ctxRub, c.otisak, "prijave", c.id); err != nil || treba != c.treba {

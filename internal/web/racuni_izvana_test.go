@@ -136,7 +136,7 @@ func TestGlobalniAdministratorIzvanaUzLozinku(t *testing.T) {
 	o := novaOkolinaRacuna(t)
 	tunel := krozTunel("198.51.100.7")
 	novi := func(ime string, admin bool, lozinkaRacuna string) url.Values {
-		f := url.Values{"username": {ime}, "password": {"pocetna-lozinka"}, "full_name": {"Novi Novak"},
+		f := url.Values{"username": {ime}, "password": {"pocetna-lozinka"}, "full_name": {"Novi " + ime},
 			"org_type": {string(models.OrgHrvatskeVode)}, "lozinka_racuna": {lozinkaRacuna}}
 		if admin {
 			f.Set("is_global_admin", "1")

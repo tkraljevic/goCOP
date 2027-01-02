@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -79,6 +80,95 @@ func TestGumbiObnoveClanstva(t *testing.T) {
 	}
 }
 
+// Na računalu bez ključa mreže čije je članstvo isteklo i prošla je pričuva
+// od 30 dana, gumb Obnovi članstvo ne smije upisati zahtjev ni obećati novo
+// članstvo za nekoliko minuta, nego reći da računalo treba ponovno upariti
+// i gdje se to radi. Dok pričuva još traje, sve ostaje kao dosad.
+func TestObnoviClanstvoNakonPricuveTraziPonovnoUparivanje(t *testing.T) {
+	ctx := context.Background()
+	ured := primateljNaDaljinu(t)
+	priv, err := razmjena.LoadKey(filepath.Join(ured.Node().Dir, peers.NetworkKeyFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mreza := razmjena.LoadNetworkKey("Hrvatske vode", priv)
+
+	napraviClanaSRokom := func(id string, rok time.Duration) (*peers.Service, func() int) {
+		t.Helper()
+		clan, baza := cvorIBazaZaWeb(t, id)
+		zahtjev, kod, err := clan.NapraviZahtjev()
+		if err != nil {
+			t.Fatal(err)
+		}
+		potvrda, err := ured.PrimiZahtjev(ctx, zahtjev, kod, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := clan.UveziPotvrdu(ctx, potvrda); err != nil {
+			t.Fatal(err)
+		}
+		pub, err := razmjena.ParsePublicKey(clan.Node().PublicKey())
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := mreza.Admit(id, pub, ured.Node().ID, rok)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := baza.Exec(`DELETE FROM record_versions WHERE entity = ?`, peers.EntityMemberships); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := baza.Exec(`UPDATE memberships SET issued_at = ?, expires_at = ?, signature = ?, primatelj = '' WHERE node_id = ?`,
+			m.IssuedAt, m.ExpiresAt, m.Signature, id); err != nil {
+			t.Fatal(err)
+		}
+		brojZahtjeva := func() int {
+			var n int
+			if err := baza.QueryRow(`SELECT COUNT(*) FROM record_versions WHERE entity = ?`, peers.EntityZahtjeviObnove).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+		return clan, brojZahtjeva
+	}
+
+	zovi := func(s *peers.Service) *httptest.ResponseRecorder {
+		t.Helper()
+		r := izravno(httptest.NewRequest(http.MethodPost, "/api/network/obnovi", strings.NewReader("{}")))
+		r = r.WithContext(context.WithValue(r.Context(), contextKeyPerms, &models.UserPermissions{IsGlobalAdmin: true}))
+		w := httptest.NewRecorder()
+		(&Server{}).klijentSloj(http.HandlerFunc((&SettingsHandler{peers: s}).HandleObnoviClanstvo)).ServeHTTP(w, r)
+		return w
+	}
+
+	// 1. prošla pričuva od 30 dana: poruka ne obećava obnovu, nego upućuje na ponovno uparivanje
+	istekli, brojIsteklog := napraviClanaSRokom("laptop-istekli", -31*24*time.Hour)
+	w := zovi(istekli)
+	tijelo := w.Body.String()
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("isteklo nakon pričuve: status %d (%q), očekivano 400", w.Code, tijelo)
+	}
+	if strings.Contains(tijelo, "za nekoliko minuta") || strings.Contains(tijelo, "Zahtjev za obnovu je upisan") {
+		t.Errorf("poruka nakon pričuve i dalje obećava obnovu: %q", tijelo)
+	}
+	if !strings.Contains(tijelo, "upari") || !strings.Contains(tijelo, "Uparivanje") {
+		t.Errorf("poruka nakon pričuve ne upućuje na ponovno uparivanje: %q", tijelo)
+	}
+	if n := brojIsteklog(); n != 0 {
+		t.Errorf("nakon pričuve ipak je upisano %d zahtjeva za obnovu", n)
+	}
+
+	// 2. još u pričuvi (isteklo prije 5 dana): sve ostaje kao danas
+	uPricuvi, brojUPricuvi := napraviClanaSRokom("laptop-pricuva", -5*24*time.Hour)
+	w = zovi(uPricuvi)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Zahtjev za obnovu je upisan") || !strings.Contains(w.Body.String(), "za nekoliko minuta") {
+		t.Errorf("član u pričuvi: %d %s", w.Code, w.Body.String())
+	}
+	if n := brojUPricuvi(); n != 1 {
+		t.Errorf("član u pričuvi: upisano %d zahtjeva za obnovu, očekivano 1", n)
+	}
+}
+
 // Postavke pokazuju rok ovog računala s gumbom, a uz člana kojem rok
 // ističe ili je u pričuvi njegov rok i gumb Obnovi.
 func TestPostavkePokazujuRokClanstva(t *testing.T) {
@@ -103,10 +193,85 @@ func TestPostavkePokazujuRokClanstva(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, d := range []string{`onclick="obnoviClanstvo()"`, "vrijedi do ", "Ovlast za primanje", "badge-warning", "badge-danger", "razmjena radi još do",
-		`obnoviClana('laptop-baranja')`, `obnoviClana('laptop-vinkovci')`} {
+		`obnoviClana('laptop-baranja', `, `obnoviClana('laptop-vinkovci', `} {
 		if !strings.Contains(b.String(), d) {
 			t.Errorf("Postavke nemaju %q", d)
 		}
+	}
+}
+
+// Uz računalo koje je opozvano pa ponovno primljeno popis članova kaže kad je i
+// gdje opozvano. Gumb Obnovi potvrđuje samo opozive koje je stranica pokazala:
+// kad je stranica otvorena prije opoziva, ništa se ne izda.
+func TestGumbObnoviSaljePrikazaneOpozive(t *testing.T) {
+	ured := primateljNaDaljinu(t)
+	h := &SettingsHandler{peers: ured}
+	h.SetZastitaKljuca(lozinkaTesta)
+	admin := &models.UserPermissions{IsGlobalAdmin: true}
+	lokalno := zahtjevMreze{porijeklo: izravno, perms: admin, osoba: &models.User{ID: uuid.New(), Username: "aivic", FullName: "Ana Ivić"}}
+	clan := svjeziCvorZaWeb(t, "pperic-thinkpad")
+	primi := func() {
+		t.Helper()
+		zahtjev, kod, err := clan.NapraviZahtjev()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ured.PrimiZahtjev(context.Background(), zahtjev, kod, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kljuc := clan.Node().PublicKey()
+	primi()
+	stara := h.opoziviZaPostavke(context.Background())[kljuc]
+	if _, err := ured.RevokeMembership(context.Background(), "pperic-thinkpad"); err != nil {
+		t.Fatal(err)
+	}
+	primi()
+
+	nova := h.opoziviZaPostavke(context.Background())[kljuc]
+	if len(stara.Recenice) != 0 || len(nova.Recenice) != 1 || len(nova.Oznake) == 0 || !strings.HasSuffix(nova.Recenice[0], " na računalu cop-osijek.") {
+		t.Fatalf("opozivi uz računalo: prije %+v, poslije %+v", stara, nova)
+	}
+	clanovi, _ := h.clanoviZaPostavke(context.Background())
+	var b bytes.Buffer
+	if err := predlozakStranice(t, "settings.html").ExecuteTemplate(&b, "settings.html", SettingsPageData{
+		CurrentUser: adminIvic, Permissions: admin, Network: ured.NetworkInfo(), Members: clanovi, Opozivi: map[string]opozivNaStranici{kljuc: nova},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{nova.Recenice[0], `obnoviClana('pperic-thinkpad', [`, `{lozinka_racuna: lozinkaRacuna('clan-lozinka'), opozivi}`} {
+		if !strings.Contains(b.String(), d) {
+			t.Errorf("Postavke nemaju %q", d)
+		}
+	}
+
+	obnovi := func(o opozivNaStranici) *httptest.ResponseRecorder {
+		return lokalno.zovi(t, h.HandleObnoviClana, "pperic-thinkpad", map[string]any{"opozivi": o.Oznake})
+	}
+	if w := obnovi(stara); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Članstvo nije obnovljeno: računalo je u međuvremenu opozvano. Ponovno otvori stranicu") {
+		t.Errorf("sa stare stranice: %d %s", w.Code, w.Body.String())
+	}
+	if w := obnovi(nova); w.Code != http.StatusOK {
+		t.Errorf("s nove stranice: %d %s", w.Code, w.Body.String())
+	}
+	if o := h.opoziviZaPostavke(context.Background())[kljuc]; len(o.Oznake) != 0 {
+		t.Errorf("nakon potvrde: %+v", o)
+	}
+}
+
+// Kad se opozivi ne daju pročitati, popis članova se svejedno pokaže, a greška
+// ide u dnevnik programa
+func TestOpoziviZaPostavkeNecitljivi(t *testing.T) {
+	dnevnik := dnevnikPrograma(t)
+	s, baza := cvorIBazaZaWeb(t, "cop-osijek")
+	if err := s.CreateNetwork(context.Background(), "Hrvatske vode"); err != nil {
+		t.Fatal(err)
+	}
+	if err := baza.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if o := (&SettingsHandler{peers: s}).opoziviZaPostavke(context.Background()); len(o) != 0 || !strings.Contains(dnevnik.String(), "opozivi članstva se ne daju pročitati") {
+		t.Errorf("%+v, dnevnik: %s", o, dnevnik.String())
 	}
 }
 

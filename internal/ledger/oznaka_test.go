@@ -285,6 +285,25 @@ func TestCitanjeNecitljivogRetka(t *testing.T) {
 	}
 }
 
+// Početak oznake iz NajmanjaOznaka dijeli verzije po vremenu nastanka: ranije
+// su ispred njega, a one iz istog trenutka i kasnije iza.
+func TestNajmanjaOznakaDijeliPoVremenu(t *testing.T) {
+	id := uuid.Must(uuid.NewV7()).String()
+	kad, ok := VrijemeOznake(id)
+	if !ok {
+		t.Fatal("nova oznaka nije ispravna")
+	}
+	if g := NajmanjaOznaka(kad); id < g {
+		t.Errorf("oznaka %s ispred granice svog trenutka %s", id, g)
+	}
+	if g := NajmanjaOznaka(kad.Add(time.Millisecond)); id >= g {
+		t.Errorf("oznaka %s iza granice %s", id, g)
+	}
+	if g := NajmanjaOznaka(time.Time{}); g != "00000000-0000" {
+		t.Errorf("vrijeme prije 1970.: %s", g)
+	}
+}
+
 // Verziju s vremenom nastanka izvan godina od 1. do 9999. (u UTC-u) knjiga
 // ne prima. Redak s takvim vremenom, koji je ušao prije te provjere, ne
 // zaustavi čitanje ostalih, ne troši ograničenje poruke i broji se kao

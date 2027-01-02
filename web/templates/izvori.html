@@ -53,6 +53,7 @@
     {{if .Ulaze}}
     <dt>Zadnje ulaganje</dt><dd>{{.ZadnjeUlaganje}}</dd>
     <dt>Paketi ostalima</dt><dd>{{.PaketiOstalima}}</dd>
+    {{if .CekajuDopunu}}<dt>Čekaju dopunu</dt><dd>{{.CekajuDopunuTekst}}</dd>{{end}}
     {{else}}
     <dt>Zadnji paket</dt><dd>{{.ZadnjiPaket}}</dd>
     {{end}}

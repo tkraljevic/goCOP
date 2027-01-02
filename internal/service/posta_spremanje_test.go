@@ -97,11 +97,12 @@ func TestOtisciIspisaBezSkenaPotpisa(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.akti.OtisciAkta(ctx, a).Potpis == nil {
-		t.Fatal("izvornik pri ovjeri mora nositi sken potpisa")
+	otisci, err := o.akti.OtisciAkta(ctx, a)
+	if err != nil || otisci.Potpis == nil {
+		t.Fatalf("izvornik pri ovjeri mora nositi sken potpisa: %+v %v", otisci, err)
 	}
-	ispis := o.akti.OtisciIspisa(ctx, a)
-	if ispis.Potpis != nil || (ispis.Zig == nil) != (o.akti.OtisciAkta(ctx, a).Zig == nil) {
-		t.Errorf("ispis bez izvornika: %+v", ispis)
+	ispis, err := o.akti.OtisciIspisa(ctx, a)
+	if err != nil || ispis.Potpis != nil || (ispis.Zig == nil) != (otisci.Zig == nil) {
+		t.Errorf("ispis bez izvornika: %+v %v", ispis, err)
 	}
 }

@@ -50,23 +50,112 @@ func (s *JavniSpremiste) LetveZaPreuzimanje(ctx context.Context) ([]models.Stati
 	return out, rows.Err()
 }
 
-// Postojeca vraća trenutke na koje letva već ima očitanje, iz bilo kojeg izvora
+// upitObrisanihPreuzetih su vremena obrisanih preuzetih očitanja letve čiji
+// spomenik brisanja stoji u knjizi, uz oznaku postoji li novija živa verzija.
+// Ide po djelomičnom indeksu idx_versions_arhivirane, a starija brisanja
+// preskoči već po oznaci verzije, bez čitanja zapisa: pita se svaki sat za
+// svaku letvu.
+var upitObrisanihPreuzetih = `SELECT v.entity_id, json_extract(v.payload, '$.measured_at'),
+		EXISTS (SELECT 1 FROM record_versions n
+			WHERE n.entity = 'readings' AND n.entity_id = v.entity_id AND n.version_id > v.version_id AND n.archived = 0
+				AND ` + ledger.UvjetVremena("n.created_at") + `)
+	FROM record_versions v INDEXED BY idx_versions_arhivirane
+	WHERE v.entity = 'readings' AND v.archived = 1 AND v.version_id >= ?
+		AND json_extract(v.payload, '$.station_id') = ?
+		AND json_extract(v.payload, '$.source') = ? AND ` + ledger.UvjetVremena("v.created_at") + `
+		AND NOT EXISTS (SELECT 1 FROM readings r WHERE r.id = v.entity_id)`
+
+// Postojeca vraća trenutke na koje letva već ima očitanje iz bilo kojeg
+// izvora, kao i trenutke obrisanih preuzetih očitanja iz zadanog razdoblja,
+// da ih satno preuzimanje ne upiše ponovno dok ih izvor drži.
 func (s *JavniSpremiste) Postojeca(ctx context.Context, stationID string, od, do time.Time) (map[int64]bool, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT measured_at FROM readings
 		WHERE station_id = ? AND measured_at BETWEEN ? AND ?`, stationID, od.UTC(), do.UTC())
+	out := map[int64]bool{}
+	err = zaRedove(rows, err, func() error {
+		var t time.Time
+		if err := rows.Scan(&t); err != nil {
+			return err
+		}
+		out[t.UTC().Unix()] = true
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := map[int64]bool{}
-	for rows.Next() {
-		var t time.Time
-		if err := rows.Scan(&t); err != nil {
-			return nil, err
-		}
-		out[t.UTC().Unix()] = true
+	return out, s.dodajObrisanaPreuzeta(ctx, stationID, od, do, out)
+}
+
+// spornoBrisanje je obrisano preuzeto očitanje koje u knjizi ima i noviju živu
+// verziju, pa se za njega provjerava ostaje li na površini obrisano.
+type spornoBrisanje struct {
+	id  string
+	kad time.Time
+}
+
+// dodajObrisanaPreuzeta dopunjuje out trenucima od–do za koje je preuzeto
+// očitanje letve obrisano (ovdje ili na drugom računalu). Očitanje se ne može
+// obrisati prije nego što je izmjereno, pa brisanja starija od početka
+// razdoblja ne trebaju; dan razlike je za računalo kojem sat kasni. Spomenik
+// bez čitljivog vremena ne pokriva nijedan sat i ne zaustavlja preuzimanje.
+func (s *JavniSpremiste) dodajObrisanaPreuzeta(ctx context.Context, stationID string, od, do time.Time, out map[int64]bool) error {
+	rows, err := s.db.QueryContext(ctx, upitObrisanihPreuzetih,
+		ledger.NajmanjaOznaka(od.AddDate(0, 0, -1)), stationID, models.ReadingSourceImport)
+	var sporni []spornoBrisanje
+	err = zaRedove(rows, err, func() error {
+		return prihvatiObrisanoPreuzeto(rows, od, do, out, &sporni)
+	})
+	if err != nil {
+		return err
 	}
-	return out, rows.Err()
+	return s.dodajSpornaBrisanja(ctx, sporni, out)
+}
+
+// prihvatiObrisanoPreuzeto čita jedan redak iz upitObrisanihPreuzetih i dodaje
+// ga u out ili u sporni kad uz spomenik stoji novija živa verzija.
+func prihvatiObrisanoPreuzeto(rows *sql.Rows, od, do time.Time, out map[int64]bool, sporni *[]spornoBrisanje) error {
+	var id string
+	var tekst sql.NullString
+	var novija bool
+	if err := rows.Scan(&id, &tekst, &novija); err != nil {
+		return err
+	}
+	kad, err := time.Parse(time.RFC3339Nano, tekst.String)
+	if err != nil || kad.Before(od) || kad.After(do) {
+		return nil
+	}
+	if novija {
+		*sporni = append(*sporni, spornoBrisanje{id: id, kad: kad})
+		return nil
+	}
+	out[kad.UTC().Unix()] = true
+	return nil
+}
+
+// dodajSpornaBrisanja dopunjuje out satima spornih brisanja koja prema
+// ocitanjeNaPovrsini i dalje vrijede kao obrisana.
+func (s *JavniSpremiste) dodajSpornaBrisanja(ctx context.Context, sporni []spornoBrisanje, out map[int64]bool) error {
+	for _, p := range sporni {
+		obrisano, err := s.obrisanoNaPovrsini(ctx, p.id)
+		if err != nil {
+			return err
+		}
+		if obrisano {
+			out[p.kad.UTC().Unix()] = true
+		}
+	}
+	return nil
+}
+
+// obrisanoNaPovrsini javlja ostaje li očitanje obrisano na površini kad u
+// knjizi uz spomenik brisanja ima i noviju živu verziju.
+func (s *JavniSpremiste) obrisanoNaPovrsini(ctx context.Context, id string) (bool, error) {
+	sve, err := s.readings.rec.History(ctx, EntityReadings, id)
+	if err != nil {
+		return false, err
+	}
+	povijest := sIstomOznakom(sve)
+	return len(povijest) > 0 && ocitanjeNaPovrsini(povijest).Archived, nil
 }
 
 // Razine vraća vodostaje (cm) koje letva već ima u razdoblju i zadnji prije

@@ -78,23 +78,21 @@ func (s SHMU) Ocitanja(ctx context.Context, adresa string) ([]Redak, error) {
 	if c == nil {
 		c = &Client{}
 	}
+	procitano := time.Now()
 	b, err := c.dohvati(ctx, adresa)
 	if err != nil {
 		return nil, err
 	}
-	return CitajSHMU(string(b))
+	return CitajSHMU(string(b), procitano)
 }
 
 // CitajSHMU čita tablicu izmjerenih vrijednosti; zadržava pune sate.
-func CitajSHMU(html string) ([]Redak, error) {
+func CitajSHMU(html string, procitano ...time.Time) ([]Redak, error) {
 	var out []Redak
 	nadjeno := 0
 	for _, m := range reSHMURedak.FindAllStringSubmatch(html, -1) {
 		nadjeno++
 		min, _ := strconv.Atoi(m[5])
-		if min != 0 {
-			continue
-		}
 		d, _ := strconv.Atoi(m[1])
 		mj, _ := strconv.Atoi(m[2])
 		g, _ := strconv.Atoi(m[3])
@@ -103,9 +101,11 @@ func CitajSHMU(html string) ([]Redak, error) {
 		if err != nil {
 			continue
 		}
-		kad := time.Date(g, time.Month(mj), d, h, 0, 0, 0, models.Zagreb)
+		kad := time.Date(g, time.Month(mj), d, h, min, 0, 0, models.Zagreb)
 		out = append(out, Redak{Kad: kad.UTC(), LevelCm: intPtr(cm)})
 	}
+	razdvojiPonovljeniSat(out, vrijemeCitanja(procitano), true)
+	out = samoPuniSati(out)
 	if len(out) == 0 {
 		if nadjeno > 0 {
 			return nil, fmt.Errorf("slovačka stranica nema nijednog očitanja na punom satu (redaka u tablici: %d); "+

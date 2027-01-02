@@ -79,18 +79,19 @@ func (u *uvoziUTijeku) makni(id string) {
 }
 
 type UvozHandler struct {
-	arhivaPut func() string
-	podaciDir func() string
-	paketiDir func() string
-	izgradi   func(letva string, zapisi io.Writer) (arhiva.Izvjestaj, error)
-	makniNiz  func(letva, izvor, velicina, vrsta string) (int, error)
-	izdaj     func(letva string, probno bool, zapisi io.Writer) (arhiva.IzvjestajIzdanja, error)
-	katalog   func() (arhiva.Katalog, error)
-	poslovi   *poslovi.Registar
-	baza      func() *sql.DB
-	cvor      func() string
-	knjiga    *ledger.Recorder
-	tmpl      *template.Template
+	arhivaPut        func() string
+	podaciDir        func() string
+	paketiDir        func() string
+	izgradi          func(letva string, zapisi io.Writer) (arhiva.Izvjestaj, error)
+	izgradiUzZamjenu func(letva string, zapisi io.Writer, zamjene ...arhiva.ZamjenaNiza) (arhiva.Izvjestaj, error)
+	makniNiz         func(letva, izvor, velicina, vrsta string) (int, error)
+	izdaj            func(letva string, probno bool, zapisi io.Writer) (arhiva.IzvjestajIzdanja, error)
+	katalog          func() (arhiva.Katalog, error)
+	poslovi          *poslovi.Registar
+	baza             func() *sql.DB
+	cvor             func() string
+	knjiga           *ledger.Recorder
+	tmpl             *template.Template
 	// smijeLetvu javlja smije li osoba dirati podatke te letve. Arhiva je
 	// zajednička i sinkronizira se na sve čvorove, pa uvoz nije pravo nad
 	// programom nego nad letvom: administrator područja uvozi svoje, kao što
@@ -134,6 +135,29 @@ func NewUvozHandler(arhivaPut, podaciDir func() string,
 	// upisu pukla.
 	return &UvozHandler{arhivaPut: arhivaPut, podaciDir: podaciDir, izgradi: izgradi,
 		poslovi: poslovi.NoviRegistar(), tmpl: tmpl, nakonPospremanja: func(int) {}}
+}
+
+// SetIzgradiUzZamjenu daje vratima gradnju letve koja dopušta izričitu
+// zamjenu odabranih nizova i kad su stigli paketom.
+func (h *UvozHandler) SetIzgradiUzZamjenu(f func(letva string, zapisi io.Writer, zamjene ...arhiva.ZamjenaNiza) (arhiva.Izvjestaj, error)) {
+	h.izgradiUzZamjenu = f
+}
+
+// izgradiLetvu gradi letvu, a kad su zadane izričite zamjene nizova,
+// prosljeđuje ih gradnji koja te nizove smije skratiti.
+func (h *UvozHandler) izgradiLetvu(letva string, zapisi io.Writer, zamjene ...arhiva.ZamjenaNiza) (arhiva.Izvjestaj, error) {
+	if len(zamjene) > 0 && h.izgradiUzZamjenu != nil {
+		return h.izgradiUzZamjenu(letva, zapisi, zamjene...)
+	}
+	return h.izgradi(letva, zapisi)
+}
+
+// zamjenaUvoza vraća zamijenjeni niz kad je operater izričito odabrao zamjenu.
+func zamjenaUvoza(u UvozNiza) []arhiva.ZamjenaNiza {
+	if u.Nacin != "zamijeni" {
+		return nil
+	}
+	return []arhiva.ZamjenaNiza{{Letva: u.Letva, Izvor: u.Izvor, Velicina: u.Velicina, Vrsta: u.Vrsta}}
 }
 
 // SetNakonPospremanja daje vratima što javiti kad pospremanje obriše verzije
@@ -993,7 +1017,7 @@ func (h *UvozHandler) UpisiUvoz(w http.ResponseWriter, r *http.Request) {
 	p := h.poslovi.Pokreni("Izgradnja letve "+u.Letva, korisnik,
 		"/administracija/uvoz-niza?posao={id}", func(p *poslovi.Posao) error {
 			fmt.Fprint(p, ostatak.String())
-			izvj, err := h.izgradi(u.Letva, p)
+			izvj, err := h.izgradiLetvu(u.Letva, p, zamjenaUvoza(u)...)
 			if err != nil {
 				return greskaGradnje(fmt.Errorf("datoteka je zapisana u %s, ali gradnja letve nije uspjela: %w", put, err), izvj.CijeliUKvar)
 			}

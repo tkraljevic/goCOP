@@ -44,7 +44,7 @@ func provjeriSatOdluke(ctx context.Context, tx *sql.Tx, entitet, id string, sada
 // prijava) prolazi.
 func provjeriMjestoIzmjene(ctx context.Context, tx *sql.Tx, v ledger.Version, drugdje stanjePrava) error {
 	prava, _ := ogradePrava[v.Entity].prava(v) // verzija koju je program upravo napisao da se pročitati
-	if prava == drugdje.prava {
+	if istaPrava(v.Entity, prava, drugdje.prava) {
 		return nil
 	}
 	zadnje, err := zadnjeMjesto(ctx, tx, v.Entity, v.EntityID)

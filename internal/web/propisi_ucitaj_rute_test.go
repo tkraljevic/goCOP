@@ -649,3 +649,59 @@ func TestUpisneRutePropisaIduKrozSamoAdmin(t *testing.T) {
 		t.Errorf("upisnih ruta %d, a u testu %d", nadjeno, len(adminRutePropisa))
 	}
 }
+
+// Kad program nije našao dan stupanja na snagu, stranice provjere propisa i
+// izmjene nude polje za upis datuma i spremaju upisani dan.
+func TestProvjeraPoljeStupanjaNaSnagu(t *testing.T) {
+	o := novaOkolinaPropisa(t)
+	defer o.zatvori()
+	// 1. Propis bez odredbe o stupanju na snagu
+	w := o.posalji("/propisi/ucitaj", o.admin, url.Values{
+		"nacin": {"tekst"}, "broj_nn": {"14/2026"}, "broj_akta": {"300"},
+		"naziv": {"Pravilnik bez stupanja"}, "tekst": {"Članak 1.\nTekst."},
+	})
+	put, upit := mjesto(t, w)
+	if put != "/propisi/ucitaj/provjera" || upit.Get("p") == "" {
+		t.Fatalf("učitaj propis: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	kljuc := upit.Get("p")
+	w = o.get("/propisi/ucitaj/provjera?p="+kljuc, o.admin)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `name="stupa_na_snagu"`) {
+		t.Fatalf("provjera propisa bez polja stupa_na_snagu: %d", w.Code)
+	}
+	w = o.posalji("/propisi/ucitaj/spremi", o.admin, url.Values{
+		"p": {kljuc}, "adresa": {"pravilnik-bez-stupanja"}, "skupina": {"Ostali"}, "stupa_na_snagu": {"2026-06-15"},
+	})
+	if put, _ := mjesto(t, w); put != "/propisi/pravilnik-bez-stupanja" {
+		t.Fatalf("spremanje propisa: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	p, err := o.repo.PoAdresi(context.Background(), "pravilnik-bez-stupanja")
+	if err != nil || p == nil || p.StupaNaSnagu != "2026-06-15" {
+		t.Fatalf("spremljeni propis: %v %+v", err, p)
+	}
+
+	// 2. Izmjena bez odredbe o stupanju na snagu
+	w = o.posalji("/propisi/pravilnik-bez-stupanja/dodaj-izmjenu", o.admin, url.Values{
+		"nacin": {"tekst"}, "broj_nn": {"55/2026"}, "broj_akta": {"910"},
+		"naziv": {"Izmjena bez stupanja"}, "tekst": {"Članak 1.\nU članku 1. riječ »Tekst« zamjenjuje se riječju »Novi«."},
+	})
+	put, upit = mjesto(t, w)
+	if put != "/propisi/pravilnik-bez-stupanja/dodaj-izmjenu/provjera" || upit.Get("p") == "" {
+		t.Fatalf("učitaj izmjenu: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	kljucIz := upit.Get("p")
+	w = o.get("/propisi/pravilnik-bez-stupanja/dodaj-izmjenu/provjera?p="+kljucIz, o.admin)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `name="stupa_na_snagu"`) {
+		t.Fatalf("provjera izmjene bez polja stupa_na_snagu: %d", w.Code)
+	}
+	w = o.posalji("/propisi/pravilnik-bez-stupanja/dodaj-izmjenu/spremi", o.admin, url.Values{
+		"p": {kljucIz}, "stupa_na_snagu": {"2026-07-01"},
+	})
+	if put, _ := mjesto(t, w); put != "/propisi/pravilnik-bez-stupanja" {
+		t.Fatalf("spremanje izmjene: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	iz, err := o.repo.Izmjena(context.Background(), p.ID+"-izmjena-nn-2026-55-910")
+	if err != nil || iz == nil || iz.StupaNaSnagu != "2026-07-01" {
+		t.Fatalf("spremljena izmjena: %v %+v", err, iz)
+	}
+}

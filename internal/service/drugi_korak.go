@@ -1034,7 +1034,7 @@ func ProlazanRazlog(err error) bool {
 	return errors.Is(err, ErrSlanjeZastalo) || errors.Is(err, ErrSlanjeOgraniceno) || errors.Is(err, ErrPINNijePoslan)
 }
 
-func kadTekst(t time.Time) string { return t.Local().Format("02.01.2006. u 15:04") }
+func kadTekst(t time.Time) string { return t.In(models.Zagreb).Format("02.01.2006. u 15:04") }
 
 func porukaPIN(za, pin, ip string, kad time.Time) posta.Poruka {
 	odakle := ""

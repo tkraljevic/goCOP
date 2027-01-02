@@ -121,14 +121,14 @@ func TestPisanjePoDosegu(t *testing.T) {
 	tudja.Description = "prepisao rukovoditelj dionice B.16.1"
 	tudja.DescriptionCustom = true
 	tudja.Parts = []models.SectionPart{{Seq: 1, Description: "poddionica koju je upisao tuđi rukovoditelj"}}
-	if err := sekcije.SaveSection(ctx, permD, tudja, false); err == nil {
+	if _, err := sekcije.SaveSection(ctx, permD, tudja, false); err == nil {
 		t.Error("rukovoditelj dionice B.16.1 spremio je dionicu B.17.1")
 	}
 	svoja := dionica("B.16.1")
 	svoja.Description = "opis rukovoditelja dionice"
 	svoja.DescriptionCustom = true
 	svoja.Parts = []models.SectionPart{{Seq: 1, Description: "poddionica"}}
-	if err := sekcije.SaveSection(ctx, permD, svoja, false); err != nil {
+	if _, err := sekcije.SaveSection(ctx, permD, svoja, false); err != nil {
 		t.Errorf("rukovoditelj dionice B.16.1 ne sprema svoju dionicu: %v", err)
 	}
 

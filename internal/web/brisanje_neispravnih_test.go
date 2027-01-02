@@ -24,16 +24,16 @@ func TestPorukaNakonBrisanja(t *testing.T) {
 		o                   repository.ObnovaNakonBrisanja
 		err                 error
 	}{
-		{"sve obnovljeno", "success", "Iz povijesti izmjena obrisano je 2 neispravne verzije. Zapisi su obnovljeni iz povijesti izmjena.", 2, repository.ObnovaNakonBrisanja{Obnovljeno: 1}, nil},
+		{"sve obnovljeno", "success", "Iz povijesti izmjena obrisane su 2 neispravne verzije. Zapisi su obnovljeni iz povijesti izmjena.", 2, repository.ObnovaNakonBrisanja{Obnovljeno: 1}, nil},
 		{"ništa pogođeno", "success", "Iz povijesti izmjena obrisano je 0 neispravnih verzija.", 0, repository.ObnovaNakonBrisanja{}, nil},
 		{"bez verzije", "success", "Iz povijesti izmjena obrisano je 5 neispravnih verzija. Zapisi su obnovljeni iz povijesti izmjena. Bez ijedne ispravne verzije u povijesti izmjena ostalo je 4 zapisa (Letve: 1, Očitanja: 2, ostalo: 1). " +
 			"Program ih nije mijenjao, a drugim računalima ne idu dok ih netko ponovno ne spremi. Provjeri ih.", 5,
 			repository.ObnovaNakonBrisanja{Obnovljeno: 1, BezVerzije: map[string]int{"stations": 1, "readings": 2, "nepoznato": 1}}, nil},
-		{"dio nije prošao", "error", "Iz povijesti izmjena obrisano je 3 neispravne verzije. Promjena prava čeka potvrdu za 1 račun ili dužnost i dotad ne vrijedi. " +
+		{"dio nije prošao", "error", "Iz povijesti izmjena obrisane su 3 neispravne verzije. Promjena prava čeka potvrdu za 1 račun ili dužnost i dotad ne vrijedi. " +
 			"2 zapisa nisu obnovljena. Program će pokušati ponovno uz sljedeću razmjenu, a dotad provjeri što se vidi.", 3, repository.ObnovaNakonBrisanja{Neuspjelo: 2, NaPotvrdi: 1}, nil},
-		{"ostaci", "error", "Iz povijesti izmjena obrisano je 1 neispravna verzija. Zapisi su obnovljeni iz povijesti izmjena. Na ovom računalu možda je ostao zapis kojeg u povijesti izmjena više nema. Pokreni Obnovi zapise iz povijesti.", 1,
+		{"ostaci", "error", "Iz povijesti izmjena obrisana je 1 neispravna verzija. Zapisi su obnovljeni iz povijesti izmjena. Na ovom računalu možda je ostao zapis kojeg u povijesti izmjena više nema. Pokreni Obnovi zapise iz povijesti.", 1,
 			repository.ObnovaNakonBrisanja{Obnovljeno: 1, Ostaci: true}, nil},
-		{"greška", "error", "Obrisano je 1 neispravna verzija, ali zapisi nisu obnovljeni iz povijesti izmjena: baza je zauzeta. Pokreni Obnovi zapise iz povijesti.", 1,
+		{"greška", "error", "Obrisana je 1 neispravna verzija, ali zapisi nisu obnovljeni iz povijesti izmjena. Razlog je u dnevniku programa. Pokreni Obnovi zapise iz povijesti.", 1,
 			repository.ObnovaNakonBrisanja{}, errors.New("baza je zauzeta")},
 	} {
 		if vrsta, poruka := porukaNakonBrisanja(p.n, p.o, p.err); vrsta != p.vrsta || poruka != p.poruka {
@@ -81,7 +81,7 @@ func TestBrisanjeNeispravnihVracaIspravakOcitanja(t *testing.T) {
 	}
 	w := httptest.NewRecorder()
 	h.HandleOcistiKnjigu(w, zahtjevPostavki(http.MethodPost, "/administracija/baza/ocisti-knjigu", url.Values{"sat": {"tocan"}}, kaoAdmin))
-	if _, upit := preusmjerenje(t, w); upit.Get("success") != "Iz povijesti izmjena obrisano je 1 neispravna verzija. Zapisi su obnovljeni iz povijesti izmjena." {
+	if _, upit := preusmjerenje(t, w); upit.Get("success") != "Iz povijesti izmjena obrisana je 1 neispravna verzija. Zapisi su obnovljeni iz povijesti izmjena." {
 		t.Errorf("poruka: %v", upit)
 	}
 	p, err = repository.NestaliIspravci(t.Context(), baza, rec)

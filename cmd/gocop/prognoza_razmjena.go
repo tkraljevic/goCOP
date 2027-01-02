@@ -32,23 +32,6 @@ func objaviPrognozu(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, pb,
 	if err != nil {
 		return err
 	}
-	zadnji, err := rec.Latest(ctx, prognoza.EntitetModela, prognoza.KljucModela)
-	if err != nil && !errors.Is(err, ledger.ErrNoVersion) {
-		return err
-	}
-	var bio prognoza.Omotnica
-	if zadnji != nil {
-		bio, _ = prognoza.Odmotaj(zadnji.Payload, &struct{}{})
-	}
-	if bio.Otisak != otisak {
-		om, err := prognoza.Zamotaj(prognoza.Omotnica{Cvor: cvor, Otisak: otisak}, pm)
-		if err != nil {
-			return err
-		}
-		if _, err := rec.Record(ctx, baza, prognoza.EntitetModela, prognoza.KljucModela, om); err != nil {
-			return err
-		}
-	}
 	paket, err := prognoza.SastaviIzdanje(pb, ishod)
 	if err != nil {
 		return err
@@ -64,8 +47,46 @@ func objaviPrognozu(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, pb,
 	if err != nil {
 		return err
 	}
-	_, err = rec.Record(ctx, baza, prognoza.EntitetIzdanja, strconv.FormatInt(ishod.Sada, 10), om)
+	err = upisiObjavuPrognoze(ctx, baza, rec, pm, otisak, ishod.Sada, cvor, om)
 	ledUzIzdanje.nakonZapisa(saSezonomLeda, ishod.Sada, err)
+	return err
+}
+
+// upisiObjavuPrognoze u jednoj transakciji provjeri je li se model promijenio,
+// upiše ga ako jest i odmah iza njega upiše izdanje, pa istodobni upis u
+// knjigu ne može poremetiti redoslijed verzija ni udvostručiti model.
+func upisiObjavuPrognoze(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, pm prognoza.PaketModela, otisak string, sada int64, cvor string, omIzdanja prognoza.Omotnica) error {
+	tx, err := baza.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := upisiModelAkoTreba(ctx, tx, rec, pm, otisak, cvor); err != nil {
+		return err
+	}
+	if _, err := rec.Record(ctx, tx, prognoza.EntitetIzdanja, strconv.FormatInt(sada, 10), omIzdanja); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// upisiModelAkoTreba upisuje model prognoze u zadanoj transakciji kad se
+// njegov otisak razlikuje od zadnje verzije u knjizi.
+func upisiModelAkoTreba(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, pm prognoza.PaketModela, otisak, cvor string) error {
+	zadnji, err := rec.LatestIn(ctx, tx, prognoza.EntitetModela, prognoza.KljucModela)
+	if err != nil && !errors.Is(err, ledger.ErrNoVersion) {
+		return err
+	}
+	if zadnji != nil {
+		if bio, err := prognoza.Odmotaj(zadnji.Payload, &struct{}{}); err == nil && bio.Otisak == otisak {
+			return nil
+		}
+	}
+	om, err := prognoza.Zamotaj(prognoza.Omotnica{Cvor: cvor, Otisak: otisak}, pm)
+	if err != nil {
+		return err
+	}
+	_, err = rec.Record(ctx, tx, prognoza.EntitetModela, prognoza.KljucModela, om)
 	return err
 }
 

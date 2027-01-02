@@ -43,27 +43,28 @@ func KisaSOcitanja(ctx context.Context, registar *sql.DB) ([]Mjerenje, error) {
 	return out, r.Err()
 }
 
-// ZamijeniIzvor briše sva mjerenja jednog izvora i upiše nova, u jednoj
-// transakciji: ispravljena kiša zamijeni staru, a obrisano očitanje odnese i
-// svoju kišu. Isti dan iz drugog izvora (povijesni niz) novo mjerenje
-// prepiše.
+// ZamijeniIzvor zamjenjuje sva mjerenja jednog izvora novima u jednoj
+// transakciji: ispravljena kiša zamijeni staru, a obrisano očitanje ukloni
+// samo svoj izvor i u tablicu izmjerene vrati raniji podatak drugog izvora
+// ako postoji.
 func (s *Spremiste) ZamijeniIzvor(ctx context.Context, izvor string, m []Mjerenje) (int, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM izmjerene WHERE izvor = ?`, izvor); err != nil {
+	if err := osigurajIzvoreTx(ctx, tx); err != nil {
 		return 0, err
 	}
-	sada := time.Now().Unix()
-	for _, x := range m {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO izmjerene (kisomjer, kraj, sati, oborina, izvor, preuzeto)
-			VALUES (?, ?, ?, ?, ?, ?)
-			ON CONFLICT(kisomjer, kraj, sati) DO UPDATE SET oborina = excluded.oborina, izvor = excluded.izvor,
-				preuzeto = excluded.preuzeto`, x.Kisomjer, x.Kraj.Unix(), x.Sati, x.Oborina, izvor, sada); err != nil {
-			return 0, err
-		}
+	kljucevi, err := obrisiIzvorTx(ctx, tx, izvor)
+	if err != nil {
+		return 0, err
+	}
+	if err := upisiUIzvoreTx(ctx, tx, m, izvor, time.Now().Unix(), kljucevi); err != nil {
+		return 0, err
+	}
+	if err := uskladiIzmjerenaTx(ctx, tx, kljucevi); err != nil {
+		return 0, err
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, err

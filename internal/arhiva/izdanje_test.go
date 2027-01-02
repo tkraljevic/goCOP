@@ -21,7 +21,10 @@ func TestSljedeceIzdanjeCekaDaSeSadrzajPromijeni(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	nizID, _ := res.LastInsertId()
+	nizID, err := res.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Exec(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (?,1000,100)`, nizID); err != nil {
 		t.Fatal(err)
 	}
@@ -210,5 +213,76 @@ func TestIzdavanjeNastavljaPrimljeniNiz(t *testing.T) {
 	iz, err = Izdaj(db, t.TempDir(), "server", "pljusak-x", false, nil, io.Discard)
 	if err != nil || iz.Redci[0].Izdanje != 4 {
 		t.Fatalf("novi sadržaj: izdanje %+v (%v), očekivano 4", iz.Redci, err)
+	}
+}
+
+// Paket izvezen gumbom (SljedeceIzdanje) mora uvažiti primljeno izdanje iz
+// baze: na čvoru koji prima arhivu od drugih isti sadržaj čuva primljeni broj,
+// a promijenjeni dobiva sljedeći, i bez mape kataloga i uz zastarjeli katalog.
+// Letva bez primljenog paketa i dalje kreće od prvog izdanja.
+func TestSljedeceIzdanjeNastavljaPrimljeniNiz(t *testing.T) {
+	db := napraviArhivu(t, filepath.Join(t.TempDir(), "arhiva.db"))
+	defer db.Close()
+	res, err := db.Exec(`INSERT INTO nizovi (sliv, letva, izvor, velicina, vrsta, zapisa)
+		VALUES ('dunav','primjer','his2000','vodostaj','satni',1)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nizID, err := res.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (?,1000,100)`, nizID); err != nil {
+		t.Fatal(err)
+	}
+	dodajNiz(t, db, "lokalna")
+
+	mOtisak, err := Izvezi(db, "primjer", 5, "izvor-cvor", io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := zapisiPrimljeno(db, Manifest{Letva: "primjer", Izdanje: 5, Otisak: mOtisak.Otisak, Izdao: "izvor-cvor"}, true, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	// Bez mape paketa i s praznom mapom: isti sadržaj ostaje na v5.
+	for _, mapa := range []string{"", t.TempDir()} {
+		m, err := SljedeceIzdanje(db, mapa, "primjer", "primatelj", io.Discard)
+		if err != nil {
+			t.Fatalf("mapa %q: %v", mapa, err)
+		}
+		if m.Izdanje != 5 {
+			t.Errorf("mapa %q, isti sadržaj: dobiveno izdanje %d, očekivano 5", mapa, m.Izdanje)
+		}
+	}
+
+	// Zastarjeli katalog (v2) uz primljeno v5 također daje v5.
+	stariKatalog := t.TempDir()
+	if err := zapisiKatalog(stariKatalog, Katalog{Inacica: PaketInacica, Paketi: []UPaketu{
+		{Letva: "primjer", Izdanje: 2, Otisak: "stari-otisak", Datoteka: "primjer_v2.cop"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := SljedeceIzdanje(db, stariKatalog, "primjer", "primatelj", io.Discard); err != nil || m.Izdanje != 5 {
+		t.Errorf("zastarjeli katalog, isti sadržaj: izdanje %d (%v), očekivano 5", m.Izdanje, err)
+	}
+
+	// Lokalna letva bez primljenog paketa i dalje dobiva v1.
+	if m, err := SljedeceIzdanje(db, "", "lokalna", "primatelj", io.Discard); err != nil || m.Izdanje != 1 {
+		t.Errorf("lokalna letva: izdanje %d (%v), očekivano 1", m.Izdanje, err)
+	}
+
+	// Nakon izmjene sadržaja broj mora skočiti na v6.
+	if _, err := db.Exec(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (?,2000,105)`, nizID); err != nil {
+		t.Fatal(err)
+	}
+	for _, mapa := range []string{"", t.TempDir(), stariKatalog} {
+		m, err := SljedeceIzdanje(db, mapa, "primjer", "primatelj", io.Discard)
+		if err != nil {
+			t.Fatalf("mapa %q nakon izmjene: %v", mapa, err)
+		}
+		if m.Izdanje != 6 {
+			t.Errorf("mapa %q, novi sadržaj: dobiveno izdanje %d, očekivano 6", mapa, m.Izdanje)
+		}
 	}
 }

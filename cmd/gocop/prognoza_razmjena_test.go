@@ -25,10 +25,12 @@ func cvorZaTest(t *testing.T, ime string) (*sql.DB, *ledger.Recorder, *sql.DB) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = baza.Close() })
 	pb, err := prognoza.Otvori(filepath.Join(dir, "prognoze.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = pb.Close() })
 	return baza, ledger.New(baza, ime), pb
 }
 

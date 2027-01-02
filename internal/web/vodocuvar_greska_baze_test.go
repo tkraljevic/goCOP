@@ -1,11 +1,9 @@
 package web
 
 import (
-	"bytes"
 	"context"
 	"html/template"
 	"io/fs"
-	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -100,10 +98,7 @@ func TestVodocuvarHandleSpremiTehnickaGreskaBaze(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var buf bytes.Buffer
-	stari := log.Writer()
-	log.SetOutput(&buf)
-	t.Cleanup(func() { log.SetOutput(stari) })
+	buf := hvatajDnevnik(t)
 
 	const tajniOpis = "Tajni opis obilaska nasipa kod Primjerova."
 	const tajnaLozinka = "TajnaLozinkaLista2026!"

@@ -26,6 +26,7 @@
 
 {{/* Boja upozorenja, Odluke (7. 11. 2026.): rekonstrukcija nije siva ni crvena. */}}
 {{if $p.Rekonstrukcija}}<div class="alert alert-warning prijava-prenesena">{{icon "history"}}<div>Prijava je prenesena iz ranije evidencije. PDF je složen iz podataka i nema elektroničkog potpisa.{{if $p.Sken}} Sken potpisanog ispisa stoji kao prilog.{{end}}</div>{{if $p.Sken}}<a href="/prijave/{{$p.ID}}/sken.pdf" target="_blank" class="btn btn-link">Sken potpisanog ispisa</a>{{end}}</div>{{end}}
+{{if .SukobNecitljiv}}<div class="alert alert-warning" role="status">{{icon "triangle-alert"}} Program trenutačno nije mogao provjeriti je li ovaj nacrt prije razmjene uređivan i na drugom računalu.</div>{{else}}{{with .SukobNacrta}}<div class="alert alert-warning" role="alert">{{icon "triangle-alert"}}<p>{{if gt (len .Inacice) 2}}Isti je nacrt prije razmjene uređivan na više računala, pa je ostala samo kasnija inačica.{{else}}Isti je nacrt prije razmjene uređivan i na drugom računalu, pa je ostala samo kasnija inačica.{{end}} Ako ti treba dio ranijeg teksta, prepiši ga u nacrt i spremi ga; upozorenje tada nestaje.</p>{{range .RanijeInacice}}<p><strong>Ranija inačica</strong> — računalo <span class="mono">{{.NodeID}}</span> ({{vrijemeHR .CreatedAt}}){{if .Naslov}}: {{.Naslov}}{{end}}</p>{{if .Opis}}<div class="upisano-tekst">{{.Opis}}</div>{{end}}{{if .Slike}}<p class="form-help">Fotografije ({{len .Slike}}): {{range $i, $s := .Slike}}{{if $i}}, {{end}}{{$s}}{{end}}</p>{{end}}{{end}}</div>{{end}}{{end}}
 
 {{/* Na računalu dva stupca. U jednom stupcu razred .prijava-stupac nestaje, pa ploče same biraju mjesto preko order: objava je prva, a urudžba je prva samo na mobitelu i samo onome tko je rješava. */}}
 <div class="stupci-stranice prijava-stupci">
@@ -109,7 +110,7 @@
     <div class="list-radnje"><button type="submit" class="btn btn-primary">Objavi i potpiši</button></div>
   </form>
   {{end}}
-  <form method="POST" action="/prijave/{{$p.ID}}/radnja" class="prijava-brisanje" onsubmit="return confirm('Obrisati nacrt?')"><input type="hidden" name="radnja" value="obrisi"><button type="submit" class="btn btn-link btn-opasno">Obriši nacrt</button></form>
+  <form method="POST" action="/prijave/{{$p.ID}}/radnja" class="prijava-brisanje" onsubmit="return confirm('Obrisati nacrt?{{if $p.Necitljivo}} Dio koji se ne da pročitati neće ostati ni u povijesti izmjena.{{end}}')"><input type="hidden" name="radnja" value="obrisi"><button type="submit" class="btn btn-link btn-opasno">Obriši nacrt</button></form>
 </section>
 {{end}}
 

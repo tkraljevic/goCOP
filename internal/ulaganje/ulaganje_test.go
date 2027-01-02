@@ -28,7 +28,7 @@ func TestRazvrstavanjeCuvaRazlikuIzmedjuMjerenogISumnjivog(t *testing.T) {
 		ocit(3, -88, models.QualityReconstructed, "", ""),
 		ocit(4, -89, models.QualityUncertain, "", ""),
 		{ID: uuid.New(), MeasuredAt: time.Now(), Quality: models.QualityMeasured}, // bez vodostaja
-	})
+	}, models.Umjerenje{})
 	if len(iz.mjereno) != 2 {
 		t.Errorf("izmjerenih %d, očekivana dva", len(iz.mjereno))
 	}
@@ -54,7 +54,7 @@ func TestBiljeskaPrelaziUzVrijednost(t *testing.T) {
 	iz, _ := razvrstaj([]models.Reading{
 		ocit(4, -90, models.QualityMeasured, "očitan minimum", models.BiljeskaDno),
 		ocit(5, -89, models.QualityMeasured, "", ""),
-	})
+	}, models.Umjerenje{})
 	if len(iz.biljeske) != 1 {
 		t.Fatalf("bilježaka %d", len(iz.biljeske))
 	}
@@ -107,7 +107,7 @@ func TestTemperaturaIProtokIduKaoVlastitiNizovi(t *testing.T) {
 	sumnjivo := ocit(9, -92, models.QualityUncertain, "", "")
 	sumnjivo.TempC = &temp
 
-	iz, nisu := razvrstaj([]models.Reading{rucno, dojava, samoTemp, sumnjivo})
+	iz, nisu := razvrstaj([]models.Reading{rucno, dojava, samoTemp, sumnjivo}, models.Umjerenje{})
 	if nisu.bezVrijednosti != 0 || nisu.sumnjivo != 1 {
 		t.Errorf("bez vrijednosti %d, sumnjivih %d", nisu.bezVrijednosti, nisu.sumnjivo)
 	}
@@ -141,7 +141,7 @@ func TestTemperaturaIProtokIduKaoVlastitiNizovi(t *testing.T) {
 	if !p.Ima() {
 		t.Error("pregled s temperaturom mora imati što uložiti")
 	}
-	if n := len(p.nizoviZaProvjeru()); n != 3+len(iz.dodatne) {
+	if n := len(p.nizoviZaProvjeru()); n != 4+len(iz.dodatne) {
 		t.Errorf("nizova za provjeru %d", n)
 	}
 }

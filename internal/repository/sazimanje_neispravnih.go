@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 	"time"
@@ -25,7 +26,7 @@ import (
 // koju bi razmjena danas primila. Sažimanje čuva obje, a kad je zadnja iz
 // budućnosti, poslije njezina brisanja ostaje samo druga. Zapis s jednom
 // verzijom izostaje, jer mu sažimanje nema što obrisati.
-const verzijeZaProvjeruUpit = `SELECT v.entity, v.entity_id, v.version_id, v.node_id, v.archived, v.payload
+const verzijeZaProvjeruUpit = `SELECT v.entity, v.entity_id, v.version_id, COALESCE(v.supersedes, ''), v.node_id, v.archived, v.payload
 	FROM (SELECT entity, entity_id FROM record_versions GROUP BY entity, entity_id HAVING COUNT(*) > 1) z
 	JOIN record_versions v ON v.entity = z.entity AND v.entity_id = z.entity_id
 	WHERE v.entity IN (`
@@ -49,19 +50,30 @@ func zapisiSNeispravnima(ctx context.Context, q citacRedaka) ([]string, error) {
 	}
 	defer rows.Close()
 	oznake := map[string]bool{}
+	ocitanja := pracenjeOcitanja{bezOdluke: map[string]string{}, zaProvjeru: map[string]bool{}}
 	for err == nil && rows.Next() {
 		var v ledger.Version
 		var sadrzaj string
-		err = rows.Scan(&v.Entity, &v.EntityID, &v.VersionID, &v.NodeID, &v.Archived, &sadrzaj)
+		err = rows.Scan(&v.Entity, &v.EntityID, &v.VersionID, &v.Supersedes, &v.NodeID, &v.Archived, &sadrzaj)
 		v.Payload = json.RawMessage(sadrzaj)
-		if err == nil && !ispravnaZaPovrsinu(v) {
-			oznake[v.EntityID] = true
+		if err == nil {
+			provjeriVerzijuZaSazimanje(v, oznake, &ocitanja)
 		}
 	}
 	if err == nil {
-		err = rows.Err()
+		err = errors.Join(rows.Err(), ocitanja.dodajZaCuvanje(ctx, q, oznake))
 	}
 	return slices.Collect(maps.Keys(oznake)), err
+}
+
+// provjeriVerzijuZaSazimanje bilježi neispravnu verziju u oznake, a ispravnu
+// verziju očitanja predaje praćenju radi zaštite pri sažimanju.
+func provjeriVerzijuZaSazimanje(v ledger.Version, oznake map[string]bool, ocitanja *pracenjeOcitanja) {
+	if !ispravnaZaPovrsinu(v) {
+		oznake[v.EntityID] = true
+		return
+	}
+	ocitanja.zabiljezi(v)
 }
 
 // imaIspravnu javlja ima li među verzijama u knjizi koje ispunjavaju uvjet

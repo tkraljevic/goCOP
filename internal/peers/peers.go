@@ -182,6 +182,8 @@ type Service struct {
 	// (DialPair). Uparivanje na odluku stavlja samo ono zadnje
 	// (staviNaOdluku); prekinuto po njemu zna da je zamijenjeno
 	cekanje uint64
+	// cekanjeGotovo zatvara se kad završi prethodni razmjena.Listen i oslobodi port
+	cekanjeGotovo chan struct{}
 	// zove je adresa na koju upravo traje poziv s rednim brojem zoveBroj
 	// (DialPair); vrijedi dok je taj broj zadnji (cekanje)
 	zove     string
@@ -203,6 +205,9 @@ type Service struct {
 	// spremiste sadržaja: PDF-ovi i slike koje razmjena prenosi po otisku,
 	// nakon verzija, prema razini pretplate
 	spremiste *sadrzaj.Spremiste
+	// zadrziSadrzaj je provjera aplikacije koju OtpustiStare pita smije li
+	// otpustiti stari primljeni sadržaj; razmjena ne zna vrste zapisa
+	zadrziSadrzaj sadrzaj.TrebaZapisu
 
 	// tunel prima razmjenu kroz web sučelje (WebSocket), za čvorove koji
 	// izvana smiju samo na web
@@ -241,8 +246,8 @@ type Service struct {
 	// dva računala s valjanim članstvom pod istim imenom, već zapisana u
 	// dnevnik (javiSukob)
 	javljenSukob sync.Map
-	// javljeniNecitljivi su redovi tablica s nečitljivim vremenom koji su već
-	// u dnevniku (javiNecitljiv)
+	// javljeniNecitljivi su zapisi koji se ne daju pročitati koji su već
+	// u dnevniku (javiPreskocen)
 	javljeniNecitljivi sync.Map
 	// neispravne su version_id verzija iz vlastite knjige koje razmjena ne
 	// šalje (zaSlanje); broj se vidi na ploči. Primljene neispravne su u
@@ -308,10 +313,16 @@ type Service struct {
 	odbijenoOcisceno atomic.Value
 	// vrataOdbila su veze odbijene na vratima koje čekaju upis (odbijeno.go)
 	vrataOdbila zbrojVrata
+	// objave su uparivanja čiji podaci o drugom računalu još nisu otišli u
+	// knjigu (objava_cvora.go)
+	objave objaveNaCekanju
 	// obnovaTece: obnova uz razmjenu ide u jednoj razmjeni odjednom, a
 	// javljenaObnova pamti zahtjeve čija je neuspjela obnova već u dnevniku
 	// (obnova.go)
-	obnovaTece     sync.Mutex
+	obnovaTece sync.Mutex
+	// opozivObnova: opoziv vlastitih obnova piše se jednom, i kad opoziv
+	// stigne u dvije razmjene odjednom (opozoviSvojeObnove)
+	opozivObnova   sync.Mutex
 	javljenaObnova sync.Map
 	// novaObavijest potakne slanje obavijesti kad nastane događaj s ključem
 	// mreže (kljuc_dogadjaj.go: KadNovaObavijest)
@@ -660,24 +671,29 @@ func (s *Service) upisiCvorTx(ctx context.Context, tx *sql.Tx, p Peer) error {
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `
+	if err := upisiRedakCvora(ctx, tx, p, string(addrs)); err != nil || !promijenjen {
+		return err
+	}
+	shared := p
+	shared.LastSeen, shared.LastSync, shared.LastSyncNote = nil, nil, ""
+	_, err = s.rec.Record(ctx, tx, EntityPeers, p.NodeID, shared)
+	return err
+}
+
+// upisiRedakCvora upiše čvor samo u tablicu, s adresama kako se zapisuju
+func upisiRedakCvora(ctx context.Context, tx *sql.Tx, p Peer, adrese string) error {
+	_, err := tx.ExecContext(ctx, `
 		INSERT INTO peers (node_id, name, public_key, addresses, is_bootstrap, last_seen, last_sync, last_sync_note, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(node_id) DO UPDATE SET
 			name = excluded.name, public_key = excluded.public_key, addresses = excluded.addresses,
 			is_bootstrap = excluded.is_bootstrap, last_seen = excluded.last_seen,
 			last_sync = excluded.last_sync, last_sync_note = excluded.last_sync_note
-	`, p.NodeID, p.Name, p.PublicKey, string(addrs), boolInt(p.IsBootstrap), utcIliNull(p.LastSeen), utcIliNull(p.LastSync), p.LastSyncNote, p.CreatedAt.UTC())
+	`, p.NodeID, p.Name, p.PublicKey, adrese, boolInt(p.IsBootstrap), utcIliNull(p.LastSeen), utcIliNull(p.LastSync), p.LastSyncNote, p.CreatedAt.UTC())
 	if err != nil {
 		return fmt.Errorf("greška pri spremanju čvora %s: %w", p.NodeID, err)
 	}
-	if !promijenjen {
-		return nil
-	}
-	shared := p
-	shared.LastSeen, shared.LastSync, shared.LastSyncNote = nil, nil, ""
-	_, err = s.rec.Record(ctx, tx, EntityPeers, p.NodeID, shared)
-	return err
+	return nil
 }
 
 // cvorZaKnjigu javlja treba li čvoru p, s adresama kako se zapisuju, nova
@@ -715,7 +731,7 @@ func cvorZaKnjigu(ctx context.Context, tx *sql.Tx, p Peer, adrese string) (bool,
 
 // zivUKnjizi: zadnja verzija zapisa o čvoru u knjizi nije brisanje. Verzija s
 // nečitljivim vremenom nastanka se ne broji (ledger.UvjetVremena).
-func zivUKnjizi(ctx context.Context, tx *sql.Tx, nodeID string) (ziv bool, err error) {
+func zivUKnjizi(ctx context.Context, tx ledger.Execer, nodeID string) (ziv bool, err error) {
 	err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM record_versions WHERE archived = 0 AND version_id =
 		(SELECT MAX(version_id) FROM record_versions WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+`))`,
 		EntityPeers, nodeID).Scan(&ziv)
@@ -795,6 +811,7 @@ func (s *Service) ForgetPeer(ctx context.Context, nodeID string) error {
 	// se također i kad brisanje ne uspije: do sljedećeg spajanja ih samo nema.
 	defer s.zaboraviOdbijene()
 	defer s.zaboraviPokusaje(nodeID)
+	defer s.objave.zaboravi(nodeID)
 	p, err := s.GetPeer(ctx, nodeID)
 	if err != nil {
 		return err
@@ -946,17 +963,36 @@ func (s *Service) StartListening() error {
 		return ErrUparivanjeUTijeku
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-	s.waiting = cancel
-	s.pairErr = nil
-	s.cekanje++
-	moje := s.cekanje
+	moje, prethodno, gotovo := s.pokreniCekanje(cancel)
 	s.mu.Unlock()
 
 	go func() {
-		res, err := s.slusajUparivanje(ctx)
+		defer zatvoriSignal(gotovo)
+		res, err := s.slusajUparivanje(ctx, prethodno)
 		s.zavrsiCekanje(moje, res, err)
 	}()
 	return nil
+}
+
+// pokreniCekanje bilježi novo čekanje pod s.mu i za pravu slušalicu vraća
+// signal završetka prethodnog te signal novog čekanja.
+func (s *Service) pokreniCekanje(cancel context.CancelFunc) (moje uint64, prethodno <-chan struct{}, gotovo chan struct{}) {
+	s.waiting = cancel
+	s.pairErr = nil
+	s.cekanje++
+	prethodno = s.cekanjeGotovo
+	if s.slusaj == nil {
+		gotovo = make(chan struct{})
+		s.cekanjeGotovo = gotovo
+	}
+	return s.cekanje, prethodno, gotovo
+}
+
+// zatvoriSignal zatvara kanal kad je zadan, označavajući oslobađanje porta.
+func zatvoriSignal(ch chan struct{}) {
+	if ch != nil {
+		close(ch)
+	}
 }
 
 // zavrsiCekanje bilježi kako je završilo čekanje s rednim brojem moje.
@@ -1002,20 +1038,48 @@ func odbijPoziv(res *razmjena.PairResult) {
 
 // slusajUparivanje čeka poziv drugog čvora na portu uparivanja, ili ga
 // čeka test (s.slusaj)
-func (s *Service) slusajUparivanje(ctx context.Context) (*razmjena.PairResult, error) {
+func (s *Service) slusajUparivanje(ctx context.Context, prethodno <-chan struct{}) (*razmjena.PairResult, error) {
 	if s.slusaj != nil {
 		return s.slusaj(ctx)
+	}
+	return s.slusajPort(ctx, prethodno)
+}
+
+// slusajPort čeka da prethodno slušanje oslobodi port pa pokreće Listen.
+func (s *Service) slusajPort(ctx context.Context, prethodno <-chan struct{}) (*razmjena.PairResult, error) {
+	if err := cekajPrethodno(ctx, prethodno); err != nil {
+		return nil, err
 	}
 	return razmjena.Listen(ctx, s.node.key, s.identity(), s.ports.Pair)
 }
 
-// StopListening prekida čekanje; poziv koji je ono upravo dočekalo odbija se
+// cekajPrethodno čeka da prethodno slušanje oslobodi port ili da novi kontekst
+// bude prekinut.
+func cekajPrethodno(ctx context.Context, prethodno <-chan struct{}) error {
+	if prethodno == nil {
+		return nil
+	}
+	select {
+	case <-prethodno:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// StopListening prekida čekanje; poziv koji je ono upravo dočekalo odbija se.
+// Kod prave slušalice čeka da se port i započeta veza zatvore prije povratka.
 func (s *Service) StopListening() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	// bez čekanja nema što prekinuti; vlastiti poziv koji traje ide dalje
-	if s.waiting != nil {
-		s.prekiniCekanje()
+	if s.waiting == nil { // nema što prekinuti; vlastiti poziv koji traje ide dalje
+		s.mu.Unlock()
+		return
+	}
+	s.prekiniCekanje()
+	gotovo := s.cekanjeGotovo
+	s.mu.Unlock()
+	if gotovo != nil {
+		<-gotovo
 	}
 }
 
@@ -1303,7 +1367,7 @@ func (s *Service) primiNakonPotvrde(ctx context.Context, res *razmjena.PairResul
 	if njezin.NetworkKey != "" && njezin.NetworkKey != paket.NetworkKey || s.pokazaoClanstvo(ctx, njezin, res.Peer.DeviceID, res.PeerKey) {
 		return paket, p, nil
 	}
-	if p, err = s.primiUparenog(ctx, res, opozivi); err != nil {
+	if p, err = s.primiUparenog(ctx, res, njezin.NetworkKey == "", opozivi); err != nil {
 		return nil, p, err
 	}
 	paket.ForYou = p.clanstvo
@@ -1315,7 +1379,7 @@ func (s *Service) primiNakonPotvrde(ctx context.Context, res *razmjena.PairResul
 // se dok se čekala potvrda mogli promijeniti. Bez članstva vraća razlog
 // zbog kojeg ga ovaj čvor ne smije izdati; tada ništa nije zapisano. Zapis
 // čvora koji je napisao noviji program prijem ne zaustavlja.
-func (s *Service) primiUparenog(ctx context.Context, res *razmjena.PairResult, opozivi []string) (ishodPrijema, error) {
+func (s *Service) primiUparenog(ctx context.Context, res *razmjena.PairResult, bezMreze bool, opozivi []string) (ishodPrijema, error) {
 	id, kljuc := res.Peer.DeviceID, res.PeerKey
 	var m razmjena.Membership
 	var novo bool
@@ -1329,7 +1393,7 @@ func (s *Service) primiUparenog(ctx context.Context, res *razmjena.PairResult, o
 		}
 		return upareniCvor(res)(postojeci)
 	}
-	samoOvdje, err := s.upisiCvorPrijema(ctx, id, primi, func(tx *sql.Tx) error {
+	samoOvdje, err := s.upisiCvorPrijema(ctx, id, bezMreze, primi, func(tx *sql.Tx) error {
 		if !novo {
 			return nil
 		}
@@ -1339,6 +1403,8 @@ func (s *Service) primiUparenog(ctx context.Context, res *razmjena.PairResult, o
 		return ishodPrijema{razlog: razlog}, err
 	}
 	s.zapamtiUparivanje(ctx, id, res.PeerHost(), res.Peer.Meta["exchange_port"])
+	s.objave.zapamti(id, upareniCvor(res))
+	s.zapamtiPotvrdu(ctx, m.Signature)
 	return ishodPrijema{clanstvo: &m, samoOvdje: samoOvdje}, nil
 }
 
@@ -1433,10 +1499,11 @@ func (s *Service) uzmiUparivanje(kod string, approved bool) (*razmjena.PairResul
 // spremiUparenog upisuje upareni čvor s adresom s koje se javio uz adrese
 // koje je ovaj već znao; samoOvdje kao upisiCvorPrijema
 func (s *Service) spremiUparenog(ctx context.Context, res *razmjena.PairResult) (samoOvdje bool, err error) {
-	if samoOvdje, err = s.upisiCvorPrijema(ctx, res.Peer.DeviceID, upareniCvor(res), nil); err != nil {
+	if samoOvdje, err = s.upisiCvorPrijema(ctx, res.Peer.DeviceID, false, upareniCvor(res), nil); err != nil {
 		return false, err
 	}
 	s.zapamtiUparivanje(ctx, res.Peer.DeviceID, res.PeerHost(), res.Peer.Meta["exchange_port"])
+	s.objave.zapamti(res.Peer.DeviceID, upareniCvor(res))
 	return samoOvdje, nil
 }
 
@@ -1453,13 +1520,14 @@ func upareniCvor(res *razmjena.PairResult) func(*Peer) (*Peer, error) {
 		peer.Addresses = []string{withPort(host, res.Peer.Meta["exchange_port"])}
 	}
 	return func(existing *Peer) (*Peer, error) {
+		p := peer // izmjena se radi i na zapisu koji stigne poslije (objava_cvora.go)
 		if existing != nil {
-			peer.Name = cmp.Or(peer.Name, existing.Name) // računalo bez naziva u postavi javi prazan
-			peer.Addresses = dedupe(append(peer.Addresses, existing.Addresses...))
-			peer.IsBootstrap = existing.IsBootstrap
-			peer.CreatedAt = existing.CreatedAt
+			p.Name = cmp.Or(p.Name, existing.Name) // računalo bez naziva u postavi javi prazan
+			p.Addresses = dedupe(append(slices.Clone(p.Addresses), existing.Addresses...))
+			p.IsBootstrap = existing.IsBootstrap
+			p.CreatedAt = existing.CreatedAt
 		}
-		return &peer, nil
+		return &p, nil
 	}
 }
 
@@ -1513,6 +1581,9 @@ type frontierMsg struct {
 	otisak string
 	// razlikaSata je izmjerena kad je granica stigla; ne putuje
 	razlikaSata razlikaSata
+	// naseDo je dokle druga strana ima zapise ovog računala (zadnjaOd), iz
+	// granice kakva je stigla; ne putuje
+	naseDo time.Time
 }
 
 type deltaMsg struct {
@@ -2091,6 +2162,7 @@ func (s *Service) noteSync(ctx context.Context, peer *Peer, o syncOutcome) {
 	s.javiDrugiProgram(peer, o)
 	s.nauci(ctx, peer, o)
 	s.zapisiBiljesku(ctx, peer.NodeID, o)
+	s.objaviNakonRazmjene(ctx, peer, o)
 }
 
 // javiDrugiProgram zapisuje u dnevnik kad drugi čvor radi na drugom

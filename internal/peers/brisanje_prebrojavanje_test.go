@@ -25,9 +25,9 @@ func TestPregledBrojiKaoDvaUpita(t *testing.T) {
 	}
 	args := []any{sql.Named("kanal", "k/1")}
 	for _, k := range []KorakBrisanja{
-		{"stavke", "kanal = @kanal", "vlastito"},
-		{"stavke", "kanal = @kanal", "vlastito = 1"},
-		{"stavke", "kanal = 'nema'", "vlastito"},
+		{Tablica: "stavke", UKanalu: "kanal = @kanal", Ostaje: "vlastito"},
+		{Tablica: "stavke", UKanalu: "kanal = @kanal", Ostaje: "vlastito = 1"},
+		{Tablica: "stavke", UKanalu: "kanal = 'nema'", Ostaje: "vlastito"},
 	} {
 		tx, err := db.Begin()
 		if err != nil {
@@ -57,10 +57,10 @@ func TestPregledBrojiKaoDvaUpita(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	if _, _, err := (KorakBrisanja{"nema_tablice", "1", "1"}).izvedi(ctxRub, tx, nil, false); err == nil {
+	if _, _, err := (KorakBrisanja{Tablica: "nema_tablice", UKanalu: "1", Ostaje: "1"}).izvedi(ctxRub, tx, nil, false); err == nil {
 		t.Error("tablica koje nema: nema greške")
 	}
-	if _, _, err := (KorakBrisanja{"stavke", "1", "'nije broj'"}).izvedi(ctxRub, tx, nil, false); err == nil {
+	if _, _, err := (KorakBrisanja{Tablica: "stavke", UKanalu: "1", Ostaje: "'nije broj'"}).izvedi(ctxRub, tx, nil, false); err == nil {
 		t.Error("uvjet koji nije logički izraz: nema greške")
 	}
 }

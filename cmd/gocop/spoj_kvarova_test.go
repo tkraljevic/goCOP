@@ -36,6 +36,7 @@ func TestPokretanjeSpajaKvaroveISkokove(t *testing.T) {
 	}
 	for polje, zelim := range map[string]string{
 		"javniUvoznik.Kvarovi":     "kvaroviZaIspravak",
+		"javniUvoznik.ImaArhivu":   "imaDatotekuArhive",
 		"svjezaArh.ulagac.Kvarovi": "kvaroviZaArhivu",
 		"svjezaArh.ulagac.Skokovi": "skokoviZaArhivu",
 		"strogo:":                  "plato.Strogo{…}",

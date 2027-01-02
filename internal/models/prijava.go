@@ -309,6 +309,32 @@ func (p PrijavaNaListu) Tekst() string {
 	return VrstaPrijaveLabel(p.Vrsta) + " s terena " + p.Oznaka + ": " + p.Naslov
 }
 
+// InacicaNacrtaPrijave je jedna od nezavisnih inačica istog nacrta prijave
+// uređivanog na više računala prije razmjene.
+type InacicaNacrtaPrijave struct {
+	NodeID    string
+	Naslov    string
+	Opis      string
+	Slike     []string
+	CreatedAt time.Time
+}
+
+// SukobNacrtaPrijave opisuje nacrt prijave koji je prije razmjene uređivan
+// na dva ili više računala, pa je na površini ostala samo kasnija inačica.
+type SukobNacrtaPrijave struct {
+	PrijavaID string
+	Inacice   []InacicaNacrtaPrijave
+}
+
+// RanijeInacice vraća ranije nezavisne inačice istog nacrta preko kojih je
+// ostala kasnija inačica.
+func (s SukobNacrtaPrijave) RanijeInacice() []InacicaNacrtaPrijave {
+	if len(s.Inacice) <= 1 {
+		return nil
+	}
+	return s.Inacice[:len(s.Inacice)-1]
+}
+
 func join(d []string, sep string) string {
 	s := ""
 	for i, x := range d {

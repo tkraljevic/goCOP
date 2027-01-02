@@ -218,12 +218,12 @@ func TestZadnjeLetve(t *testing.T) {
 	arh := arhivaPovijesti(t)
 	s, st := posluziteljPovijesti(t, arh)
 	ctx := context.Background()
-	if v, err := zadnjeLetve(ctx, s.stationsH, arh, st); err != nil || v == nil || v.Cm != 340 || v.Izvor != "očitanja" {
+	if v, _, err := zadnjeLetve(ctx, s.stationsH, arh, st); err != nil || v == nil || v.Cm != 340 || v.Izvor != "očitanja" {
 		t.Errorf("novije očitanje: %+v", v)
 	}
 	staro := st
 	staro.ID = uuid.New() // bez očitanja
-	if v, err := zadnjeLetve(ctx, s.stationsH, arh, staro); err != nil || v == nil || v.Cm != 345 || !strings.HasPrefix(v.Izvor, "arhiva") {
+	if v, _, err := zadnjeLetve(ctx, s.stationsH, arh, staro); err != nil || v == nil || v.Cm != 345 || !strings.HasPrefix(v.Izvor, "arhiva") {
 		t.Errorf("samo arhiva: %+v", v)
 	}
 	zatvorena, err := db.OpenDB(filepath.Join(t.TempDir(), "zatvorena.db"))
@@ -233,12 +233,12 @@ func TestZadnjeLetve(t *testing.T) {
 	zatvorena.Close()
 	s.stationsH.readingService = service.NewReadingService(repository.NewReadingRepository(zatvorena, nil), nil, nil, nil, nil)
 	// uz grešku čitanja ostaje arhiva, a greška se javlja
-	if v, err := zadnjeLetve(ctx, s.stationsH, arh, st); err == nil || v == nil || v.Cm != 345 {
+	if v, _, err := zadnjeLetve(ctx, s.stationsH, arh, st); err == nil || v == nil || v.Cm != 345 {
 		t.Errorf("greška očitanja: %+v, %v", v, err)
 	}
 	// letva koje nema u arhivi: zadnje očitanje
 	s2, st2 := posluziteljPovijesti(t, arh)
-	if v, err := zadnjeLetve(ctx, s2.stationsH, arh, models.Station{ID: st2.ID, Code: "nema-u-arhivi"}); err != nil || v == nil || v.Cm != 340 {
+	if v, _, err := zadnjeLetve(ctx, s2.stationsH, arh, models.Station{ID: st2.ID, Code: "nema-u-arhivi"}); err != nil || v == nil || v.Cm != 340 {
 		t.Errorf("letva bez arhive s očitanjem: %+v", v)
 	}
 }
@@ -289,7 +289,7 @@ func TestZadnjeOcitanjePreskaceKvarUredjaja(t *testing.T) {
 	h.SetProvjeraKvara(func() *service.ProvjeraKvara {
 		return service.NovaProvjeraKvara(kv, nil, nil)
 	})
-	if v, err := zadnjeOcitanje(ctx, h, st); err != nil || v == nil || v.Cm != 330 {
+	if v, _, err := zadnjeOcitanje(ctx, h, st); err != nil || v == nil || v.Cm != 330 {
 		t.Fatalf("uz prepoznati kvar: %+v, očekivano 330", v)
 	}
 
@@ -298,16 +298,16 @@ func TestZadnjeOcitanjePreskaceKvarUredjaja(t *testing.T) {
 	h.SetProvjeraKvara(func() *service.ProvjeraKvara {
 		return service.NovaProvjeraKvara(kvErr, nil, nil)
 	})
-	if v, err := zadnjeOcitanje(ctx, h, st); err != nil || v != nil {
+	if v, _, err := zadnjeOcitanje(ctx, h, st); err != nil || v != nil {
 		t.Fatalf("uz grešku provjere: %+v, očekivano nil", v)
 	}
-	if v, err := zadnjeLetve(ctx, h, arh, st); err != nil || v == nil || !strings.HasPrefix(v.Izvor, "arhiva") {
+	if v, _, err := zadnjeLetve(ctx, h, arh, st); err != nil || v == nil || !strings.HasPrefix(v.Izvor, "arhiva") {
 		t.Fatalf("zadnjeLetve uz grešku provjere: %+v", v)
 	}
 
 	// 3. Najnovije je ručno (335 cm): prolazi i kad provjera kvara ne radi
 	upisi(10*time.Minute, 335, models.ReadingSourceManual)
-	if v, err := zadnjeOcitanje(ctx, h, st); err != nil || v == nil || v.Cm != 335 {
+	if v, _, err := zadnjeOcitanje(ctx, h, st); err != nil || v == nil || v.Cm != 335 {
 		t.Fatalf("najnovije ručno uz grešku provjere: %+v, očekivano 335", v)
 	}
 }

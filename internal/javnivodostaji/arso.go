@@ -79,11 +79,12 @@ func (a ARSO) Ocitanja(ctx context.Context, adresa string) ([]Redak, error) {
 	if a.Base != "" {
 		dohvati = a.Base
 	}
+	procitano := time.Now()
 	b, err := c.dohvati(ctx, dohvati)
 	if err != nil {
 		return nil, err
 	}
-	return CitajARSO(b, sifra)
+	return CitajARSO(b, sifra, procitano)
 }
 
 type arsoDokument struct {
@@ -100,7 +101,7 @@ type arsoPostaja struct {
 
 // CitajARSO izdvaja trenutačno očitanje jedne postaje. Prazna mjerena
 // veličina nije nula: ostaje prazna, a ako su sve prazne vraća se prazan niz.
-func CitajARSO(b []byte, sifra string) ([]Redak, error) {
+func CitajARSO(b []byte, sifra string, procitano ...time.Time) ([]Redak, error) {
 	var dokument arsoDokument
 	if err := xml.Unmarshal(b, &dokument); err != nil {
 		return nil, fmt.Errorf("ARSO odgovor nije valjan XML: %w", err)
@@ -127,7 +128,9 @@ func CitajARSO(b []byte, sifra string) ([]Redak, error) {
 		if redak.LevelCm == nil && redak.TempC == nil && redak.FlowM3s == nil {
 			return nil, nil
 		}
-		return []Redak{redak}, nil
+		out := []Redak{redak}
+		razdvojiPonovljeniSat(out, vrijemeCitanja(procitano), true)
+		return out, nil
 	}
 	return nil, fmt.Errorf("ARSO XML nema postaju %s", sifra)
 }
@@ -218,6 +221,7 @@ func CitajARSOTablicu(b []byte) ([]Redak, error) {
 		}
 		out = append(out, r)
 	}
+	razdvojiPonovljeniSat(out, time.Now(), true)
 	// Uvoz očekuje redoslijed od najstarijeg prema najnovijem.
 	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
 		out[i], out[j] = out[j], out[i]

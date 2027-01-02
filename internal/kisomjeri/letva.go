@@ -62,6 +62,9 @@ func (l *Letva) Preuzmi(ctx context.Context, postaje []Postaja) ([]Mjerenje, err
 	var out []Mjerenje
 	var neprocitane []string
 	for _, p := range postaje {
+		if p.IzvorSifra == "" {
+			continue
+		}
 		mjerenja, err := l.preuzmiPostaju(ctx, adresa, sada, dana, korisnik, lozinka, p)
 		if err != nil {
 			var zaustavna zaustavnaGreska

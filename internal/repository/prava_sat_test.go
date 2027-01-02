@@ -115,6 +115,7 @@ func TestPotvrdaDokSatKasni(t *testing.T) {
 			k, b := m.kljucem, m.ostala[0]
 			svi := append([]*cvor{k}, m.ostala...)
 			uzDrugogAdministratora(t, k)
+			uzDrugogAdministratora(t, b)
 			u := noviAdmin("aanic")
 			nuzno(t, m.racuni(k).CreateUser(&u, nil))
 			razmijeniKanalom(t, svi)

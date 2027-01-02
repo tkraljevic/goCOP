@@ -173,32 +173,9 @@ func (p *Posao) Niz(s *Sadrzaj) error {
 	}
 	p.pisi("%s\n              → %s\n", opis, ime)
 
-	var makni string
-	if zat, err := zatecen(p.Cilj, p.Letva, p.Izvor, s.Vrsta); err == nil && zat != "" {
-		stari, err := ucitaj(filepath.Join(p.Cilj, zat))
-		if err != nil {
-			return fmt.Errorf("%s: %w", zat, err)
-		}
-		suk, samoStari, nepostojeci := Usporedi(stari, s.Niz)
-		if suk > 0 && !p.Zamijeni {
-			p.pisi("              zatečeno %s: %d vrijednosti se razlikuje — ostavljam kako jest, -zamijeni ako treba drugačije\n", zat, suk)
-			p.Sporno++
-			return nil
-		}
-		if samoStari > 0 {
-			p.pisi("              zatečeno %s ima %d vrijednosti kojih u novom izvozu nema — ostavljam kako jest\n", zat, samoStari)
-			p.Ostavljeno++
-			return nil
-		}
-		if nepostojeci > 0 {
-			p.pisi("              zatečeno %s ima %d sati kojih u lokalnom vremenu nema — ne računaju se kao gubitak\n", zat, nepostojeci)
-		}
-		// naziv nosi godine, pa se pri proširenju niza datoteka zove drugačije
-		// i staru treba maknuti, inače bi arhiva čitala obje
-		if zat != filepath.Base(put) {
-			p.pisi("              zatečeno %s zamjenjujem novim rasponom\n", zat)
-			makni = zat
-		}
+	makni, nastavi, err := p.provjeriZatecene(s, filepath.Base(put))
+	if err != nil || !nastavi {
+		return err
 	}
 	if p.Probno {
 		p.Zapisano++
@@ -223,13 +200,74 @@ func (p *Posao) Niz(s *Sadrzaj) error {
 	if err := trajno.Zapisi(put, []byte(b.String()), 0o644); err != nil {
 		return err
 	}
-	if makni != "" {
-		if err := os.Remove(filepath.Join(p.Cilj, makni)); err != nil {
-			return err
-		}
-		trajno.SpustiMapu(p.Cilj)
+	if err := makniDatoteke(p.Cilj, makni); err != nil {
+		return err
 	}
 	p.Zapisano++
+	return nil
+}
+
+// provjeriZatecene uspoređuje novi izvoz sa svim zatečenim datotekama istog
+// niza. Kad ijedna ima sukob bez Zamijeni ili vrijednosti kojih u izvozu nema,
+// vraća nastavi=false i ništa se ne mijenja; inače vraća imena datoteka koje
+// treba ukloniti nakon upisa.
+func (p *Posao) provjeriZatecene(s *Sadrzaj, novoIme string) (makni []string, nastavi bool, err error) {
+	imena, err := zateceni(p.Cilj, p.Letva, p.Izvor, s.Vrsta)
+	if err != nil {
+		return nil, true, nil
+	}
+	for _, zat := range imena {
+		ok, err := p.usporediZateceni(zat, s)
+		if err != nil || !ok {
+			return nil, false, err
+		}
+	}
+	for _, zat := range imena {
+		// naziv nosi godine, pa se pri proširenju niza datoteka zove drugačije
+		// i staru treba maknuti, inače bi arhiva čitala obje
+		if zat != novoIme {
+			p.pisi("              zatečeno %s zamjenjujem novim rasponom\n", zat)
+			makni = append(makni, zat)
+		}
+	}
+	return makni, true, nil
+}
+
+// usporediZateceni čita jednu zatečenu datoteku niza i provjerava smije li je
+// novi izvoz zamijeniti.
+func (p *Posao) usporediZateceni(zat string, s *Sadrzaj) (bool, error) {
+	stari, err := ucitaj(filepath.Join(p.Cilj, zat))
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", zat, err)
+	}
+	suk, samoStari, nepostojeci := Usporedi(stari, s.Niz)
+	if suk > 0 && !p.Zamijeni {
+		p.pisi("              zatečeno %s: %d vrijednosti se razlikuje — ostavljam kako jest, -zamijeni ako treba drugačije\n", zat, suk)
+		p.Sporno++
+		return false, nil
+	}
+	if samoStari > 0 {
+		p.pisi("              zatečeno %s ima %d vrijednosti kojih u novom izvozu nema — ostavljam kako jest\n", zat, samoStari)
+		p.Ostavljeno++
+		return false, nil
+	}
+	if nepostojeci > 0 {
+		p.pisi("              zatečeno %s ima %d sati kojih u lokalnom vremenu nema — ne računaju se kao gubitak\n", zat, nepostojeci)
+	}
+	return true, nil
+}
+
+// makniDatoteke uklanja stare datoteke niza zamijenjene novim rasponom.
+func makniDatoteke(cilj string, imena []string) error {
+	if len(imena) == 0 {
+		return nil
+	}
+	for _, ime := range imena {
+		if err := os.Remove(filepath.Join(cilj, ime)); err != nil {
+			return err
+		}
+	}
+	trajno.SpustiMapu(cilj)
 	return nil
 }
 
@@ -602,20 +640,21 @@ func (p *Posao) Sazetak() string {
 	return strings.Join(append([]string{s}, p.Napomene...), "\n")
 }
 
-// zatecen traži datoteku iste letve, izvora, veličine i gustoće, bez obzira
-// na godine u nazivu.
-func zatecen(cilj, letva, izvor string, v Vrsta) (string, error) {
+// zateceni traži sve datoteke iste letve, izvora, veličine i gustoće, bez
+// obzira na godine u nazivu.
+func zateceni(cilj, letva, izvor string, v Vrsta) ([]string, error) {
 	predmetak := fmt.Sprintf("%s_%s_%s_%s_", letva, izvor, v.Velicina, v.Gustoca)
 	stavke, err := os.ReadDir(cilj)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
+	var out []string
 	for _, s := range stavke {
 		if strings.HasPrefix(s.Name(), predmetak) {
-			return s.Name(), nil
+			out = append(out, s.Name())
 		}
 	}
-	return "", nil
+	return out, nil
 }
 
 func ucitaj(put string) (map[time.Time]string, error) {

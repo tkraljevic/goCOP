@@ -20,7 +20,7 @@ import (
 func zapisiOpozivKljucem(t *testing.T, s *Service, priv ed25519.PrivateKey, vrsta, id, kljuc string, izdano time.Time) {
 	t.Helper()
 	if err := s.uTransakciji(ctxRub, func(tx *sql.Tx) error {
-		return s.zapisiOpoziv(ctxRub, tx, priv, vrsta, id, kljuc, izdano)
+		return s.zapisiOpoziv(ctxRub, tx, priv, vrsta, id, kljuc, izdano, s.sadOpoziva())
 	}); err != nil {
 		t.Fatal(err)
 	}

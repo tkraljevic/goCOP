@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"sync"
+	"slices"
 )
 
 // Tablica su pretplate ovog računala: pravila u tablici subscriptions,
@@ -113,14 +113,17 @@ func procitaj(pravila json.RawMessage) (Wants, error) {
 	return w, err
 }
 
-// Prati javlja pokrivaju li pravila kanal; greška znači da se pravila ne
-// daju pročitati
+// Prati javlja pokrivaju li pravila kanal; greška znači da se pravila ili
+// sektori područja ne daju pročitati
 func (t *Tablica) Prati(ctx context.Context, pravila json.RawMessage) (func(string) bool, error) {
 	w, err := procitaj(pravila)
 	if err != nil {
 		return nil, err
 	}
-	sectorOf := t.sectorLookup(ctx)
+	sectorOf, err := t.sektoriZa(ctx, w)
+	if err != nil {
+		return nil, err
+	}
 	return func(kanal string) bool { return w.Match(kanal, sectorOf) }, nil
 }
 
@@ -130,7 +133,10 @@ func (t *Tablica) ZeliSadrzaj(ctx context.Context, pravila json.RawMessage) (fun
 	if err != nil {
 		return nil, err
 	}
-	sectorOf := t.sectorLookup(ctx)
+	sectorOf, err := t.sektoriZa(ctx, w)
+	if err != nil {
+		return nil, err
+	}
 	return func(kanal, vrsta string) bool { return w.ZeliSadrzaj(kanal, vrsta, sectorOf) }, nil
 }
 
@@ -147,29 +153,35 @@ func (t *Tablica) DrziDana(ctx context.Context, pravila json.RawMessage) (func(s
 			najkraci = r.DrziDana
 		}
 	}
-	sectorOf := t.sectorLookup(ctx)
+	sectorOf, err := t.sektoriZa(ctx, w)
+	if err != nil {
+		return nil, 0, err
+	}
 	return func(kanal string) int { return w.DrziDanaZa(kanal, sectorOf) }, najkraci, nil
 }
 
-// sectorLookup vraća sektor područja iz ustroja, s predmemorijom za jednu razmjenu
-func (t *Tablica) sectorLookup(ctx context.Context) func(int) string {
-	var once sync.Once
-	cache := map[int]string{}
-	return func(areaID int) string {
-		once.Do(func() {
-			rows, err := t.db.QueryContext(ctx, `SELECT id, sector_id FROM areas`)
-			if err != nil {
-				return
-			}
-			defer rows.Close()
-			for rows.Next() {
-				var id int
-				var sector string
-				if rows.Scan(&id, &sector) == nil {
-					cache[id] = sector
-				}
-			}
-		})
-		return cache[areaID]
+// sektoriZa vraća sektor područja iz ustroja, pročitan odjednom za jednu
+// razmjenu. Ustroj se čita samo kad neko pravilo vrijedi za cijeli sektor.
+// Kad se ne da pročitati do kraja, vraća grešku: s nepoznatim sektorima
+// pravilo ne bi pokrivalo ništa, pa bi se činilo da se kanal ne prati.
+func (t *Tablica) sektoriZa(ctx context.Context, w Wants) (func(int) string, error) {
+	sektori := map[int]string{}
+	daj := func(areaID int) string { return sektori[areaID] }
+	if !slices.ContainsFunc(w.Rules, func(r Subscription) bool { return r.SectorID != "" }) {
+		return daj, nil
 	}
+	rows, err := t.db.QueryContext(ctx, `SELECT id, sector_id FROM areas`)
+	if err != nil {
+		return nil, fmt.Errorf("sektori područja: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int
+		var sektor string
+		if err := rows.Scan(&id, &sektor); err != nil {
+			return nil, fmt.Errorf("sektori područja: %w", err)
+		}
+		sektori[id] = sektor
+	}
+	return daj, rows.Err()
 }

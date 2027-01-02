@@ -96,7 +96,7 @@ func TestPretplateAplikacije(t *testing.T) {
 	if s.wantsFunc(ctxRub, &sve) != nil || s.wantsFunc(ctxRub, nil) != nil {
 		t.Error("ograda za čvor koji prati sve nije nil")
 	}
-	if !s.pratiKanal(ctxRub, sve)("dnevnici/1/2026") || !s.zeliSadrzajZa(ctxRub, sve)("dnevnici/1/2026", "image/png") {
+	if prati, err := s.pratiKanal(ctxRub, sve); err != nil || !prati("dnevnici/1/2026") || !s.zeliSadrzajZa(ctxRub, sve)("dnevnici/1/2026", "image/png") {
 		t.Error("čvor koji prati sve ne prima sve")
 	}
 	if najkraci, rokZa := s.rokoviZa(ctxRub, sve); najkraci != 0 || rokZa("prijave/16/2026") != 0 {
@@ -120,7 +120,7 @@ func TestPretplateAplikacije(t *testing.T) {
 	if err := s.provjeriPravila(ctxRub, &w); err != nil {
 		t.Errorf("granica s ispravnim pravilima: %v", err)
 	}
-	if prati := s.pratiKanal(ctxRub, losa); !prati("") || prati("prijave/16/2026") {
+	if prati := s.wantsFunc(ctxRub, &losa); !prati("") || prati("prijave/16/2026") {
 		t.Error("neispravna pravila ne znače samo zajednički kanal")
 	}
 	if s.zeliSadrzajZa(ctxRub, losa)("prijave/16/2026", "application/pdf") {
@@ -128,6 +128,16 @@ func TestPretplateAplikacije(t *testing.T) {
 	}
 	if najkraci, rokZa := s.rokoviZa(ctxRub, losa); najkraci != 0 || rokZa("prijave/16/2026") != 0 {
 		t.Error("uz neispravna pravila postoji rok")
+	}
+
+	// kad se ne zna što se prati, kanali se ne nude za brisanje i ništa se
+	// ne briše
+	s.PostaviPretplate(probnePretplate{moja: losa.Rules})
+	if _, err := s.Channels(ctxRub); err == nil {
+		t.Error("popis kanala složen je iako se ne zna što se prati")
+	}
+	if _, err := s.PurgeChannel(ctxRub, "prijave/16/2026"); err == nil || !strings.Contains(err.Error(), "ne može se pročitati što ovo računalo prati") {
+		t.Errorf("brisanje kad se ne zna što se prati: %v", err)
 	}
 
 	// pokvarene Pretplate: vlastite pretplate se ne daju pročitati
@@ -151,7 +161,7 @@ func TestPretplateAplikacije(t *testing.T) {
 		if s.provjeriPravila(ctxRub, &tudja) != nil {
 			t.Errorf("bez Pretplata aplikacije granica s pravilima %s je odbijena", tudja.Rules)
 		}
-		if prati := s.pratiKanal(ctxRub, tudja); !prati("") || prati("prijave/16/2026") {
+		if prati := s.wantsFunc(ctxRub, &tudja); !prati("") || prati("prijave/16/2026") {
 			t.Errorf("bez Pretplata aplikacije pravila %s ne znače samo zajednički kanal", tudja.Rules)
 		}
 		if zeli := s.zeliSadrzajZa(ctxRub, tudja); !zeli("", "application/pdf") || zeli("prijave/16/2026", "application/pdf") {
@@ -160,5 +170,16 @@ func TestPretplateAplikacije(t *testing.T) {
 		if najkraci, rokZa := s.rokoviZa(ctxRub, tudja); najkraci != 0 || rokZa("prijave/16/2026") != 0 {
 			t.Errorf("bez Pretplata aplikacije pravila %s imaju rok", tudja.Rules)
 		}
+	}
+}
+
+// Kad se povijest izmjena ne da pročitati, popis kanala javlja grešku
+func TestPopisKanalaBezPovijesti(t *testing.T) {
+	s := rubniCvor(t, "laptop-spojnica")
+	if _, err := s.db.Exec(`DROP TABLE record_versions`); err != nil {
+		t.Fatal(err)
+	}
+	if kanali, err := s.Channels(ctxRub); err == nil {
+		t.Errorf("popis kanala bez povijesti izmjena: %v", kanali)
 	}
 }

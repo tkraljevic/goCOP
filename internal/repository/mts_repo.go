@@ -849,7 +849,11 @@ func (r *MtsRepository) osigurajPodrucjaTerena(ctx context.Context) error {
 		}
 		parovi = append(parovi, x)
 	}
+	err = rows.Err()
 	rows.Close()
+	if err != nil {
+		return err
+	}
 	for _, x := range parovi {
 		p, err := scanPromet(r.db.QueryRowContext(ctx, `SELECT `+prometColumns+prometFrom+` WHERE p.id = ?`, x.id))
 		if err != nil {

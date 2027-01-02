@@ -2,13 +2,24 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log"
 	"time"
 
+	"gocop/internal/peers"
 	"gocop/internal/potrosnja"
+	"gocop/internal/repository"
 	"gocop/internal/sadrzaj"
 )
+
+// spojiSpremisteRazmjene spaja spremište sadržaja s razmjenom i prijavljuje
+// zadržavanje fotografija neobjavljenih nacrta prijava pri otpuštanju starog
+// primljenog sadržaja
+func spojiSpremisteRazmjene(p *peers.Service, sp *sadrzaj.Spremiste, baza *sql.DB) {
+	p.SetSpremiste(sp)
+	p.PostaviZadrzavanjeSadrzaja(repository.ZadrziSadrzajNacrtaPrijave(baza))
+}
 
 // pospremanjeSadrzajaSvakih je razmak između dva pospremanja sadržaja
 const pospremanjeSadrzajaSvakih = 6 * time.Hour

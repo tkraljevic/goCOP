@@ -18,12 +18,14 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
 
 	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/razmjena"
 	"gocop/internal/repository"
 )
 
@@ -37,6 +39,8 @@ type potvrdePrava struct {
 	rec     *ledger.Recorder
 	potpis  repository.PotpisMreze        // ključ mreže, kad ga ovo računalo drži
 	lozinka func(uuid.UUID, string) error // lozinka računa za odluku izvana
+	// uskladi preračuna istek privremenih dužnosti poslije odluke; nil kad ga nema
+	uskladi func() error
 }
 
 // potvrdePrava su potvrde promjena prava ovog poslužitelja, s ključem
@@ -45,6 +49,9 @@ func (s *Server) potvrdePrava() *potvrdePrava {
 	p := &potvrdePrava{baza: func() *sql.DB { return s.db }, rec: s.recorder, lozinka: s.authService.ProvjeriLozinku}
 	if s.peersService != nil {
 		p.potpis = s.peersService
+	}
+	if s.userService != nil {
+		p.uskladi = s.userService.UskladiPrivremene
 	}
 	return p
 }
@@ -111,7 +118,8 @@ func (h *SyncHandler) dodajPrava(r *http.Request, data *SyncPageData) {
 	prijelaz, ep := repository.PrijelazCeka(r.Context(), h.prava.baza(), h.prava.potpis)
 	bezRacuna, eb := repository.DuznostiBezRacuna(r.Context(), h.prava.baza(), h.prava.potpis)
 	if err = errors.Join(err, e, ep, eb); err != nil {
-		p.Greska = "Promjene prava nisu pročitane: " + err.Error()
+		log.Printf("razmjena: promjene prava nisu pročitane: %v", err)
+		p.Greska = "Promjene prava nisu pročitane. Osvježi stranicu. Ako se ponovi, razlog je u dnevniku programa."
 	}
 	p.Ceka, p.Odluke, p.PrijelazCeka, p.BezRacuna = ceka, odluke, prijelaz, bezRacuna
 	data.Prava = p
@@ -183,9 +191,10 @@ func (h *SyncHandler) handleOdlukaPrava(w http.ResponseWriter, r *http.Request) 
 	}
 	id, tko := strings.TrimSpace(r.FormValue("verzija")), korisnikZahtjeva(r)
 	if err == nil {
-		err = o.radnja(h.prava, r, id, tko)
+		err = h.prava.odluci(r, o.radnja, id, tko)
 	}
 	if err != nil {
+		log.Printf("razmjena: odluka o promjeni prava %q nije zapisana: %v", id, err)
 		redirectWith(w, r, "/sinkronizacija#prava", "error", odlukaNijeZapisana(err))
 		return
 	}
@@ -193,11 +202,41 @@ func (h *SyncHandler) handleOdlukaPrava(w http.ResponseWriter, r *http.Request) 
 	redirectWith(w, r, "/sinkronizacija#prava", "success", o.gotovo[nacin])
 }
 
+// odluci zapisuje odluku, pa odmah preračuna istek privremenih dužnosti: potvrđeno
+// produženje inače bi vrijedilo tek od sljedećeg redovnog kruga. Odluka je tada već
+// zapisana, pa se greška preračuna samo bilježi (krug ga ponavlja).
+func (p *potvrdePrava) odluci(r *http.Request, radnja func(*potvrdePrava, *http.Request, string, string) error, id, tko string) error {
+	if err := radnja(p, r, id, tko); err != nil || p.uskladi == nil {
+		return err
+	}
+	if err := p.uskladi(); err != nil {
+		log.Printf("privremene dužnosti nakon odluke o promjeni prava %s: %v", id, err)
+	}
+	return nil
+}
+
+// greskeZaOsobu su greške odluke kojima je tekst napisan za osobu koja odlučuje.
+// Svaka druga (npr. kvar baze) piše samo u dnevniku programa.
+var greskeZaOsobu = []error{repository.ErrNemaPromjenePrava, repository.ErrPromjenaPravaNijeZadnja, repository.ErrZadnjiAdministrator,
+	repository.ErrOdlukaNaRacunaluSKljucem, repository.ErrRacunCekaPotvrdu, repository.ErrDuznostCekaPotvrdu, repository.ErrDuznostBezRacuna,
+	repository.ErrRacunNijePregledan, ledger.ErrNovijaShema, razmjena.ErrBezKljucaMreze, errStigloJos, errLozinkaPrava}
+
+// errLozinkaPrava prati svaku grešku provjere lozinke uz odluku izvana
+var errLozinkaPrava = errors.New("lozinka uz odluku o promjeni prava")
+
+// greskaLozinkePrava je errLozinkaPrava s tekstom za osobu
+type greskaLozinkePrava struct{ error }
+
+func (greskaLozinkePrava) Is(target error) bool { return target == errLozinkaPrava }
+
 // odlukaNijeZapisana je poruka o odluci koja nije prošla. Greška o satu već
 // počinje onim što se nije dogodilo, pa ide bez uvoda.
 func odlukaNijeZapisana(err error) string {
 	if errors.Is(err, repository.ErrSatOdluke) {
 		return velikoSlovo(repository.ErrSatOdluke.Error())
+	}
+	if !slices.ContainsFunc(greskeZaOsobu, func(z error) bool { return errors.Is(err, z) }) {
+		return "Odluka nije zapisana. Pokušaj ponovno. Ako se ponovi, razlog je u dnevniku programa."
 	}
 	return "Odluka nije zapisana: " + err.Error()
 }
@@ -212,7 +251,7 @@ func (p *potvrdePrava) lozinkaIzvana(r *http.Request) error {
 	log.Printf("razmjena: odluka o promjeni prava izvana bez točne lozinke računa odbijena: %q, s adrese %s",
 		opisOsobe(prijavljeni(r)), klijentIz(r).String())
 	if errors.Is(err, errLozinkaIzvana) {
-		return errors.New(porukaLozinkePrava)
+		err = errors.New(porukaLozinkePrava)
 	}
-	return err
+	return greskaLozinkePrava{err}
 }

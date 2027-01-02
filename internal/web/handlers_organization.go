@@ -233,7 +233,7 @@ func csvText(s string) string {
 func (h *OrgHandler) ExportSectorsCSV(w http.ResponseWriter, r *http.Request) {
 	sectors, err := h.org.ListSectors(r.Context())
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		posaljiGreskuIzvoza(w, "organizacija", "Popis sektora sada se ne da izvesti", err)
 		return
 	}
 	rows := [][]string{csvZaglavlje(csvSektori)}
@@ -247,7 +247,7 @@ func (h *OrgHandler) ExportSectorsCSV(w http.ResponseWriter, r *http.Request) {
 func (h *OrgHandler) ExportAreasCSV(w http.ResponseWriter, r *http.Request) {
 	areas, err := h.org.ListAreas(r.Context(), "")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		posaljiGreskuIzvoza(w, "organizacija", "Popis branjenih područja sada se ne da izvesti", err)
 		return
 	}
 	idx, _ := h.org.ContractorIndex(r.Context())
@@ -585,7 +585,7 @@ func (h *OrgHandler) requireContractorAccess(w http.ResponseWriter, data OrgPage
 func (h *OrgHandler) ExportContractorsCSV(w http.ResponseWriter, r *http.Request) {
 	list, err := h.org.ListContractors(r.Context())
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		posaljiGreskuIzvoza(w, "firme", "Popis licenciranih firmi sada se ne da izvesti", err)
 		return
 	}
 	rows := [][]string{csvZaglavlje(csvFirme)}

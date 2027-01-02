@@ -150,7 +150,7 @@ func TestSpremanjeDioniceJavljaNoveVeze(t *testing.T) {
 
 	var veze NoveVezeDionice
 	odbijeno := errors.New("tuđi objekt")
-	err := repo.SaveSectionUzProvjeru(ctx, dionica(), func(n NoveVezeDionice) error { veze = n; return odbijeno })
+	_, err := repo.SaveSectionUzProvjeru(ctx, dionica(), true, func(n NoveVezeDionice) error { veze = n; return odbijeno })
 	if !errors.Is(err, odbijeno) {
 		t.Fatalf("odbijeno spremanje: %v", err)
 	}
@@ -165,7 +165,7 @@ func TestSpremanjeDioniceJavljaNoveVeze(t *testing.T) {
 		t.Errorf("nakon odbijanja u registru je %d nasipa, želi 0", n)
 	}
 
-	if err := repo.SaveSectionUzProvjeru(ctx, dionica(), func(NoveVezeDionice) error { return nil }); err != nil {
+	if _, err := repo.SaveSectionUzProvjeru(ctx, dionica(), true, func(NoveVezeDionice) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := repo.GetSectionByCode("F.41.3"); err != nil || got == nil || nasipa() != 1 {
@@ -177,7 +177,7 @@ func TestSpremanjeDioniceJavljaNoveVeze(t *testing.T) {
 		t.Fatal(err)
 	}
 	veze = NoveVezeDionice{Objekti: []ObjektUzDionice{{ID: "nije pozvano"}}}
-	if err := repo.SaveSectionUzProvjeru(ctx, spremljena, func(n NoveVezeDionice) error { veze = n; return nil }); err != nil {
+	if _, err := repo.SaveSectionUzProvjeru(ctx, spremljena, true, func(n NoveVezeDionice) error { veze = n; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if veze.Objekti != nil || veze.Vodomjeri != nil {

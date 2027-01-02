@@ -119,7 +119,7 @@
   </div>
 
 
-  <div class="card wide">
+  <div class="card wide" id="mreza">
     <h2>Mreža <span class="rac-doseg" title="Vrijedi na svim računalima u mreži; promjena ide razmjenom.">M</span></h2>
     {{if .Network}}
     <p class="desc">Računala iste mreže vjeruju jedno drugome jer im je članstvo potpisao ključ mreže; provjerava se pri svakoj razmjeni. Druga organizacija s istim programom ima drugi ključ i time ništa zajedničko s nama.</p>
@@ -129,7 +129,7 @@
       <dt>Ključ mreže</dt><dd class="mono text-xs">{{.Network.PublicKey}}</dd>
       <dt>Ovo računalo</dt><dd>{{if .Network.DrziKljuc}}<span class="badge badge-active">drži ključ mreže — može primati članove</span>{{else if .Network.Ovlast}}<span class="badge badge-active">ovlašteni primatelj — može primati članove</span> do {{formatDate .Network.Ovlast.ExpiresAt}}{{else}}član{{end}} · od {{formatDate .Network.JoinedAt}}</dd>
       {{with .RokClanstva}}<dt>Članstvo</dt><dd><span class="badge {{oznakaRoka .}}">{{opisRoka .}}</span>{{if $.Permissions.IsGlobalAdmin}} <button type="button" class="btn btn-sm btn-secondary" onclick="obnoviClanstvo()">Obnovi članstvo</button>{{end}}
-        <div class="form-help">Obnova se traži sama uz razmjenu 30 dana prije isteka. Gumbom se može tražiti u svako doba. Nakon isteka razmjena radi još 30 dana.</div></dd>{{end}}
+        <div class="form-help">Obnova se traži sama uz razmjenu 30 dana prije isteka. Nakon isteka razmjena radi još 30 dana; kad taj rok prođe, računalo bez ključa mreže treba ponovno upariti.</div></dd>{{end}}
       {{with .RokOvlasti}}<dt>Ovlast za primanje</dt><dd><span class="badge {{oznakaRoka .}}">{{opisRoka .}}</span></dd>{{end}}
     </dl>
     {{if .Permissions.IsGlobalAdmin}}
@@ -166,19 +166,21 @@
     <p class="desc mt-3">Ovo računalo može opozvati članstvo računala koja je samo primilo. Ovlast za primanje oduzima samo računalo s ključem mreže.</p>
     {{end}}
     <div class="mt-3">
+      {{if .ClanoviNecitljivi}}<div class="alert alert-warning">Popis članova mreže se ne da pročitati. Otvori stranicu ponovno, a ako se poruka vrati, javi administratoru. Pojedinosti su u dnevniku programa.</div>{{end}}
       {{range .Members}}
       <div class="peer">
         <div class="peer-head">
           <span class="peer-name">{{.DeviceID}}{{if .IsSelf}} <span class="muted">(ovo računalo)</span>{{end}}
             {{if not .Valid}}<span class="badge badge-inactive" title="{{.Problem}}">nevažeće</span>{{else if .Rok.TraziPaznju}}<span class="badge {{oznakaRoka .Rok}}">{{opisRoka .Rok}}</span>{{else}}<span class="badge badge-active">član</span>{{end}}</span>
-          {{if .BezClanstva}}<span class="peer-meta">na ovom računalu nema njegovog valjanog članstva</span>{{else}}<span class="peer-meta">primio {{.IssuedBy}}{{if .Primatelj}} (ovlašteni primatelj){{end}} · vrijedi do {{formatDate .ExpiresAt}}</span>{{end}}
+          {{if .BezClanstva}}<span class="peer-meta">na ovom računalu nema njegovog valjanog članstva</span>{{else if eq .ZastoNevazi "clanstvo_necitljivo"}}<span class="peer-meta">zapis njegova članstva se ne da pročitati; ako se ne može spojiti, ponovno ga primi u mrežu</span>{{else}}<span class="peer-meta">primio {{.IssuedBy}}{{if .Primatelj}} (ovlašteni primatelj){{end}} · vrijedi do {{formatDate .ExpiresAt}}</span>{{end}}
         </div>
         {{with .OvlastZaPrimanje}}<div class="peer-meta">{{if .Valid}}<span class="badge badge-active">ovlašteni primatelj</span> do {{formatDate .ExpiresAt}}{{else}}<span class="badge badge-inactive" title="{{.Problem}}">ovlast za primanje ne vrijedi</span>{{end}}</div>{{end}}
+        {{$opoziv := index $.Opozivi .DeviceKey}}{{if not .IsSelf}}{{range $opoziv.Recenice}}<div class="peer-meta">{{.}}</div>{{end}}{{end}}
         {{if .OvlastDrugomKljucu}}<div class="peer-meta">Ovlast za primanje izdana je za drugi ključ ovog računala, pa s ovim ključem ne prima.</div>{{end}}
         {{if and $.Permissions.IsGlobalAdmin (not .IsSelf)}}
         <div class="actions">
           {{if $.Network.DrziKljuc}}{{if .OvlastZaPrimanje}}<button type="button" class="btn btn-sm btn-secondary" onclick="opozoviOvlast('{{.DeviceID}}')">Oduzmi ovlast za primanje</button>{{end}}{{if and .Valid (not (and .OvlastZaPrimanje .OvlastZaPrimanje.Valid (not .OvlastDrugomKljucu)))}}<button type="button" class="btn btn-sm btn-secondary" onclick="izdajOvlast('{{.DeviceID}}')">Daj ovlast za primanje</button>{{end}}{{end}}
-          {{if and $.Network.CanAdmit .Valid}}<button type="button" class="btn btn-sm btn-secondary" onclick="obnoviClana('{{.DeviceID}}')">Obnovi</button>{{end}}
+          {{if and $.Network.CanAdmit .Valid}}<button type="button" class="btn btn-sm btn-secondary" onclick="obnoviClana('{{.DeviceID}}', {{$opoziv.Oznake}})">Obnovi</button>{{end}}
           {{if or $.Network.DrziKljuc (and .Primatelj (eq .Primatelj.DeviceKey $.NodePublicKey))}}<button type="button" class="btn btn-sm btn-link" onclick="revokeMember('{{.DeviceID}}', {{if $.Network.DrziKljuc}}true{{else}}false{{end}})">Opozovi članstvo</button>{{end}}
         </div>
         {{end}}
@@ -462,8 +464,8 @@ async function obnoviClanstvo() {
   try { const r = await api('/api/network/obnovi', {lozinka_racuna: lozinkaRacuna('clan-lozinka')}); alert(r.message); odziv.ponovno(); } catch (e) { alert(e.message); }
 }
 
-async function obnoviClana(node) {
-  try { const r = await api('/api/network/members/' + encodeURIComponent(node) + '/obnovi', {lozinka_racuna: lozinkaRacuna('clan-lozinka')}); alert(r.message); odziv.ponovno(); } catch (e) { alert(e.message); }
+async function obnoviClana(node, opozivi) {
+  try { const r = await api('/api/network/members/' + encodeURIComponent(node) + '/obnovi', {lozinka_racuna: lozinkaRacuna('clan-lozinka'), opozivi}); alert(r.message); odziv.ponovno(); } catch (e) { alert(e.message); }
 }
 
 async function izdajOvlast(node) {

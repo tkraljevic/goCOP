@@ -20,7 +20,10 @@ import (
 //     promijenila. Promjena je i ispravljena klasa i ponovno otvorena prijava,
 //     pa ih starija izmjena s drugog računala ne vraća;
 //   - urudžba se ne slaže iz dvije: klasa jedne i broj druge osobe ne bi
-//     odgovarali bilješci na PDF-u, a on je s urudžbom upisan zajedno;
+//     odgovarali bilješci na PDF-u, a on je s urudžbom upisan zajedno; kad
+//     se isti nacrt objavi na dva računala, na površinu ide PDF uz važeću
+//     urudžbu umjesto kasnijeg PDF-a druge objave bez klase
+//     (izvornikPrijaveNaPovrsini);
 //   - ostalo je iz zadnje objavljene verzije. Nacrt spremljen na računalu do
 //     kojeg objava još nije stigla ne vraća objavljenu prijavu u nacrt.
 //
@@ -33,10 +36,7 @@ import (
 // rješenje nije znalo.
 
 // dioPrijave je dio objavljene prijave koji se mijenja zasebno
-type dioPrijave struct {
-	jednak  func(a, b *models.PrijavaSTerena) bool
-	prepisi func(u, iz *models.PrijavaSTerena)
-}
+type dioPrijave = dioZapisa[models.PrijavaSTerena]
 
 var (
 	dioUrudzba = &dioPrijave{
@@ -67,6 +67,9 @@ func rijesenaPrijava(p *models.PrijavaSTerena) bool {
 	return p.Rijesena() || p.Status == prijavaArhivirana
 }
 
+// vrijemePrijave vraća vrijeme izmjene prijave za prepoznavanje zapisa spajanja
+func vrijemePrijave(p *models.PrijavaSTerena) time.Time { return p.UpdatedAt }
+
 func istiTrenutak(a, b *time.Time) bool {
 	if a == nil || b == nil {
 		return a == b
@@ -75,10 +78,7 @@ func istiTrenutak(a, b *time.Time) bool {
 }
 
 // verzijaPrijave je verzija objavljene prijave s pročitanim sadržajem
-type verzijaPrijave struct {
-	ledger.Version
-	prijava models.PrijavaSTerena
-}
+type verzijaPrijave = verzijaDijela[models.PrijavaSTerena]
 
 // prijavaNaPovrsini je verzija prijave koja stoji na površini, iz povijesti
 // od najnovije prema najstarijoj: zadnja objavljena, s urudžbom i rješenjem
@@ -99,13 +99,7 @@ func prijavaNaPovrsini(povijest []ledger.Version) ledger.Version {
 // ih zadnje promijenile; kad je u njoj već sve, ostaje kakva jest
 func spojenaPrijava(objavljene []verzijaPrijave) ledger.Version {
 	osnova := objavljene[0]
-	spojena, promijenjeno := osnova.prijava, false
-	for _, d := range dijeloviPrijave {
-		if iz := zadnjaIzmjena(objavljene, d); iz != nil && !d.jednak(&spojena, iz) {
-			d.prepisi(&spojena, iz)
-			promijenjeno = true
-		}
-	}
+	spojena, promijenjeno := sloziDijelove(objavljene, dijeloviPrijave)
 	if promijenjeno {
 		osnova.Payload, _ = json.Marshal(spojena) // pročitano iz JSON-a, pa se da i zapisati
 	}
@@ -114,62 +108,78 @@ func spojenaPrijava(objavljene []verzijaPrijave) ledger.Version {
 
 // objavljeneVerzije su žive verzije povijesti u kojima je prijava objavljena
 func objavljeneVerzije(povijest []ledger.Version) []verzijaPrijave {
-	var out []verzijaPrijave
-	for _, v := range povijest {
-		x := verzijaPrijave{Version: v}
-		if !v.Archived && json.Unmarshal(v.Payload, &x.prijava) == nil && x.prijava.Objavljena() {
-			out = append(out, x)
-		}
-	}
-	return out
+	return ziveVerzijeDijelova(povijest, func(p *models.PrijavaSTerena) bool { return p.Objavljena() }, vrijemePrijave)
 }
 
-// zadnjaIzmjena je prijava iz zadnje verzije koja je dio d promijenila; nil
-// kad ga nije promijenila nijedna
-func zadnjaIzmjena(objavljene []verzijaPrijave, d *dioPrijave) *models.PrijavaSTerena {
+// izvornikPrijaveNaPovrsini bira verziju PDF izvornika prijave za površinu iz
+// povijesti izvornika i same prijave (od najnovije), tako da uz važeću urudžbu
+// stoji njezin PDF umjesto kasnijeg PDF-a druge objave bez klase.
+func izvornikPrijaveNaPovrsini(izvornici, prijave []ledger.Version) ledger.Version {
+	zadnji := izvornici[0]
+	if zadnji.Archived {
+		return zadnji
+	}
+	ur, objavljene := vazecaUrudzba(prijave)
+	if ur == nil {
+		return zadnji
+	}
+	uzZadnji := prijavaUzIzvornik(zadnji, objavljene)
+	if uzZadnji == nil || dioUrudzba.jednak(&uzZadnji.zapis, &ur.zapis) {
+		return zadnji
+	}
+	if iz, ok := izvornikZaVerziju(izvornici, *ur); ok {
+		return iz
+	}
+	return zadnji
+}
+
+// vazecaUrudzba vraća verziju prijave čija urudžba vrijedi na površini i sve
+// objavljene verzije prijave; nil kad prijava nije živa ili nema urudžbu.
+func vazecaUrudzba(prijave []ledger.Version) (*verzijaPrijave, []verzijaPrijave) {
+	if len(prijave) == 0 || prijave[0].Archived {
+		return nil, nil
+	}
+	objavljene := objavljeneVerzije(prijave)
+	return zadnjaIzmjenaDijela(objavljene, dioUrudzba), objavljene
+}
+
+// prijavaUzIzvornik nalazi objavljenu verziju prijave upisanu u istoj
+// transakciji s izvornikom v, preskačući zapise spajanja bez vlastitog PDF-a.
+func prijavaUzIzvornik(v ledger.Version, objavljene []verzijaPrijave) *verzijaPrijave {
+	kad, ok := vrijemeIzvornika(v)
+	if !ok {
+		return nil
+	}
 	for i := range objavljene {
-		if promijenila(objavljene, i, d) {
-			return &objavljene[i].prijava
+		p := &objavljene[i]
+		if !jeZapisSpajanja(p, objavljene[i+1:]) && p.NodeID == v.NodeID && p.zapis.UpdatedAt.Equal(kad) {
+			return p
 		}
 	}
 	return nil
 }
 
-// promijenila javlja je li i-ta verzija promijenila dio d prema verziji koju
-// je zamijenila. Kad te verzije nema (nije stigla ili je sažeta) ili je nacrt,
-// promjena je svaki upisani dio, a prazan ne kaže ništa. Zapis spajanja nije
-// ničija izmjena; vrijedi samo za ono čega u starijim verzijama nema.
-func promijenila(objavljene []verzijaPrijave, i int, d *dioPrijave) bool {
-	v, starije := &objavljene[i], objavljene[i+1:]
-	if zapisSpajanja(v, starije) {
-		return !d.jednak(&v.prijava, &models.PrijavaSTerena{}) && !imaDio(starije, &v.prijava, d)
-	}
-	prije := &models.PrijavaSTerena{}
-	for j := range objavljene {
-		if objavljene[j].VersionID == v.Supersedes {
-			prije = &objavljene[j].prijava
+// izvornikZaVerziju nalazi živu verziju izvornika upisanu u istoj transakciji
+// s verzijom prijave p.
+func izvornikZaVerziju(izvornici []ledger.Version, p verzijaPrijave) (ledger.Version, bool) {
+	for _, v := range izvornici {
+		kad, ok := vrijemeIzvornika(v)
+		if ok && v.NodeID == p.NodeID && kad.Equal(p.zapis.UpdatedAt) {
+			return v, true
 		}
 	}
-	return !d.jednak(&v.prijava, prije)
+	return ledger.Version{}, false
 }
 
-// zapisSpajanja javlja da je verzija samo spojeno stanje starijih, upisano
-// prije izmjene: nosi vrijeme izmjene jedne od njih, a svaka izmjena svoje
-func zapisSpajanja(v *verzijaPrijave, starije []verzijaPrijave) bool {
-	for i := range starije {
-		if starije[i].prijava.UpdatedAt.Equal(v.prijava.UpdatedAt) {
-			return true
-		}
+// vrijemeIzvornika čita vrijeme izmjene žive verzije izvornika; false kad je
+// verzija obrisana, nečitljiva ili bez vremena.
+func vrijemeIzvornika(v ledger.Version) (time.Time, bool) {
+	if v.Archived {
+		return time.Time{}, false
 	}
-	return false
-}
-
-// imaDio javlja nosi li neka od verzija dio d kakav je na prijavi p
-func imaDio(verzije []verzijaPrijave, p *models.PrijavaSTerena, d *dioPrijave) bool {
-	for i := range verzije {
-		if d.jednak(&verzije[i].prijava, p) {
-			return true
-		}
+	var iz models.IzvornikLista
+	if json.Unmarshal(v.Payload, &iz) != nil || iz.UpdatedAt.IsZero() {
+		return time.Time{}, false
 	}
-	return false
+	return iz.UpdatedAt, true
 }

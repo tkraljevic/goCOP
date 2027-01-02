@@ -128,7 +128,8 @@
         data-brisanje-letve
         data-naziv="{{.Station.Name}}"
         data-ocitanja="{{.BrojOcitanja}}"
-        data-dionice="{{len .Station.SectionCodes}}">
+        data-dionice="{{len .Station.SectionCodes}}"{{if .Station.Necitljivo}}
+        data-necitljivo="1"{{end}}>
     <input type="hidden" name="station_id" value="{{.Station.ID}}">
     <button type="submit" class="btn btn-danger">{{icon "trash"}} Obriši</button>
   </form>

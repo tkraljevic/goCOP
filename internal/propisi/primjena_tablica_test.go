@@ -288,3 +288,145 @@ func TestTablicaUzTockuIzaTablice(t *testing.T) {
 		}
 	}
 }
+
+// Točke iza tablice dio su stavka iznad, pa ih upute za stavak i točku
+// nalaze i mijenjaju (brisanje, novi tekst, zamjena riječi i dodavanje),
+// kako s jednom tako i s dvjema tablicama te kad je tablica ispred prve točke.
+func TestUputaZaTockuIzaTabliceUStavku(t *testing.T) {
+	osnove := []struct {
+		ime             string
+		ispred, tablica int
+	}{
+		{"tablica usred nabrajanja", 1, 1},
+		{"tablica ispred prve točke", 0, 1},
+		{"dvije tablice zaredom", 1, 2},
+	}
+	slucajevi := []struct {
+		ime   string
+		retci []string
+		zeli  string
+		nema  string
+	}{
+		{"brisanje točke",
+			[]string{"U članku 1. stavku 1. točka 2. briše se."},
+			"  3. kanal Probni", "potok Ogledni"},
+		{"novi tekst točke",
+			[]string{"U članku 1. stavku 1. točka 2. mijenja se i glasi:", "»2. potok Novi«."},
+			"  2. potok Novi", "potok Ogledni"},
+		{"zamjena riječi u točki",
+			[]string{"U članku 1. stavku 1. točki 2. riječ: »Ogledni« zamjenjuje se riječju: »Novi«."},
+			"  2. potok Novi", "potok Ogledni"},
+		{"dodavanje točke iza točke",
+			[]string{"U članku 1. stavku 1. iza točke 2. dodaje se točka 2.a koja glasi:", "»2.a potok Dodani«."},
+			"  2. potok Ogledni\n  2.a potok Dodani\n  3. kanal Probni", ""},
+		{"zamjena riječi u stavku pogađa i točku iza tablice",
+			[]string{"U članku 1. stavku 1. riječ: »Ogledni« zamjenjuje se riječju: »Novi«."},
+			"  2. potok Novi", "potok Ogledni"},
+	}
+	for _, o := range osnove {
+		for _, s := range slucajevi {
+			t.Run(o.ime+"/"+s.ime, func(t *testing.T) {
+				p := primijeniIzmjenu(t, osnovaSTablicom(t, o.ispred, o.tablica), s.retci)
+				sveUputePrimijenjene(t, p, 1)
+				got := ispisDijela(dioPoOznaci(t, p.Dijelovi, "clanak-1"))
+				if !strings.Contains(got, s.zeli) {
+					t.Errorf("članak 1.:\n%s\nželi %q", got, s.zeli)
+				}
+				if s.nema != "" && strings.Contains(got, s.nema) {
+					t.Errorf("članak 1. ne smije sadržavati %q:\n%s", s.nema, got)
+				}
+			})
+		}
+	}
+}
+
+// Kad u članku samo dio stavaka ima oznaku „(1)”, uputa za stavak čiji broj
+// nije označen daje napomenu umjesto da tiho pogodi neoznačeni stavak.
+// Označeni stavak u takvom članku i dalje se pogađa, kao i stavci u članku
+// bez ikakvih oznaka.
+func TestMijesaniOznaceniINeoznaceniStavci(t *testing.T) {
+	mijesani := clanakBezOznaka(
+		models.StavakPropisa{Oznaka: "(1)", Tekst: "Prvi stavak."},
+		models.StavakPropisa{Tablica: tablicaZaBrojanje()},
+		models.StavakPropisa{Tekst: "Prvi bez broja."},
+		models.StavakPropisa{Tekst: "Drugi bez broja."},
+	)
+	p := Primijeni(mijesani, []models.UputaIzmjene{{Redni: 1, Vrsta: models.UputaBrisanjeDijela,
+		Cilj: models.CiljUpute{Clanci: []string{"clanak-1"}, Stavci: []string{"2"}}}})
+	if len(p.Ishodi) != 1 || p.Ishodi[0].Primijenjena || p.Ishodi[0].Provjera ||
+		!strings.Contains(p.Ishodi[0].Napomena, "Samo dio stavaka ima broj") {
+		t.Fatalf("miješani stavak 2.: ishodi %+v", p.Ishodi)
+	}
+	if got := tekstoviStavaka(p.Dijelovi[0]); !strings.Contains(got, "Drugi bez broja.") {
+		t.Errorf("neoznačeni stavak je obrisan: %s", got)
+	}
+
+	// Označeni stavak (1) u istom članku i dalje se mijenja bez napomene.
+	p = Primijeni(mijesani, []models.UputaIzmjene{{Redni: 1, Vrsta: models.UputaNoviTekst,
+		Cilj: models.CiljUpute{Clanci: []string{"clanak-1"}, Stavci: []string{"1"}},
+		Blok: []string{"»(1) Novi prvi stavak.«."}}})
+	if len(p.Ishodi) != 1 || p.Ishodi[0].Napomena != napomenaTablicaUzStavak || !p.Ishodi[0].Provjera {
+		t.Errorf("označeni stavak 1.: ishodi %+v", p.Ishodi)
+	}
+
+	// Članak bez ikakvih oznaka za nepostojeći stavak javlja da ga nema.
+	bezOznaka := clanakBezOznaka(models.StavakPropisa{Tekst: "Jedini stavak."})
+	p = Primijeni(bezOznaka, []models.UputaIzmjene{{Redni: 1, Vrsta: models.UputaBrisanjeDijela,
+		Cilj: models.CiljUpute{Clanci: []string{"clanak-1"}, Stavci: []string{"5"}}}})
+	if len(p.Ishodi) != 1 || p.Ishodi[0].Napomena != "U tekstu nema stavka 5." {
+		t.Errorf("bez oznaka stavak 5.: ishodi %+v", p.Ishodi)
+	}
+}
+
+// Kad je između uvodne rečenice i točaka tablica, izmjena uvodne rečenice
+// mijenja stavak iznad tablice umjesto da doda drugi uvod uz točke iza nje.
+// Članak koji počinje tablicom nema uvod iznad tablice pa daje napomenu.
+func TestNoviUvodUzTablicu(t *testing.T) {
+	for _, c := range []struct {
+		ime    string
+		ispred int
+		uputa  string
+	}{
+		{"tablica ispred prve točke bez stavka", 0, "U članku 1. uvodna rečenica mijenja se i glasi:"},
+		{"tablica ispred prve točke sa stavkom", 0, "U članku 1. stavku 1. uvodna rečenica mijenja se i glasi:"},
+		{"tablica usred točaka bez stavka", 1, "U članku 1. uvodna rečenica mijenja se i glasi:"},
+	} {
+		t.Run(c.ime, func(t *testing.T) {
+			p := primijeniIzmjenu(t, osnovaSTablicom(t, c.ispred, 1), []string{c.uputa, "»Novi popis voda:«."})
+			sveUputePrimijenjene(t, p, 1)
+			cl := dioPoOznaci(t, p.Dijelovi, "clanak-1")
+			if cl.Stavci[0].Tekst != "Novi popis voda:" {
+				t.Errorf("stavak 0 tekst %q, želi %q", cl.Stavci[0].Tekst, "Novi popis voda:")
+			}
+			if cl.Stavci[2].Tekst != "" {
+				t.Errorf("pomoćni stavak iza tablice dobio je tekst %q", cl.Stavci[2].Tekst)
+			}
+		})
+	}
+
+	// Članak počinje tablicom ispred točaka: nema uvodne rečenice iznad tablice.
+	pocinjeTablicom := clanakBezOznaka(
+		models.StavakPropisa{Tablica: tablicaZaBrojanje()},
+		models.StavakPropisa{Tocke: []models.TockaPropisa{{Vrsta: models.TockaBroj, Oznaka: "1.", Tekst: "prva"}}},
+	)
+	p := Primijeni(pocinjeTablicom, []models.UputaIzmjene{{Redni: 1, Vrsta: models.UputaNoviTekst,
+		Cilj: models.CiljUpute{Clanci: []string{"clanak-1"}, UvodnaRecenica: true},
+		Blok: []string{"»Novi uvod:«."}}})
+	if len(p.Ishodi) != 1 || p.Ishodi[0].Napomena != napomenaUvod || p.Dijelovi[0].Stavci[1].Tekst != "" {
+		t.Errorf("članak počinje tablicom: ishodi %+v, stavci %+v", p.Ishodi, p.Dijelovi[0].Stavci)
+	}
+
+	// Uvodna rečenica točke s podtočkama i dalje se mijenja.
+	sPodtockom := clanakBezOznaka(models.StavakPropisa{Oznaka: "(1)", Tekst: "Popis:", Tocke: []models.TockaPropisa{
+		{Vrsta: models.TockaBroj, Oznaka: "1.", Tekst: "stari uvod točke:", Tocke: []models.TockaPropisa{
+			{Vrsta: models.TockaSlovo, Oznaka: "a)", Tekst: "prva podtočka"},
+		}},
+	}})
+	p = Primijeni(sPodtockom, []models.UputaIzmjene{{Redni: 1, Vrsta: models.UputaNoviTekst,
+		Cilj: models.CiljUpute{Clanci: []string{"clanak-1"}, Stavci: []string{"1"}, Tocka: "1", UvodnaRecenica: true},
+		Blok: []string{"»novi uvod točke:«."}}})
+	sveUputePrimijenjene(t, p, 1)
+	if got := p.Dijelovi[0].Stavci[0].Tocke[0].Tekst; got != "novi uvod točke:" {
+		t.Errorf("uvod točke %q", got)
+	}
+}

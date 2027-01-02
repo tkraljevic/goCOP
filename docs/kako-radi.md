@@ -159,11 +159,14 @@ nosi ograničenu količinu. Kad ima više, odmah ide sljedeći.
 Sat svakog računala mora biti točan na pet minuta. Svaki zapis nosi
 vrijeme kad je nastao, a računalo ne prima zapis s vremenom više od pet
 minuta ispred svog sata: takav stigne tek kad mu vrijeme dođe. Ako sat
-jednog računala žuri ili kasni više od toga, njegovi novi podaci na ostala
-računala stižu sa zakašnjenjem. Kad se satovi dvaju računala razlikuju, na
-oba u Stanju razmjene piše koji ide naprijed i koliko. Razmjena, arhiva i
-paket `.cop` primaju samo verziju s oznakom u obliku koji program sam daje;
-ostale se preskoče, a razmjena ide dalje.
+jednog računala žuri više od toga, njegovi novi podaci na ostala računala
+stižu sa zakašnjenjem. Ako sat kasni više od deset minuta, ono što se u to
+vrijeme upiše može ostati samo na tom računalu. Stanje razmjene ondje kaže
+na koja računala upisi ne stižu, a kad sat bude točan, treba ih ponovno
+spremiti. Kad se satovi dvaju računala razlikuju, na oba u Stanju razmjene
+piše koji ide naprijed i koliko. Razmjena, arhiva i paket `.cop` primaju
+samo verziju s oznakom u obliku koji program sam daje; ostale se preskoče, a
+razmjena ide dalje.
 
 Zapise koje razmjena danas ne bi primila, a u povijest izmjena ušli su
 prije, npr. s vremenom iz budućnosti, stranica Održavanje baze pokaže i nudi
@@ -311,9 +314,19 @@ stranici Stanje razmjene. Odluka se potpiše ključem mreže i vrijedi na
 svakom računalu čim do njega stigne razmjenom; ondje se o njoj više ne
 odlučuje, a popis se samo vidi. Promjena nakon koje mreža ne bi imala
 nijednog trajnog globalnog administratora ne može se potvrditi (dužnost s
-rokom ne broji se). Izmjena prava napravljena na računalu s
-ključem mreže ne čeka potvrdu ni na jednom računalu. Računalo koje još
-nije u mreži odlučuje samo za sebe (Odluke (30. 10. 2026.)).
+rokom ne broji se), a program je ne da ni napraviti. Ako takav opoziv ipak
+stigne već potpisan, vrijedi, a pločica razmjene to javi na svakom računalu čim
+s drugih računala stigne sve. Računalo koje učita kopiju ključa mreže potpiše
+svoje ranije izmjene prava. Ako nakon njih nitko ne bi imao trajna prava
+globalnog administratora, ne potpiše nijednu, nego sve ostaju na popisu i o
+svakoj se odlučuje posebno. Izmjena prava napravljena na računalu s ključem
+mreže ne čeka potvrdu ni na jednom računalu. Računalo koje još nije u mreži
+odlučuje samo za sebe (Odluke (30. 10. 2026.)).
+
+Opoziv dužnosti je konačan (Odluke (1. 1. 2027.)): izmjena iste dužnosti s
+računala koje za opoziv nije znalo ne vraća je, a tko je treba ponovno,
+dobije novu. Opoziv dužnosti uprave s drugog računala vrijedi svugdje kad se
+potvrdi.
 
 Računalo s ključem mreže treba nadograditi prvo: dok ono radi starijim
 programom, promjene prava s drugih računala čekaju i nitko ih ne može

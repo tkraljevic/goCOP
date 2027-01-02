@@ -568,21 +568,12 @@ func (h *KisomjerStranicaHandler) nizKise(ctx context.Context, t models.Kisomjer
 				}
 			}
 		} else if sp.DB != nil {
-			rows, err := sp.DB.QueryContext(ctx, `SELECT sat, oborina FROM satne
-				WHERE kisomjer = ? AND prognoza = 0 AND oborina IS NOT NULL AND sat > ? AND sat <= ?`,
-				t.Code, od.Unix()/3600, do.Unix()/3600)
-			if err == nil {
-				for rows.Next() {
-					var s int64
-					var v float64
-					if rows.Scan(&s, &v) != nil {
-						continue
-					}
-					kad := time.Unix(s*3600, 0).UTC()
-					sat[kljuc{kad.Unix(), 1}] = RedKise{Kad: kad, Sati: 1, Mm: v, Izvor: "openmeteo"}
-					dodajDanu(kad.In(models.Zagreb).Add(-time.Minute).Format("2006-01-02"), v, "openmeteo")
+			if redovi, err := citajSatneOborineBaze(ctx, sp.DB, t.Code, od, do); err == nil {
+				for _, r := range redovi {
+					kad := time.Unix(r.sat*3600, 0).UTC()
+					sat[kljuc{kad.Unix(), 1}] = RedKise{Kad: kad, Sati: 1, Mm: r.mm, Izvor: "openmeteo"}
+					dodajDanu(kad.In(models.Zagreb).Add(-time.Minute).Format("2006-01-02"), r.mm, "openmeteo")
 				}
-				rows.Close()
 			}
 		}
 	}
@@ -757,7 +748,34 @@ func (h *KisomjerStranicaHandler) prognozaSati(ctx context.Context, p *KisomjerS
 			out = append(out, stupacKise{Kad: time.Unix((s-1)*3600, 0), Sati: 1, Mm: v, Snijeg: sn, Prognoza: true})
 		}
 	}
+	if rows.Err() != nil {
+		return nil
+	}
 	return out
+}
+
+type satnaOborina struct {
+	sat int64
+	mm  float64
+}
+
+// citajSatneOborineBaze čita izmjerene satne oborine izvedene točke iz radne baze.
+func citajSatneOborineBaze(ctx context.Context, db *sql.DB, code string, od, do time.Time) ([]satnaOborina, error) {
+	rows, err := db.QueryContext(ctx, `SELECT sat, oborina FROM satne
+		WHERE kisomjer = ? AND prognoza = 0 AND oborina IS NOT NULL AND sat > ? AND sat <= ?`,
+		code, od.Unix()/3600, do.Unix()/3600)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []satnaOborina
+	for rows.Next() {
+		var r satnaOborina
+		if rows.Scan(&r.sat, &r.mm) == nil {
+			out = append(out, r)
+		}
+	}
+	return out, rows.Err()
 }
 
 // stupacKise je jedan stupac grafa: razdoblje od Kad u trajanju Sati

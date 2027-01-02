@@ -243,6 +243,63 @@ func TestUklonjeniVodostaji(t *testing.T) {
 	}
 }
 
+// UklonjeniVodostaji mora prepoznati obrisano i ispražnjeno preuzeto očitanje
+// i kad iznad njega stoji automatski ispravak programa koji za brisanje nije znao.
+func TestUklonjeniVodostajiIzaPrograma(t *testing.T) {
+	ctx := context.Background()
+	for _, vrsta := range []string{"brisanje", "praznjenje"} {
+		for _, program := range []bool{false, true} {
+			c := noviCiljOcitanja(t)
+			if vrsta == "brisanje" {
+				c.brise(0)
+			} else {
+				c.osoba(0, nil, "")
+			}
+			if program {
+				c.program(1, -42)
+			}
+			c.doMira()
+			u, err := c.repo[0].UklonjeniVodostaji(ctx, c.letva.ID.String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("%s, iznad njega program %v: površina %s, uklonjenih %d", vrsta, program, c.stanje(0), len(u))
+			if len(u) != 1 {
+				t.Errorf("%s, program %v: uklonjeni vodostaj nije na popisu", vrsta, program)
+			}
+		}
+	}
+
+	// zadnjaVerzijaOcitanja / PlanVracanja čita važeći spomenik umjesto
+	// nadređenog automatskog ispravka programa i briše polje Program.
+	c := noviCiljOcitanja(t)
+	rd := c.sad(0)
+	if err := c.repo[0].IspraviPreuzeta(ctx, IspravakOcitanja{Radnja: RadnjaUkloni, Uvjet: UvjetSve},
+		[]StavkaIspravka{{ID: c.p.id.String(), Letva: c.letva.Code, Kad: c.p.kad, Stara: float64(*rd.LevelCm)}}, "p-vr", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if c.sad(0) != nil {
+		c.brise(0)
+	}
+	c.program(1, -42)
+	c.doMira()
+	z, err := c.repo[0].zadnjaVerzijaOcitanja(ctx, c.p.id.String())
+	if err != nil || z == nil || z.Program != nil {
+		t.Fatalf("zadnjaVerzijaOcitanja iza programa: %+v, %v", z, err)
+	}
+	if _, _, err := c.repo[0].uklonjenoOcitanje(ctx, uuid.NewString()); err != nil {
+		t.Errorf("nepostojeće očitanje: %v", err)
+	}
+	// Neispravna vrsta polja u valjanom JSON-u spomenika vraća grešku iz uklonjenoOcitanje i UklonjeniVodostaji.
+	losJSON := `{"id":"` + c.p.id.String() + `","station_id":"` + c.letva.ID.String() + `","level_cm":"x"}`
+	if _, err := c.cv[0].db.Exec(`UPDATE record_versions SET payload = ? WHERE entity = ? AND entity_id = ? AND archived = 1`, losJSON, EntityReadings, c.p.id.String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.repo[0].UklonjeniVodostaji(ctx, c.letva.ID.String()); err == nil {
+		t.Error("UklonjeniVodostaji na neispravnom JSON-u nije vratio grešku")
+	}
+}
+
 // Kad se uvoz prekine prije kraja, od cijele serije ne ostane ništa.
 func TestPrekinutaSerijaNeOstavljaNista(t *testing.T) {
 	o := novaOkolinaPreko(t, "a")

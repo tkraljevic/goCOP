@@ -113,6 +113,52 @@ func TestOcjenaIPotvrdaLista(t *testing.T) {
 	}
 }
 
+// PotvrdenoAt daje kasniju potvrdu izvođača i nadzora, a PromjenaStanjaNaloga
+// pokazuje datum i sat samo kad je stanje naloga mijenjano poslije obje potvrde.
+func TestPromjenaStanjaNalogaNakonPotvrde(t *testing.T) {
+	upisano := time.Date(2026, 10, 22, 8, 0, 0, 0, Zagreb)
+	prije := time.Date(2026, 10, 22, 13, 0, 0, 0, Zagreb)
+	prvaPotvrda := time.Date(2026, 10, 22, 14, 0, 0, 0, Zagreb)
+	izmedu := time.Date(2026, 10, 22, 14, 30, 0, 0, Zagreb)
+	drugaPotvrda := time.Date(2026, 10, 22, 15, 0, 0, 0, Zagreb)
+	poslije := time.Date(2026, 10, 23, 10, 15, 0, 0, Zagreb)
+
+	if got := (JournalSheet{ContractorConfirmedAt: &prvaPotvrda}).PotvrdenoAt(); got != nil {
+		t.Fatalf("nepotvrđen list ne smije imati PotvrdenoAt: %v", got)
+	}
+	nadzorKasnije := JournalSheet{ContractorConfirmedAt: &prvaPotvrda, SupervisorConfirmedAt: &drugaPotvrda}
+	if got := nadzorKasnije.PotvrdenoAt(); got == nil || !got.Equal(drugaPotvrda) {
+		t.Fatalf("nadzor kasnije: %v, očekivano %v", got, drugaPotvrda)
+	}
+	izvodacKasnije := JournalSheet{ContractorConfirmedAt: &drugaPotvrda, SupervisorConfirmedAt: &prvaPotvrda}
+	if got := izvodacKasnije.PotvrdenoAt(); got == nil || !got.Equal(drugaPotvrda) {
+		t.Fatalf("izvođač kasnije: %v, očekivano %v", got, drugaPotvrda)
+	}
+
+	const ocekivano = "zadnja izmjena naloga 23. 10. 2026. 10:15"
+	for _, s := range []struct {
+		ime  string
+		list JournalSheet
+		upis JournalEntry
+		want string
+	}{
+		{"nije nalog", nadzorKasnije, JournalEntry{Kind: EntryKindWork, CreatedAt: upisano, UpdatedAt: poslije}, ""},
+		{"poništen nalog", nadzorKasnije, JournalEntry{Kind: EntryKindTask, Voided: true, CreatedAt: upisano, UpdatedAt: poslije}, ""},
+		{"nepotvrđen list", JournalSheet{ContractorConfirmedAt: &prvaPotvrda}, JournalEntry{Kind: EntryKindTask, Status: TaskDone, CreatedAt: upisano, UpdatedAt: poslije}, ""},
+		{"mijenjan prije potvrde", nadzorKasnije, JournalEntry{Kind: EntryKindTask, Status: TaskDone, CreatedAt: upisano, UpdatedAt: prije}, ""},
+		{"mijenjan između dviju potvrda", nadzorKasnije, JournalEntry{Kind: EntryKindTask, Status: TaskDone, CreatedAt: upisano, UpdatedAt: izmedu}, ""},
+		{"mijenjan točno u trenutku potvrde", nadzorKasnije, JournalEntry{Kind: EntryKindTask, Status: TaskDone, CreatedAt: upisano, UpdatedAt: drugaPotvrda}, ""},
+		{"upisan poslije potvrde bez izmjene", nadzorKasnije, JournalEntry{Kind: EntryKindTask, Status: TaskOpen, CreatedAt: poslije, UpdatedAt: poslije}, ""},
+		{"izveden poslije potvrde", nadzorKasnije, JournalEntry{Kind: EntryKindTask, Status: TaskDone, CreatedAt: upisano, UpdatedAt: poslije}, ocekivano},
+		{"otkazan poslije potvrde (izvođač potvrdio drugi)", izvodacKasnije, JournalEntry{Kind: EntryKindTask, Status: TaskCancelled, CreatedAt: upisano, UpdatedAt: poslije.UTC()}, ocekivano},
+		{"ponovno otvoren poslije potvrde", nadzorKasnije, JournalEntry{Kind: EntryKindTask, Status: TaskOpen, CreatedAt: upisano, UpdatedAt: poslije}, ocekivano},
+	} {
+		if got := s.list.PromjenaStanjaNaloga(s.upis); got != s.want {
+			t.Errorf("%s: dobio %q, očekivano %q", s.ime, got, s.want)
+		}
+	}
+}
+
 // Struktura osoblja: neispravne i nulte stavke se ispuštaju, a čitanje i
 // slaganje idu u krug bez gubitka.
 func TestStrukturaOsobljaIStrojeva(t *testing.T) {

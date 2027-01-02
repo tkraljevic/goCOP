@@ -212,7 +212,9 @@ func (h *PropisiUcitajHandler) SpremiPropis(w http.ResponseWriter, r *http.Reque
 		redirectWith(w, r, putUcitavanja, "error", porukaPregledIstekao)
 		return
 	}
-	p, err := svc.Spremi(r.Context(), d.Permissions, d.CurrentUser, pregled, service.OdabirPropisa{Adresa: r.PostFormValue("adresa"), Skupina: skupinaIzObrasca(r)})
+	p, err := svc.Spremi(r.Context(), d.Permissions, d.CurrentUser, pregled, service.OdabirPropisa{
+		Adresa: r.PostFormValue("adresa"), Skupina: skupinaIzObrasca(r), StupaNaSnagu: r.PostFormValue("stupa_na_snagu"),
+	})
 	if err != nil {
 		redirectWith(w, r, putProvjereUcitavanja+kljuc, "error", porukaUcitavanja(err))
 		return
@@ -301,7 +303,7 @@ func (h *PropisiUcitajHandler) SpremiIzmjenu(w http.ResponseWriter, r *http.Requ
 		redirectWith(w, r, putPropisa(r)+"/dodaj-izmjenu", "error", porukaPregledIzmjene)
 		return
 	}
-	iz, err := svc.SpremiIzmjenu(r.Context(), d.Permissions, d.CurrentUser, pregled, ciljeviIzObrasca(r.PostForm))
+	iz, err := svc.SpremiIzmjenu(r.Context(), d.Permissions, d.CurrentUser, pregled, ciljeviIzObrasca(r.PostForm), r.PostFormValue("stupa_na_snagu"))
 	switch {
 	case nemaPropisa(err):
 		h.greska(w, r, svc, err, "")

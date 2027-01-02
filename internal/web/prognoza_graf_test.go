@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"io/fs"
 	"strings"
 	"testing"
@@ -81,13 +82,20 @@ func TestPojasObuhvacaCrtuPrognoze(t *testing.T) {
 
 // Uz graf mora pisati kad je prognoza izdana i koliki dio promašaja u raspon
 // doista stane. Raspon bez te brojke obećava točnost koju nitko nije izmjerio.
+// Postotak je onaj koji nosi prognoza, pa se s njom i mijenja.
 func TestUzGrafPiseKadJeIzdanaIKolikoDrzi(t *testing.T) {
 	izdano := time.Date(2026, 9, 23, 5, 0, 0, 0, time.UTC)
-	c := crtajNizSPrognozom(nizOcitanja(izdano, 24), "vodostaj", nil, nil, nizPrognoze(izdano, 24))
-	for _, want := range []string{"23.9.2026.", "68 %"} {
-		if !strings.Contains(c.PrognozaNatpis, want) {
-			t.Errorf("natpis %q nema %q", c.PrognozaNatpis, want)
+	p := nizPrognoze(izdano, 24)
+	for _, p.Udio = range []int{p.Udio, p.Udio + 9} {
+		c := crtajNizSPrognozom(nizOcitanja(izdano, 24), "vodostaj", nil, nil, p)
+		want := fmt.Sprintf("Prognoza izdana 23.9.2026. u 07:00. Očekuje se da vrijednost ostane unutar raspona u %d\u00a0%% slučajeva.", p.Udio)
+		if c.PrognozaNatpis != want || c.PrognozaUdio != p.Udio {
+			t.Errorf("natpis %q, u legendi %d, želim %q", c.PrognozaNatpis, c.PrognozaUdio, want)
 		}
+	}
+	c := crtajNizSPrognozom(nizOcitanja(izdano, 24), "vodostaj", nil, nil, p)
+	if got := c.Odabir.Prognoze[0].Izdana; got != "izdana 23. 9. u 7 h" {
+		t.Errorf("na gumbu prognoze piše %q", got)
 	}
 }
 
@@ -115,7 +123,7 @@ func TestStranicaOcitanjaPokazujePrognozu(t *testing.T) {
 		Chart: c,
 	})
 	for _, want := range []string{"prognoza-crta", "prognoza-pojas", "prognoza-polje",
-		"s prognozom", "68 %"} {
+		"s prognozom", c.PrognozaNatpis} {
 		if !strings.Contains(html, want) {
 			t.Errorf("stranica očitanja nema %q", want)
 		}

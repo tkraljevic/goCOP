@@ -289,10 +289,11 @@ func postajaIzLetve(x LetvaPrognoze) postajaSazetka {
 }
 
 // tudaVrijednost je tuđa prognoza dana s tom oznakom (HU, RS), ili nil.
+// Preračunata s obližnje letve nije prognoza za tu letvu, pa se ne uspoređuje.
 func tudaVrijednost(d CelijaDana, oznaka string) *float64 {
 	var out *float64
 	for _, t := range d.Tude {
-		if t.Oznaka == oznaka {
+		if t.Oznaka == oznaka && t.Za == "" {
 			v := t.CmV
 			out = &v
 		}
@@ -864,36 +865,61 @@ func zadnjiTude(postaje []usporedbaPostaje, zadnji int) int {
 	return z
 }
 
-// dodajUsporedbu piše tablicu naše i tuđe prognoze za 3. dan i dan zadnji,
-// s razlikom; postaja bez ijedne tuđe vrijednosti u tim danima se preskače,
-// a bez ijedne postaje tablice nema.
+// daniUsporedbe vraća indekse dana za tablicu usporedbe bez ponavljanja:
+// 3. i zadnji dan kad zadnji seže dalje, samo 3. dan kad je zadnji 2, a
+// ništa kad tuđa prognoza ne seže do 3. dana.
+func daniUsporedbe(zadnji int) []int {
+	if zadnji < 2 {
+		return nil
+	}
+	if zadnji == 2 {
+		return []int{2}
+	}
+	return []int{2, zadnji}
+}
+
+// imaTuduUDanima javlja ima li postaja barem jednu tuđu vrijednost u zadanim
+// danima usporedbe.
+func imaTuduUDanima(p usporedbaPostaje, dani []int) bool {
+	for _, i := range dani {
+		if p.u(p.Tuda, i) != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// dodajUsporedbu piše tablicu naše i tuđe prognoze za 3. dan i (kad seže
+// dulje) dan zadnji, s razlikom; postaja bez ijedne tuđe vrijednosti u tim
+// danima se preskače, a bez ijedne postaje tablice nema.
 func dodajUsporedbu(l *xlsxw.List, naslov func(string), odlomak func(string, int), oznaka, natpis, napomena string,
 	postaje []usporedbaPostaje, zadnji int, izdanoSat int64) {
-	if zadnji < 2 {
+	dani := daniUsporedbe(zadnji)
+	if len(dani) == 0 {
 		return
 	}
 	var redovi [][]xlsxw.Celija
 	naslovDana := map[int]string{}
 	for _, p := range postaje {
-		if p.u(p.Tuda, 2) == nil && p.u(p.Tuda, zadnji) == nil {
+		if !imaTuduUDanima(p, dani) {
 			continue
 		}
-		redovi = append(redovi, redakUsporedbe(p, zadnji, naslovDana))
+		redovi = append(redovi, redakUsporedbe(p, dani, naslovDana))
 	}
 	if len(redovi) == 0 {
 		return
 	}
 	naslov(natpis)
-	zaglavljeUsporedbe(l, oznaka, naslovDana[2], naslovDana[zadnji], zadnji, izdanoSat)
+	zaglavljeUsporedbe(l, oznaka, dani, naslovDana, izdanoSat)
 	for _, red := range redovi {
 		l.Dodaj(red...)
 	}
 	odlomak(napomena, xlsxw.Napomena)
 }
 
-// redakUsporedbe je redak postaje: naša, tuđa i razlika za 3. i zadnji dan;
+// redakUsporedbe je redak postaje: naša, tuđa i razlika za zadane dane;
 // usput pamti naslove tih dana za zaglavlje.
-func redakUsporedbe(p usporedbaPostaje, zadnji int, naslovDana map[int]string) []xlsxw.Celija {
+func redakUsporedbe(p usporedbaPostaje, dani []int, naslovDana map[int]string) []xlsxw.Celija {
 	T, N := xlsxw.T, xlsxw.N
 	vrijednost := func(v *float64) xlsxw.Celija {
 		if v == nil {
@@ -902,7 +928,7 @@ func redakUsporedbe(p usporedbaPostaje, zadnji int, naslovDana map[int]string) [
 		return N(math.Round(*v), xlsxw.TablicaSredina)
 	}
 	red := []xlsxw.Celija{T(p.Ime, xlsxw.TablicaPod)}
-	for _, i := range []int{2, zadnji} {
+	for _, i := range dani {
 		if naslovDana[i] == "" && i < len(p.Naslovi) {
 			naslovDana[i] = danS(p.Naslovi[i])
 		}
@@ -969,16 +995,23 @@ func oznakaDanaSazetka(izdanoSat int64, i int) string {
 }
 
 // zaglavljeUsporedbe: termin preko triju stupaca, ispod naša · tuđa · razlika
-func zaglavljeUsporedbe(l *xlsxw.List, oznaka, treci, zadnjiNaslov string, zadnji int, izdanoSat int64) {
+func zaglavljeUsporedbe(l *xlsxw.List, oznaka string, dani []int, naslovDana map[int]string, izdanoSat int64) {
 	T := xlsxw.T
 	r0 := l.Redak()
-	l.Dodaj(T("Letva", xlsxw.Zaglavlje), T(oznakaDanaSazetka(izdanoSat, 2)+" ("+treci+")", xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje),
-		T(oznakaDanaSazetka(izdanoSat, zadnji)+" ("+zadnjiNaslov+")", xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje))
-	l.Dodaj(T("", xlsxw.Zaglavlje), T("naša", xlsxw.Zaglavlje), T(oznaka, xlsxw.Zaglavlje), T("razlika", xlsxw.Zaglavlje),
-		T("naša", xlsxw.Zaglavlje), T(oznaka, xlsxw.Zaglavlje), T("razlika", xlsxw.Zaglavlje))
+	red1 := []xlsxw.Celija{T("Letva", xlsxw.Zaglavlje)}
+	red2 := []xlsxw.Celija{T("", xlsxw.Zaglavlje)}
+	for _, d := range dani {
+		red1 = append(red1, T(oznakaDanaSazetka(izdanoSat, d)+" ("+naslovDana[d]+")", xlsxw.Zaglavlje),
+			T("", xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje))
+		red2 = append(red2, T("naša", xlsxw.Zaglavlje), T(oznaka, xlsxw.Zaglavlje), T("razlika", xlsxw.Zaglavlje))
+	}
+	l.Dodaj(red1...)
+	l.Dodaj(red2...)
 	l.Spoji(0, r0, 0, r0+1)
-	l.Spoji(1, r0, 3, r0)
-	l.Spoji(4, r0, 6, r0)
+	for k := range dani {
+		c := 1 + k*3
+		l.Spoji(c, r0, c+2, r0)
+	}
 	l.Visina(r0, 18)
 	l.Visina(r0+1, 18)
 }

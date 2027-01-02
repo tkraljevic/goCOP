@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -100,9 +101,12 @@ func TestKopijaSvjezaITriNajnovije(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(mapa, "gocop-20261103-000000-0.0.62-alfa.db-wal"), []byte("w"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.68-alfa", "0.0.94-alfa", sada)
-	if err != nil || kopija == "" {
-		t.Fatalf("kopija %q, %v", kopija, err)
+	if err := os.WriteFile(filepath.Join(filepath.Dir(baza), izdanjeBazeDatoteka), []byte("0.0.68-alfa\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	kopije, err := kopijaPrijeNadogradnje(baza, "0.0.94-alfa", sada)
+	if err != nil || len(kopije) != 1 {
+		t.Fatalf("kopije %q, %v", kopije, err)
 	}
 	k := kopijeBaze(t, baza)
 	if len(k) != cuvajKopija || strings.Contains(strings.Join(k, " "), "0.0.60-alfa") {
@@ -267,5 +271,157 @@ func TestKopijaBazeSadrzaja(t *testing.T) {
 	}
 	if kopija, err := kopirajAkoPostoji(filepath.Join(filepath.Dir(losa), "nema.db"), imeKopijeSadrzaja, "", "0.0.70-alfa", sada); err != nil || kopija != "" {
 		t.Errorf("baza koje nema: %q %v", kopija, err)
+	}
+}
+
+// Kad se baza sadržaja ne da kopirati, ponovljeni pokušaji pokretanja (i
+// poslije deset minuta) ne smiju istisnuti starije dobre kopije glavne baze.
+// Tek kad obje nove kopije uspiju, brišu se najstarije iznad granice od tri.
+func TestNeuspjelaKopijaSadrzajaNeBriseStareKopije(t *testing.T) {
+	baza := bazaZaKopiju(t)
+	dir := filepath.Dir(baza)
+	mapa := filepath.Join(dir, mapaKopija)
+	if err := os.MkdirAll(mapa, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, izdanjeBazeDatoteka), []byte("0.0.93-alfa\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sada := time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC)
+
+	stareGlavne := []string{
+		"gocop-20261201-080000-0.0.90-alfa.db",
+		"gocop-20261205-080000-0.0.91-alfa.db",
+		"gocop-20261210-080000-0.0.92-alfa.db",
+	}
+	stareSadrzaja := []string{
+		"sadrzaj-20261201-080000-0.0.90-alfa.db",
+		"sadrzaj-20261205-080000-0.0.91-alfa.db",
+		"sadrzaj-20261210-080000-0.0.92-alfa.db",
+	}
+	for i, ime := range stareGlavne {
+		put := filepath.Join(mapa, ime)
+		kad := sada.AddDate(0, 0, i-20)
+		if err := os.WriteFile(put, []byte("stara glavna"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(put, kad, kad); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, ime := range stareSadrzaja {
+		put := filepath.Join(mapa, ime)
+		kad := sada.AddDate(0, 0, i-20)
+		if err := os.WriteFile(put, []byte("stari sadrzaj"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(put, kad, kad); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Baza sadržaja se ne da kopirati (WAL je mapa).
+	if err := os.WriteFile(putSadrzaja(baza), []byte("popis"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(putSadrzaja(baza)+"-wal", 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	// Četiri neuspjela pokušaja, svaki poslije više od deset minuta.
+	for i := range 4 {
+		tPok := sada.Add(time.Duration(i*15) * time.Minute)
+		if _, err := kopijaPrijeNadogradnje(baza, "0.0.94-alfa", tPok); err == nil {
+			t.Fatalf("pokušaj %d morao je pasti", i+1)
+		}
+	}
+	// Nijedna stara dobra kopija glavne ni baze sadržaja ne smije nestati,
+	// niti se smiju gomilati kopije iz neuspjelih pokušaja.
+	for _, ime := range append(append([]string(nil), stareGlavne...), stareSadrzaja...) {
+		if _, err := os.Stat(filepath.Join(mapa, ime)); err != nil {
+			t.Errorf("nestala postojeća dobra kopija %s: %v", ime, err)
+		}
+	}
+	if k := kopijeBaze(t, baza); len(k) != len(stareGlavne) {
+		t.Errorf("nakon neuspjelih pokušaja ostalo %d kopija glavne (%v), želim %d", len(k), k, len(stareGlavne))
+	}
+
+	// Kad se kvar baze sadržaja otkloni, obje se kopiraju i ostaju po tri
+	// najnovije (dvije stare dobre + jedna nova za svaku bazu).
+	if err := os.Remove(putSadrzaja(baza) + "-wal"); err != nil {
+		t.Fatal(err)
+	}
+	tUspjeh := sada.Add(2 * time.Hour)
+	kopije, err := kopijaPrijeNadogradnje(baza, "0.0.94-alfa", tUspjeh)
+	if err != nil || len(kopije) != 2 {
+		t.Fatalf("uspješna nadogradnja: kopije=%v err=%v", kopije, err)
+	}
+	if k := kopijeBaze(t, baza); len(k) != cuvajKopija {
+		t.Errorf("kopije glavne nakon uspjeha: %v", k)
+	}
+	for _, ime := range stareGlavne[1:] {
+		if _, err := os.Stat(filepath.Join(mapa, ime)); err != nil {
+			t.Errorf("prethodna dobra kopija %s nestala: %v", ime, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(mapa, stareGlavne[0])); err == nil {
+		t.Errorf("najstarija kopija %s trebala je biti obrisana", stareGlavne[0])
+	}
+	for _, ime := range stareSadrzaja[1:] {
+		if _, err := os.Stat(filepath.Join(mapa, ime)); err != nil {
+			t.Errorf("prethodna dobra kopija sadržaja %s nestala: %v", ime, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(mapa, stareSadrzaja[0])); err == nil {
+		t.Errorf("najstarija kopija sadržaja %s trebala je biti obrisana", stareSadrzaja[0])
+	}
+
+	// Ne kopira se nijedna kad izdanje ostaje isto: postojeće ostaju.
+	if kopije, err := kopijaPrijeNadogradnje(baza, "0.0.94-alfa", tUspjeh.Add(time.Hour)); err != nil || len(kopije) != 0 {
+		t.Errorf("isto izdanje: kopije=%v err=%v", kopije, err)
+	}
+
+	// Kvar pri čišćenju starih kopija poslije spremanja samo se zapiše u dnevnik.
+	dnevnik := zapisDnevnika(t)
+	putovi := zavrsiKopije(filepath.Join(t.TempDir(), "nema"), []novaKopija{{ime: imeKopijeBaze, put: "kopija.db"}})
+	if len(putovi) != 1 || putovi[0] != "kopija.db" {
+		t.Errorf("zavrsiKopije: %v", putovi)
+	}
+	if !strings.Contains(dnevnik.String(), "Čišćenje starijih kopija baze") {
+		t.Errorf("kvar čišćenja nije zapisan u dnevnik: %q", dnevnik.String())
+	}
+}
+
+// Kad upis oznake izdanja ne uspije, nova kopija se briše, a stare ostaju.
+func TestNeuspjelaOznakaIzdanjaNeOstavljaKopiju(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("mapa samo za čitanje ovdje ne sprječava upis")
+	}
+	dirSamoCitanje := t.TempDir()
+	bazaRO := filepath.Join(dirSamoCitanje, "gocop.db")
+	if err := os.WriteFile(bazaRO, []byte("baza"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mapaRO := filepath.Join(dirSamoCitanje, mapaKopija)
+	if err := os.MkdirAll(mapaRO, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	staraRO := filepath.Join(mapaRO, "gocop-20261201-080000-0.0.90-alfa.db")
+	if err := os.WriteFile(staraRO, []byte("stara"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dirSamoCitanje, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(dirSamoCitanje, 0o700); err != nil {
+			t.Error(err)
+		}
+	})
+	if _, err := kopijaPrijeNadogradnje(bazaRO, "0.0.95-alfa", time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC)); err == nil {
+		t.Error("upis oznake izdanja u mapu samo za čitanje morao je pasti")
+	}
+	if k := kopijeBaze(t, bazaRO); len(k) != 1 || k[0] != staraRO {
+		t.Errorf("nakon kvara oznake ostale kopije: %v, želim samo %s", k, staraRO)
 	}
 }

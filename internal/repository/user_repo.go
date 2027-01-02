@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"sort"
 	"strings"
 	"time"
@@ -36,6 +37,9 @@ type UserRepository struct {
 	// potvrdio je osoba koja provodi zakašnjelo oduzimanje prava s popisa
 	// promjena; ide u potpisanu potvrdu (apply_potvrda_kasne.go)
 	potvrdio string
+	// cekaDuznost javlja grešku kad dužnost čeka potvrdu, pa se ne smije mijenjati;
+	// nil znači cekaPotvrdu
+	cekaDuznost func(ctx context.Context, tx *sql.Tx, entitet, id string) error
 }
 
 // Kao vraća repozitorij čije verzije računa i zaduženja nose da ih je
@@ -266,8 +270,12 @@ func (r *UserRepository) zapisiDuznost(ctx context.Context, tx *sql.Tx, id strin
 // recordDuties ostavlja verziju za svako navedeno zaduženje, kakvo je na
 // površini. Zaduženje za koje čeka potvrda promjene prava ne mijenja se.
 func (r *UserRepository) recordDuties(ctx context.Context, tx *sql.Tx, ids []string) error {
+	ceka := r.cekaDuznost
+	if ceka == nil {
+		ceka = cekaPotvrdu
+	}
 	for _, id := range ids {
-		if err := cekaPotvrdu(ctx, tx, EntityDuties, id); err != nil {
+		if err := ceka(ctx, tx, EntityDuties, id); err != nil {
 			return err
 		}
 		d, err := getDutyTx(ctx, tx, id)
@@ -317,6 +325,41 @@ func (r *UserRepository) GetUserByID(id uuid.UUID) (*models.User, error) {
 	u.Duties = duties
 
 	return &u, nil
+}
+
+// normalizirajIme svodi ime i prezime na mala slova s po jednim razmakom;
+// slova s kvačicama ostaju različita.
+func normalizirajIme(s string) string {
+	return strings.ToLower(strings.Join(strings.Fields(s), " "))
+}
+
+// RacuniPoPunomImenu vraća postojeće (aktivne i isključene, bez obrisanih)
+// račune čije se ime i prezime poklapa sa zadanim bez obzira na velika slova
+// i višestruke razmake; slova s kvačicama su različita.
+func (r *UserRepository) RacuniPoPunomImenu(fullName string) ([]models.User, error) {
+	cilj := normalizirajIme(fullName)
+	if cilj == "" {
+		return nil, nil
+	}
+	rows, err := r.db.Query(`SELECT id, username, full_name, is_active FROM users ORDER BY username COLLATE NOCASE`)
+	if err != nil {
+		return nil, fmt.Errorf("provjera imena korisnika: %w", err)
+	}
+	defer rows.Close()
+	var out []models.User
+	for rows.Next() {
+		var u models.User
+		var aktivan int
+		if err := rows.Scan(&u.ID, &u.Username, &u.FullName, &aktivan); err != nil {
+			return nil, fmt.Errorf("čitanje korisnika pri provjeri imena: %w", err)
+		}
+		if normalizirajIme(u.FullName) != cilj {
+			continue
+		}
+		u.IsActive = aktivan != 0
+		out = append(out, u)
+	}
+	return out, rows.Err()
 }
 
 // GetUserByUsername dohvaća korisnika po korisničkom imenu
@@ -381,6 +424,7 @@ func (r *UserRepository) ListUsersDomena(sectorID string, areaID int, role, sear
 		SELECT DISTINCT ` + userColumnsOf("u") + `
 		FROM users u
 		LEFT JOIN duties d ON u.id = d.user_id AND d.is_active = 1
+			AND (d.expires_at IS NULL OR d.expires_at > CURRENT_TIMESTAMP)
 		WHERE 1=1
 	`
 	var args []any
@@ -599,19 +643,30 @@ func (r *UserRepository) CreateUser(u *models.User, initialDuty *models.Duty) er
 	return tx.Commit()
 }
 
-// UpdateUser ažurira profil korisnika
+// UpdateUser ažurira profil korisnika. Zadnja stalna uprava ne može se ni skinuti ni
+// isključiti (ErrZadnjiAdministrator).
 func (r *UserRepository) UpdateUser(u *models.User) error {
-	isActiveInt, isAdminInt := boolToInt(u.IsActive), boolToInt(u.IsGlobalAdmin)
-	// Oznaka obavezne promjene ide sa zapisom: lozinku tuđeg računa
-	// postavljenu u obrascu osoba mora zamijeniti, kao i poništenu
-	mustChangeInt := boolToInt(u.MustChangePassword)
-
-	tx, err := r.pocniIzmjenu(context.Background(), EntityUsers, u.ID.String())
+	ctx := context.Background()
+	tx, err := r.pocniIzmjenu(ctx, EntityUsers, u.ID.String())
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if u.UpdatedAt, err = vrijemeNoveIzmjene(context.Background(), tx, u.ID.String()); err != nil {
+	nije := oznakaNijeSkinuta
+	if !u.IsActive {
+		nije = racunNijeIskljucen
+	}
+	return uzUpravu(ctx, tx, nije, func() error { return r.izmijeniRacun(ctx, tx, u) })
+}
+
+// izmijeniRacun je UpdateUser u transakciji pozivatelja
+func (r *UserRepository) izmijeniRacun(ctx context.Context, tx *sql.Tx, u *models.User) error {
+	isActiveInt, isAdminInt := boolToInt(u.IsActive), boolToInt(u.IsGlobalAdmin)
+	// Oznaka obavezne promjene ide sa zapisom: lozinku tuđeg računa
+	// postavljenu u obrascu osoba mora zamijeniti, kao i poništenu
+	mustChangeInt := boolToInt(u.MustChangePassword)
+	var err error
+	if u.UpdatedAt, err = vrijemeNoveIzmjene(ctx, tx, u.ID.String()); err != nil {
 		return err
 	}
 
@@ -660,16 +715,7 @@ func (r *UserRepository) UpdateUser(u *models.User) error {
 	}
 
 	// Verzija nosi stanje s površine (uključivo lozinku koja se nije mijenjala)
-	ctx := context.Background()
-	saved, err := getUserTx(ctx, tx, u.ID.String())
-	if err != nil {
-		return err
-	}
-	if _, err := r.zapisi(ctx, tx, EntityUsers, u.ID.String(), versionOfUser(saved)); err != nil {
-		return err
-	}
-
-	return tx.Commit()
+	return r.zapisiRacun(ctx, tx, u.ID.String())
 }
 
 // RacunObrisan javlja je li račun obrisan: nema ga među računima, a zadnja
@@ -698,10 +744,7 @@ func (r *UserRepository) DeleteUser(id uuid.UUID) error {
 		return err
 	}
 	defer tx.Rollback()
-	if err := r.obrisiKorisnika(ctx, tx, id); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return uzUpravu(ctx, tx, racunNijeObrisan, func() error { return r.obrisiKorisnika(ctx, tx, id) })
 }
 
 // obrisiKorisnika je DeleteUser u transakciji pozivatelja
@@ -769,7 +812,7 @@ func (r *UserRepository) AddDuty(d *models.Duty) error {
 	defer tx.Rollback()
 
 	ctx := context.Background()
-	prije := procitajPrije(ctx, tx, r.potpis, d.UserID.String())
+	prije := procitajPrije(ctx, tx, r.rec, r.potpis, d.UserID.String())
 	demoted, err := skiniPrimarne(ctx, tx, d)
 	if err == nil {
 		err = upisiNovuDuznost(ctx, tx, d)
@@ -785,13 +828,15 @@ func (r *UserRepository) AddDuty(d *models.Duty) error {
 
 // skiniPrimarne: kad je zaduženje d primarno, ostala zaduženja istog računa to
 // više nisu. Vraća ona kojima se stanje promijenilo, jer im treba nova verzija.
+// Opozvana se ne diraju: ne prikazuju se kao primarna, a o njima nema što zapisati.
+// Istekla da, jer se mogu produžiti.
 func skiniPrimarne(ctx context.Context, tx *sql.Tx, d *models.Duty) ([]string, error) {
 	if !d.IsPrimary {
 		return nil, nil
 	}
-	demoted, err := idsOf(ctx, tx, "SELECT id FROM duties WHERE user_id = ? AND is_primary = 1 AND id IS NOT ?", d.UserID.String(), d.ID.String())
+	demoted, err := idsOf(ctx, tx, "SELECT id FROM duties WHERE user_id = ? AND is_primary = 1 AND is_active = 1 AND id IS NOT ?", d.UserID.String(), d.ID.String())
 	if err == nil {
-		_, err = tx.ExecContext(ctx, "UPDATE duties SET is_primary = 0 WHERE user_id = ? AND id IS NOT ?", d.UserID.String(), d.ID.String())
+		_, err = tx.ExecContext(ctx, "UPDATE duties SET is_primary = 0 WHERE user_id = ? AND is_active = 1 AND id IS NOT ?", d.UserID.String(), d.ID.String())
 	}
 	return demoted, err
 }
@@ -831,7 +876,12 @@ func (r *UserRepository) UpdateDuty(d *models.Duty) error {
 	}
 	defer tx.Rollback()
 	ctx := context.Background()
-	prije := procitajPrijeDuznosti(ctx, tx, r.potpis, d.ID.String())
+	return uzUpravu(ctx, tx, duznostNijeIzmijenjena, func() error { return r.izmijeniDuznost(ctx, tx, d) })
+}
+
+// izmijeniDuznost je UpdateDuty u transakciji pozivatelja
+func (r *UserRepository) izmijeniDuznost(ctx context.Context, tx *sql.Tx, d *models.Duty) error {
+	prije := procitajPrijeDuznosti(ctx, tx, r.rec, r.potpis, d.ID.String())
 	demoted, err := skiniPrimarne(ctx, tx, d)
 	if err != nil {
 		return err
@@ -847,10 +897,7 @@ func (r *UserRepository) UpdateDuty(d *models.Duty) error {
 	if err != nil {
 		return fmt.Errorf("greška pri spremanju dužnosti: %w", err)
 	}
-	if err := r.zapisiDuznost(ctx, tx, d.ID.String(), demoted, prije); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return r.zapisiDuznost(ctx, tx, d.ID.String(), demoted, prije)
 }
 
 // RevokeDuty opoziva funkciju ili privremenu ispomoć
@@ -861,25 +908,50 @@ func (r *UserRepository) RevokeDuty(id uuid.UUID) error {
 	}
 	defer tx.Rollback()
 
-	if err := r.opozoviDuznost(context.Background(), tx, id); err != nil {
-		return err
-	}
-	return tx.Commit()
+	ctx := context.Background()
+	return uzUpravu(ctx, tx, duznostNijeOpozvana, func() error { return r.opozoviDuznost(ctx, tx, id) })
 }
 
 // opozoviDuznost je RevokeDuty u transakciji pozivatelja
 func (r *UserRepository) opozoviDuznost(ctx context.Context, tx *sql.Tx, id uuid.UUID) error {
-	prije := procitajPrijeDuznosti(ctx, tx, r.potpis, id.String())
+	prije := procitajPrijeDuznosti(ctx, tx, r.rec, r.potpis, id.String())
 	_, err := tx.ExecContext(ctx, "UPDATE duties SET is_active = 0 WHERE id = ?", id.String())
-	if err != nil {
-		return err
+	if err == nil {
+		err = r.zapisiDuznost(ctx, tx, id.String(), nil, prije)
 	}
-	return r.zapisiDuznost(ctx, tx, id.String(), nil, prije)
+	if err == nil {
+		err = obnoviOpozvane(ctx, tx, []string{id.String()})
+	}
+	return err
+}
+
+// obnoviOpozvane stavlja na površinu upravo opozvane dužnosti kakve su po knjizi. Kad je
+// opoziv konačan, izmjene s ovog računala koje su dotad čekale potvrdu više ne vrijede,
+// pa dužnost ostaje zapisana s istom ulogom i rokom kao na drugim računalima.
+func obnoviOpozvane(ctx context.Context, tx *sql.Tx, ids []string) error {
+	for _, id := range ids {
+		if err := obnoviZapis(ctx, tx, EntityDuties, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // GetDutiesForUser dohvaća sve aktivne funkcije korisnika
 func (r *UserRepository) GetDutiesForUser(userID uuid.UUID) ([]models.Duty, error) {
 	return r.dutiesForUser(userID, `is_active = 1 AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)`, `is_primary DESC, created_at ASC`)
+}
+
+// danOpoziva je VrijemeOpoziva za prikaz: bez njega (nil) zaduženje se i dalje prikaže
+func (r *UserRepository) danOpoziva(id uuid.UUID) *time.Time {
+	t, zna, err := r.VrijemeOpoziva(id)
+	if err != nil {
+		log.Printf("dužnosti: vrijeme opoziva dužnosti %s: %v", id, err)
+	}
+	if !zna {
+		return nil
+	}
+	return &t
 }
 
 // GetPastDutiesForUser dohvaća opozvana i istekla zaduženja, najnovije prvo:
@@ -893,15 +965,7 @@ func (r *UserRepository) GetPastDutiesForUser(userID uuid.UUID) ([]models.Prijas
 	for _, d := range duties {
 		pz := models.PrijasnjeZaduzenje{Duty: d}
 		if !d.IsActive {
-			// vrijeme opoziva je vrijeme zadnje verzije zaduženja u knjizi
-			// verzija; MAX() vraća tekst, ne DATETIME, pa se tumači ovdje
-			var kad sql.NullString
-			_ = r.db.QueryRow(`SELECT MAX(created_at) FROM record_versions WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at"), EntityDuties, d.ID.String()).Scan(&kad) // bez vremena opoziva zaduženje se i dalje prikaže
-			if kad.Valid {
-				if t, ok := parseDBTime(kad.String); ok {
-					pz.OpozvanoAt = &t
-				}
-			}
+			pz.OpozvanoAt = r.danOpoziva(d.ID)
 		}
 		out = append(out, pz)
 	}
@@ -967,7 +1031,7 @@ func (r *UserRepository) dutiesForUser(userID uuid.UUID, uvjet, redoslijed strin
 		duties = append(duties, d)
 	}
 
-	return duties, nil
+	return duties, rows.Err()
 }
 
 // GetUserPermissions izračunava ukupne ovlasti korisnika iz svih njegovih dužnosti
@@ -1044,7 +1108,7 @@ func (r *UserRepository) ListSectors() ([]models.Sector, error) {
 		}
 		sectors = append(sectors, s)
 	}
-	return sectors, nil
+	return sectors, rows.Err()
 }
 
 // ListAreas vraća branjena područja
@@ -1148,22 +1212,30 @@ func (r *UserRepository) MarkLogin(userID uuid.UUID, at time.Time) error {
 	return tx.Commit()
 }
 
-// bezCekanja: zapis za koji čeka potvrda prava se preskače bez greške
+// bezCekanja: zapis za koji čeka potvrda prava, ili mu primljene izmjene još nisu
+// uspoređene s odlukama, preskače se bez greške
 func bezCekanja(err error) error {
-	if errors.Is(err, ErrRacunCekaPotvrdu) {
+	if errors.Is(err, ErrRacunCekaPotvrdu) || errors.Is(err, ErrRacunNijePregledan) {
 		err = nil
 	}
 	return err
 }
 
 // pocniIzmjenu otvara transakciju lokalne izmjene zapisa. Zapis za koji na
-// ovom računalu čeka potvrda promjene prava ne mijenja se (cekaPotvrdu).
+// ovom računalu čeka potvrda promjene prava ne mijenja se (cekaPotvrdu), kao
+// ni račun kojem se primljene izmjene ne daju usporediti s odlukama
+// (pregledajPrijeIzmjene).
 func (r *UserRepository) pocniIzmjenu(ctx context.Context, entitet, id string) (*sql.Tx, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return tx, err
+	}
+	err = pregledajPrijeIzmjene(ctx, tx, r.rec, r.potpis, id)
 	if err == nil {
-		if err = cekaPotvrdu(ctx, tx, entitet, id); err != nil {
-			_ = tx.Rollback() // ništa još nije upisano
-		}
+		err = cekaPotvrdu(ctx, tx, entitet, id)
+	}
+	if err != nil {
+		_ = tx.Rollback() // ništa još nije spremljeno
 	}
 	return tx, err
 }

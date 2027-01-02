@@ -1328,7 +1328,7 @@ func (s *ReadingService) UveziZalijepljena(ctx context.Context, perms *models.Us
 	}
 	for i := range ocitanja {
 		if err := s.validate(&ocitanja[i], LetveOcitanja{station}, nil); err != nil {
-			return 0, fmt.Errorf("%s: %w", ocitanja[i].MeasuredAt.Format("2.1.2006. 15:04"), err)
+			return 0, fmt.Errorf("%s: %w", ocitanja[i].MeasuredAt.In(models.Zagreb).Format("2.1.2006. 15:04"), err)
 		}
 	}
 	return s.repo.ImportBatch(ctx, ocitanja)

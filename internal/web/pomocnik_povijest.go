@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"gocop/internal/arhiva"
 	"gocop/internal/models"
 	"gocop/internal/pomocnik"
 	"gocop/internal/repository"
@@ -86,15 +87,15 @@ func (h *StationsHandler) dopuniIzArhive(ctx context.Context, a *repository.Arhi
 }
 
 // sadaPovijesti je sadašnji vodostaj za povijest letve (zadnjeLetve) i
-// napomena kad se očitanja ne daju pročitati; tekst greške ide samo u
-// dnevnik programa.
+// napomena kad se očitanja ne daju pročitati ili nema ispravnog vodostaja;
+// tekst greške ide samo u dnevnik programa.
 func sadaPovijesti(ctx context.Context, h *StationsHandler, a *repository.ArhivaRepository, st models.Station) (*pomocnik.VrijednostLetve, string) {
-	sada, err := zadnjeLetve(ctx, h, a, st)
+	sada, napomena, err := zadnjeLetve(ctx, h, a, st)
 	if err != nil {
 		log.Printf("povijest letve %s: očitanja se ne daju pročitati: %v", st.Code, err)
 		return sada, napomenaNeprocitanihOcitanja
 	}
-	return sada, ""
+	return sada, napomena
 }
 
 // napomenaNeprocitanihOcitanja je unread_note get_history kad se očitanja
@@ -103,66 +104,202 @@ func sadaPovijesti(ctx context.Context, h *StationsHandler, a *repository.Arhiva
 const napomenaNeprocitanihOcitanja = "Očitanja letve sad se ne daju pročitati, pa se sadašnji vodostaj ne zna; " +
 	"now, kad stoji, zadnja je vrijednost iz arhive."
 
-// zadnjeLetve je zadnji vodostaj letve: zadnje očitanje ili zadnja vrijednost
-// arhive (kao na historijatu), što je novije. Greška čitanja očitanja vraća
-// se uz vrijednost arhive.
-func zadnjeLetve(ctx context.Context, h *StationsHandler, a *repository.ArhivaRepository, st models.Station) (*pomocnik.VrijednostLetve, error) {
-	out := zadnjeIzArhive(ctx, a, st)
-	rd, err := zadnjeOcitanje(ctx, h, st)
+// napomenaKvaraZadnjeg je unread_note get_history kad letva ima očitanja ili
+// arhivske vrijednosti, ali su sve u kvaru mjernog uređaja pa nema ispravnog
+// zadnjeg vodostaja.
+const napomenaKvaraZadnjeg = "Ispravnog zadnjeg vodostaja nema jer su dostupna očitanja u kvaru mjernog uređaja."
+
+// napomenaNeprovjerenogKvara je unread_note get_history kad se kvar uređaja
+// sad ne da provjeriti, a zamjenskog ispravnog vodostaja nema.
+const napomenaNeprovjerenogKvara = "Kvar mjernog uređaja sad se ne da provjeriti, pa zadnji vodostaj nije uzet."
+
+// zadnjeLetve je zadnji ispravni vodostaj letve: zadnje očitanje ili zadnja
+// vrijednost arhive bez kvara, što je novije. Greška čitanja očitanja vraća
+// se uz vrijednost arhive; kad ispravne vrijednosti nema jer su dostupne u
+// kvaru ili neprovjerene, vraća napomenu.
+func zadnjeLetve(ctx context.Context, h *StationsHandler, a *repository.ArhivaRepository, st models.Station) (*pomocnik.VrijednostLetve, string, error) {
+	out, arhUKvaru := zadnjeIzArhive(ctx, h, a, st)
+	rd, napomena, err := zadnjeOcitanje(ctx, h, st)
 	if rd != nil && (out == nil || rd.Kad.After(out.Kad)) {
-		return rd, nil
+		return rd, "", nil
 	}
-	return out, err
+	if out != nil {
+		return out, "", err
+	}
+	if napomena == "" && arhUKvaru {
+		napomena = napomenaKvaraZadnjeg
+	}
+	return nil, napomena, err
 }
 
-// zadnjeIzArhive je zadnja satna, inače dnevna vrijednost spojenog niza
-func zadnjeIzArhive(ctx context.Context, a *repository.ArhivaRepository, st models.Station) *pomocnik.VrijednostLetve {
+// stranicaArhiveZadnjeg i najviseStranicaArhive omeđuju čitanje spojenog niza
+// unatrag kad je najnovija vrijednost u kvaru.
+const (
+	stranicaArhiveZadnjeg = 400
+	najviseStranicaArhive = 10
+)
+
+// zadnjeIzArhive je zadnja satna, inače dnevna vrijednost spojenog niza bez
+// kvara mjernog uređaja; uKvaru je točno kad niz postoji, ali nijedna
+// pregledana vrijednost nije izvan kvara.
+func zadnjeIzArhive(ctx context.Context, h *StationsHandler, a *repository.ArhivaRepository, st models.Station) (*pomocnik.VrijednostLetve, bool) {
 	if a == nil || st.Code == "" {
-		return nil
+		return nil, false
 	}
+	uKvaru := false
 	for _, korak := range []string{"satni", "dnevni"} {
-		if v, err := a.SpojZadnje(ctx, st.Code, "vodostaj", korak); err == nil && v != nil {
-			return &pomocnik.VrijednostLetve{Cm: v.Vrijednost, Kad: v.Kad, Izvor: "arhiva (" + v.Izvor + ")"}
+		v, kvar := zadnjeKorakaArhive(ctx, h, a, st, korak)
+		if v != nil {
+			return v, false
+		}
+		uKvaru = uKvaru || kvar
+	}
+	return nil, uKvaru
+}
+
+// zadnjeKorakaArhive vraća najnoviju vrijednost spojenog niza koraka korak
+// koja nije iz niza kvara ni pod poznatim kvarom uređaja; počinje brzim
+// čitanjem zadnje vrijednosti, a tek kad je ona u kvaru lista niz unatrag.
+func zadnjeKorakaArhive(ctx context.Context, h *StationsHandler, a *repository.ArhivaRepository, st models.Station, korak string) (*pomocnik.VrijednostLetve, bool) {
+	v, err := a.SpojZadnje(ctx, st.Code, "vodostaj", korak)
+	if err != nil || v == nil {
+		return nil, false
+	}
+	p := h.provjeraKvara()
+	if !arhiva.JeKvar(v.Izvor) && arhivskaVrijednostDobra(kvarZaTrenutak(ctx, p, st, v.Kad), v.Kad, korak) {
+		return vrijednostIzArhive(*v), false
+	}
+	return traziDobroUArhivi(ctx, p, a, st, korak, v.Kad), true
+}
+
+// traziDobroUArhivi prolazi spojeni niz unatrag od trenutka do i vraća prvu
+// vrijednost koja nije iz kvara; nil kad nijedna nije ispravna.
+func traziDobroUArhivi(ctx context.Context, p *service.ProvjeraKvara, a *repository.ArhivaRepository,
+	st models.Station, korak string, do time.Time) *pomocnik.VrijednostLetve {
+	for stranica := range najviseStranicaArhive {
+		redci, err := a.SpojRaspon(ctx, st.Code, "vodostaj", korak, time.Time{}, do,
+			stranicaArhiveZadnjeg, stranica*stranicaArhiveZadnjeg, repository.PoVremenu)
+		if err != nil || len(redci) == 0 {
+			return nil
+		}
+		if v := prvaDobraArhive(redci, kvarZaTrenutak(ctx, p, st, redci[len(redci)-1].Kad), korak); v != nil {
+			return v
+		}
+		if len(redci) < stranicaArhiveZadnjeg {
+			return nil
 		}
 	}
 	return nil
 }
 
+// prvaDobraArhive vraća prvu vrijednost iz redaka (novije prvo) koja nije u
+// nizu kvara ni pod poznatim kvarom uređaja.
+func prvaDobraArhive(redci []models.SpojenaVrijednost, k service.KvarLetve, korak string) *pomocnik.VrijednostLetve {
+	for _, x := range redci {
+		if !arhiva.JeKvar(x.Izvor) && arhivskaVrijednostDobra(k, x.Kad, korak) {
+			return vrijednostIzArhive(x)
+		}
+	}
+	return nil
+}
+
+// arhivskaVrijednostDobra javlja je li arhivska vrijednost u trenutku kad
+// izvan poznatog kvara mjernog uređaja. Za dnevnu vrijednost provjeravaju se
+// početak, sredina i kraj dana jer se dnevni zapis vodi u ponoć UTC-a.
+func arhivskaVrijednostDobra(k service.KvarLetve, kad time.Time, korak string) bool {
+	dobarSat := func(t time.Time) bool {
+		return k.Dobro(models.Reading{MeasuredAt: t, Source: models.ReadingSourceImport})
+	}
+	if korak != "dnevni" {
+		return dobarSat(kad)
+	}
+	return dobarSat(kad) && dobarSat(kad.Add(12*time.Hour)) && dobarSat(kad.Add(23*time.Hour))
+}
+
+// kvarZaTrenutak čita poznate kvarove letve od trenutka od do sada; bez
+// provjere vraća prazno stanje bez kvara.
+func kvarZaTrenutak(ctx context.Context, p *service.ProvjeraKvara, st models.Station, od time.Time) service.KvarLetve {
+	if p == nil {
+		return service.KvarLetve{}
+	}
+	return p.Trenutno(ctx, &st, od)
+}
+
+// vrijednostIzArhive pretvara spojenu vrijednost arhive u vrijednost za alat.
+func vrijednostIzArhive(v models.SpojenaVrijednost) *pomocnik.VrijednostLetve {
+	return &pomocnik.VrijednostLetve{Cm: v.Vrijednost, Kad: v.Kad, Izvor: "arhiva (" + v.Izvor + ")"}
+}
+
+// prvaStranicaZadnjeg, stranicaZadnjeg i najviseStranicaZadnjeg omeđuju
+// listanje očitanja unatrag kad je mjerni uređaj u kvaru dulje od 20 očitanja.
+const (
+	prvaStranicaZadnjeg    = 20
+	stranicaZadnjeg        = 200
+	najviseStranicaZadnjeg = 20
+)
+
 // zadnjeOcitanje je najnovije očitanje letve s vodostajem koji ide u račun
 // (procjena, nepouzdano i vrijednost mjernog uređaja u kvaru se preskaču).
 // Traži se istim čitanjem kao u alatu za letvu (ZadnjeZaStadij), pa ga ne
-// skriju novija očitanja bez vodostaja (samo temperatura ili kiša); kvar se
-// gleda među zadnjih 20 očitanja do njega. Kad se kvar uređaja ne da
-// provjeriti, neprovjerena vrijednost uređaja se ne uzima, dok ručno
-// očitanje prolazi uvijek. Greška čitanja vraća se, da ne izgleda kao da
-// vodostaja nema.
-func zadnjeOcitanje(ctx context.Context, h *StationsHandler, st models.Station) (*pomocnik.VrijednostLetve, error) {
+// skriju novija očitanja bez vodostaja; kad su novija očitanja u kvaru,
+// lista unatrag u stranicama dok ne nađe ispravno. Kad se kvar uređaja ne da
+// provjeriti, neprovjerena vrijednost uređaja se ne uzima, dok ručno očitanje
+// prolazi uvijek. Kad ispravnog nema zbog kvara ili neprovjerenosti, vraća
+// napomenu; greška čitanja vraća se, da ne izgleda kao da vodostaja nema.
+func zadnjeOcitanje(ctx context.Context, h *StationsHandler, st models.Station) (*pomocnik.VrijednostLetve, string, error) {
 	if h.readingService == nil {
-		return nil, nil
+		return nil, "", nil
 	}
-	kandidati, err := kandidatiZadnjeg(ctx, h.readingService, st)
-	if err != nil {
-		return nil, err
+	zadnje, err := h.readingService.ZadnjeZaStadij(ctx, models.Reading{StationID: st.ID.String()})
+	if err != nil || zadnje == nil {
+		return nil, "", err
 	}
-	dobra, ok := h.provjeraKvara().BezKvara(ctx, st.Code, st.Umjerenje(), kandidati)
-	if !ok || len(dobra) == 0 {
-		return nil, nil
-	}
-	rd := dobra[0]
-	return &pomocnik.VrijednostLetve{Cm: float64(*rd.LevelCm), Kad: rd.MeasuredAt, Izvor: "očitanja"}, nil
+	return traziDobroOcitanje(ctx, h, st, zadnje.MeasuredAt)
 }
 
-// kandidatiZadnjeg su očitanja za zadnji vodostaj: zadnje koje diže stadij
-// (ZadnjeZaStadij, isto čitanje kao alat za letvu) i do 20 očitanja do
-// njega, za kvar uređaja, do prvog ručnog (doPrvogRucnogZaStadij); prazno
-// kad vodostaja nema.
-func kandidatiZadnjeg(ctx context.Context, rs *service.ReadingService, st models.Station) ([]models.Reading, error) {
-	zadnje, err := rs.ZadnjeZaStadij(ctx, models.Reading{StationID: st.ID.String()})
-	if err != nil || zadnje == nil {
-		return nil, err
+// traziDobroOcitanje lista očitanja letve od trenutka do unatrag i vraća prvo
+// ispravno očitanje bez kvara; kad su sva pregledana u kvaru ili neprovjerena,
+// vraća odgovarajuću napomenu.
+func traziDobroOcitanje(ctx context.Context, h *StationsHandler, st models.Station, do time.Time) (*pomocnik.VrijednostLetve, string, error) {
+	p := h.provjeraKvara()
+	limit := prvaStranicaZadnjeg
+	for range najviseStranicaZadnjeg {
+		ocitanja, err := h.readingService.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), To: do, Limit: limit})
+		if err != nil {
+			return nil, "", err
+		}
+		if len(ocitanja) == 0 {
+			return nil, napomenaKvaraZadnjeg, nil
+		}
+		if v, napomena, gotovo := prvoDobroUStranici(ctx, p, st, ocitanja); gotovo {
+			return v, napomena, nil
+		}
+		if len(ocitanja) < limit {
+			return nil, napomenaKvaraZadnjeg, nil
+		}
+		do, limit = ocitanja[len(ocitanja)-1].MeasuredAt.Add(-time.Nanosecond), stranicaZadnjeg
 	}
-	ocitanja, err := rs.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), To: zadnje.MeasuredAt, Limit: 20})
-	return doPrvogRucnogZaStadij(ocitanja), err
+	return nil, napomenaKvaraZadnjeg, nil
+}
+
+// prvoDobroUStranici provjerava jednu stranicu očitanja (novije prvo) do prvog
+// ručnog uključivo; gotovo je točno kad je nađeno dobro očitanje ili kad se
+// kvar uređaja ne da provjeriti.
+func prvoDobroUStranici(ctx context.Context, p *service.ProvjeraKvara, st models.Station,
+	ocitanja []models.Reading) (*pomocnik.VrijednostLetve, string, bool) {
+	kandidati := doPrvogRucnogZaStadij(ocitanja)
+	if len(kandidati) == 0 {
+		return nil, "", false
+	}
+	dobra, ok := p.BezKvara(ctx, st.Code, st.Umjerenje(), kandidati)
+	if !ok {
+		return nil, napomenaNeprovjerenogKvara, true
+	}
+	if len(dobra) == 0 {
+		return nil, "", false
+	}
+	rd := dobra[0]
+	return &pomocnik.VrijednostLetve{Cm: float64(*rd.LevelCm), Kad: rd.MeasuredAt, Izvor: "očitanja"}, "", true
 }
 
 // doPrvogRucnogZaStadij izdvaja očitanja koja prolaze VodostajZaStadij do

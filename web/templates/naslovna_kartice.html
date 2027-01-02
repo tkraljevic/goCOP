@@ -53,7 +53,7 @@
      Na mobitelu tri retka, na računalu pet. */}}
 {{define "tijeloKiseNaslovne"}}
 <div class="kisa-lanac">
-  <p class="kisa-lanac-natpis">Kiša u 72 h po međuslivovima, mm, niz tok</p>
+  <p class="kisa-lanac-natpis">Palo u zadnja 72 h po međuslivovima, mm, niz tok</p>
   {{range .Lanac}}
   <div class="kisa-rijeka{{if .Pritok}} pritok{{end}}">
     <span class="kisa-rijeka-ime">{{.Rijeka}}</span>
@@ -87,7 +87,7 @@
   {{end}}{{end}}
 </ul>
 <ul class="kisa-kljuc">
-  <li><span class="kisa-kljuc-boja kisa-palo"></span>pala oborina</li>
+  {{if .ImaPaloNaTraci}}<li{{if not .ImaPaloNaTraciMobitel}} class="samo-siroko"{{end}}><span class="kisa-kljuc-boja kisa-palo"></span>pala oborina</li>{{end}}
   {{if .ImaOcekivanoNaTraci}}<li{{if not .ImaOcekivanoNaTraciMobitel}} class="samo-siroko"{{end}}><span class="kisa-kljuc-boja kisa-ocekivano"></span>očekivana oborina</li>{{end}}
 </ul>
 {{with .Vise}}{{if $.ViseURL}}<a class="kartica-vise samo-siroko" href="{{$.ViseURL}}">{{.}} →</a>{{else}}<span class="kartica-vise samo-siroko">{{.}}</span>{{end}}{{end}}

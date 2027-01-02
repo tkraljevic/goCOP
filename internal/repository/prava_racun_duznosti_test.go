@@ -155,7 +155,7 @@ func TestNovaUpravaNeVracaStaroNaRacunu(t *testing.T) {
 				d.IsTemporary, d.ExpiresAt = true, &istek
 				nuzno(t, m.racuni(k).AddDuty(&d))
 				novaMilisekunda()
-				nuzno(t, m.racuni(k).PostaviIstek(d.ID, &sutra))
+				postaviKraj(t, m.racuni(k), d.ID, &sutra)
 			},
 			"potvrda": func(t *testing.T, m mrezaRacunala, k, ured *cvor, d models.Duty) {
 				nuzno(t, m.racuni(ured).AddDuty(&d))
@@ -242,9 +242,8 @@ func primiNepotpuno(t *testing.T, a, b *cvor) {
 	nuzno(t, err)
 	_, err = b.rec.Apply(ctxRaz, verzije)
 	nuzno(t, err)
-	b.prijePrimjene(t, verzije)
 	var nedovrseno *greskaNedovrsenih
-	if err := ApplyVersions(ctxRaz, b.db, b.rec, verzije); err != nil && !errors.As(err, &nedovrseno) {
+	if err := ApplyVersions(b.prijePrimjene(t, verzije), b.db, b.rec, verzije); err != nil && !errors.As(err, &nedovrseno) {
 		t.Fatal(err)
 	}
 }
@@ -486,19 +485,19 @@ func TestRacunDuznostiGreskeBaze(t *testing.T) {
 	}
 	greske(`DROP TABLE record_versions`, map[string]func(tx *sql.Tx) error{
 		"računi dužnosti": func(tx *sql.Tx) error { return obnoviRacuneDuznosti(ctxRaz, tx, d.ID.String()) },
-		"prije promjene":  func(tx *sql.Tx) error { return procitajPrije(ctxRaz, tx, m.potpis, id).err },
+		"prije promjene":  func(tx *sql.Tx) error { return procitajPrije(ctxRaz, tx, k.rec, m.potpis, id).err },
 		"usklađivanje": func(tx *sql.Tx) error {
 			return uskladiRacune(ctxRaz, tx, k.rec, m.potpis, d.ID.String(), racuniPrije{})
 		},
 		"greška od prije": func(tx *sql.Tx) error {
-			return uskladiRacune(ctxRaz, tx, k.rec, m.potpis, "", procitajPrije(ctxRaz, tx, m.potpis, id))
+			return uskladiRacune(ctxRaz, tx, k.rec, m.potpis, "", procitajPrije(ctxRaz, tx, k.rec, m.potpis, id))
 		},
 	})
 	greske(`ALTER TABLE users RENAME TO racuni`, map[string]func(tx *sql.Tx) error{
 		"račun dužnosti": func(tx *sql.Tx) error { return obnoviRacuneDuznosti(ctxRaz, tx, d.ID.String()) },
 	})
 	greske(`DROP TABLE duties`, map[string]func(tx *sql.Tx) error{
-		"dužnost s površine": func(tx *sql.Tx) error { return procitajPrijeDuznosti(ctxRaz, tx, m.potpis, d.ID.String()).err },
+		"dužnost s površine": func(tx *sql.Tx) error { return procitajPrijeDuznosti(ctxRaz, tx, k.rec, m.potpis, d.ID.String()).err },
 	})
 	// prava kakva nijedna verzija nema ne mogu se potpisati
 	if err := uTransakciji(t, k, func(tx *sql.Tx) error {

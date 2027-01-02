@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"fmt"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -93,5 +94,108 @@ func TestDnevniListSaSestNaredbi(t *testing.T) {
 	}
 	if n := stranica(&dugi); n != 2 {
 		t.Fatalf("list sa šest naredbi ima %d stranica, očekivane 2", n)
+	}
+}
+
+// Zadatak i nalog ne smiju pretpostavljati rod onoga tko ih je dao: na
+// stranicama i u PDF-u piše „od: Ime”, a datum u PDF-u bez vodećih nula
+// („2. 1.”). Zaglavlje stupca „Zadao” u tablici ostaje.
+func TestNatpisZadatkaOd(t *testing.T) {
+	dan := time.Date(2026, 1, 2, 8, 15, 0, 0, models.Zagreb)
+	zadatak := models.Zadatak{
+		ID:       "z1",
+		Tekst:    "Obiđi ustavu Primjer",
+		Zadao:    "Ana Anić",
+		ZadanoAt: dan,
+		Status:   models.ZadatakOtvoren,
+	}
+	list := &models.VodocuvarskiList{
+		ID:    "l1",
+		Ime:   "Pero Perić",
+		Broj:  3,
+		Datum: dan,
+		Od:    "07:00",
+		Do:    "15:00",
+		Zadaci: []models.ZadatakNaListu{
+			{ID: "z1", Tekst: zadatak.Tekst, Zadao: zadatak.Zadao, ZadanoAt: dan, Status: models.ZadatakOtvoren},
+		},
+	}
+
+	pdf := PDFVodocuvarskiList(list, models.OrgTerms{}, nil, nil)
+	if n := bytes.Count(pdf, []byte("/Type /Page /Parent")); n != 1 {
+		t.Errorf("PDF s jednim zadatkom ima %d stranica, očekivana 1", n)
+	}
+	if _, err := exec.LookPath("pdftotext"); err == nil {
+		tekst := pdfTekst(t, pdf)
+		if !strings.Contains(tekst, "(od: Ana Anić, 2. 1.)") {
+			t.Errorf("PDF nema natpis „(od: Ana Anić, 2. 1.)”:\n%s", tekst)
+		}
+		if strings.Contains(tekst, "zadao ") {
+			t.Errorf("PDF i dalje sadrži „zadao ”:\n%s", tekst)
+		}
+	}
+
+	// PDF redak ne smije biti dulji od starog zapisa „(zadao Ime, 02.01.)”
+	sirinaRubrike := 595.28 - 2*42.52 - 20
+	stariRed := "1. " + zadatak.Tekst + " (zadao Ana Anić, 02.01.)"
+	noviRed := "1. " + zadatak.Tekst + " (od: Ana Anić, 2. 1.)"
+	if len(pdfw.Prelomi(noviRed, sirinaRubrike, slovoRubrike, false)) > len(pdfw.Prelomi(stariRed, sirinaRubrike, slovoRubrike, false)) {
+		t.Errorf("novi zapis zadatka u PDF-u zauzima više redaka od starog")
+	}
+
+	u := &models.User{FullName: "Pero Perić"}
+	perms := &models.UserPermissions{IsGlobalAdmin: true}
+
+	htmlKnjige := iscrtaj(t, "vodocuvar.html", VodocuvarPageData{
+		CurrentUser: u, Permissions: perms,
+		Knjige: []KnjigaVodocuvara{{UserID: "u1", Ime: "Pero Perić", AreaID: 1, Zadaci: []models.Zadatak{zadatak}}},
+	})
+	if !strings.Contains(htmlKnjige, "(od: Ana Anić, 2. 1. 2026.)") || strings.Contains(htmlKnjige, "zadao ") {
+		t.Errorf("vodocuvar.html nema „(od: Ana Anić, 2. 1. 2026.)” ili još ima „zadao ”")
+	}
+
+	htmlKalendar := iscrtaj(t, "vodocuvar_kalendar.html", KalendarData{
+		CurrentUser: u, Permissions: perms,
+		Vodocuvar: u, Mjesec: dan,
+		Tjedni: [][]DanKalendara{{{Datum: dan, Kljuc: "2026-01-02", UMjesecu: true, Zadaci: []models.Zadatak{zadatak}}}},
+	})
+	if !strings.Contains(htmlKalendar, "· od: Ana Anić") || strings.Contains(htmlKalendar, "zadao ") {
+		t.Errorf("vodocuvar_kalendar.html nema „· od: Ana Anić” ili još ima „zadao ”")
+	}
+
+	htmlUredi := iscrtaj(t, "vodocuvar_list.html", VodocuvarPageData{
+		CurrentUser: u, Permissions: perms,
+		List: list, Moj: true, Danas: "2026-01-02",
+		ZadaciOsobe: []models.Zadatak{zadatak},
+	})
+	if strings.Count(htmlUredi, "od: Ana Anić, 2. 1. 2026.") != 2 || strings.Contains(htmlUredi, "zadao ") {
+		t.Errorf("vodocuvar_list.html (obrazac i zadaci osobe) nema oba „od: Ana Anić, 2. 1. 2026.” ili još ima „zadao ”")
+	}
+
+	predan := *list
+	predan.PredanoAt = &dan
+	htmlPregled := iscrtaj(t, "vodocuvar_list.html", VodocuvarPageData{
+		CurrentUser: u, Permissions: perms,
+		List: &predan,
+	})
+	if !strings.Contains(htmlPregled, "od: Ana Anić, 2. 1.") || strings.Contains(htmlPregled, "zadao ") {
+		t.Errorf("vodocuvar_list.html (pregled) nema „od: Ana Anić, 2. 1.” ili još ima „zadao ”")
+	}
+
+	htmlDnevnik := iscrtaj(t, "dnevnik.html", JournalPageData{
+		CurrentUser: u, Permissions: perms,
+		Journal: &models.Journal{ID: "j1", Kind: models.JournalKindMaintenanceA02, Title: "A.02. Kanali", Year: 2026, AreaID: 1},
+		Area:    &models.Area{ID: 1, Name: "Primjerica"},
+		OpenTasks: []models.JournalEntry{
+			{ID: "e1", SheetID: "s1", Number: 1, Date: dan, Kind: models.EntryKindTask, Status: models.TaskOpen, Text: "Pokosi pokos", UserName: "Ana Anić"},
+		},
+	})
+	for _, want := range []string{`<th class="usluga-ne-tablet">Zadao</th>`, " · od: Ana Anić", `<span class="usluga-samo-usko">· od: </span>Ana Anić`} {
+		if !strings.Contains(htmlDnevnik, want) {
+			t.Errorf("dnevnik.html nema %q", want)
+		}
+	}
+	if strings.Contains(htmlDnevnik, "· zadao ") {
+		t.Errorf("dnevnik.html još ima „· zadao ”")
 	}
 }

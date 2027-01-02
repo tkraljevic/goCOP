@@ -80,7 +80,7 @@ func TestDoPrvogRucnogZaStadij(t *testing.T) {
 // vremenom kad je izmjeren, i na putu do get_history.
 func TestZadnjeOcitanjeIzaTemperatura(t *testing.T) {
 	s, st, kad := letvaSTemperaturom(t, 25, true)
-	v, err := zadnjeOcitanje(context.Background(), s.stationsH, st)
+	v, _, err := zadnjeOcitanje(context.Background(), s.stationsH, st)
 	if err != nil || v == nil || v.Cm != 275 || !v.Kad.Equal(kad) || v.Izvor != "očitanja" {
 		t.Fatalf("vodostaj iza 25 očitanja temperature: %+v, %v; želim 275 cm iz %v", v, err, kad)
 	}
@@ -94,8 +94,8 @@ func TestZadnjeOcitanjeIzaTemperatura(t *testing.T) {
 // ni napomene o čitanju.
 func TestZadnjeOcitanjeLetvaBezVodostaja(t *testing.T) {
 	s, st, _ := letvaSTemperaturom(t, 25, false)
-	if v, err := zadnjeOcitanje(context.Background(), s.stationsH, st); v != nil || err != nil {
-		t.Fatalf("letva bez vodostaja: %+v, %v", v, err)
+	if v, napomena, err := zadnjeOcitanje(context.Background(), s.stationsH, st); v != nil || napomena != "" || err != nil {
+		t.Fatalf("letva bez vodostaja: %+v, %q, %v", v, napomena, err)
 	}
 	p, err := s.PovijestPomocnika().Povijest(context.Background(), st, pomocnik.UpitPovijesti{})
 	if err != nil || p.Sada != nil || p.SadaNapomena != "" {
@@ -113,7 +113,7 @@ func TestZadnjeOcitanjeGreskaCitanja(t *testing.T) {
 	}
 	zatvorena.Close()
 	s.stationsH.readingService = service.NewReadingService(repository.NewReadingRepository(zatvorena, nil), nil, nil, nil, nil)
-	if v, err := zadnjeOcitanje(context.Background(), s.stationsH, st); v != nil || err == nil {
+	if v, _, err := zadnjeOcitanje(context.Background(), s.stationsH, st); v != nil || err == nil {
 		t.Fatalf("greška čitanja: %+v, %v; želim grešku", v, err)
 	}
 	p, err := s.PovijestPomocnika().Povijest(context.Background(), st, pomocnik.UpitPovijesti{})

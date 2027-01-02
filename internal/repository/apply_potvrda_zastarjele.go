@@ -16,6 +16,7 @@ package repository
 // računu. Isključenje običnog računa nije potpisano, pa se ovdje ne čuva.
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -27,49 +28,72 @@ import (
 // OdbijZastarjele na računalu s ključem mreže odbija primljene izmjene računa koje bi
 // bez ičije odluke vratile odbijenu ili zamijenjenu lozinku ili opet uključile račun.
 // Zove se kad je paket u knjizi, a prije primjene (ApplyVersions). Drugdje ne radi
-// ništa. Račun na kojem ne uspije ostalima ne smeta.
+// ništa. Račun na kojem ne uspije ostalima ne smeta, a njegove izmjene i dalje čekaju
+// usporedbu i ne idu na površinu (apply_za_pregled.go). Kad zapne sama baza, staje i
+// čekaju svi. Račun kojem je uprava istekla, a nije usklađen, čeka: što na njega u
+// međuvremenu stigne gleda se uz usklađivanje (racunPrije.odbijZastarjele).
 func OdbijZastarjele(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis PotpisMreze, paket []ledger.Version) error {
 	if !drziKljuc(potpis) {
 		return nil
 	}
-	stiglo := map[string]bool{}
-	var racuni []string
-	for _, v := range paket {
-		if v.Entity == EntityUsers {
-			stiglo[v.VersionID] = true
-			racuni = append(racuni, v.EntityID)
-		}
-	}
-	slices.Sort(racuni)
+	racuni, stiglo := racuniPaketa(paket)
 	var greske error
-	for _, id := range slices.Compact(racuni) {
-		if err := odbijZastarjeleRacuna(ctx, baza, rec, potpis, id, stiglo); err != nil {
-			greske = errors.Join(greske, uZapisu([2]string{EntityUsers, id}, err))
+	for _, id := range racuni {
+		err := odbijZastarjeleRacuna(ctx, baza, rec, potpis, id, stiglo)
+		greske = errors.Join(greske, uZapisu([2]string{EntityUsers, id}, err))
+		if err != nil && greskaBaze(ctx, err) {
+			break
 		}
 	}
 	return greske
 }
 
+// racuniPaketa su računi čije su verzije u paketu, i oznake tih verzija
+func racuniPaketa(paket []ledger.Version) (racuni, verzije []string) {
+	for _, v := range paket {
+		if v.Entity == EntityUsers {
+			racuni, verzije = append(racuni, v.EntityID), append(verzije, v.VersionID)
+		}
+	}
+	slices.Sort(racuni)
+	return slices.Compact(racuni), verzije
+}
+
 // odbijZastarjeleRacuna je OdbijZastarjele za jedan račun; stiglo su oznake
-// primljenih verzija
-func odbijZastarjeleRacuna(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis PotpisMreze, id string, stiglo map[string]bool) error {
-	tx, err := baza.BeginTx(ctx, nil)
-	if err != nil {
+// primljenih verzija. Uz njih se gledaju i one koje od prije čekaju usporedbu.
+func odbijZastarjeleRacuna(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis PotpisMreze, id string, stiglo []string) error {
+	return uJednojTransakciji(ctx, baza, func(tx *sql.Tx) error {
+		cekaju, err := cekajuPregled(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		p, err := procitajRacunPrije(ctx, tx, id)
+		if err != nil || p.istekla {
+			return err
+		}
+		odbijene, err := pregledaj(ctx, tx, rec, potpis, id, uSkupu(slices.Concat(stiglo, cekaju)))
+		if err == nil && odbijene {
+			err = obnoviUSavepointu(ctx, tx, EntityUsers, id)
+		}
 		return err
-	}
-	defer tx.Rollback()
-	s, odbijene, err := odbijStigle(ctx, tx, rec, potpis, id, stiglo)
-	if err != nil || len(odbijene) == 0 {
-		return err
-	}
-	err = ostaviUkljucenost(ctx, tx, rec, potpis, id, s, odbijene)
-	if err == nil {
-		err = obnoviUSavepointu(ctx, tx, EntityUsers, id)
-	}
-	if err == nil {
-		err = tx.Commit()
-	}
+	})
+}
+
+// odbijZastarjele je odbijVracene poslije usklađivanja računa, za sve njegove verzije:
+// dok se račun nije dao uskladiti, one koje su stizale nitko nije pogledao
+func (p racunPrije) odbijZastarjele(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) error {
+	_, err := pregledaj(ctx, tx, rec, potpis, p.id, func(string) bool { return true })
 	return err
+}
+
+// odbijVracene odbija zastarjele verzije računa id koje odabere gledaj, a uključenost
+// ostaje kakva je bila; javlja je li ijedna odbijena
+func odbijVracene(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, id string, gledaj func(versionID string) bool) (bool, error) {
+	s, odbijene, err := odbijStigle(ctx, tx, rec, potpis, id, gledaj)
+	if err != nil || len(odbijene) == 0 {
+		return false, err
+	}
+	return true, ostaviUkljucenost(ctx, tx, rec, potpis, id, s, odbijene)
 }
 
 // ostaviUkljucenost: kad je neka od odbijenih verzija mijenjala uključenost računa,
@@ -86,14 +110,14 @@ func ostaviUkljucenost(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, po
 	return ostaviPrava(ctx, tx, rec, potpis, id, s, prava)
 }
 
-// odbijStigle odbija zastarjele primljene verzije računa (zastarjela) i vraća stanje
+// odbijStigle odbija zastarjele verzije računa (zastarjela) koje odabere gledaj i vraća stanje
 // poslije toga i oznake odbijenih. Poslije svake se stanje računa iznova: iduća se
 // može osloniti na odbijenu.
-func odbijStigle(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, id string, stiglo map[string]bool) (stanjePrava, []string, error) {
+func odbijStigle(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, id string, gledaj func(versionID string) bool) (stanjePrava, []string, error) {
 	var odbijene []string
 	for {
 		s, _, err := stanjeIzKnjige(ctx, tx, ogradePrava[EntityUsers], EntityUsers, id)
-		i := slices.IndexFunc(s.verzije, func(i ishodVerzije) bool { return stiglo[i.v.VersionID] && s.zastarjela(i) })
+		i := slices.IndexFunc(s.verzije, func(i ishodVerzije) bool { return gledaj(i.v.VersionID) && s.zastarjela(i) })
 		if err != nil || i < 0 {
 			return s, odbijene, err
 		}
@@ -115,12 +139,13 @@ func (s stanjePrava) dirajuUkljucenost(odbijene []string) bool {
 
 // zastarjela: verzija je bez odluke prošla poslije zadnje potpisane odluke o računu, a
 // vraća lozinku koje više nema (odbacena) ili uključuje račun koji je ta odluka
-// isključila (protivnaIskljucenju)
+// isključila (protivnaIskljucenju). Od verzije koja čeka potpis ovog računala vrijedi samo
+// ono što je sama promijenila, pa se gledaju prava iz potpisa.
 func (s stanjePrava) zastarjela(i ishodVerzije) bool {
 	if i.stanje != "" || i.v.VersionID <= s.tocka {
 		return false
 	}
-	prije, prava := citajPrava[pravaRacuna](i.prije), citajPrava[pravaRacuna](i.prava)
+	prije, prava := citajPrava[pravaRacuna](i.prije), citajPrava[pravaRacuna](cmp.Or(i.uzPotpis, i.prava))
 	return prava.Lozinka != prije.Lozinka && s.odbacena(prava.Lozinka, i.v.VersionID) ||
 		prava.Aktivan && !prije.Aktivan && s.protivnaIskljucenju(i.v)
 }

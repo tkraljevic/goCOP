@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 
@@ -104,8 +105,13 @@ func (r *StructureRepository) decorate(ctx context.Context, s *models.Structure)
 				s.SectionCodes = append(s.SectionCodes, code)
 			}
 		}
+		err = rows.Err()
 		rows.Close()
-		models.SloziSifreDionica(s.SectionCodes)
+		if err != nil {
+			s.SectionCodes = nil
+		} else {
+			models.SloziSifreDionica(s.SectionCodes)
+		}
 	}
 	if s.StationID != "" {
 		_ = r.db.QueryRowContext(ctx, `SELECT name FROM stations WHERE id = ?`, s.StationID).Scan(&s.StationName)
@@ -168,15 +174,10 @@ func (r *StructureRepository) GetByCode(ctx context.Context, code string) (*mode
 	return &s, nil
 }
 
-// CreateStructure upisuje objekt i njegovu verziju
+// CreateStructure upisuje objekt i njegovu verziju. Objekt sa šifrom bez
+// zadane oznake dobiva stalnu oznaku iz šifre (db.OznakaNovogObjekta), istu na
+// svakom računalu.
 func (r *StructureRepository) CreateStructure(ctx context.Context, s *models.Structure) error {
-	if s.ID == uuid.Nil {
-		id, err := uuid.NewV7()
-		if err != nil {
-			return err
-		}
-		s.ID = id
-	}
 	now := time.Now().UTC()
 	s.CreatedAt, s.UpdatedAt = now, now
 
@@ -185,6 +186,14 @@ func (r *StructureRepository) CreateStructure(ctx context.Context, s *models.Str
 		return err
 	}
 	defer tx.Rollback()
+
+	if s.ID == uuid.Nil {
+		id, err := db.OznakaNovogObjekta(ctx, tx, s.Code)
+		if err != nil {
+			return err
+		}
+		s.ID = id
+	}
 
 	if _, err := tx.ExecContext(ctx, `INSERT INTO structures (`+structureColumns+`)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -205,7 +214,9 @@ func (r *StructureRepository) CreateStructure(ctx context.Context, s *models.Str
 }
 
 // UpdateStructure mijenja podatke objekta; veze na dionice i geometrija se ne
-// diraju, pa spremanje obrasca ne briše ucrtani nasip
+// diraju, pa spremanje obrasca ne briše ucrtani nasip. Kad se promijeni naziv
+// objekta, novi naziv u istoj transakciji prenosi se u dionice koje ga drže
+// kao nasip.
 func (r *StructureRepository) UpdateStructure(ctx context.Context, s *models.Structure) error {
 	s.UpdatedAt = time.Now().UTC()
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -214,6 +225,10 @@ func (r *StructureRepository) UpdateStructure(ctx context.Context, s *models.Str
 	}
 	defer tx.Rollback()
 
+	prije, err := getStructureTx(ctx, tx, s.ID.String())
+	if err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE structures SET code = ?, name = ?, kind = ?, sector_id = ?, area_id = ?,
 		watercourse_code = ?, station_id = ?, zero_datum = ?, zero_datum_system = ?, capacity_text = ?,
 		start_cm = ?, start_text = ?, stop_cm = ?, stop_text = ?, notes = ?, origin = ?, latitude = ?, longitude = ?,
@@ -231,6 +246,9 @@ func (r *StructureRepository) UpdateStructure(ctx context.Context, s *models.Str
 		return err
 	}
 	if _, err := r.rec.Record(ctx, tx, EntityStructures, s.ID.String(), saved); err != nil {
+		return err
+	}
+	if err := r.prenesiNazivNasipaUDionice(ctx, tx, saved.ID.String(), prije.Name, saved.Name); err != nil {
 		return err
 	}
 	return tx.Commit()

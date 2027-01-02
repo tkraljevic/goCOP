@@ -150,3 +150,102 @@ func TestPrepoznatKvarVidiJednoRacunalo(t *testing.T) {
 		}
 	}
 }
+
+// Računalo bez arhive ne vidi prepoznate kvarove uređaja, pa već upisane
+// sate ne smije prepravljati ni kad ima drukčiji plan; svježa očitanja i
+// dalje ispravlja i upisuje. Provjerava se i kad je prije kvara vrijedio
+// ispravak 0 i kad je vrijedio ispravak −20, te kad računalo bez arhive
+// pokrene preuzimanje prije računala s arhivom.
+func TestRacunaloBezArhiveNePrepisujeIspravljene(t *testing.T) {
+	const krug = 100
+	for _, s := range []struct {
+		ime          string
+		prijeKvara   int
+		rucna        map[int]int
+		prvoBezArh   bool
+		ocekujSrednu []int
+	}{
+		{"bez ispravka prije kvara", 0, map[int]int{30: 255, 40: 255, 60: 313, 84: 313}, false, []int{0}},
+		{"ispravak −20 prije kvara", -20, map[int]int{5: 335, 15: 335, 30: 255, 40: 255, 60: 313, 84: 313}, false, []int{-20}},
+		{"računalo bez arhive prvo", 0, map[int]int{30: 255, 40: 255, 60: 313, 84: 313}, true, []int{0}},
+	} {
+		t.Run(s.ime, func(t *testing.T) {
+			vidi := racunalo{novoPreuzimanjeUBazu(t), nil}
+			vidi.knjiga = ledger.New(vidi.baza, "cvor-a")
+			vidi.u.ImaArhivu = func() bool { return true }
+			vidi.u.Kvarovi = func(context.Context, string, time.Time, time.Time) (models.RazdobljaKvara, error) {
+				return kvarOd(24, 48), nil
+			}
+			bezArhive := drugoRacunalo(t, vidi.st)
+			bezArhive.u.ImaArhivu = func() bool { return false }
+			razmijeni := func() int { return vidi.posalji(t, bezArhive) + bezArhive.posalji(t, vidi) }
+
+			vidi.upisiUredjaj(t, 0, krug, stalno(355), stalno(s.prijeKvara))
+			for h, cm := range s.rucna {
+				vidi.upisiRucno(t, h, cm)
+			}
+			razmijeni()
+
+			if s.prvoBezArh {
+				if got := bezArhive.ispravakNovih(t, krug, 355); got != -42 {
+					t.Errorf("svježa očitanja bez arhive: %d, želim -42", got)
+				}
+				razmijeni()
+			}
+			if got := vidi.ispravakNovih(t, krug, 355); got != -42 {
+				t.Errorf("svježa očitanja s arhivom: %d, želim -42", got)
+			}
+			razmijeni()
+			if got := bezArhive.ispravakNovih(t, krug, 355); got != -42 {
+				t.Errorf("svježa očitanja bez arhive poslije: %d, želim -42", got)
+			}
+			razmijeni()
+
+			for ime, r := range map[string]racunalo{"s arhivom": vidi, "bez arhive": bezArhive} {
+				if got := r.ispravciPo(t, 41, 84); !slices.Equal(got, s.ocekujSrednu) {
+					t.Errorf("%s: sati 41–84 imaju ispravke %v, želim %v", ime, got, s.ocekujSrednu)
+				}
+				if got := r.ispravciPo(t, 85, krug); !slices.Equal(got, []int{-42}) {
+					t.Errorf("%s: sati 85–99 imaju ispravke %v, želim [-42]", ime, got)
+				}
+			}
+			for i := range 3 {
+				vidi.ispravakNovih(t, krug, 355)
+				n := razmijeni()
+				bezArhive.ispravakNovih(t, krug, 355)
+				if n += razmijeni(); n != 0 {
+					t.Errorf("krug %d: %d novih verzija", i+1, n)
+				}
+			}
+			// Svježa očitanja računalo bez arhive i dalje upisuje u bazu kroz Preuzmi
+			bezArhive.u.Izvori = []Izvor{izvorRedaka{
+				naziv: probnoPodrijetlo,
+				redci: []Redak{{Kad: uSat(0, krug), LevelCm: intPtr(355)}, {Kad: uSat(0, krug+1), LevelCm: intPtr(355)}},
+			}}
+			letva := *vidi.st
+			letva.JavniURL = "https://primjer.test/letva"
+			if st := bezArhive.u.Preuzmi(context.Background(), &letva); st.Greska != "" || st.Novih != 2 {
+				t.Fatalf("svježe preuzimanje bez arhive: %+v", st)
+			}
+			razmijeni()
+			if got := vidi.ispravciPo(t, krug, krug+2); !slices.Equal(got, []int{-42}) {
+				t.Errorf("svježe upisana očitanja na čvoru s arhivom: %v, želim [-42]", got)
+			}
+			if got := vidi.ispravciPo(t, 41, 84); !slices.Equal(got, s.ocekujSrednu) {
+				t.Errorf("nakon svježeg upisa sati 41–84: %v, želim %v", got, s.ocekujSrednu)
+			}
+		})
+	}
+}
+
+// izvorRedaka je probni izvor javnih vodostaja koji uvijek vraća zadane retke.
+type izvorRedaka struct {
+	naziv string
+	redci []Redak
+}
+
+func (i izvorRedaka) Naziv() string          { return i.naziv }
+func (i izvorRedaka) Prepoznaje(string) bool { return true }
+func (i izvorRedaka) Ocitanja(context.Context, string) ([]Redak, error) {
+	return slices.Clone(i.redci), nil
+}

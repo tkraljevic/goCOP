@@ -499,7 +499,7 @@ func (r *ReadingRepository) ispraviPreuzeto(ctx context.Context, tx *sql.Tx, i m
 	var q sql.NullFloat64
 	var p models.ProtokOcitanja
 	err := tx.QueryRowContext(ctx, `SELECT measured_at, flow_m3s, flow_method, flow_note FROM readings
-		WHERE id = ? AND source = ? AND NOT `+models.UvjetZamijenjenog("readings"),
+		WHERE id = ? AND source = ? AND level_cm IS NOT NULL AND NOT `+models.UvjetZamijenjenog("readings"),
 		i.ID.String(), models.ReadingSourceImport).Scan(&kad, &q, &p.Metoda, &p.Biljeska)
 	if err == sql.ErrNoRows {
 		return nil // očitanje je u međuvremenu obrisano ili ga je čovjek upisao ili promijenio
@@ -516,27 +516,64 @@ func (r *ReadingRepository) ispraviPreuzeto(ctx context.Context, tx *sql.Tx, i m
 	}); err != nil {
 		return err
 	}
-	_, err = r.zabiljeziUTx(ctx, tx, i.ID.String())
+	return r.zabiljeziProgram(ctx, tx, i.ID.String())
+}
+
+// zabiljeziProgram bilježi verziju očitanja koju je upisao program, s poljem
+// Program koje nosi vrijeme upisa i oznaku zadnje poznate odluke osobe.
+func (r *ReadingRepository) zabiljeziProgram(ctx context.Context, tx *sql.Tx, id string) error {
+	rd, err := getReadingTx(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	povijest, err := povijestOcitanjaQ(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	iza := ""
+	for _, v := range povijest {
+		iza = max(iza, odlukaOsobe(v))
+	}
+	rd.Program = &models.UpisPrograma{Kad: rd.UpdatedAt, Iza: iza}
+	channel := readingChannel(ctx, tx, rd)
+	if _, err := tx.ExecContext(ctx, `UPDATE readings SET channel = ? WHERE id = ?`, channel, id); err != nil {
+		return err
+	}
+	_, err = r.rec.RecordIn(ctx, tx, channel, EntityReadings, id, rd.ZaKnjigu())
 	return err
 }
 
-// isprazniUTx upisuje očitanje bez vrijednosti u kvaru i bilježi verziju.
-// Kad se promijeni vodostaj ili protok, očitanje gubi oznaku izdanja
-// (pazeciNaArhivu).
-func (r *ReadingRepository) isprazniUTx(ctx context.Context, tx *sql.Tx, rd models.Reading, sada time.Time) error {
+// upisiBezKvaraUTx ažurira polja očitanja na površini bez bilježenja verzije.
+func upisiBezKvaraUTx(ctx context.Context, tx *sql.Tx, rd models.Reading, sada time.Time) error {
 	if err := naPovrsinu(ctx, tx, &rd); err != nil {
 		return err
 	}
-	err := pazeciNaArhivu(ctx, tx, rd.ID.String(), func() error {
+	return pazeciNaArhivu(ctx, tx, rd.ID.String(), func() error {
 		_, err := tx.ExecContext(ctx, `UPDATE readings SET level_cm = ?, kota_cm = ?, kota_vrijedi = ?, jedinica = ?, level2_cm = ?, sirovo_cm = ?,
 		flow_m3s = ?, flow_method = ?, flow_note = ?, updated_at = ? WHERE id = ?`, rd.LevelCm, rd.KotaCm, rd.KotaVrijedi, rd.Jedinica, rd.Level2Cm, rd.SirovoCm,
 			rd.FlowM3s, rd.FlowMethod, rd.FlowNote, sada.UTC(), rd.ID.String())
 		return err
 	})
+}
+
+// isprazniUTx upisuje očitanje bez vrijednosti u kvaru i bilježi verziju
+// odluke osobe. Kad se promijeni vodostaj ili protok, očitanje gubi oznaku
+// izdanja (pazeciNaArhivu).
+func (r *ReadingRepository) isprazniUTx(ctx context.Context, tx *sql.Tx, rd models.Reading, sada time.Time) error {
+	err := upisiBezKvaraUTx(ctx, tx, rd, sada)
 	if err == nil {
 		_, err = r.zabiljeziUTx(ctx, tx, rd.ID.String())
 	}
 	return err
+}
+
+// isprazniProgramUTx je isprazniUTx za automatski upis programa (s poljem
+// Program u knjizi verzija).
+func (r *ReadingRepository) isprazniProgramUTx(ctx context.Context, tx *sql.Tx, rd models.Reading, sada time.Time) error {
+	if err := upisiBezKvaraUTx(ctx, tx, rd, sada); err != nil {
+		return err
+	}
+	return r.zabiljeziProgram(ctx, tx, rd.ID.String())
 }
 
 // Delete briše očitanje i arhivira verziju

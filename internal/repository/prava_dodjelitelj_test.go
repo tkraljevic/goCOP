@@ -41,7 +41,7 @@ func TestOdbijenRacunKojiJeDodijelioDuznost(t *testing.T) {
 	nuzno(t, err)
 	// dužnost koju je dodijelio račun koji čeka na računalu s ključem čeka njega
 	var ceka *greskaNedovrsenih
-	if err := ApplyVersions(ctxRaz, k.db, k.rec, sve); !errors.As(err, &ceka) || ceka.prva.EntityID != gost.ID.String() {
+	if err := ApplyVersions(k.prijePrimjene(t, sve), k.db, k.rec, sve); !errors.As(err, &ceka) || ceka.prva.EntityID != gost.ID.String() {
 		t.Fatalf("primjena na računalu s ključem: %v", err)
 	}
 	for _, p := range cekaju(t, k) {
@@ -69,6 +69,7 @@ func TestOdbijenRacunKojiJeDodijelioDuznost(t *testing.T) {
 func TestBrisanjeStigneZaRacunKojiJeDodijelioDuznost(t *testing.T) {
 	m := novaMreza(t, laptopMreze)
 	k, b := m.kljucem, m.ostala[0]
+	uzDrugogAdministratora(t, k)
 	n := noviAdmin("nnovi")
 	nuzno(t, m.racuni(k).CreateUser(&n, nil))
 	posalji(t, k, b)

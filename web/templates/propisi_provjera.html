@@ -19,7 +19,7 @@
 </div>
 
 {{with .Postoji}}
-<div class="dash-traka propis-traka" role="status">{{icon "info"}}<span>Ovaj propis je već učitan {{datumDana .CreatedAt}}. Spremanjem se njegov tekst zamjenjuje ovim čitanjem. Adresa i izmjene ostaju, a stari tekst ostaje u povijesti.</span></div>
+<div class="dash-traka propis-traka" role="status">{{icon "info"}}<span>Ovaj propis je već učitan {{datumDana .CreatedAt}} Spremanjem se njegov tekst zamjenjuje ovim čitanjem. Adresa i izmjene ostaju, a stari tekst ostaje u povijesti.</span></div>
 {{end}}
 
 <section class="reg-card propisi-dohvaceno">
@@ -76,6 +76,11 @@
       </select></div>
     <div class="form-group list-polje"><label class="form-label" for="nova_skupina">Naziv nove skupine</label><input class="form-control" id="nova_skupina" name="nova_skupina" maxlength="60" value="{{if $.SkupinaUpisana $p.Skupina}}{{$p.Skupina}}{{end}}"></div>
   </div>
+  {{if not .Stupa}}
+  <div class="list-blok"><div class="form-group list-polje"><label class="form-label" for="stupa_na_snagu">Stupa na snagu (neobavezno)</label>
+    <input type="date" class="form-control" id="stupa_na_snagu" name="stupa_na_snagu"></div>
+    <p class="form-help">Program nije našao dan stupanja na snagu. Upiši ga ako ga znaš, inače će se uzeti dan objave.</p></div>
+  {{end}}
   <div class="propisi-gumbi">
     <a href="/propisi/ucitaj{{if ne $p.Izvor "tekst"}}?broj_nn={{$p.NN.Broj}}/{{$p.NN.Godina}}&broj_akta={{$p.NN.Akt}}{{end}}" class="btn btn-link">Natrag</a>
     <button type="submit" class="btn btn-primary">Spremi propis</button>

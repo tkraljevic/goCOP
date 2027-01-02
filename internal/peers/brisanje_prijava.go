@@ -19,12 +19,23 @@ import (
 
 // KorakBrisanja je jedna tablica površine u kanalu. UKanalu je SQL uvjet za
 // retke kanala, a Ostaje uvjet za one od njih koji ostaju jer su nastali
-// ovdje (obično UvjetVlastito). Uvjeti smiju koristiti imenovane parametre
-// @kanal i @cvor, koje daje razmjena, i one iz KoraciKanala.Argumenti.
+// ovdje (obično UvjetVlastito). StupacID je stupac oznake zapisa u tablici
+// (prazno znači "id"). Uvjeti smiju koristiti imenovane parametre @kanal i
+// @cvor, koje daje razmjena, i one iz KoraciKanala.Argumenti.
 type KorakBrisanja struct {
-	Tablica string
-	UKanalu string
-	Ostaje  string
+	Tablica  string
+	UKanalu  string
+	Ostaje   string
+	StupacID string
+}
+
+// stupacOznake je ime stupca koji u tablici koraka nosi oznaku zapisa iz
+// knjige; kad nije zadan, to je "id".
+func (k KorakBrisanja) stupacOznake() string {
+	if k.StupacID != "" {
+		return k.StupacID
+	}
+	return "id"
 }
 
 // UpitiKoraka su upiti kojima brisanje kanala radi s jednom tablicom:
@@ -51,20 +62,31 @@ type KoraciKanala struct {
 	Argumenti []any
 }
 
+// VezaRoditelja opisuje vezu zapisa djeteta (JSON polje Stupac u sadržaju)
+// na roditelja u istom kanalu. Roditelj je ujedno ime tablice površine s
+// ključem id. Kad drugi čvor obriše roditelja, a ovaj čvor ima živo
+// vlastito dijete u istom kanalu, brisanje kanala čuva spomenik roditelja
+// da se dijete nakon brisanja i ponovnog pokretanja ne vrati bez roditelja.
+type VezaRoditelja struct {
+	Dijete, Stupac, Roditelj string
+}
+
 // PrijavaBrisanja je ono što aplikacija daje brisanju kanala. Za vraća
 // korake kanala, a false za kanal koji se s računala ne briše (npr. vrsta
 // koju aplikacija ne zna). UvijekObnovi su entiteti čiji se vlastiti zapisi
 // u kanalu nakon brisanja uvijek vrate iz knjige, jer se na površini slažu
-// iz cijele povijesti zapisa.
+// iz cijele povijesti zapisa. VezeRoditelja navode djecu čijim obrisanim
+// roditeljima brisanje kanala čuva spomenik.
 //
 // Spomenici za svaki entitet iz kanala kažu što piše u vlastitom spomeniku
 // zapisa koji je obrisao drugi čvor. Entitet kojeg ondje nema dobije
 // spomenik samo kad je sadržaj tuđeg brisanja isti kao u verziji napisanoj
 // ovdje; inače se njegov obrisani zapis na ovom računalu opet pojavi.
 type PrijavaBrisanja struct {
-	Za           func(kanal string) (KoraciKanala, bool)
-	UvijekObnovi []string
-	Spomenici    map[string]SpomenikZapisa
+	Za            func(kanal string) (KoraciKanala, bool)
+	UvijekObnovi  []string
+	Spomenici     map[string]SpomenikZapisa
+	VezeRoditelja []VezaRoditelja
 }
 
 // SpomenikZapisa vraća sadržaj vlastitog spomenika za zapis koji je obrisao

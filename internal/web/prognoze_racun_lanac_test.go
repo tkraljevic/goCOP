@@ -393,13 +393,62 @@ func TestNacrtDnevnogBlokaNaStranici(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = kc.Close() })
-	if kc.DnevniNacrti() != nil {
-		t.Error("nečitljiva tablica nacrta ne daje nacrte")
+	if n, err := kc.DnevniNacrti(); n != nil || err == nil {
+		t.Errorf("nečitljiva tablica nacrta mora vratiti grešku: %v, %v", n, err)
 	}
-	if (*CitacPrognoza)(nil).DnevniNacrti() != nil || probaBloka(nil) != nil {
+	if n, err := (*CitacPrognoza)(nil).DnevniNacrti(); n != nil || err != nil || probaBloka(nil) != nil {
 		t.Error("bez baze i bez probe nema ni nacrta ni tablice")
 	}
 	if n, ima := (&PrognozeHandler{}).dnevniNacrt("donji-miholjac"); ima || n.Letva != "" || (&PrognozeHandler{}).imaDnevniBlok("donji-miholjac") {
 		t.Error("stranica bez baze prognoza nema nacrta dnevnog bloka")
+	}
+}
+
+// Letva glavnog lanca koja u modelu nosi samo dnevni blok na stranici i dalje
+// pokazuje svoj satni račun iz programa, bez gumba za prethodni satni račun;
+// spremanje nacrta čuva veličinu iz lanca, a već spremljeni zapis sa satnim
+// računom ostaje čitljiv i nudi prethodni satni račun.
+func TestStranicaGlavneLetveSamoSDnevnimZapisom(t *testing.T) {
+	h, stari := rukovateljRacuna(t)
+	h.urednik = &probniUrednikDnevnog{probniUrednik: stari}
+	put := filepath.Join(t.TempDir(), "prognoze.db")
+	pb, err := prognoza.Otvori(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pb.Exec(`INSERT INTO model_letve (letva, proba, sadrzaj) VALUES ('donji-miholjac', '', '{"oblik":1,"letva":"donji-miholjac",
+		"metoda":"dnevni","velicina":"vodostaj","dnevni":{"ulazi":["botovo"],"slivovi":["A"]},
+		"promjene":[{"kad":"22. 11. 2026. 18:00","tko":"Iva Proba","razlog":"dnevni bez satnog"}],
+		"prethodni":{"oblik":1,"letva":"donji-miholjac","metoda":"dnevni","velicina":"vodostaj","dnevni":{"ulazi":["barcs"],"slivovi":["A"]}}}')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := pb.Close(); err != nil {
+		t.Fatal(err)
+	}
+	c, err := OtvoriPrognoze(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	h.citac = func() *CitacPrognoza { return c }
+	admin := &models.UserPermissions{IsGlobalAdmin: true}
+	html := stranicaRacuna(t, h, "?sektor=B&vodotok="+oznakaImena("Brodska rijeka")+"&letva=donji-miholjac", admin)
+	redom(t, html, "<span>Donji Brod</span>", "protok · ulaz: ", `<span class="rac-cip dobro">Model</span>`,
+		"vodi se u protoku", "22. 11. 2026. 18:00 · Iva Proba", "dnevni bez satnog",
+		"Dnevni model (dani do šestog)", "Sada se uči iz zapisa u modelu", `value="dnevni-ukloni"`)
+	for _, nema := range []string{"vodi se u vodostaju", `value="vrati-nacrt"`, "dnevni model · ulaz:"} {
+		if strings.Contains(html, nema) {
+			t.Errorf("letva glavnog lanca samo s dnevnim blokom ne smije imati %q", nema)
+		}
+	}
+	rm := h.racuniModela()
+	o := rm.obrazac("donji-miholjac", "Donji Brod")
+	if o.Dnevni || o.Velicina != "protok" || o.ImaPrethodni || !o.ImaModel || o.Ulazi[0] != "moslavina" {
+		t.Fatalf("obrazac glavne letve samo s dnevnim blokom: %+v", o)
+	}
+	stariZapis, _ := rm.definicija("donji-miholjac")
+	f := url.Values{"ulaz": {"vrbovka"}, "razine_nacin": {razineZadane}}
+	if z, err := zapisIzObrasca(f, "donji-miholjac", stariZapis); err != nil || z.Velicina != "protok" || z.Metoda != prognoza.MetodaLanac {
+		t.Errorf("spremanje satnog nacrta uz dnevni redak: %+v, %v", z, err)
 	}
 }

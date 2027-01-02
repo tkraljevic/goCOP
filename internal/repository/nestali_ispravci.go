@@ -18,8 +18,8 @@ import (
 type NestaoIspravak struct {
 	Ispravak ledger.Version
 	// Vidljiva je verzija koju program sada pokazuje. Sadržaj joj je
-	// onakav kakav je na površini: list vodočuvara i list dnevnika
-	// složeni iz povijesti, račun i dužnost bez promjene koja čeka potvrdu.
+	// onakav kakav je na površini: list vodočuvara te dnevnik, njegov
+	// list i upis složeni iz povijesti, račun i dužnost bez promjene koja čeka potvrdu.
 	Vidljiva ledger.Version
 }
 
@@ -120,6 +120,8 @@ func vidljivaUz(ctx context.Context, db *sql.DB, rec *ledger.Recorder, v ledger.
 		return listUz(ctx, db, *top, v)
 	case EntityJournalSheets:
 		return listDnevnikaUz(ctx, rec, *top, v)
+	case EntityJournals, EntityJournalEntries:
+		return slozenoDnevnikaUz(ctx, rec, *top, v)
 	case EntityUsers:
 		u, err := getUserTx(ctx, db, v.EntityID)
 		return sPovrsine(*top, versionOfUser(u), err)
@@ -141,6 +143,30 @@ func listDnevnikaUz(ctx context.Context, rec *ledger.Recorder, top, v ledger.Ver
 	povijest, err := rec.History(ctx, v.Entity, v.EntityID)
 	if verzije := listoviVerzija(sIstomOznakom(povijest)); err == nil && len(verzije) > 0 {
 		return sPovrsine(vidljiva, sloziListDnevnika(verzije), nil)
+	}
+	return vidljiva, false, err
+}
+
+// slozenoDnevnikaUz slaže neovjereni dnevnik ili njegov upis kakav program
+// pokazuje (dnevnikIzPovijesti, sloziDijelove): skupina polja iz ispravka v
+// vrijedi i kad zadnja verzija nju nije mijenjala
+func slozenoDnevnikaUz(ctx context.Context, rec *ledger.Recorder, top, v ledger.Version) (ledger.Version, bool, error) {
+	vidljiva, _, err := verzijaZaPovrsinu(ctx, rec, top)
+	if err != nil || vidljiva.Archived || vidljiva.VersionID == v.VersionID {
+		return vidljiva, vidljiva.VersionID == v.VersionID, err
+	}
+	sve, err := rec.History(ctx, v.Entity, v.EntityID)
+	povijest := sIstomOznakom(sve)
+	if v.Entity == EntityJournals {
+		if verzijaOvjerenogDnevnika(vidljiva) {
+			return vidljiva, false, err
+		}
+		j, _ := dnevnikIzPovijesti(povijest, "", models.Journal{})
+		return sPovrsine(vidljiva, j, err)
+	}
+	if zive := ziveVerzijeDijelova(povijest, nil, vrijemeUpisa); err == nil && len(zive) > 0 {
+		e, _ := sloziDijelove(zive, dijeloviUpisa)
+		return sPovrsine(vidljiva, e, nil)
 	}
 	return vidljiva, false, err
 }
@@ -167,7 +193,7 @@ func listUz(ctx context.Context, db *sql.DB, top, v ledger.Version) (ledger.Vers
 
 // sPovrsine je verzija top sa sadržajem zapisa kakav je na površini; bez
 // retka na površini zapis je obrisan
-func sPovrsine[T models.VodocuvarskiList | models.JournalSheet | userVersion | models.Duty](top ledger.Version, zapis T, err error) (ledger.Version, bool, error) {
+func sPovrsine[T models.VodocuvarskiList | models.Journal | models.JournalSheet | models.JournalEntry | userVersion | models.Duty](top ledger.Version, zapis T, err error) (ledger.Version, bool, error) {
 	top.Archived = errors.Is(err, sql.ErrNoRows)
 	if err != nil {
 		if top.Archived {

@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"html/template"
+	"log"
 	"net/http"
 
 	"gocop/internal/models"
@@ -83,7 +84,8 @@ func (h *SyncHandler) ShowDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	st, err := h.peers.Status(ctx, false)
 	if err != nil {
-		data.ErrorMessage = err.Error()
+		log.Printf("razmjena: stanje se ne da pročitati: %v", err)
+		data.ErrorMessage = "Stanje razmjene se ne da pročitati. Osvježi stranicu. Ako se ponovi, razlog je u dnevniku programa."
 	}
 	razmjenarijecima.Popuni(st)
 	data.Status = st
@@ -123,7 +125,8 @@ func (h *SyncHandler) dodajDohvatljivost(r *http.Request, data *SyncPageData) {
 func (h *SyncHandler) HandleStatus(w http.ResponseWriter, r *http.Request) {
 	st, err := h.peers.Status(r.Context(), r.URL.Query().Get("lan") == "1")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		log.Printf("razmjena: stanje se ne da pročitati: %v", err)
+		http.Error(w, "Stanje razmjene se ne da pročitati. Razlog je u dnevniku programa.", http.StatusInternalServerError)
 		return
 	}
 	writeJSON(w, h.zaPrikaz(r, st))
@@ -146,6 +149,7 @@ func (h *SyncHandler) zaPrikaz(r *http.Request, st *peers.Status) stanjeZaPrikaz
 		return stanjeZaPrikaz{}
 	}
 	razmjenarijecima.Popuni(st)
+	bezTekstaBaze(st)
 	var karta *vektorskakarta.ZnanjeKarte
 	if h.znanjeKarte != nil {
 		karta = h.znanjeKarte()
@@ -182,7 +186,7 @@ func (h *SyncHandler) HandleSyncAll(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := kontekstRazmjene(r)
 	defer cancel()
-	results := razmjenarijecima.IshodiRazmjene(h.peers.SyncAll(ctx))
+	results := ishodiBezTekstaBaze(h.peers.SyncAll(ctx))
 	st, _ := h.peers.Status(r.Context(), false)
 	writeJSON(w, map[string]any{"success": true, "results": results, "status": h.zaPrikaz(r, st)})
 }

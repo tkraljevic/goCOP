@@ -37,9 +37,9 @@ func UsporediUpis(koren, sliv, letva, izvor, velicina, vrsta string, novi []Reda
 			r.Promijenjenih++
 		}
 	}
-	for kad := range prije {
-		if _, ima := izDatoteke[kad]; !ima {
-			r.nestaje(time.Unix(kad, 0))
+	for k := range prije {
+		if _, ima := izDatoteke[k]; !ima {
+			r.nestaje(time.Unix(k.kad, 0))
 		}
 	}
 	return r, nil
@@ -56,19 +56,19 @@ func (r *RazlikaUpisa) nestaje(kad time.Time) {
 	}
 }
 
-// procitanNatrag vraća vrijednosti po trenutku kakve bi se pročitale iz
-// zapisane datoteke. Kad dva retka padnu na isti zapisani sat, vrijedi
-// kasniji, kao i u datoteci.
-func procitanNatrag(redci []Redak, zona *time.Location) map[int64]string {
-	out := make(map[int64]string, len(redci))
-	zadnji := make(map[int64]time.Time, len(redci))
+// procitanNatrag vraća vrijednosti po ključu retka kakve bi se pročitale iz
+// zapisane datoteke. Kad dva retka iste vrste padnu na isti zapisani sat,
+// vrijedi kasniji, kao i u datoteci.
+func procitanNatrag(redci []Redak, zona *time.Location) map[kljucRetka]string {
+	out := make(map[kljucRetka]string, len(redci))
+	zadnji := make(map[kljucRetka]time.Time, len(redci))
 	for _, r := range redci {
-		t, _, _ := vrijemeNiza(vrijemeUCSV(r, zona), zona) // vrijeme koje je napisao upis uvijek se pročita
-		kad := t.Unix()
-		if r.Vrijeme.Before(zadnji[kad]) {
+		t, imaSat, _ := vrijemeNiza(vrijemeUCSV(r, zona), zona) // vrijeme koje je napisao upis uvijek se pročita
+		k := kljucRetka{kad: t.Unix(), poDanu: !imaSat}
+		if r.Vrijeme.Before(zadnji[k]) {
 			continue
 		}
-		out[kad], zadnji[kad] = brojUCSV(r.Vrijednost), r.Vrijeme
+		out[k], zadnji[k] = brojUCSV(r.Vrijednost), r.Vrijeme
 	}
 	return out
 }

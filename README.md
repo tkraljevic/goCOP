@@ -6,23 +6,22 @@ drži teren, vodostaje, prognozu, dnevnike, akte, registre, ljude i sredstva.
 Svako računalo radi sa svojim podacima i bez interneta, a kad ima veze,
 računala iste mreže međusobno se usklađuju.
 
-> **Alfa: zadnje izdanje je 0.0.101-alfa, od 1. 1. 2027.** Program je za
+> **Alfa: zadnje izdanje je 0.0.102-alfa, od 2. 1. 2027.** Program je za
 > razvoj i testiranje, ne za operativni rad. Prognoza pomaže stručnoj
 > procjeni i ne zamjenjuje službene prognoze ni odluke odgovornih osoba.
 
-## Novo u 0.0.101-alfa
+## Novo u 0.0.102-alfa
 
-- Prijava, prava i razmjena rade pouzdanije: isključen račun i nova lozinka
-  vrijede na svim računalima, a odluke o pravima svugdje su jednake.
-- Zadnjem globalnom administratoru prava se ne mogu oduzeti dok ih ne dobije
-  još netko.
-- Velika razmjena prolazi i sporom vezom, a jedno sporo računalo ne zadržava
-  ostala.
-- Kad se satovi dvaju računala razlikuju, na oba piše koliko; ispravak
-  vrijedi i uz manju razliku sata.
-- Pomoćnik na pitanja o starim vodostajima i protocima čita arhivu po danima
-  ili satima, a do izvoza jutarnjih vodostaja u Excel vodi i ikona na
-  Očitanjima.
+- Na grafu uz našu prognozu stoje mađarska i srpska, svaka svojom bojom. Ispod
+  grafa piše što koja služba očekuje za odabrani dan.
+- Novi model prognoze računa usporedno s dosadašnjim. Prognoza na zaslonu zasad
+  se ne mijenja, a rezultati dvaju modela uspoređuju se prije prelaska.
+- Obrisana i ispravljena očitanja ostaju takva na svim računalima, a vodostaj
+  uređaja u kvaru ne ulazi u račun ni u arhivu.
+- Izmjene istog upisa u dnevniku, napravljene na dva računala prije razmjene,
+  ostaju obje.
+- Opozvana dužnost ostaje opozvana, a zadnjoj upravi prava se ne mogu oduzeti
+  dok ih ne dobije još netko.
 
 Sve izmjene i uputa za nadogradnju su u [popisu izmjena](CHANGELOG.md).
 

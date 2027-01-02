@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"gocop/internal/models"
 	"gocop/internal/peers"
 )
 
@@ -55,9 +56,9 @@ func TestObavijestOKljucu(t *testing.T) {
 	d := &peers.DogadjajKljuca{ID: "d1", Racunalo: "cop-osijek", Tko: "Ana Ivić (aivic)", Odakle: "192.168.1.20", Sto: "spremio je kopiju ključa mreže", Kad: kad}
 	o := peers.ObavijestRoka{Vrsta: peers.VrstaObavijestiKljuc, Racunalo: "Ured Osijek", Izvor: "cop-osijek", Dogadjaj: d}
 	predmet, tekst := Obavijest([]peers.ObavijestRoka{o}, "Kućni server")
-	// vrijeme ide u lokalnoj zoni računala, kao i prije seljenja
+	// vrijeme ide po našem satu (models.Zagreb)
 	want := "S kopijom ključa mreže u goCOP mreži dogodilo se:\n\n" +
-		"- Na računalu Ured Osijek Ana Ivić (aivic) spremio je kopiju ključa mreže " + kad.Local().Format("02.01.2006. u 15:04") + ", s adrese 192.168.1.20.\n" +
+		"- Na računalu Ured Osijek Ana Ivić (aivic) spremio je kopiju ključa mreže " + kad.In(models.Zagreb).Format("02.01.2006. u 15:04") + ", s adrese 192.168.1.20.\n" +
 		"\nAko ne znaš tko je to napravio, odmah javi administratoru: tko ima kopiju ključa mreže i njezinu lozinku, ima ključ mreže, a on se ne da opozvati.\n\n" +
 		"Poruku je poslalo računalo Kućni server.\n"
 	if predmet != "goCOP: kopija ključa mreže" || tekst != want {

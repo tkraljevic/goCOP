@@ -39,7 +39,7 @@
      samo razredi u kojima ima sati, kao "12:00 → 24,5". Puna tablica sa svih
      sedam razreda je stvar izvoza, ne ekrana. Svaka grupa je svoj tbody, pa
      je na mobitelu kartica s karticama osoba. */}}
-<p class="obracun-razdoblje">Razdoblje <strong>{{rasponDana .From .To}}</strong>{{if not .Journal.EndedAt}}, do kraja plana{{end}}.</p>
+<p class="obracun-razdoblje">Razdoblje <strong>{{rasponDana .From .To}}</strong>{{if not .Journal.EndedAt}}, do kraja plana.{{end}}</p>
 <div class="cop-okvir obracun-okvir">
   <table class="data-table cop-tablica obracun-tablica">
     <thead><tr><th>Osoba</th><th>Stvarni sati</th><th>Obračunski</th><th>Po razredima (sati → obračunski)</th></tr></thead>

@@ -89,18 +89,22 @@ func TestZadnjeIzdanjeLetveIzKataloga(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	if p, ima := poLetvi(d, "batina"); !ima || p.Izdanje != 7 || p.Otisak != "def" {
+	po, err := katalogPoLetvi(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, ima := po["batina"]; !ima || p.Izdanje != 7 || p.Otisak != "def" {
 		t.Errorf("batina: %+v, ima %v", p, ima)
 	}
-	if p, ima := poLetvi(d, "osijek"); ima {
+	if p, ima := po["osijek"]; ima {
 		t.Errorf("neizdana letva našla se u katalogu: %+v", p)
 	}
 	pokvaren := t.TempDir()
 	if err := os.WriteFile(filepath.Join(pokvaren, ImeKataloga), []byte("{"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if p, ima := poLetvi(pokvaren, "vukovar"); ima {
-		t.Errorf("iz pokvarenog kataloga pročitano %+v", p)
+	if _, err := katalogPoLetvi(pokvaren); err == nil {
+		t.Error("pokvaren katalog je prošao bez greške")
 	}
 }
 

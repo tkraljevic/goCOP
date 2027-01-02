@@ -518,6 +518,7 @@ func templateFuncs() template.FuncMap {
 		"strana":           models.StranaOznaka,
 		"grupa":            models.GrupaNaziv,
 		"vrijemeHR":        func(t time.Time) string { return t.In(models.Zagreb).Format("2.1.2006. 15:04") },
+		"datumSatHR":       datumSatHR,
 		"satHR":            func(t time.Time) string { return t.In(models.Zagreb).Format("15:04") },
 		"structureKind":    models.StructureKindLabel,
 		"registriObjekata": registriObjekataUIzborniku,
@@ -694,8 +695,12 @@ func (s *Server) setupRoutes() {
 	usersH.stareLozinke = s.racuniSaStaromLozinkom
 	usersH.SetPageTemplates(s.templates["user_detail.html"], s.templates["user_form.html"], s.templates["duty_form.html"], s.templates["profile.html"])
 	usersH.SetPlanovi(s.journalService.PlanoviOsobe)
-	usersH.SetPotpisSlika(func(ctx context.Context, userID string) bool {
-		return s.akti != nil && s.akti.PotpisSlika(ctx, userID) != nil
+	usersH.SetPotpisSlika(func(ctx context.Context, userID string) (bool, error) {
+		if s.akti == nil {
+			return false, nil
+		}
+		p, err := s.akti.PotpisSlika(ctx, userID)
+		return p != nil, err
 	})
 	usersH.SetPosta(func(ctx context.Context, userID string) (string, time.Time) {
 		if s.akti == nil {
@@ -795,7 +800,11 @@ func (s *Server) setupRoutes() {
 		if s.akti == nil {
 			return nil
 		}
-		return s.akti.PotpisSlika(ctx, userID)
+		p, err := s.akti.PotpisSlika(ctx, userID)
+		if err != nil {
+			return nil
+		}
+		return p
 	})
 	vodH.SetPotpis(func() *service.PotpisService { return s.potpis })
 	vodH.SetOpcije(s.opcije)
@@ -1584,6 +1593,7 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("POST /administracija/izvori", s.samoAdmin(http.HandlerFunc(izvoriH.SpremiIzvor)))
 	uvozH := NewUvozHandler(func() string { return s.arhivaPut }, func() string { return s.podaciDir },
 		s.IzgradiLetvu, s.templates["uvoz_niza.html"])
+	uvozH.SetIzgradiUzZamjenu(s.IzgradiLetvuUzZamjenu)
 	// Uvoz podataka jedne letve nije pravo nad programom nego nad letvom, pa
 	// vrata puštaju svakog prijavljenog, a rukovatelj traži pravo na tu letvu
 	// — isto ono koje treba i za uređivanje njezine kartice. Zahvati nad
@@ -2488,30 +2498,27 @@ func (s *Server) ponovoOtvoriArhivu() error {
 	return nil
 }
 
-// PostaviIzvor mijenja izvor u arhivi i ponovno spaja letve kojih se tiče.
-// Arhiva je otvorena samo za čitanje, pa se za upis otvara zasebno i po
-// završetku se čitač zamjenjuje novim — inače bi stranice još neko vrijeme
-// pokazivale spoj kakav je bio prije promjene.
+// PostaviIzvor pod bravom arhive mijenja izvor i u istoj transakciji ponovno
+// spaja letve kojih se tiče. Arhiva je otvorena samo za čitanje, pa se za upis
+// otvara zasebno i po završetku se čitač zamjenjuje novim — inače bi stranice
+// još neko vrijeme pokazivale spoj kakav je bio prije promjene.
 func (s *Server) PostaviIzvor(i arhiva.Izvor) ([]string, error) {
 	if s.arhivaPut == "" {
 		return nil, fmt.Errorf("nije poznato gdje arhiva stoji")
 	}
+	brava, err := arhiva.Uzmi(s.arhivaPut, "promjena izvora "+i.Naziv, "")
+	if err != nil {
+		return nil, err
+	}
+	defer brava.Pusti()
 	db, err := sql.Open("sqlite", gocopdb.ZaPisanje(s.arhivaPut, "_pragma=journal_mode(WAL)"))
 	if err != nil {
 		return nil, err
 	}
-	defer db.Close()
+	defer db.Close() //nolint:errcheck // izmjena je već potvrđena u transakciji
 	letve, err := arhiva.PostaviIzvor(db, i)
-	if err != nil {
+	if err != nil || len(letve) == 0 {
 		return nil, err
-	}
-	for _, l := range letve {
-		if _, err := arhiva.Spoji(db, l); err != nil {
-			return nil, fmt.Errorf("ponovno spajanje letve %s: %w", l, err)
-		}
-	}
-	if len(letve) == 0 {
-		return nil, nil
 	}
 	return letve, s.ponovoOtvoriArhivu()
 }
@@ -2521,6 +2528,12 @@ func (s *Server) PostaviIzvor(i arhiva.Izvor) ([]string, error) {
 // Arhiva je otvorena samo za čitanje, pa gradnja ide zasebnom vezom, a po
 // završetku se čitač zamjenjuje novim.
 func (s *Server) IzgradiLetvu(letva string, zapisi io.Writer) (arhiva.Izvjestaj, error) {
+	return s.IzgradiLetvuUzZamjenu(letva, zapisi)
+}
+
+// IzgradiLetvuUzZamjenu gradi jednu letvu kao IzgradiLetvu, dopuštajući
+// izričito zamijenjenim nizovima da budu kraći od primljenog paketa.
+func (s *Server) IzgradiLetvuUzZamjenu(letva string, zapisi io.Writer, zamjene ...arhiva.ZamjenaNiza) (arhiva.Izvjestaj, error) {
 	var iz arhiva.Izvjestaj
 	if s.podaciDir == "" {
 		return iz, fmt.Errorf("ovo računalo nema stablo s izvornim datotekama")
@@ -2531,7 +2544,7 @@ func (s *Server) IzgradiLetvu(letva string, zapisi io.Writer) (arhiva.Izvjestaj,
 	if zapisi == nil {
 		zapisi = io.Discard
 	}
-	iz, err := arhiva.Izgradi(s.podaciDir, s.arhivaPut, letva, zapisi)
+	iz, err := arhiva.Izgradi(s.podaciDir, s.arhivaPut, letva, zapisi, zamjene...)
 	if err != nil {
 		return iz, err
 	}

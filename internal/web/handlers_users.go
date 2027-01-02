@@ -28,8 +28,8 @@ type UsersHandler struct {
 	tmplForm      *template.Template // obrazac
 	tmplDuty      *template.Template // zaduženje
 	tmplProfile   *template.Template // vlastiti profil
-	// potpisSlika javlja ima li osoba sken potpisa, za profil; nil dok se ne spoji
-	potpisSlika   func(ctx context.Context, userID string) bool
+	// potpisSlika javlja ima li osoba čitljiv sken potpisa, za profil; nil dok se ne spoji
+	potpisSlika   func(ctx context.Context, userID string) (bool, error)
 	potpisniKljuc func(ctx context.Context, userID string) PodaciKljuca
 	// postaRacun daje stanje računa e-pošte osobe, za profil; nil dok se ne spoji
 	postaRacun func(ctx context.Context, userID string) (string, time.Time)
@@ -157,38 +157,22 @@ func (h *UsersHandler) ShowUsers(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// HandleCreateUser stvara novog korisnika i početno zaduženje
-func (h *UsersHandler) HandleCreateUser(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
-		http.Redirect(w, r, "/users?error=Neispravan+zahtjev", http.StatusSeeOther)
-		return
-	}
-
-	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
-
+// zahtjevNovogRacuna čita polja obrasca novog računa u CreateUserRequest.
+func zahtjevNovogRacuna(r *http.Request) service.CreateUserRequest {
 	var sectorPtr *string
-	sectorVal := r.FormValue("sector_id")
-	if sectorVal != "" {
-		sectorPtr = &sectorVal
+	if v := r.FormValue("sector_id"); v != "" {
+		sectorPtr = &v
 	}
-
 	var areaPtr *int
-	areaVal, _ := strconv.Atoi(r.FormValue("area_id"))
-	if areaVal > 0 {
-		areaPtr = &areaVal
+	if v, err := strconv.Atoi(r.FormValue("area_id")); err == nil && v > 0 {
+		areaPtr = &v
 	}
-
-	isGlobalAdmin := r.FormValue("is_global_admin") == "1" || r.FormValue("is_global_admin") == "on"
-	if h.odbijenoBezLozinke(w, r, "/users/new", trazeLozinkuNovog(isGlobalAdmin, models.Role(r.FormValue("role")), r.FormValue("pin_adresa_potvrdena") == "1")) {
-		return
-	}
-
-	req := service.CreateUserRequest{
+	return service.CreateUserRequest{
 		Username:      r.FormValue("username"),
 		Password:      r.FormValue("password"),
 		FullName:      r.FormValue("full_name"),
 		Title:         r.FormValue("title"),
-		IsGlobalAdmin: isGlobalAdmin,
+		IsGlobalAdmin: r.FormValue("is_global_admin") == "1" || r.FormValue("is_global_admin") == "on",
 		OrgType:       models.OrgType(r.FormValue("org_type")),
 		OrgName:       r.FormValue("org_name"),
 		Phone:         r.FormValue("phone"),
@@ -203,13 +187,89 @@ func (h *UsersHandler) HandleCreateUser(w http.ResponseWriter, r *http.Request) 
 		SectionCodes:  r.FormValue("section_codes"),
 		// okvir „adresa je provjerena” stoji samo na obrascu globalnog
 		// administratora, i to ne dok gleda tuđim očima
-		PotvrdaAdrese: r.FormValue("pin_adresa_potvrdena") == "1",
-		TudjimOcima:   viewBanner(r).Viewing,
+		PotvrdaAdrese:   r.FormValue("pin_adresa_potvrdena") == "1",
+		TudjimOcima:     viewBanner(r).Viewing,
+		ProvjeriIstoIme: r.FormValue("druga_osoba") != "1",
+	}
+}
+
+// odbijNoviRacun vraća obrazac s upozorenjem kad osoba istog imena već postoji,
+// a za sve ostale greške preusmjerava na obrazac s porukom.
+func (h *UsersHandler) odbijNoviRacun(w http.ResponseWriter, r *http.Request, req service.CreateUserRequest, err error) {
+	var postoji service.OsobaIstogImenaError
+	if errors.As(err, &postoji) && h.tmplForm != nil {
+		h.vratiObrazacNovogRacuna(w, r, req, postoji.Racuni)
+		return
+	}
+	redirectWith(w, r, "/users/new", "error", porukaRacuna(err))
+}
+
+// vratiObrazacNovogRacuna ponovno prikazuje obrazac novog računa s upisanim
+// poljima (bez lozinke), postojećim računima istog imena i kvačicom potvrde.
+func (h *UsersHandler) vratiObrazacNovogRacuna(w http.ResponseWriter, r *http.Request, req service.CreateUserRequest, postojeci []service.PostojeciRacun) {
+	data := h.pageData(r)
+	data.User = &models.User{
+		Username:      req.Username,
+		FullName:      req.FullName,
+		Title:         req.Title,
+		IsGlobalAdmin: req.IsGlobalAdmin,
+		OrgType:       req.OrgType,
+		OrgName:       req.OrgName,
+		Phone:         req.Phone,
+		MobilePhone:   req.MobilePhone,
+		ShortPhone:    req.ShortPhone,
+		ShortMobile:   req.ShortMobile,
+		Email:         req.Email,
+		IsActive:      true,
+	}
+	data.Duty = &models.Duty{
+		Title:        req.DutyTitle,
+		Role:         req.Role,
+		SectionCodes: req.SectionCodes,
+	}
+	if req.SectorID != nil {
+		data.DutySector = *req.SectorID
+	}
+	if req.AreaID != nil {
+		data.DutyArea = *req.AreaID
+	}
+	data.PostojeciIstogImena = postojeci
+	data.PotvrdaAdreseOznacena = req.PotvrdaAdrese
+	data.DomenaPIN = h.domenaPINa(r)
+	data.PotvrdaAdrese = service.SmijePotvrditiAdresu(data.Permissions, uuid.Nil, data.Viewing)
+	if sektori, err := h.userService.ListSectors(); err != nil {
+		log.Printf("djelatnici: popis sektora nije pročitan: %v", err)
+	} else {
+		data.Sectors = sektori
+	}
+	if podrucja, err := h.userService.ListAreas(""); err != nil {
+		log.Printf("djelatnici: popis područja nije pročitan: %v", err)
+	} else {
+		data.Areas = podrucja
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusUnprocessableEntity)
+	if err := h.tmplForm.ExecuteTemplate(w, "user_form.html", data); err != nil {
+		log.Printf("djelatnici: iscrtavanje vraćenog obrasca novog računa: %v", err)
+	}
+}
+
+// HandleCreateUser stvara novog korisnika i početno zaduženje
+func (h *UsersHandler) HandleCreateUser(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Redirect(w, r, "/users?error=Neispravan+zahtjev", http.StatusSeeOther)
+		return
+	}
+
+	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
+	req := zahtjevNovogRacuna(r)
+	if h.odbijenoBezLozinke(w, r, "/users/new", trazeLozinkuNovog(req.IsGlobalAdmin, req.Role, req.PotvrdaAdrese)) {
+		return
 	}
 
 	created, err := h.userService.CreateUser(perms, req)
 	if err != nil {
-		redirectWith(w, r, "/users/new", "error", porukaRacuna(err))
+		h.odbijNoviRacun(w, r, req, err)
 		return
 	}
 
@@ -409,7 +469,7 @@ func dutyRequestFromForm(r *http.Request, userID uuid.UUID) service.AddDutyReque
 		sectorPtr = &v
 	}
 	var areaPtr *int
-	if v, _ := strconv.Atoi(r.FormValue("area_id")); v > 0 {
+	if v, err := strconv.Atoi(r.FormValue("area_id")); err == nil && v > 0 {
 		areaPtr = &v
 	}
 	return service.AddDutyRequest{

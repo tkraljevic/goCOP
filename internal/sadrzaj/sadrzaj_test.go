@@ -3,6 +3,7 @@ package sadrzaj
 import (
 	"bytes"
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -125,5 +126,82 @@ func TestDijelovi(t *testing.T) {
 	}
 	if Dijelovi(nil) != nil {
 		t.Error("prazan sadržaj ima dijelove")
+	}
+}
+
+// TrebaLiZapisu provjerava veze sadržaja preko predane funkcije i prosljeđuje
+// njezin ishod i grešku
+func TestTrebaLiZapisu(t *testing.T) {
+	ctx := context.Background()
+	s, err := Otvori("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Zatvori() //nolint:errcheck // memorijsko spremište testa
+
+	o, err := s.Upisi(ctx, "image/jpeg", []byte("slika nacrta"), "cvor:teren", Veza{Entitet: "prijave", EntitetID: "p-1", Uloga: "slika:1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if da, err := s.TrebaLiZapisu(ctx, o, nil); da || err != nil {
+		t.Errorf("bez provjere: %v %v", da, err)
+	}
+	if da, err := s.TrebaLiZapisu(ctx, o, func(_ context.Context, _, entitet, id string) (bool, error) {
+		return entitet == "prijave" && id == "p-1", nil
+	}); !da || err != nil {
+		t.Errorf("veza postoji: %v %v", da, err)
+	}
+	if da, err := s.TrebaLiZapisu(ctx, o, func(context.Context, string, string, string) (bool, error) {
+		return false, nil
+	}); da || err != nil {
+		t.Errorf("veza ne drži: %v %v", da, err)
+	}
+	if _, err := s.TrebaLiZapisu(ctx, o, func(context.Context, string, string, string) (bool, error) {
+		return false, errors.New("kvar baze")
+	}); err == nil {
+		t.Error("greška provjere nije vraćena")
+	}
+}
+
+// ZapisiSadrzaja vraća sve jedinstvene parove (entitet, oznaka) vezane uz isti
+// sadržaj i vraća grešku kad se tablica veza ne da pročitati.
+func TestZapisiSadrzaja(t *testing.T) {
+	ctx := context.Background()
+	s, err := Otvori("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Zatvori() //nolint:errcheck // memorijsko spremište testa; zatvara se izričito pri kraju
+
+	pdf := []byte("%PDF-1.4\nisti dokument za dva zapisa")
+	o, err := s.Upisi(ctx, "application/pdf", pdf, "ovdje",
+		Veza{Entitet: "prijave", EntitetID: "p-3", Uloga: "izvornik", Kanal: "prijave/3/2026"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Upisi(ctx, "application/pdf", pdf, "ovdje",
+		Veza{Entitet: "prijave", EntitetID: "p-16", Uloga: "izvornik", Kanal: "prijave/16/2026"}); err != nil {
+		t.Fatal(err)
+	}
+	veze, err := s.ZapisiSadrzaja(ctx, o)
+	if err != nil || len(veze) != 2 {
+		t.Fatalf("veze sadržaja: %+v %v", veze, err)
+	}
+	if prazno, err := s.ZapisiSadrzaja(ctx, "nema-ga"); err != nil || len(prazno) != 0 {
+		t.Errorf("nepostojeći sadržaj: %+v %v", prazno, err)
+	}
+	// nečitljiv redak (NULL u stupcu entitet_id) javlja grešku skeniranja
+	if _, err := s.db.Exec(`DROP TABLE sadrzaj_veze; CREATE TABLE sadrzaj_veze (otisak TEXT, entitet TEXT, entitet_id TEXT, uloga TEXT);
+		INSERT INTO sadrzaj_veze VALUES (?, 'prijave', NULL, 'izvornik')`, o); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ZapisiSadrzaja(ctx, o); err == nil {
+		t.Error("nečitljiv redak veze morao je vratiti grešku")
+	}
+	if err := s.Zatvori(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ZapisiSadrzaja(ctx, o); err == nil {
+		t.Error("zatvoreno spremište moralo je vratiti grešku")
 	}
 }

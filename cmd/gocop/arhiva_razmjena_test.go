@@ -849,3 +849,224 @@ func TestNecitljivPaketNaDiskuJavljaSeNaPlocici(t *testing.T) {
 		t.Errorf("stanje nakon oporavka: %+v", st)
 	}
 }
+
+// paketNaDisku priprema dva čvora (izdavač i primatelj) i sprema valjani paket
+// arhive na disk primatelja, pa vraća primatelja, put njegovog spremišta,
+// kazalo, ispravne bajtove, vrstu i putanju .cop datoteke na disku.
+func paketNaDisku(t *testing.T, letva string) (bazaB *sql.DB, recB *ledger.Recorder, spPutB, putB, datoteka string, kazalo paketUKnjizi, bajtovi []byte, vrsta string) {
+	t.Helper()
+	ctx := context.Background()
+	bazaA, recA, _ := cvorZaTest(t, "izdavac")
+	bazaB, recB, _ = cvorZaTest(t, "primatelj")
+	dirA, dirB := t.TempDir(), t.TempDir()
+
+	putA := filepath.Join(dirA, "vodostaji.db")
+	arhA, err := sql.Open("sqlite", putA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer arhA.Close()
+	if err := arhiva.PripremiPraznu(arhA); err != nil {
+		t.Fatal(err)
+	}
+	res, err := arhA.Exec(`INSERT INTO nizovi (sliv, letva, izvor, velicina, vrsta, zapisa) VALUES ('sutla', ?, 'his2000', 'vodostaj', 'satni', 1)`, letva)
+	if err != nil {
+		t.Fatal(err)
+	}
+	niz, err := res.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := arhA.Exec(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (?, 1000, 175)`, niz); err != nil {
+		t.Fatal(err)
+	}
+	paketi := filepath.Join(dirA, "pakete")
+	if _, err := arhiva.Izdaj(arhA, paketi, recA.Cvor(), "", false, nil, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	spA, err := sadrzaj.Otvori("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &razmjenaArhive{baza: bazaA, rec: recA, sp: spA, arhivaPut: putA, paketiDir: paketi, javljeno: map[string]bool{}}
+	if n, err := a.objavi(ctx); err != nil || n != 1 {
+		t.Fatalf("objava: %d %v", n, err)
+	}
+	verzije, err := recA.Since(ctx, "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := recB.Apply(ctx, verzije); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(verzije[len(verzije)-1].Payload, &kazalo); err != nil {
+		t.Fatal(err)
+	}
+	bajtovi, vrsta, err = spA.Citaj(ctx, kazalo.Sadrzaj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spPutB = filepath.Join(dirB, "sadrzaj.db")
+	spB, err := otvoriSadrzaj(spPutB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := spB.UpisiProvjereno(ctx, kazalo.Sadrzaj, vrsta, bajtovi, "izdavac"); err != nil {
+		_ = spB.Zatvori() // greška upisa je važnija od zatvaranja
+		t.Fatal(err)
+	}
+	if err := spB.Zatvori(); err != nil {
+		t.Fatal(err)
+	}
+	if err := filepath.WalkDir(sadrzaj.MapaUz(spPutB), func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".cop") {
+			datoteka = p
+		}
+		return err
+	}); err != nil || datoteka == "" {
+		t.Fatalf("datoteka paketa nije nađena (%q): %v", datoteka, err)
+	}
+	putB = filepath.Join(dirB, "vodostaji.db")
+	return bazaB, recB, spPutB, putB, datoteka, kazalo, bajtovi, vrsta
+}
+
+// noviPrimateljArhive otvara spremište na spPutB i slaže razmjenu arhive koja
+// prati sve pakete i ugrađuje ih u putB.
+func noviPrimateljArhive(t *testing.T, baza *sql.DB, rec *ledger.Recorder, spPut, putB string) (*razmjenaArhive, *sadrzaj.Spremiste) {
+	t.Helper()
+	sp, err := otvoriSadrzaj(spPut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := sp.Zatvori(); err != nil {
+			t.Logf("zatvaranje spremišta: %v", err)
+		}
+	})
+	r := &razmjenaArhive{
+		baza: baza, rec: rec, sp: sp, arhivaPut: putB,
+		javljeno: map[string]bool{}, zapele: map[string]zapeliPaket{},
+		zeli: func(context.Context, string, string) bool { return true },
+		ugradi: func(s *arhiva.Sadrzaj) error {
+			arhB, err := sql.Open("sqlite", putB)
+			if err != nil {
+				return err
+			}
+			defer arhB.Close()
+			if err := arhiva.PripremiPraznu(arhB); err != nil {
+				return err
+			}
+			return arhiva.Ugradi(arhB, putB, s)
+		},
+	}
+	return r, sp
+}
+
+// provjeriUgradnjuArhive potvrđuje da je letva ugrađena u putB u izdanju 1 s
+// jednim očitanjem.
+func provjeriUgradnjuArhive(t *testing.T, putB, letva string) {
+	t.Helper()
+	arhB, err := sql.Open("sqlite", db.SamoZaCitanje(putB))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer arhB.Close()
+	var n int
+	if err := arhB.QueryRow(`SELECT count(*) FROM ocitanja`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("ugrađeno očitanja %d (%v), očekivano 1", n, err)
+	}
+	if p, err := arhiva.Primljeno(arhB, letva); err != nil || p == nil || p.Izdanje != 1 {
+		t.Fatalf("primljeno izdanje: %+v (%v)", p, err)
+	}
+}
+
+// Skraćena ili oštećena datoteka paketa arhive na disku ne odbija se trajno:
+// spremište po veličini i otisku vidi da paket nije ispravan, stavlja ga na
+// popis za ponovni dohvat (i poslije ponovnog pokretanja), pločica ga broji
+// među pakete koji čekaju, a nakon ponovnog upisa ispravnih bajtova paket se
+// uredno ugradi.
+func TestSkraceniIOsteceniPaketArhiveTraziSePonovno(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("skraćena datoteka i ponovno pokretanje", func(t *testing.T) {
+		bazaB, recB, spPutB, putB, datoteka, kazalo, bajtovi, vrsta := paketNaDisku(t, "zelengrad")
+		if err := os.WriteFile(datoteka, bajtovi[:len(bajtovi)/2], 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		b, spB := noviPrimateljArhive(t, bazaB, recB, spPutB, putB)
+		b.primi(ctx)
+
+		if spB.Ima(ctx, kazalo.Sadrzaj) {
+			t.Fatal("Ima javlja true za skraćeni paket arhive")
+		}
+		zelje, err := spB.Zeljeni(ctx, 10)
+		if err != nil || len(zelje) != 1 || zelje[0].Otisak != kazalo.Sadrzaj || zelje[0].Vrsta != VrstaPaketa || zelje[0].Kanal != kazalo.Kanal {
+			t.Fatalf("želje nakon skraćenog paketa: %+v (%v)", zelje, err)
+		}
+		st := b.stanje(ctx)
+		if st.Odbijeno != 0 || st.Ceka != 1 || st.CekaBajtova != kazalo.Bajtova || st.Stiglo != 0 || st.Ugradjeno != 0 {
+			t.Fatalf("stanje za skraćeni paket: %+v", st)
+		}
+		if err := spB.Zatvori(); err != nil {
+			t.Fatal(err)
+		}
+
+		// ponovno pokretanje: paket se i dalje traži i nije odbijen
+		b2, spB2 := noviPrimateljArhive(t, bazaB, recB, spPutB, putB)
+		b2.primi(ctx)
+		zelje, err = spB2.Zeljeni(ctx, 10)
+		if err != nil || len(zelje) != 1 || zelje[0].Otisak != kazalo.Sadrzaj {
+			t.Fatalf("želje poslije ponovnog pokretanja: %+v (%v)", zelje, err)
+		}
+		if st = b2.stanje(ctx); st.Odbijeno != 0 || st.Ceka != 1 || st.Ugradjeno != 0 {
+			t.Fatalf("stanje poslije ponovnog pokretanja: %+v", st)
+		}
+
+		// ponovni dohvat ispravnog paketa zamjenjuje skraćenu datoteku i ugrađuje ga
+		if err := spB2.UpisiProvjereno(ctx, kazalo.Sadrzaj, vrsta, bajtovi, "izdavac"); err != nil {
+			t.Fatal(err)
+		}
+		b2.primi(ctx)
+		if z, err := spB2.Zeljeni(ctx, 10); err != nil || len(z) != 0 {
+			t.Errorf("želje nakon oporavka: %+v (%v)", z, err)
+		}
+		if st = b2.stanje(ctx); st.Ugradjeno != 1 || st.Ceka != 0 || st.Odbijeno != 0 || len(st.Zapele) != 0 {
+			t.Errorf("stanje nakon ugradnje: %+v", st)
+		}
+		provjeriUgradnjuArhive(t, putB, "zelengrad")
+	})
+
+	t.Run("oštećena datoteka iste veličine", func(t *testing.T) {
+		bazaB, recB, spPutB, putB, datoteka, kazalo, bajtovi, vrsta := paketNaDisku(t, "kamengrad")
+		if err := os.WriteFile(datoteka, bytes.Repeat([]byte("X"), len(bajtovi)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		b, spB := noviPrimateljArhive(t, bazaB, recB, spPutB, putB)
+		b.primi(ctx)
+
+		if !spB.Zeljen(ctx, kazalo.Sadrzaj) || spB.Ima(ctx, kazalo.Sadrzaj) {
+			t.Fatalf("nakon oštećenja iste veličine: zeljen=%v ima=%v", spB.Zeljen(ctx, kazalo.Sadrzaj), spB.Ima(ctx, kazalo.Sadrzaj))
+		}
+		st := b.stanje(ctx)
+		if st.Odbijeno != 0 || st.Ceka != 1 || st.CekaBajtova != kazalo.Bajtova || st.Stiglo != 0 || st.Ugradjeno != 0 {
+			t.Fatalf("stanje za oštećeni paket iste veličine: %+v", st)
+		}
+
+		// ponovni krug prije dolaska ispravnog paketa ne smije ga odbiti
+		b.primi(ctx)
+		if st = b.stanje(ctx); st.Odbijeno != 0 || st.Ceka != 1 {
+			t.Fatalf("stanje u drugom krugu: %+v", st)
+		}
+
+		if err := spB.UpisiProvjereno(ctx, kazalo.Sadrzaj, vrsta, bajtovi, "izdavac"); err != nil {
+			t.Fatal(err)
+		}
+		b.primi(ctx)
+		if st = b.stanje(ctx); st.Ugradjeno != 1 || st.Ceka != 0 || st.Odbijeno != 0 || len(st.Zapele) != 0 {
+			t.Errorf("stanje nakon oporavka: %+v", st)
+		}
+		provjeriUgradnjuArhive(t, putB, "kamengrad")
+	})
+}

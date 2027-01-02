@@ -73,24 +73,64 @@ func Usporedi(stanja []StanjeTeksta) []Odsjecak {
 	return p.odsjecci(stanja)
 }
 
-// UsporediDio uspoređuje stanja istog dijela propisa: naslov iznad članka,
-// pa stavci i točke s oznakama, svaki u svom retku. Dio koji je u zadnjem
-// stanju brisan daje jedan odsječak „brisan NN …” s izmjenom koja ga je
-// brisala (Odluke 29. 11. 2026.). Dio koji je dodala izmjena sav je dodan
-// iz nje.
-func UsporediDio(stanja []StanjeDijela) []Odsjecak {
+// UsporedbaDijela je usporedba stanja jednog dijela propisa: odvojeno
+// naslov i stavci, uz razinu uvlačenja svakog retka teksta (0 stavak i
+// redak tablice, 1…3 točka nabrajanja).
+type UsporedbaDijela struct {
+	Naslov []Odsjecak
+	Tekst  []Odsjecak
+	Razine []int
+}
+
+// UsporediDio uspoređuje stanja istog dijela propisa, odvojeno naslov
+// iznad članka (ili priloga) i stavke s točkama. Dio koji je u zadnjem
+// stanju brisan daje jedan odsječak „brisan NN …” u tekstu s izmjenom koja
+// ga je brisala (Odluke 29. 11. 2026.). Dio koji je dodala izmjena sav je
+// dodan iz nje.
+func UsporediDio(stanja []StanjeDijela) UsporedbaDijela {
 	if k := brisanU(stanja); k > 0 {
 		nn := stanja[k].Izmjena
-		return []Odsjecak{{Vrsta: OdsjecakBrisan, Tekst: "brisan " + nn.Kratko(), Izmjena: nn}}
+		return UsporedbaDijela{Tekst: []Odsjecak{{Vrsta: OdsjecakBrisan, Tekst: "brisan " + nn.Kratko(), Izmjena: nn}}}
 	}
-	tekstovi := make([]StanjeTeksta, len(stanja))
+	naslovi := make([]StanjeTeksta, len(stanja))
+	redovi := make([]stanjeRedaka, len(stanja))
 	for i, s := range stanja {
-		tekstovi[i] = StanjeTeksta{Izmjena: s.Izmjena}
+		naslovi[i] = StanjeTeksta{Izmjena: s.Izmjena}
+		redovi[i] = stanjeRedaka{izmjena: s.Izmjena}
 		if s.Dio != nil {
-			tekstovi[i].Tekst = tekstZaUsporedbu(*s.Dio)
+			naslovi[i].Tekst = strings.Join(strings.Fields(s.Dio.Naslov), " ")
+			redovi[i].redci = redciZaUsporedbu(*s.Dio)
 		}
 	}
-	return Usporedi(tekstovi)
+	tekst, razine := usporediRedove(redovi)
+	return UsporedbaDijela{Naslov: Usporedi(naslovi), Tekst: tekst, Razine: razine}
+}
+
+type redakZaUsporedbu struct {
+	razina int
+	tekst  string
+}
+
+type stanjeRedaka struct {
+	izmjena models.IzdanjeNN
+	redci   []redakZaUsporedbu
+}
+
+// usporediRedove uspoređuje stanja dijela po recima s poznatim razinama i
+// vraća odsječke usporedbe te razinu svakog nepraznog retka.
+func usporediRedove(stanja []stanjeRedaka) ([]Odsjecak, []int) {
+	if len(stanja) == 0 {
+		return nil, nil
+	}
+	p := &povijest{rjecnik: map[string]int{}}
+	p.rijeci = rastaviRedaka(stanja[0].redci, 0)
+	meta := make([]StanjeTeksta, len(stanja))
+	meta[0].Izmjena = stanja[0].izmjena
+	for k := 1; k < len(stanja); k++ {
+		meta[k].Izmjena = stanja[k].izmjena
+		p.primijeni(k, rastaviRedaka(stanja[k].redci, k))
+	}
+	return p.odsjecci(meta), p.razine()
 }
 
 // brisanU je stanje u kojem je dio brisan, kad ga u zadnjem stanju nema, a
@@ -106,43 +146,43 @@ func brisanU(stanja []StanjeDijela) int {
 	return 0
 }
 
-// tekstZaUsporedbu je dio u recima: naslov, stavak s oznakom, točke svih
-// razina s oznakom, rečenica iza nabrajanja i retci tablice.
-func tekstZaUsporedbu(d models.DioPropisa) string {
-	var retci []string
-	dodaj := func(oznaka, tekst string) {
+// redciZaUsporedbu su stavci dijela u recima s razinom uvlačenja iz same
+// podjele: stavak i redak tablice imaju razinu 0, a točke razinu 1…3.
+func redciZaUsporedbu(d models.DioPropisa) []redakZaUsporedbu {
+	var retci []redakZaUsporedbu
+	dodaj := func(razina int, oznaka, tekst string) {
 		if r := strings.TrimSpace(oznaka + " " + tekst); r != "" {
-			retci = append(retci, r)
+			retci = append(retci, redakZaUsporedbu{razina: razina, tekst: r})
 		}
 	}
-	dodaj("", d.Naslov)
 	for _, s := range d.Stavci {
-		dodaj(s.Oznaka, s.Tekst)
-		tockeZaUsporedbu(s.Tocke, dodaj)
-		dodaj("", s.Nastavak)
+		dodaj(0, s.Oznaka, s.Tekst)
+		tockeZaUsporedbu(s.Tocke, 1, dodaj)
+		dodaj(0, "", s.Nastavak)
 		dodajTablicu(s.Tablica, dodaj)
 	}
-	return strings.Join(retci, "\n")
+	return retci
 }
 
-func tockeZaUsporedbu(tocke []models.TockaPropisa, dodaj func(oznaka, tekst string)) {
+func tockeZaUsporedbu(tocke []models.TockaPropisa, razina int, dodaj func(razina int, oznaka, tekst string)) {
+	r := min(razina, 3)
 	for _, t := range tocke {
 		oznaka := t.Oznaka
 		if oznaka == "" && t.Vrsta == models.TockaPodstavak {
 			oznaka = "–" // podstavak se i u usporedbi vidi kao podstavak
 		}
-		dodaj(oznaka, t.Tekst)
-		tockeZaUsporedbu(t.Tocke, dodaj)
-		dodaj("", t.Nastavak)
+		dodaj(r, oznaka, t.Tekst)
+		tockeZaUsporedbu(t.Tocke, razina+1, dodaj)
+		dodaj(r, "", t.Nastavak)
 	}
 }
 
-func dodajTablicu(t *models.TablicaPropisa, dodaj func(oznaka, tekst string)) {
+func dodajTablicu(t *models.TablicaPropisa, dodaj func(razina int, oznaka, tekst string)) {
 	if t == nil {
 		return
 	}
 	for _, redak := range t.Retci {
-		dodaj("", retkomTablice(redak))
+		dodaj(0, "", retkomTablice(redak))
 	}
 }
 

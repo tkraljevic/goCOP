@@ -289,3 +289,54 @@ func TestLetveUArhiviIzPokvareneTablice(t *testing.T) {
 		t.Errorf("letva bez imena pročitana kao %v", l)
 	}
 }
+
+// Kad spajanje letve nakon izmjene izvora ne uspije, postavka izvora mora se
+// vratiti na staru vrijednost da ponovni pokušaj zaista promijeni i spoji letvu;
+// bez kvara izmjena izvora odmah obnavlja spojeni niz.
+func TestPostavljanjeIzvoraVracaPostavkuKadSpajanjeNeUspije(t *testing.T) {
+	db := praznaArhiva(t)
+	upisiNiz(t, db, "vodograd", "letva-hv", "vodostaj", "satni", zapis{t: 3600, v: 210})
+	upisiNiz(t, db, "vodograd", "cop", "vodostaj", "satni", zapis{t: 3600, v: 225})
+	if _, err := Spoji(db, "vodograd"); err != nil {
+		t.Fatal(err)
+	}
+	var hv Izvor
+	for _, i := range mustIzvori(t, db) {
+		if i.Naziv == "letva-hv" {
+			hv = i
+		}
+	}
+
+	// Kvar pri upisu u spoj mora vratiti i izmjenu u tablici izvori.
+	if _, err := db.Exec(`CREATE TRIGGER kvar_spoj BEFORE INSERT ON spoj BEGIN SELECT RAISE(ABORT, 'kvar spoja'); END`); err != nil {
+		t.Fatal(err)
+	}
+	novo := hv
+	novo.Red = 99
+	if _, err := PostaviIzvor(db, novo); err == nil {
+		t.Fatal("PostaviIzvor je prošao iako spajanje nije uspjelo")
+	}
+	var red int
+	if err := db.QueryRow(`SELECT red FROM izvori WHERE naziv='letva-hv'`).Scan(&red); err != nil {
+		t.Fatal(err)
+	}
+	if red != hv.Red {
+		t.Fatalf("nakon neuspjelog spajanja red je %d, a mora ostati %d", red, hv.Red)
+	}
+
+	// Kad smetnja prođe, ponovno spremanje uspijeva i ažurira spojeni niz.
+	if _, err := db.Exec(`DROP TRIGGER kvar_spoj`); err != nil {
+		t.Fatal(err)
+	}
+	letve, err := PostaviIzvor(db, novo)
+	if err != nil || !slices.Equal(letve, []string{"vodograd"}) {
+		t.Fatalf("ponovni pokušaj: letve %v, %v", letve, err)
+	}
+	var izvorSpoja string
+	if err := db.QueryRow(`SELECT izvor FROM spoj WHERE letva='vodograd' AND korak='satni'`).Scan(&izvorSpoja); err != nil {
+		t.Fatal(err)
+	}
+	if izvorSpoja != "cop" {
+		t.Errorf("u spoju je %q, želim cop nakon spuštanja reda letva-hv", izvorSpoja)
+	}
+}

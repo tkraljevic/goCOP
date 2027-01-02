@@ -23,7 +23,7 @@ func TestDanOcitanja(t *testing.T) {
 	if got := danOcitanja("nije-dan"); got != "" {
 		t.Errorf("nepoznat zapis: %q", got)
 	}
-	if got := (Krajnost{Cm: -211}).Label(); got != "-211 cm" {
+	if got := (Krajnost{Cm: -211}).Label(); got != "−211 cm" {
 		t.Errorf("bez vremena: %q", got)
 	}
 }
@@ -98,7 +98,7 @@ func TestKarticaBezEvidencijeDokArhivaCeka(t *testing.T) {
 	if len(got) != 1 || len(got[0].Pragovi) != 2 {
 		t.Fatalf("nakon arhive: %+v", got)
 	}
-	if p := got[0].Pragovi[1]; p.Oznaka != "MIN" || p.Vrijednost != "-211 cm · 21. 10. 2026." || !strings.Contains(p.Naslov, "29. 11. 2022.") {
+	if p := got[0].Pragovi[1]; p.Oznaka != "MIN" || p.Vrijednost != "−211 cm · 21. 10. 2026." || !strings.Contains(p.Naslov, "29. 11. 2022.") {
 		t.Errorf("krajnost iz evidencije: %+v", p)
 	}
 }

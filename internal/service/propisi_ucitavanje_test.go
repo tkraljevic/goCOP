@@ -108,7 +108,7 @@ func TestUcitavanjeSamoGlobalniAdministrator(t *testing.T) {
 		_, greske["procitaj"] = svc.Procitaj(ctx, perms, ulazZakona)
 		_, greske["spremi"] = svc.Spremi(ctx, perms, upisivac, &PregledPropisa{Propis: *zakon}, OdabirPropisa{})
 		_, greske["procitaj izmjenu"] = svc.ProcitajIzmjenu(ctx, perms, zakon.Adresa, UlazPropisa{BrojNN: "47/2026", BrojAkta: "808"})
-		_, greske["spremi izmjenu"] = svc.SpremiIzmjenu(ctx, perms, upisivac, &PregledIzmjene{Propis: zakon, Izmjena: *izmjenaNasipa(zakon)}, nil)
+		_, greske["spremi izmjenu"] = svc.SpremiIzmjenu(ctx, perms, upisivac, &PregledIzmjene{Propis: zakon, Izmjena: *izmjenaNasipa(zakon)}, nil, "")
 		_, greske["ukloni"] = svc.Ukloni(ctx, perms, upisivac, zakon.Adresa, "krivo")
 		_, greske["ukloni izmjenu"] = svc.UkloniIzmjenu(ctx, perms, upisivac, zakon.Adresa, nnIzmjene.ID(), "krivo")
 		for ime, err := range greske {
@@ -475,10 +475,10 @@ func TestRucniCiljIzmjene(t *testing.T) {
 	zakon := zakonNasipa()
 	spremiPropise(t, repo, zakon)
 	pr := &PregledIzmjene{Propis: zakon, Izmjena: *izmjenaNasipa(zakon)}
-	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr, map[int]string{7: "clanak-999"}); !errors.Is(err, porukaCiljNijeUPropisu) {
+	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr, map[int]string{7: "clanak-999"}, ""); !errors.Is(err, porukaCiljNijeUPropisu) {
 		t.Fatalf("kriv članak: %v", err)
 	}
-	iz, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr, map[int]string{7: " clanak-119 ", 1: NeMijenjaClanke, 2: "", 9: "clanak-4", 10: "clanak-1"})
+	iz, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr, map[int]string{7: " clanak-119 ", 1: NeMijenjaClanke, 2: "", 9: "clanak-4", 10: "clanak-1"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -516,7 +516,7 @@ func TestRucniCiljIzmjene(t *testing.T) {
 		t.Errorf("učitao %q", iz.Ucitao)
 	}
 	// ponovno spremanje iste izmjene zadrži datum prvog dodavanja
-	drugi, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr, nil)
+	drugi, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr, nil, "")
 	if err != nil || !drugi.CreatedAt.Equal(iz.CreatedAt) {
 		t.Errorf("%v %v", drugi, err)
 	}
@@ -547,7 +547,7 @@ func TestNeprepoznataSeSpremaBezOznake(t *testing.T) {
 	if pr.Odredbi != 9 || pr.Nepovezano != 1 || pr.Prepoznato != 8 {
 		t.Errorf("zbroj: %d od %d, %d nepovezanih", pr.Prepoznato, pr.Odredbi, pr.Nepovezano)
 	}
-	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr, nil); err != nil {
+	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	st, err := svc.Propis(ctx, zakon.Adresa)
@@ -564,7 +564,7 @@ func TestNeprepoznataSeSpremaBezOznake(t *testing.T) {
 	if _, err := svc.Ukloni(ctx, adminPropisa, upisivac, zakon.Adresa, "krivo učitan"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr, nil); !errors.Is(err, ErrNemaPropisa) {
+	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr, nil, ""); !errors.Is(err, ErrNemaPropisa) {
 		t.Errorf("izmjena uklonjenog propisa: %v", err)
 	}
 }
@@ -682,7 +682,7 @@ func TestUcitavanjeKvarBaze(t *testing.T) {
 	_, greske["spremi postojeći"] = svc.Spremi(ctx, adminPropisa, upisivac, pr, OdabirPropisa{})
 	_, greske["spremi novi"] = svc.Spremi(ctx, adminPropisa, upisivac, novi, OdabirPropisa{})
 	_, greske["procitaj izmjenu"] = svc.ProcitajIzmjenu(ctx, adminPropisa, zakon.Adresa, ulazIzmjene)
-	_, greske["spremi izmjenu"] = svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, izmjena, nil)
+	_, greske["spremi izmjenu"] = svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, izmjena, nil, "")
 	_, greske["ukloni izmjenu"] = svc.UkloniIzmjenu(ctx, adminPropisa, upisivac, zakon.Adresa, nnIzmjene.ID(), "krivo")
 	_, greske["ukloni"] = svc.Ukloni(ctx, adminPropisa, upisivac, zakon.Adresa, "krivo")
 	for ime, err := range greske {
@@ -712,7 +712,7 @@ func TestUcitavanjeKvarIzmjenaIPrevelikPropis(t *testing.T) {
 	if _, err := svc.Procitaj(ctx, adminPropisa, UlazPropisa{IzTeksta: true, BrojNN: "12/2026", BrojAkta: "201", Tekst: "Članak 1.", Naziv: "Zakon"}); err == nil {
 		t.Error("izmjene se nisu mogle pročitati, a pregled je složen")
 	}
-	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, &PregledIzmjene{Propis: zakon, Izmjena: *izmjenaNasipa(zakon)}, nil); err == nil {
+	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, &PregledIzmjene{Propis: zakon, Izmjena: *izmjenaNasipa(zakon)}, nil, ""); err == nil {
 		t.Error("izmjena spremljena bez tablice")
 	}
 	if _, err := svc.ProcitajIzmjenu(ctx, adminPropisa, zakon.Adresa, UlazPropisa{IzTeksta: true, BrojNN: "47/2026", BrojAkta: "808", Naziv: "I", Tekst: "Članak 1."}); err == nil {
@@ -728,7 +728,7 @@ func TestUcitavanjeKvarIzmjenaIPrevelikPropis(t *testing.T) {
 	if _, err := baza.Exec(`ALTER TABLE propisi_izmjene_stare RENAME TO propisi_izmjene`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, &PregledIzmjene{Propis: zakon, Izmjena: velikaIzmjena}, nil); !errors.Is(err, porukaPrevelikPropis) {
+	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, &PregledIzmjene{Propis: zakon, Izmjena: velikaIzmjena}, nil, ""); !errors.Is(err, porukaPrevelikPropis) {
 		t.Errorf("prevelika izmjena: %v", err)
 	}
 	mali := pregledTeksta(t, svc, "7/2026", "3", "Plan malen", "Članak 1.\nTekst.")
@@ -758,5 +758,349 @@ func TestOpisTekstaIRaspon(t *testing.T) {
 	}
 	if got := NaziviSkupina(); len(got) != 4 || got[3] != "Ostali" {
 		t.Errorf("skupine %v", got)
+	}
+}
+
+// Izbor „Ne mijenja članke” uz prepoznatu odredbu (i u već spremljenoj
+// izmjeni) označava je kao odredbu koja ne mijenja propis, pa na potvrdu
+// ne šalje sve članke propisa.
+func TestNeMijenjaClankeNeTraziPotvrduSvihClanaka(t *testing.T) {
+	svc, repo := servisSDohvatom(t, nil)
+	ctx := context.Background()
+	zakon := zakonNasipa()
+	spremiPropise(t, repo, zakon)
+	iz := models.IzmjenaPropisa{
+		ID: zakon.ID + "-izmjena-nn-2026-60-1", PropisID: zakon.ID, Naziv: "Izmjena",
+		NN: models.IzdanjeNN{Godina: 2026, Broj: 60, Akt: 1}, DatumObjave: "2026-06-01",
+		Upute: []models.UputaIzmjene{
+			{Redni: 1, Vrsta: models.UputaZamjenaRijeci, Cilj: models.CiljUpute{Clanci: []string{"clanak-2"}}, Stari: "vodočuvar", Novi: "čuvar"},
+			{Redni: 2, Vrsta: models.UputaCijeliTekst, Stari: "nasip", Novi: "obala"},
+		},
+	}
+	spremljena, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, &PregledIzmjene{Propis: zakon, Izmjena: iz},
+		map[int]string{1: NeMijenjaClanke, 2: NeMijenjaClanke}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range spremljena.Upute {
+		if u.MijenjaPropis() || u.Vrsta != models.UputaVlastita {
+			t.Errorf("spremljena uputa %d: vrsta=%q mijenja=%v", u.Redni, u.Vrsta, u.MijenjaPropis())
+		}
+		if got := stanjeUpute(u); got != "ne mijenja članke" {
+			t.Errorf("stanje upute %d: %q", u.Redni, got)
+		}
+	}
+	if s := propisi.SloziStanje(*zakon, []models.IzmjenaPropisa{*spremljena}, nil, 1); !s.Potvrdeno || len(s.Cekaju) != 0 {
+		t.Fatalf("stanje nove izmjene: potvrđeno=%v, čekaju=%d", s.Potvrdeno, len(s.Cekaju))
+	}
+
+	// Već spremljena izmjena iz starije verzije (Rucno: true, prazni Clanci, stara Vrsta)
+	stara := &models.IzmjenaPropisa{
+		ID: zakon.ID + "-izmjena-nn-2026-61-1", PropisID: zakon.ID, Naziv: "Stara izmjena",
+		NN: models.IzdanjeNN{Godina: 2026, Broj: 61, Akt: 1}, DatumObjave: "2026-07-01",
+		Upute: []models.UputaIzmjene{
+			{Redni: 1, Vrsta: models.UputaZamjenaRijeci, Rucno: true, Stari: "vodočuvar", Novi: "čuvar"},
+			{Redni: 2, Vrsta: models.UputaCijeliTekst, Rucno: true, Stari: "nasip", Novi: "obala"},
+		},
+	}
+	if err := repo.SpremiIzmjenu(ctx, stara); err != nil {
+		t.Fatal(err)
+	}
+	if s := propisi.SloziStanje(*zakon, []models.IzmjenaPropisa{*stara}, nil, 1); !s.Potvrdeno || len(s.Cekaju) != 0 {
+		t.Errorf("već spremljena izmjena: potvrđeno=%v, čekaju=%d", s.Potvrdeno, len(s.Cekaju))
+	}
+	for _, u := range stara.Upute {
+		if got := stanjeUpute(u); got != "ne mijenja članke" {
+			t.Errorf("stanje stare upute %d: %q", u.Redni, got)
+		}
+	}
+	st, err := svc.Propis(ctx, zakon.Adresa)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.CijeliTekst) != 0 {
+		t.Errorf("oznake cijelog teksta za staru izmjenu: %+v", st.CijeliTekst)
+	}
+}
+
+// Kad program nije našao dan stupanja na snagu, administrator ga može
+// upisati rukom pri spremanju propisa ili izmjene; krivi oblik datuma se odbija.
+func TestRucnoStupanjeNaSnagu(t *testing.T) {
+	svc, repo := servisSDohvatom(t, nil)
+	ctx := context.Background()
+	pr := pregledTeksta(t, svc, "12/2026", "201", "Pravilnik bez stupanja", "Članak 1.\nTekst.")
+	if pr.Stupa() != "" {
+		t.Fatalf("očekivano prazno Stupa, dobiveno %q", pr.Stupa())
+	}
+	var g GreskaPropisa
+	if _, err := svc.Spremi(ctx, adminPropisa, upisivac, pr, OdabirPropisa{StupaNaSnagu: "32.13.2026"}); !errors.As(err, &g) {
+		t.Fatalf("kriv datum propisa: %v", err)
+	}
+	p, err := svc.Spremi(ctx, adminPropisa, upisivac, pr, OdabirPropisa{StupaNaSnagu: "2026-04-10"})
+	if err != nil || p.StupaNaSnagu != "2026-04-10" {
+		t.Fatalf("spremljeni propis: %v %+v", err, p)
+	}
+	iz := models.IzmjenaPropisa{
+		ID: p.ID + "-izmjena-nn-2026-47-808", PropisID: p.ID, Naziv: "Izmjena",
+		NN: models.IzdanjeNN{Godina: 2026, Broj: 47, Akt: 808}, DatumObjave: "2026-05-01",
+	}
+	prIz := &PregledIzmjene{Propis: p, Izmjena: iz}
+	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, prIz, nil, "krivi-datum"); !errors.As(err, &g) {
+		t.Fatalf("kriv datum izmjene: %v", err)
+	}
+	sp, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, prIz, nil, "2026-05-09")
+	if err != nil || sp.StupaNaSnagu != "2026-05-09" {
+		t.Fatalf("spremljena izmjena: %v %+v", err, sp)
+	}
+	got, err := repo.Izmjena(ctx, sp.ID)
+	if err != nil || got == nil || got.StupaNaSnagu != "2026-05-09" {
+		t.Errorf("izmjena u bazi: %v %+v", err, got)
+	}
+}
+
+// Izbor dijelova pri ručnom povezivanju odredbe izmjene nudi i priloge
+// propisa, a administrator može odredbu povezati s prilogom.
+func TestIzborClanakaUkljucujePriloge(t *testing.T) {
+	svc, repo := servisSDohvatom(t, nil)
+	ctx := context.Background()
+	tekstPropisa := "PRAVILNIK O OPREMI\nČlanak 1.\nOprema je u prilozima.\nPRILOG 1.\nPOPIS\nOprema A.\nPRILOG II.\nOBRAZAC\nObrazac B."
+	pr := pregledTeksta(t, svc, "12/2026", "201", "Pravilnik o opremi", tekstPropisa)
+	p, err := svc.Spremi(ctx, adminPropisa, upisivac, pr, OdabirPropisa{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tekstIzmjene := "Članak 1.\nU Pravilniku o opremi u članku 1. riječi: »prilozima« zamjenjuju se riječima: »prilogu«.\n" +
+		"Prilog II. zamjenjuje se novim Prilogom II. koji je tiskan uz ovaj Pravilnik."
+	prIz, err := svc.ProcitajIzmjenu(ctx, adminPropisa, p.Adresa, UlazPropisa{
+		IzTeksta: true, BrojNN: "47/2026", BrojAkta: "808", Naziv: "Izmjena pravilnika o opremi", Tekst: tekstIzmjene,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var oznake []string
+	for _, c := range prIz.Clanci {
+		oznake = append(oznake, c.Oznaka)
+	}
+	zeli := []string{"clanak-1", "prilog-1", "prilog-ii"}
+	if !reflect.DeepEqual(oznake, zeli) {
+		t.Fatalf("izbor dijelova: %v, želi %v", oznake, zeli)
+	}
+	if len(prIz.Izmjena.Upute) != 2 || !reflect.DeepEqual(prIz.Izmjena.Upute[1].Cilj.Clanci, []string{"prilog-ii"}) {
+		t.Fatalf("prepoznate upute: %+v", prIz.Izmjena.Upute)
+	}
+	sp, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, prIz, map[int]string{2: "prilog-1"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.Izmjena(ctx, sp.ID)
+	if err != nil || got == nil || !reflect.DeepEqual(got.Upute[1].Cilj.Clanci, []string{"prilog-1"}) || !got.Upute[1].Rucno {
+		t.Errorf("ručno povezan prilog: %v %+v", err, got)
+	}
+}
+
+// Ponovno učitavanje postojećeg propisa nudi skupinu u kojoj propis već
+// stoji (a ne „Ostali”), čuva je ako se ne promijeni, ali dopušta izbor nove.
+func TestPonovnoUcitavanjePropisaNudiPostojecuSkupinu(t *testing.T) {
+	svc, _ := servisSDohvatom(t, nil)
+	ctx := context.Background()
+	pr := pregledTeksta(t, svc, "12/2026", "201", "Zakon o čuvanju nasipa", "Članak 1.\nTekst.")
+	if _, err := svc.Spremi(ctx, adminPropisa, upisivac, pr, OdabirPropisa{Skupina: "O obrani od poplava"}); err != nil {
+		t.Fatal(err)
+	}
+	pr2 := pregledTeksta(t, svc, "12/2026", "201", "Zakon o čuvanju nasipa", "Članak 1.\nNovi tekst.")
+	if pr2.Postoji == nil || pr2.Propis.Skupina != "O obrani od poplava" {
+		t.Fatalf("ponovni pregled nudi skupinu %q, želi %q", pr2.Propis.Skupina, "O obrani od poplava")
+	}
+	sp, err := svc.Spremi(ctx, adminPropisa, upisivac, pr2, OdabirPropisa{})
+	if err != nil || sp.Skupina != "O obrani od poplava" {
+		t.Fatalf("spremanje bez promjene skupine: %v %+v", err, sp)
+	}
+	// Eksplicitan izbor nove skupine pri spremanju mijenja skupinu.
+	sp2, err := svc.Spremi(ctx, adminPropisa, upisivac, pr2, OdabirPropisa{Skupina: "O vodama"})
+	if err != nil || sp2.Skupina != "O vodama" {
+		t.Fatalf("promjena skupine: %v %+v", err, sp2)
+	}
+	// Zadana skupina u ulazu pregleda ima prednost pred postojećom.
+	pr3, err := svc.Procitaj(ctx, adminPropisa, UlazPropisa{
+		IzTeksta: true, BrojNN: "12/2026", BrojAkta: "201", Naziv: "Zakon o čuvanju nasipa",
+		Tekst: "Članak 1.\nTekst.", Skupina: "Posebna skupina",
+	})
+	if err != nil || pr3.Propis.Skupina != "Posebna skupina" {
+		t.Fatalf("skupina iz ulaza: %v %q", err, pr3.Propis.Skupina)
+	}
+}
+
+// Ponovno učitavanje iste izmjene prenosi ručne veze na odredbe s istim
+// tekstom (uključujući „Ne mijenja članke” i rečenicu s dvije radnje), čuva
+// potvrde članaka, a kad se odredbe promijene upozorava na zastarijevanje.
+func TestPonovnoUcitavanjeIzmjeneCuvaRucneVezeIPotvrde(t *testing.T) {
+	svc, repo := servisSDohvatom(t, nil)
+	ctx := context.Background()
+	tekstPropisa := "ZAKON O ČUVANJU NASIPA\nČlanak 1.\nStari jedan.\nČlanak 2.\nStari dva.\nČlanak 3.\nStari tri i četiri."
+	prP := pregledTeksta(t, svc, "12/2026", "201", "Zakon o čuvanju nasipa", tekstPropisa)
+	p, err := svc.Spremi(ctx, adminPropisa, upisivac, prP, OdabirPropisa{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tekstIzmjene := strings.Join([]string{
+		"Članak 1.",
+		"U Zakonu o čuvanju nasipa u članku 1. riječi: »jedan« zamjenjuju se riječima: »prvi«.",
+		"Članak 2.",
+		"U članku 3. riječi: »tri« zamjenjuju se riječima: »treći«, a riječi: »četiri« riječima: »četvrti«.",
+		"Članak 3.",
+		"Nešto u članku se zamjenjuje drugim.",
+	}, "\n")
+	ulaz := UlazPropisa{IzTeksta: true, BrojNN: "47/2026", BrojAkta: "808", Naziv: "Izmjena zakona", Tekst: tekstIzmjene}
+	prIz, err := svc.ProcitajIzmjenu(ctx, adminPropisa, p.Adresa, ulaz)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Redni 1: Ne mijenja članke; Redni 2: ostaje automatski (clanak-3);
+	// Redni 3 (druga radnja iste rečenice): ručno na clanak-2;
+	// Redni 4 (neprepoznata): ručno na clanak-2.
+	iz1, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, prIz, map[int]string{
+		1: NeMijenjaClanke,
+		3: "clanak-2",
+		4: "clanak-2",
+	}, "2026-06-09")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Potvrdi sve dijelove koje izmjena dira da stanje bude potvrđeno.
+	s0 := propisi.SloziStanje(*p, []models.IzmjenaPropisa{*iz1}, nil, 1)
+	for _, c := range s0.Cekaju {
+		pt := models.PotvrdaClanka{
+			ID: models.IDPotvrde(iz1.ID, c.Oznaka), PropisID: p.ID, IzmjenaID: iz1.ID, Oznaka: c.Oznaka,
+			Dio: *c.Prijedlog, Potvrdio: "Pero Perić", PotvrdioID: upisivac.ID.String(),
+			OtisakIzmjene: c.OtisakIzmjene, OtisakPrije: c.OtisakPrije,
+		}
+		if err := repo.SpremiPotvrdu(ctx, &pt); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Ponovno učitavanje iste izmjene prenosi ručne veze i čuva potvrde.
+	prIz2, err := svc.ProcitajIzmjenu(ctx, adminPropisa, p.Adresa, ulaz)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prIz2.Postoji == nil || prIz2.Nepovezano != 0 || len(prIz2.Upozorenja) != 0 {
+		t.Fatalf("ponovni pregled: postoji=%v nepovezano=%d upozorenja=%+v", prIz2.Postoji != nil, prIz2.Nepovezano, prIz2.Upozorenja)
+	}
+	if u := prIz2.Izmjena.Upute; !u[0].Rucno || u[0].Cilj.Clanci != nil || u[1].Rucno ||
+		!u[2].Rucno || !reflect.DeepEqual(u[2].Cilj.Clanci, []string{"clanak-2"}) ||
+		!u[3].Rucno || !reflect.DeepEqual(u[3].Cilj.Clanci, []string{"clanak-2"}) {
+		t.Fatalf("prenesene upute: %+v", u)
+	}
+	iz2, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, prIz2, nil, "2026-06-09")
+	if err != nil {
+		t.Fatal(err)
+	}
+	potvrde, err := repo.PotvrdeClanaka(ctx, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sPoslije := propisi.SloziStanje(*p, []models.IzmjenaPropisa{*iz2}, potvrde, 1)
+	if !sPoslije.Potvrdeno || len(sPoslije.Cekaju) != 0 {
+		t.Fatalf("nakon ponovnog spremanja potvrde su zastarjele: čekaju=%+v", sPoslije.Cekaju)
+	}
+	if got := propisi.ZadanoStanje(*p, []models.IzmjenaPropisa{*iz2}, potvrde, "2026-12-04"); got != 1 {
+		t.Errorf("ZadanoStanje = %d, želi 1", got)
+	}
+
+	// Ponovno učitavanje s promijenjenim tekstom i pomaknutim člankom izmjene:
+	// prenosi se što ima isti tekst u drugom članku, a upozorava se na
+	// neprenesenu vezu i na zastarijevanje potvrda.
+	ulazProm := ulaz
+	ulazProm.Tekst = strings.Join([]string{
+		"Članak 1.",
+		"U Zakonu o čuvanju nasipa u članku 1. riječi: »jedan« zamjenjuju se riječima: »prvi«.",
+		"Članak 4.",
+		"Drugačiji tekst koji se zamjenjuje nečim.",
+	}, "\n")
+	prIz3, err := svc.ProcitajIzmjenu(ctx, adminPropisa, p.Adresa, ulazProm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var poruke []string
+	for _, up := range prIz3.Upozorenja {
+		poruke = append(poruke, up.Sto)
+	}
+	spojeno := strings.Join(poruke, "\n")
+	if !strings.Contains(spojeno, "ručnih veza") || !strings.Contains(spojeno, "zastarjeti") {
+		t.Errorf("očekivana upozorenja o ručnim vezama i potvrdama, dobiveno: %v", poruke)
+	}
+
+	// Ručna veza na dio kojeg u propisu više nema ne prenosi se.
+	pBez2 := *p
+	pBez2.Dijelovi = []models.DioPropisa{p.Dijelovi[0], p.Dijelovi[2]}
+	if err := repo.Spremi(ctx, &pBez2); err != nil {
+		t.Fatal(err)
+	}
+	prIz4, err := svc.ProcitajIzmjenu(ctx, adminPropisa, p.Adresa, ulaz)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prIz4.Izmjena.Upute[3].Rucno || len(prIz4.Izmjena.Upute[3].Cilj.Clanci) != 0 {
+		t.Errorf("prenesena veza na nepostojeći dio: %+v", prIz4.Izmjena.Upute[3])
+	}
+}
+
+// Ponovno učitavanje izmjene bez postojećih potvrda ne daje upozorenje o
+// zastarijevanju potvrda, ručno vezana odredba same izmjene prenosi se i može
+// zamijeniti novim izborom, a kvar čitanja potvrda vraća grešku.
+func TestPonovnoUcitavanjeIzmjeneBezPotvrdaIKvar(t *testing.T) {
+	svc, repo, baza := servisPropisa(t)
+	ctx := context.Background()
+	prP := pregledTeksta(t, svc, "12/2026", "201", "Zakon o čuvanju nasipa", "Članak 1.\nTekst jedan.\nČlanak 2.\nTekst dva.")
+	p, err := svc.Spremi(ctx, adminPropisa, upisivac, prP, OdabirPropisa{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ulaz := UlazPropisa{
+		IzTeksta: true, BrojNN: "47/2026", BrojAkta: "808", Naziv: "Izmjena",
+		Tekst: "Članak 1.\nPrijelazna odredba bez glagola izmjene.",
+	}
+	pr1, err := svc.ProcitajIzmjenu(ctx, adminPropisa, p.Adresa, ulaz)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr1, map[int]string{1: "clanak-1"}, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	// Odredba je pomaknuta u drugi članak izmjene, bez potvrda u bazi.
+	ulazPomak := ulaz
+	ulazPomak.Tekst = "Članak 2.\nPrijelazna odredba bez glagola izmjene."
+	pr2, err := svc.ProcitajIzmjenu(ctx, adminPropisa, p.Adresa, ulazPomak)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u := pr2.Izmjena.Upute[0]; !u.Rucno || u.Vrsta != models.UputaNeprepoznata || !reflect.DeepEqual(u.Cilj.Clanci, []string{"clanak-1"}) {
+		t.Fatalf("prenesena odredba iz drugog članka: %+v", u)
+	}
+	for _, up := range pr2.Upozorenja {
+		if strings.Contains(up.Sto, "zastarjeti") {
+			t.Errorf("upozorenje o potvrdama kad potvrda nema: %+v", up)
+		}
+	}
+	// Novi ručni izbor pri ponovnom spremanju pregazi prenesenu vezu.
+	sp, err := svc.SpremiIzmjenu(ctx, adminPropisa, upisivac, pr2, map[int]string{1: "clanak-2"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.Izmjena(ctx, sp.ID)
+	if err != nil || got == nil || !reflect.DeepEqual(got.Upute[0].Cilj.Clanci, []string{"clanak-2"}) {
+		t.Fatalf("zamjena prenesene veze: %v %+v", err, got)
+	}
+
+	// Kvar čitanja tablice potvrda vraća grešku umjesto da tiho preskoči upozorenje.
+	if _, err := baza.Exec(`ALTER TABLE propisi_potvrde RENAME TO propisi_potvrde_stare`); err != nil {
+		t.Fatal(err)
+	}
+	ulazDrugi := ulaz
+	ulazDrugi.Tekst = "Članak 1.\nU članku 1. riječi: »jedan« zamjenjuju se riječima: »prvi«."
+	if _, err := svc.ProcitajIzmjenu(ctx, adminPropisa, p.Adresa, ulazDrugi); err == nil {
+		t.Error("očekivana greška kad se potvrde ne daju pročitati")
 	}
 }

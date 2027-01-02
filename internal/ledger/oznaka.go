@@ -103,6 +103,14 @@ func VrijemeOznake(id string) (time.Time, bool) {
 	return time.UnixMilli(int64(msOznake(uuid.MustParse(id)))).UTC(), true
 }
 
+// NajmanjaOznaka je početak oznake verzije nastale u trenutku t: svaka oznaka
+// od tog trenutka dalje po abecedi dolazi iza nje. Služi kao donja granica u
+// upitu po version_id.
+func NajmanjaOznaka(t time.Time) string {
+	ms := max(t.UnixMilli(), 0)
+	return fmt.Sprintf("%08x-%04x", ms>>16, ms&0xffff)
+}
+
 // msOznake su milisekunde iz prvih šest bajtova oznake
 func msOznake(u uuid.UUID) uint64 {
 	var ms [8]byte

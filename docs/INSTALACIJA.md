@@ -2,7 +2,7 @@
 
 Administratorske upute. Pregledane 15. 10. 2026., odjeljak o nadogradnji
 dopunjen 17. 11. 2026., natpisi usklađeni s programom 4. 12. 2026.,
-dopunjene za 0.0.101-alfa 1. 1. 2027.
+dopunjene za 0.0.102-alfa 2. 1. 2027.
 Kratki pregled projekta: [README](../README.md). Korisnički postupci su u Pomoći aplikacije.
 
 Operativni program za obranu od poplava Hrvatskih voda: povezuje organizaciju,
@@ -11,7 +11,7 @@ i bez interneta; kopije na različitim računalima međusobno se usklađuju.
 Repozitorij nosi program i praznu shemu baze, a podatke unosi ili uvozi
 organizacija koja ga koristi.
 
-> **Status: alfa, izdanje 0.0.101-alfa (1. 1. 2027.), za testiranje i daljnji
+> **Status: alfa, izdanje 0.0.102-alfa (2. 1. 2027.), za testiranje i daljnji
 > razvoj.** Nije za operativnu upotrebu. Sve se još mijenja. Što je u kojem
 > izdanju, piše u [popisu izmjena](../CHANGELOG.md).
 >
@@ -858,7 +858,9 @@ pogoditi. Novi zahtjev poništava prethodni. Ništa drugo u datotekama nije
 tajno: članstvo vrijedi samo uz privatni ključ koji nikad ne napušta novo
 računalo. Potvrda nosi i čvorove s adresom (stalno izložene prvi), pa
 sinkronizacija kreće odmah; kad stignu djelatnici, *Postavljanje* samo vodi
-na prijavu.
+na prijavu. Te adrese služe samo za prvo spajanje. Ako se adresa promijenila
+dok potvrda nije bila učitana, nova stigne razmjenom, a stara se ostalima ne
+vraća.
 
 Sve što radi administrator stoji u modulu **Administracija**, u šest
 skupina: Ustroj i ljudi; Ovo računalo i mreža (s Održavanjem baze); Vodostaji,
@@ -888,7 +890,13 @@ pakete, i to samo s tog računala ili iz lokalne mreže. Stari `.db` oblik
 nema potpis, pa se uvozi samo na računalu koje je već u mreži, i to samo s
 tog računala ili iz lokalne mreže. Na istoj stranici stoje i pregledi
 *Zapisi s neispravnim vremenom*, *Ispravci koji se ne vide* (zbog razlike
-sata na drugom računalu) te *Računi s vraćenim izmjenama* nakon nadogradnje.
+sata na drugom računalu) te *Računi s vraćenim izmjenama* i *Opozvane
+dužnosti koje više ne vrijede* nakon nadogradnje. Popis tih dužnosti može se
+vidjeti i prije nadogradnje, novim programom na kopiji baze:
+`gocop -pregled-opoziva <putanja kopije>`. Kopija mora biti iz 0.0.101-alfa ili
+novijeg izdanja, a pritom se samo čita. Kad nakon
+nadogradnje nitko ne bi imao trajna prava globalnog administratora, ispis na to
+upozori; tada ih prije nadogradnje dodijeli još nekome.
 Kad u povijesti izmjena ima zapisa koje razmjena
 ne prima, npr. s vremenom više od jednog dana u budućnosti, stranica to
 kaže i nudi gumb *Obriši neispravne zapise*; briše samo globalni
@@ -1184,11 +1192,13 @@ Kopije `gocop-…db` i `sadrzaj-…db` od prije nadogradnje, svaku s njezinim
 pokrenuti čvor. Bez kopije popisa sadržaja prethodno izdanje ne nalazi
 PDF-ove ni fotografije, jer ih novo izdanje pet minuta nakon pokretanja
 počinje seliti iz popisa u mapu `sadrzaj`. Sve upisano nakon nadogradnje
-vraćanjem kopije nestaje s tog računala.
+vraćanjem kopije nestaje s tog računala. Zapise koji su već stigli na druga
+računala razmjena vrati samo ako prije nje ništa ne upišeš; postupak je u
+odjeljku [Povrat izgubljene baze](#povrat-izgubljene-baze).
 
-Nadogradnja na 0.0.101-alfa ide redom: prvo nadogradi računalo s ključem
+Nadogradnja na 0.0.102-alfa ide redom: prvo nadogradi računalo s ključem
 mreže, a ostala isti dan (među njima i stalni čvor). Dok sva računala nisu
-na 0.0.101-alfa, ne mijenjaj djelatnike i dužnosti. Na kojem izdanju radi
+na 0.0.102-alfa, ne mijenjaj djelatnike i dužnosti. Na kojem izdanju radi
 koje računalo, pokazuju pločica „Razmjena s računalima” na Naslovnoj i
 stranica Stanje razmjene.
 
@@ -1461,11 +1471,11 @@ Računalu na 0.0.38-alfa zato slati .cop paket, a ne staru .db arhivu.
 Paketi arhive vodostaja nisu se promijenili.
 
 Ako nakon nadogradnje dnevnik programa javi da pod nekim imenom valjano
-članstvo imaju dva računala, razmjena ide s onim čije je članstvo prvo
-izdano. Opoziv tog imena ukida članstvo obaju računala. Zato poslije opoziva
-ponovno primiti računalo koje zadržava to ime, a drugo pod drugim imenom.
-Opoziv može napraviti računalo s ključem mreže, a ovlašteni primatelj samo
-kad je oba članstva izdao on.
+članstvo imaju dva računala, ime zadržava ono koje je primljeno ključem
+mreže, a inače ono čije je članstvo prvo izdano. Opoziv tog imena ukida
+članstvo obaju računala. Zato poslije opoziva ponovno primiti računalo koje
+zadržava to ime, a drugo pod drugim imenom. Opoziv može napraviti računalo s
+ključem mreže, a ovlašteni primatelj samo kad je oba članstva izdao on.
 
 Na računalu koje gradi arhivu ili izdaje pakete nakon nadogradnje pogledati u
 dnevniku programa retke „Stablo arhive: …” i „Mapa paketa: …”. Kad relativne
@@ -1645,16 +1655,49 @@ je nova datoteka, koja se poslije ne mijenja.
 
 ### Povrat izgubljene baze
 
-Kad se baza računala izgubi ili pokvari, treba je vratiti iz sigurnosne
-kopije ili iz mape `kopije` i ostaviti uz nju dosadašnji ključ računala.
-Zatim prvo pokrenuti razmjenu, a tek onda na tom računalu opet upisivati.
-Ono što je nakon kopije upisano i razmijenjeno tada se vrati s drugih
-računala.
+Kad se baza računala izgubi ili pokvari, vrati je iz sigurnosne kopije.
+Druga računala vraćenom računalu vrate njegove ranije zapise samo ako na
+njemu prije razmjene nitko nije ništa upisao. Ako jest, stariji zapisi na
+njega više ne stignu, a program to ne javlja.
+
+1. Zaustavi program. Pokvarenu mapu s podacima ne briši, nego je premjesti
+   na stranu.
+2. Vrati cijelu mapu `data/` iz jedne iste kopije, zajedno s ključem
+   računala (`node-key`), a na računalu koje drži ključ mreže i s
+   `network-key`. Ime računala ostaje isto.
+3. Javi svima koji rade na tom računalu da ništa ne upisuju i ne mijenjaju
+   dok ne kažeš da je gotovo.
+4. Provjeri radi li računalo koje je bilo upaljeno cijelo vrijeme od kopije
+   do kvara, npr. stalni čvor. Računala koja su tih dana bila ugašena neka
+   ostanu ugašena.
+5. Pokreni program i na stranici Stanje razmjene pritisni „Razmijeni” uz to
+   računalo. Ponovi dok stižu novi zapisi. Zatim potraži zapise upisane na
+   ovom računalu zadnjeg dana prije kvara, npr. očitanje, upis u dnevnik i
+   izmjenu u registru. Kad ih vidiš, smije se opet raditi i smiješ upaliti
+   ostala računala.
+6. Računalo koje preuzima vodostaje s izvora upiše nova očitanja čim krene,
+   i prije prve razmjene. Zato na računalu koje ima sve, u odjeljku „Izdaj
+   paket” na stranici Održavanje baze, izdaj paket za tu godinu i ugradi ga
+   na vraćenom računalu. Ako kopija i kvar nisu iz iste godine, izdaj paket
+   za obje.
+7. Ako ovo računalo drži ključ mreže, na stranici Ovo računalo i mreža
+   provjeri popis članova. Računalo koje je bilo opozvano, a opet je na
+   popisu, opozovi ponovno.
+
+Ako je na vraćenom računalu već nešto upisano, zaustavi program, vrati istu
+kopiju još jednom i kreni od trećeg koraka. Upise koji u međuvremenu nisu
+poslani drugima prije toga prepiši. Istu kopiju ne pokreći na dva računala.
+
+Ono što prije kvara nije stiglo ni na jedno drugo računalo ne može se
+vratiti.
 
 Nova prazna baza i ponovno uparivanje ne zamjenjuju kopiju. Razmjena donese
-zapise drugih računala, ali ne i račune, dužnosti i ostale zajedničke zapise
-koje je upisalo samo to računalo. Nema ih ni u izvozu s drugog računala, jer
-se izvoze samo zapisi po području i godini, npr. očitanja i dnevnici.
+zapise drugih računala, ali pod istim imenom ne i račune, dužnosti i ostale
+zajedničke zapise koje je upisalo samo to računalo. Nema ih ni u izvozu s
+drugog računala, jer se izvoze samo zapisi po području i godini, npr.
+očitanja i dnevnici. Ako kopije nema, postavi računalo pod novim imenom i
+primi ga u mrežu, a staro ime opozovi. Novo računalo dobije i zapise staroga
+koji su stigli na druga računala.
 
 ## 8. Verzije
 

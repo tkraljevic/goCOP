@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -129,6 +130,10 @@ type CreateUserRequest struct {
 	// adrese, zastavica globalnog administratora i upravna dužnost tada se
 	// odbijaju (ErrTudjimOcima)
 	TudjimOcima bool
+	// ProvjeriIstoIme: provjerava postoji li već račun s istim imenom i
+	// prezimenom (postavlja obrazac novog računa dok kvačica „To je druga
+	// osoba” nije označena)
+	ProvjeriIstoIme bool
 	// Inicijalna funkcija / zaduženje
 	DutyTitle    string
 	Role         models.Role
@@ -197,14 +202,7 @@ func (s *UserService) CreateUser(actor *models.UserPermissions, req CreateUserRe
 		return nil, fmt.Errorf("%w: korisničko ime, ime i lozinka su obavezni", ErrInvalidUserData)
 	}
 
-	existing, err := s.userRepo.GetUserByUsername(req.Username)
-	if err != nil {
-		return nil, err
-	}
-	if existing != nil {
-		return nil, ErrUsernameExists
-	}
-	if err := s.provjeriZauzetuAdresu(req.Email, uuid.Nil, false); err != nil {
+	if err := s.provjeriNoviRacunJedinstven(req); err != nil {
 		return nil, err
 	}
 
@@ -413,18 +411,23 @@ func (s *UserService) provjeriVlastituAdresu(target *models.User, req UpdateUser
 }
 
 // zabranjenoNaSebi odbija izmjenu vlastitog računa koja mijenja korisničko
-// ime ili uključenost računa, ili izvođaču firmu (firmaIzvodjacaNaSebi): to
-// osobi mijenja uprava. Nepromijenjene vrijednosti iz obrasca ne smetaju.
-// izvodjac javlja je li osoba izvođač za dnevnike usluga
-// (izvodjacZaDnevnike).
+// ime, ili izvođaču firmu (firmaIzvodjacaNaSebi): to osobi mijenja uprava.
+// Nepromijenjene vrijednosti iz obrasca ne smetaju. izvodjac javlja je li
+// osoba izvođač za dnevnike usluga (izvodjacZaDnevnike).
 func zabranjenoNaSebi(target *models.User, req UpdateUserRequest, izvodjac bool) error {
 	if strings.TrimSpace(req.Username) != target.Username {
 		return fmt.Errorf("%w: svoje korisničko ime ne mijenjaš ti, nego uprava", ErrUnauthorized)
 	}
-	if req.IsActive != target.IsActive {
-		return fmt.Errorf("%w: svoj račun ne možeš ni uključiti ni isključiti", ErrUnauthorized)
-	}
 	return firmaIzvodjacaNaSebi(target, req.OrgName, izvodjac)
+}
+
+// ukljucenostNaSebi: vlastiti račun ne uključuje ni ne isključuje nitko, ni globalni
+// administrator kad ih ima više
+func ukljucenostNaSebi(actor *models.UserPermissions, target *models.User, req UpdateUserRequest) error {
+	if actor.User.ID != target.ID || req.IsActive == target.IsActive {
+		return nil
+	}
+	return fmt.Errorf("%w: svoj račun ne možeš ni uključiti ni isključiti", ErrUnauthorized)
 }
 
 // firmaIzvodjacaNaSebi odbija da izvođač za dnevnike usluga (voditelj
@@ -454,7 +457,8 @@ func firmaIzvodjacaNaSebi(target *models.User, firma string, izvodjac bool) erro
 // smije biti tuđe ni drugim slovima. Izmjena koju actor ne smije
 // (zastavica globalnog administratora bez stalne uprave organizacije, na
 // vlastitom računu korisničko ime i uključenost) odbija se porukom, a ne
-// zanemaruje.
+// zanemaruje. Zadnju stalnu upravu ne skida ni ne isključuje nitko
+// (repository.ErrZadnjiAdministrator).
 func (s *UserService) UpdateUser(actor *models.UserPermissions, req UpdateUserRequest) (*models.User, error) {
 	target, err := s.userRepo.GetUserByID(req.ID)
 	if err != nil {
@@ -617,8 +621,9 @@ func lozinkaIUkljucenostStalnih(actor *models.UserPermissions, target *models.Us
 	return privremenaNadStalnom(actor, target)
 }
 
-// provjereRacuna su provjere izmjene računa koje ne ovise o tome tko ga
-// uređuje: ime, potvrda adrese, izmjena tuđim očima i stalna uprava organizacije
+// provjereRacuna su provjere izmjene računa koje vrijede za svakoga tko ga uređuje:
+// ime, potvrda adrese, izmjena tuđim očima, vlastita uključenost i stalna uprava
+// organizacije
 func provjereRacuna(actor *models.UserPermissions, target *models.User, req UpdateUserRequest) error {
 	// prazno ime obrazac odbija sam, ali zahtjev mimo obrasca prošao bi
 	if strings.TrimSpace(req.FullName) == "" {
@@ -632,7 +637,7 @@ func provjereRacuna(actor *models.UserPermissions, target *models.User, req Upda
 	if err := racunTudjimOcima(target, req); err != nil {
 		return err
 	}
-	return lozinkaIUkljucenostStalnih(actor, target, req)
+	return cmp.Or(ukljucenostNaSebi(actor, target, req), lozinkaIUkljucenostStalnih(actor, target, req))
 }
 
 // zastavicaNovogRacuna: zastavicu globalnog administratora novom računu daje
@@ -942,7 +947,8 @@ func (s *UserService) RevokeDuty(actor *models.UserPermissions, dutyID uuid.UUID
 
 // DeleteUser briše račun koji se nitko nikad nije prijavio, sa svim
 // dužnostima. Račun koji je radio ne briše se, jer bi očitanja i upisi ostali
-// bez imena: njemu se isključi prijava.
+// bez imena: njemu se isključi prijava. Račun stalne uprave organizacije ne
+// briše privremena uprava, a zadnji takav račun ne briše nitko.
 func (s *UserService) DeleteUser(actor *models.UserPermissions, targetID uuid.UUID) error {
 	if actorRank(actor) == 0 {
 		return ErrUnauthorized
@@ -964,10 +970,8 @@ func (s *UserService) DeleteUser(actor *models.UserPermissions, targetID uuid.UU
 	if target.LastLoginAt != nil {
 		return fmt.Errorf("račun koji se prijavljivao ne briše se: isključi mu prijavu, da upisi zadrže ime")
 	}
-	if !actor.IsGlobalAdmin {
-		if err := mayManage(actor, target, s.areaSectors()); err != nil {
-			return err
-		}
+	if err := s.smijeObrisati(actor, target); err != nil {
+		return err
 	}
 
 	if err := s.userRepo.Kao(actor.User.ID).DeleteUser(targetID); err != nil {
@@ -975,6 +979,18 @@ func (s *UserService) DeleteUser(actor *models.UserPermissions, targetID uuid.UU
 	}
 
 	s.sse.Broadcast("user_deleted", "Obrisan je profil djelatnika", targetID.String())
+	return nil
+}
+
+// smijeObrisati: račun briše tko ga smije uređivati, a račun stalne uprave
+// organizacije samo stalna uprava organizacije
+func (s *UserService) smijeObrisati(actor *models.UserPermissions, target *models.User) error {
+	if !actor.IsGlobalAdmin {
+		return mayManage(actor, target, s.areaSectors())
+	}
+	if privremenaNadStalnom(actor, target) != nil {
+		return fmt.Errorf("%w: račun stalne uprave organizacije briše samo stalna uprava organizacije", ErrUnauthorized)
+	}
 	return nil
 }
 

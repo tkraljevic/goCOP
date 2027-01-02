@@ -378,7 +378,7 @@ func TestNestaloSLista(t *testing.T) {
 	}
 	c := noviCvor(t, "posluzitelj")
 	parVerzija{entitet: EntityVodocuvarskiIzvornici, zapis: models.IDListaVodocuvara(ivoIvic, danIve), vidi: `{}`, pisalo: `{"x":1}`}.upisi(t, c, 1)
-	if n, err := nepregledaniListova(ctxRaz, c.rec); err != nil || len(n) != 0 {
+	if n, err := nepregledaniListova(ctxRaz, c.db, c.rec); err != nil || len(n) != 0 {
 		t.Errorf("izvornik lista vodi se kao list: %v %v", n, err)
 	}
 	losa := []ledger.Version{{Payload: []byte(`"nije list"`)}}

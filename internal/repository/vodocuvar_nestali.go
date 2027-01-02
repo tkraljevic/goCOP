@@ -43,8 +43,8 @@ func obrazacLista(l models.VodocuvarskiList) models.VodocuvarskiList {
 
 // nepregledaniListova su ispravci listova koji su u poretku ispred verzije
 // koju mijenjaju, a nitko ih nije pregledao, po oznaci lista
-func nepregledaniListova(ctx context.Context, rec *ledger.Recorder) (map[string][]ledger.Version, error) {
-	svi, err := rec.NepregledaniIspravci(ctx)
+func nepregledaniListova(ctx context.Context, q ledger.Execer, rec *ledger.Recorder) (map[string][]ledger.Version, error) {
+	svi, err := rec.NepregledaniIspravciIn(ctx, q)
 	out := map[string][]ledger.Version{}
 	for _, v := range svi {
 		if v.Entity == EntityVodocuvarski {

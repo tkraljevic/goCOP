@@ -44,6 +44,9 @@ func (r *OrgRepository) ListContractors(ctx context.Context) ([]models.Contracto
 		byID[c.ID] = len(out)
 		out = append(out, c)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	assigns, err := r.ListAssignments(ctx, "")
 	if err != nil {
 		return nil, err
@@ -90,7 +93,7 @@ func (r *OrgRepository) ListAssignments(ctx context.Context, contractorID string
 		}
 		out = append(out, a)
 	}
-	return out, nil
+	return out, rows.Err()
 }
 
 const contractorUpsert = `INSERT INTO contractors (id, name, short_name, oib, address, phone, email, contact, notes, active, updated_at)

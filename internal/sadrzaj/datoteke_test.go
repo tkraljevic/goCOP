@@ -83,6 +83,137 @@ func TestSadrzajJeDatotekaUzBazu(t *testing.T) {
 	}
 }
 
+// Oštećena datoteka na disku (iste veličine ili skraćena) ne smije se čitati
+// ni brisati prije nego stigne ispravna: pri čitanju ili neslaganju veličine
+// provjerava se otisak, sadržaj ide na popis za ponovni dohvat, a ponovni upis
+// ispravnih bajtova zamjenjuje i datoteku iste veličine.
+func TestOstecenaDatotekaNaDiskuTraziSePonovno(t *testing.T) {
+	s, _ := otvoriNaDisku(t)
+	ctx := context.Background()
+
+	// 1. Oštećenje iste veličine: čitanje otkriva pogrešan otisak, ne briše
+	// datoteku na disku, stavlja sadržaj u želje, a ponovni upis je popravlja.
+	pdf := []byte("%PDF-1.4 izvornik prijave s terena 0123456789")
+	veza := Veza{Entitet: "prijave", EntitetID: "p-1", Uloga: "izvornik", Kanal: "prijave/16/2026"}
+	otisak, err := s.Upisi(ctx, "application/pdf", pdf, "cvor:ured", veza)
+	if err != nil {
+		t.Fatal(err)
+	}
+	na := datotekaSadrzaja(t, s, "application/pdf", otisak)
+	osteceno := bytes.Repeat([]byte("X"), len(pdf))
+	if err := os.WriteFile(na, osteceno, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := s.Citaj(ctx, otisak); !errors.Is(err, ErrNema) {
+		t.Fatalf("čitanje oštećenog PDF-a iste veličine: %v, želim ErrNema", err)
+	}
+	if b, err := os.ReadFile(na); err != nil || !bytes.Equal(b, osteceno) {
+		t.Errorf("oštećena datoteka ne smije nestati prije nove ispravne: %q, %v", b, err)
+	}
+	if !s.Zeljen(ctx, otisak) {
+		t.Fatal("oštećeni PDF nije stavljen na popis za ponovni dohvat")
+	}
+	if s.Ima(ctx, otisak) {
+		t.Error("Ima javlja true za PDF koji je označen za ponovni dohvat")
+	}
+	zelje, err := s.Zeljeni(ctx, 10)
+	if err != nil || len(zelje) != 1 || zelje[0].Otisak != otisak || zelje[0].Kanal != veza.Kanal || zelje[0].Vrsta != "application/pdf" {
+		t.Fatalf("želje nakon oštećenja: %+v, %v", zelje, err)
+	}
+
+	if err := s.UpisiProvjereno(ctx, otisak, "application/pdf", pdf, "cvor:ured"); err != nil {
+		t.Fatalf("ponovni upis ispravnog PDF-a: %v", err)
+	}
+	if s.Zeljen(ctx, otisak) || !s.Ima(ctx, otisak) {
+		t.Errorf("nakon popravka: zeljen=%v ima=%v", s.Zeljen(ctx, otisak), s.Ima(ctx, otisak))
+	}
+	if b, _, err := s.Citaj(ctx, otisak); err != nil || !bytes.Equal(b, pdf) {
+		t.Errorf("čitanje nakon popravka: %q, %v", b, err)
+	}
+
+	// 2. Skraćena datoteka: Ima provjerava veličinu pa otisak, ne briše je,
+	// Zeli je traži ponovno, a UpisiProvjereno zamjenjuje.
+	jpg := []byte("izmišljena fotografija za provjeru skraćivanja")
+	otJpg, err := s.Upisi(ctx, "image/jpeg", jpg, "cvor:ured")
+	if err != nil {
+		t.Fatal(err)
+	}
+	naJpg := datotekaSadrzaja(t, s, "image/jpeg", otJpg)
+	if err := os.WriteFile(naJpg, []byte("kra"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if s.Ima(ctx, otJpg) {
+		t.Error("Ima javlja true za skraćenu fotografiju")
+	}
+	if _, err := os.Stat(naJpg); err != nil {
+		t.Errorf("skraćena datoteka ne smije nestati prije nove: %v", err)
+	}
+	if err := s.Zeli(ctx, otJpg, "image/jpeg", len(jpg), "pretplata", "prijave/16/2026"); err != nil {
+		t.Fatal(err)
+	}
+	if !s.Zeljen(ctx, otJpg) {
+		t.Error("skraćena fotografija nije u željama")
+	}
+	if err := s.UpisiProvjereno(ctx, otJpg, "image/jpeg", jpg, "cvor:ured"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _, err := s.Citaj(ctx, otJpg); err != nil || !bytes.Equal(b, jpg) {
+		t.Errorf("čitanje popravljene fotografije: %q, %v", b, err)
+	}
+
+	// 3. Datoteka je na disku ispravna, a veličina u bazi ne odgovara: provjera
+	// otiska potvrđuje da je datoteka dobra i ne traži je ponovno.
+	if _, err := s.db.Exec(`UPDATE sadrzaj SET bajtova = 1 WHERE otisak = ?`, otJpg); err != nil {
+		t.Fatal(err)
+	}
+	if !s.Ima(ctx, otJpg) {
+		t.Error("ispravna datoteka s pogrešnom veličinom u bazi mora proći provjeru otiska")
+	}
+	if err := s.Zeli(ctx, otJpg, "image/jpeg", len(jpg), "pretplata", "prijave/16/2026"); err != nil {
+		t.Fatal(err)
+	}
+	if s.Zeljen(ctx, otJpg) {
+		t.Error("ispravna datoteka ne smije na popis za ponovni dohvat")
+	}
+
+	// 4. Kad je datoteka u međuvremenu već popravljena, zatraziOsteceni je ne
+	// stavlja ponovno u želje; kvar upisa u sadrzaj_zeljen samo se zapiše.
+	relJpg, err := s.noviPut("image/jpeg", otJpg, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.zatraziOsteceni(ctx, otJpg, "image/jpeg", len(jpg), "prijave/16/2026", relJpg)
+	if s.Zeljen(ctx, otJpg) {
+		t.Error("ispravna datoteka na disku ne smije u želje preko zatraziOsteceni")
+	}
+	if _, err := s.db.Exec(`CREATE TRIGGER kvar_zelje BEFORE INSERT ON sadrzaj_zeljen
+		BEGIN SELECT RAISE(ABORT, 'kvar baze'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(naJpg, []byte("los"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Citaj(ctx, otJpg); !errors.Is(err, ErrNema) {
+		t.Errorf("oštećena datoteka uz kvar želje: %v, želim ErrNema", err)
+	}
+	if _, err := s.db.Exec(`DROP TRIGGER kvar_zelje`); err != nil {
+		t.Fatal(err)
+	}
+
+	// 5. Rubovi: nepostojeća datoteka, mapa umjesto datoteke, te memorijsko spremište.
+	if datotekaImaOtisak(filepath.Join(t.TempDir(), "nema"), otJpg) {
+		t.Error("nepostojeća datoteka prošla provjeru otiska")
+	}
+	if datotekaImaOtisak(t.TempDir(), otJpg) {
+		t.Error("mapa prošla provjeru otiska")
+	}
+	var mem datoteke
+	if mem.ima("pdf/2026-12/nema.pdf", otJpg, 10) {
+		t.Error("memorijsko spremište javlja nepostojeću datoteku")
+	}
+}
+
 // Pospremanje paketa arhive miče datoteke paketa koji ne ostaju, a datoteka
 // paketa koji ostaje ostaje
 func TestPospremanjeMiceDatoteke(t *testing.T) {
@@ -205,7 +336,7 @@ func TestOtisakNijePut(t *testing.T) {
 		if err := s.dat.zapisi(rel, []byte("x")); err == nil {
 			t.Errorf("%q: upis izvan mape bez greške", rel)
 		}
-		if s.dat.ima(rel) {
+		if s.dat.ima(rel, "", 0) {
 			t.Errorf("%q: ima datoteku", rel)
 		}
 		if _, err := s.dat.citaj(rel); !errors.Is(err, ErrNema) {

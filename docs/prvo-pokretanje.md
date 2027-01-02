@@ -267,7 +267,7 @@ gotovi.
    računalo i mreža, pod Vraćanje na starije izdanje; dopuštenje vrijedi
    30 minuta. Prije nadogradnje napravi kopiju podataka. Kad je redoslijed
    nadogradnje računala važan, piše u [popisu izmjena](../CHANGELOG.md), uz
-   izdanje na koje se nadograđuje. Za 0.0.101-alfa prvo nadogradi računalo s
+   izdanje na koje se nadograđuje. Za 0.0.102-alfa prvo nadogradi računalo s
    ključem mreže, a ostala isti dan; dotad ne mijenjaj djelatnike i dužnosti.
 
 Portovi i vatrozid opisani su u [uputama administratoru, poglavlje 2](INSTALACIJA.md#2-mreža).

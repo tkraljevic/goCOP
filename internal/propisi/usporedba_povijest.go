@@ -11,6 +11,7 @@ type rijec struct {
 	tekst   string
 	dodala  int // indeks stanja; 0 je prvo stanje
 	brisala int // indeks stanja; -1 dok je riječ u tekstu
+	razina  int // razina uvlačenja retka (0 stavak/tablica, 1…3 točka)
 }
 
 // povijest su sve riječi koje su ikad bile u tekstu, redom.
@@ -37,6 +38,26 @@ func rastavi(tekst string, stanje int) []rijec {
 			}
 			rastaviPolje(polje, dodaj)
 		}
+	}
+	return out
+}
+
+// rastaviRedaka dijeli retke s poznatim razinama na riječi, čuvajući razinu
+// svakog retka na njegovim riječima.
+func rastaviRedaka(redci []redakZaUsporedbu, stanje int) []rijec {
+	var out []rijec
+	for _, rd := range redci {
+		rr := rastavi(rd.tekst, stanje)
+		if len(rr) == 0 {
+			continue
+		}
+		if len(out) > 0 {
+			out = append(out, rijec{tekst: "\n", dodala: stanje, brisala: -1})
+		}
+		for i := range rr {
+			rr[i].razina = rd.razina
+		}
+		out = append(out, rr...)
 	}
 	return out
 }
@@ -87,7 +108,7 @@ func (p *povijest) primijeni(k int, novo []rijec) {
 	s := &slaganje{staro: p.rijeci, out: make([]rijec, 0, len(p.rijeci)+len(novo))}
 	for _, x := range nizovi {
 		if x.isti {
-			s.isti(x.b1 - x.b0)
+			s.isti(novo[x.b0:x.b1])
 			continue
 		}
 		s.izbrisi(x.a1-x.a0, k)
@@ -138,11 +159,13 @@ func (s *slaganje) doZive() {
 	}
 }
 
-// isti prepisuje idućih n nepromijenjenih riječi.
-func (s *slaganje) isti(n int) {
-	for range n {
+// isti prepisuje iduće nepromijenjene riječi i prenosi im novu razinu.
+func (s *slaganje) isti(novo []rijec) {
+	for _, n := range novo {
 		s.doZive()
-		s.out = append(s.out, s.staro[s.i])
+		r := s.staro[s.i]
+		r.razina = n.razina
+		s.out = append(s.out, r)
 		s.i++
 	}
 }
@@ -184,6 +207,43 @@ func (p *povijest) odsjecci(stanja []StanjeTeksta) []Odsjecak {
 	}
 	zatvori()
 	return out
+}
+
+// razine vraća razinu svakog nepraznog retka iz p.rijeci, redom kojim ih
+// odsjecci dijele prijelomom retka: živa riječ daje razinu novog stanja, a
+// potpuno izbrisan redak zadržava razinu iz stanja u kojem je postojao.
+func (p *povijest) razine() []int {
+	var out []int
+	pocetak := 0
+	for i, r := range p.rijeci {
+		if r.tekst == "\n" {
+			if raz, ok := razinaRetka(p.rijeci[pocetak:i]); ok {
+				out = append(out, raz)
+			}
+			pocetak = i + 1
+		}
+	}
+	if raz, ok := razinaRetka(p.rijeci[pocetak:]); ok {
+		out = append(out, raz)
+	}
+	return out
+}
+
+// razinaRetka je razina jednog retka riječi; ok je false za prazan redak.
+func razinaRetka(rr []rijec) (int, bool) {
+	raz, ok := 0, false
+	for _, r := range rr {
+		if r.tekst == " " {
+			continue
+		}
+		if r.brisala < 0 {
+			return r.razina, true
+		}
+		if !ok {
+			raz, ok = r.razina, true
+		}
+	}
+	return raz, ok
 }
 
 // odsjecakRijeci je odsječak bez teksta u koji riječ ide.

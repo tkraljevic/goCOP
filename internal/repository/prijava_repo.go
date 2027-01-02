@@ -661,60 +661,78 @@ func (r *PrijavaRepository) Slika(ctx context.Context, id string) ([]byte, error
 	return ucitajSadrzaj(ctx, otisak), nil
 }
 
-// DeleteSlika miče jednu fotografiju prijave s ovog računala; veza iste
-// fotografije uz drugu prijavu ostaje
-func (r *PrijavaRepository) DeleteSlika(ctx context.Context, prijavaID, id string) error {
+// ukloniSlikuPrijave skida vezu jedne fotografije uz prijavu i briše njezinu
+// datoteku ako je nijedan drugi zapis ne drži; javlja je li datoteka stvarno
+// uklonjena s diska.
+func (r *PrijavaRepository) ukloniSlikuPrijave(ctx context.Context, prijavaID, id string) (bool, error) {
 	if spremiste == nil {
-		return nil
+		return false, nil
 	}
 	otisak := spremiste.OtisakZapisaPoUlozi(ctx, EntityPrijave, prijavaID, ulogaSlike(id))
 	if otisak == "" {
-		return nil
+		return false, nil
 	}
+	bilaNaDisku := spremiste.Ima(ctx, otisak)
 	if err := spremiste.OdveziUlogu(ctx, EntityPrijave, prijavaID, ulogaSlike(id)); err != nil {
-		return err
+		return false, err
 	}
-	_ = spremiste.Ukloni(ctx, otisak) // drži li je još koja prijava, ostaje
-	return nil
+	uklonjeno := spremiste.Ukloni(ctx, otisak) == nil // drži li je još koja prijava, ostaje
+	return bilaNaDisku && uklonjeno, nil
 }
 
-// ObrisiStareSlike miče fotografije objavljenih prijava starijih od roka;
-// PDF ih nosi dalje. Vraća koliko ih je maknuto.
-func (r *PrijavaRepository) ObrisiStareSlike(ctx context.Context, prije time.Time) (int64, error) {
-	if spremiste == nil {
-		return 0, nil
-	}
-	rows, err := r.db.QueryContext(ctx, `SELECT id, podaci FROM prijave WHERE objavljeno_at IS NOT NULL AND objavljeno_at < ?`, prije.UTC())
+// DeleteSlika miče jednu fotografiju prijave s ovog računala; veza iste
+// fotografije uz drugu prijavu ostaje
+func (r *PrijavaRepository) DeleteSlika(ctx context.Context, prijavaID, id string) error {
+	_, err := r.ukloniSlikuPrijave(ctx, prijavaID, id)
+	return err
+}
+
+type slikePrijave struct {
+	id    string
+	slike []models.SlikaPrijave
+}
+
+// slikeStarihPrijava čita popise fotografija objavljenih prijava starijih od roka.
+func slikeStarihPrijava(ctx context.Context, db *sql.DB, prije time.Time) ([]slikePrijave, error) {
+	rows, err := db.QueryContext(ctx, `SELECT id, podaci FROM prijave WHERE objavljeno_at IS NOT NULL AND objavljeno_at < ?`, prije.UTC())
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	type slikePrijave struct {
-		id    string
-		slike []models.SlikaPrijave
-	}
+	defer rows.Close()
 	var svi []slikePrijave
 	for rows.Next() {
 		var id, pod string
 		if err := rows.Scan(&id, &pod); err != nil {
-			rows.Close()
-			return 0, err
+			return nil, err
 		}
 		var x podaciPrijave
 		if json.Unmarshal([]byte(pod), &x) == nil && len(x.Slike) > 0 {
 			svi = append(svi, slikePrijave{id, x.Slike})
 		}
 	}
-	rows.Close()
+	return svi, rows.Err()
+}
+
+// ObrisiStareSlike miče fotografije objavljenih prijava starijih od roka;
+// PDF ih nosi dalje. Vraća koliko je fotografija stvarno uklonjeno s diska.
+func (r *PrijavaRepository) ObrisiStareSlike(ctx context.Context, prije time.Time) (int64, error) {
+	if spremiste == nil {
+		return 0, nil
+	}
+	svi, err := slikeStarihPrijava(ctx, r.db, prije)
+	if err != nil {
+		return 0, err
+	}
 	var n int64
 	for _, sp := range svi {
 		for _, sl := range sp.slike {
-			if spremiste.OtisakZapisaPoUlozi(ctx, EntityPrijave, sp.id, ulogaSlike(sl.ID)) == "" {
-				continue
-			}
-			if err := r.DeleteSlika(ctx, sp.id, sl.ID); err != nil {
+			obrisano, err := r.ukloniSlikuPrijave(ctx, sp.id, sl.ID)
+			if err != nil {
 				return n, err
 			}
-			n++
+			if obrisano {
+				n++
+			}
 		}
 	}
 	return n, nil

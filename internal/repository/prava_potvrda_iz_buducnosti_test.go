@@ -35,8 +35,7 @@ func uBazi(t *testing.T, c *cvor, upit string, args ...any) {
 func pokreniIznova(t *testing.T, racunala ...*cvor) {
 	t.Helper()
 	for _, c := range racunala {
-		c.istekle(t)
-		_, err := ReplaySurface(ctxRaz, c.db, c.rec)
+		_, err := ReplaySurface(c.istekle(t), c.db, c.rec)
 		nuzno(t, err)
 	}
 }
@@ -125,6 +124,7 @@ func TestPotvrdaObrisaneVerzijeIzBuducnosti(t *testing.T) {
 		t.Run(ime, func(t *testing.T) {
 			m, id, oznaka := pripremi(t)
 			k, b := m.kljucem, m.ostala[0]
+			uzDrugogAdministratora(t, k)
 			posalji(t, k, b)
 			for _, c := range []*cvor{k, b} {
 				uBazi(t, c, `DELETE FROM record_versions WHERE version_id = ?`, oznaka)
@@ -208,6 +208,7 @@ func TestOdlukeIsteSekunde(t *testing.T) {
 func TestIzmjenaNakonPotvrdeIzBuducnostiSePotpise(t *testing.T) {
 	m := novaMrezaBezPrijelaza(t, laptopMreze)
 	k, b := m.kljucem, m.ostala[0]
+	uzDrugogAdministratora(t, k)
 	u := noviAdmin("ppetric")
 	bezKljuca := NewUserRepository(k.db, k.rec)
 	nuzno(t, bezKljuca.CreateUser(&u, nil))

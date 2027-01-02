@@ -13,10 +13,12 @@ import (
 // pogodak ističe na izvornom tekstu.
 func TestSvediKvaciceICirilicuIstaDuljina(t *testing.T) {
 	for izvorno, zeli := range map[string]string{
-		"Čuvanje NASIPA":          "cuvanje nasipa",
-		"Đakovo, ćuprija, ŠŽ":     "dakovo, cuprija, sz",
-		"Рlan оbrane (ćirilica)":  "plan obrane (cirilica)",
-		"АЕСРХІ":                  "aecpxi",
+		"Čuvanje NASIPA":                             "cuvanje nasipa",
+		"Đakovo, ćuprija, ŠŽ":                        "dakovo, cuprija, sz",
+		"Рlan оbrane (ćirilica)":                     "plan obrane (cirilica)",
+		"АЕСРХІ":                                     "aecpxi",
+		"\u0458\u0408\u0412\u041a\u041c\u041d\u0422": "jjbkmht",
+		"\u0412rana \u041aanal \u041creža \u041didro \u0422ok ob\u0458ava": "brana kanal mreza hidro tok objava",
 		"stavak (1) i točka 2.1.": "stavak (1) i tocka 2.1.",
 		"":                        "",
 	} {

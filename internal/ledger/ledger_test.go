@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -297,5 +298,108 @@ func TestApplyGreskaBazeVracaCijeliPaket(t *testing.T) {
 	}
 	if n := brojVerzija(t, db); n != 0 {
 		t.Errorf("u knjizi je ostalo %d verzija iz paketa koji nije primljen", n)
+	}
+}
+
+// Ono što ide uz primljene verzije (UzPrimljeno) upiše se zajedno s njima: dobije samo
+// one kojih u knjizi nije bilo, a kad ne uspije, ni knjiga ne ostane promijenjena
+func TestApplyUzPrimljeno(t *testing.T) {
+	db := openTestDB(t)
+	rec := New(db, "laptop-baranja")
+	ctx := context.Background()
+	prva := primljena("0190a000-0000-7000-8000-000000000001", "stations", "st-1")
+	druga := primljena("0190a000-0000-7000-8000-000000000002", "stations", "st-2")
+	if _, err := db.Exec(`CREATE TABLE uz (version_id TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	var greska error
+	rec.UzPrimljeno(func(ctx context.Context, tx *sql.Tx, nove []Version) error {
+		for _, v := range nove {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO uz VALUES (?)`, v.VersionID); err != nil {
+				return err
+			}
+		}
+		return greska
+	})
+	upisano := func() string {
+		t.Helper()
+		var out sql.NullString
+		if err := db.QueryRow(`SELECT group_concat(version_id) FROM uz`).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out.String
+	}
+	for range 2 { // drugi put ništa nije novo
+		if _, err := rec.Apply(ctx, []Version{prva}); err != nil || upisano() != prva.VersionID {
+			t.Errorf("prva verzija: uz nju %q, %v", upisano(), err)
+		}
+	}
+	greska = errors.New("proba")
+	if n, err := rec.Apply(ctx, []Version{prva, druga}); n != 0 || !errors.Is(err, greska) || brojVerzija(t, db) != 1 || upisano() != prva.VersionID {
+		t.Errorf("uz grešku: primljeno %d, %v, u knjizi %d, uz to %q", n, err, brojVerzija(t, db), upisano())
+	}
+	greska = nil
+	if n, err := rec.Apply(ctx, []Version{prva, druga}); n != 1 || err != nil || upisano() != prva.VersionID+","+druga.VersionID {
+		t.Errorf("ponovno: primljeno %d, %v, uz to %q", n, err, upisano())
+	}
+}
+
+// Isto se upiše i uz primljeni zapis koji u knjigu ide kao verzija ovog računala
+func TestUpisiUzPrimljeno(t *testing.T) {
+	db := openTestDB(t)
+	rec := New(db, "laptop-baranja")
+	ctx := context.Background()
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	nove := []Version{primljena("0190a000-0000-7000-8000-000000000001", "stations", "st-1")}
+	if err := rec.UpisiUzPrimljeno(ctx, tx, nove); err != nil {
+		t.Errorf("kad uz primljeno nema što ići: %v", err)
+	}
+	greska, broj := errors.New("proba"), 0
+	rec.UzPrimljeno(func(_ context.Context, dobiven *sql.Tx, v []Version) error {
+		if broj++; dobiven != tx || len(v) != 1 || v[0].VersionID != nove[0].VersionID {
+			t.Errorf("dobio %+v", v)
+		}
+		return greska
+	})
+	if err := rec.UpisiUzPrimljeno(ctx, tx, nil); err != nil || broj != 0 {
+		t.Errorf("bez primljenih verzija: %d poziva, %v", broj, err)
+	}
+	if err := rec.UpisiUzPrimljeno(ctx, tx, nove); !errors.Is(err, greska) || broj != 1 {
+		t.Errorf("uz grešku: %d poziva, %v", broj, err)
+	}
+}
+
+// LatestIn vidi i nepotvrđenu verziju upisanu u istoj transakciji, a vraća
+// ErrNoVersion kad zapisa nema i grešku kad je transakcija zatvorena.
+func TestLatestInTransakcija(t *testing.T) {
+	db := openTestDB(t)
+	rec := New(db, "primjer-cvor")
+	ctx := context.Background()
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rec.LatestIn(ctx, tx, "stations", "st-novi"); err != ErrNoVersion {
+		tx.Rollback()
+		t.Fatalf("očekivan ErrNoVersion, dobiveno %v", err)
+	}
+	id, err := rec.Record(ctx, tx, "stations", "st-novi", probni{"Primjer", 1})
+	if err != nil {
+		tx.Rollback()
+		t.Fatal(err)
+	}
+	v, err := rec.LatestIn(ctx, tx, "stations", "st-novi")
+	if err != nil || v.VersionID != id {
+		tx.Rollback()
+		t.Fatalf("LatestIn u istoj transakciji: %+v %v (očekivano %s)", v, err, id)
+	}
+	tx.Rollback()
+	if _, err := rec.LatestIn(ctx, tx, "stations", "st-novi"); err == nil {
+		t.Error("očekivana greška za otkazanu transakciju")
 	}
 }

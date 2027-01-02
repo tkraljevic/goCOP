@@ -433,7 +433,7 @@ func TestVrijemeBezSekundiJeSat(t *testing.T) {
 func TestPokvarenePromjeneKote(t *testing.T) {
 	datoteka := filepath.Join(t.TempDir(), "stablo")
 	zapisiDatoteku(t, datoteka, "x")
-	if p, err := promjeneKote(praznaArhiva(t), datoteka, io.Discard); err == nil {
+	if p, err := promjeneKote(praznaArhiva(t), datoteka, nil, io.Discard); err == nil {
 		t.Errorf("promjene iz stabla koje nije mapa: %+v bez greške", p)
 	}
 	for _, s := range []struct {
@@ -445,14 +445,14 @@ func TestPokvarenePromjeneKote(t *testing.T) {
 	} {
 		koren := t.TempDir()
 		zapisiDatoteku(t, filepath.Join(koren, "promjene-kote.csv"), "letva;datum;pomak_cm\n"+s.redak+"\n")
-		_, err := promjeneKote(praznaArhiva(t), koren, io.Discard)
+		_, err := promjeneKote(praznaArhiva(t), koren, nil, io.Discard)
 		greskaSadrzi(t, s.ime, err, s.greska)
 	}
 	koren := t.TempDir()
 	zapisiDatoteku(t, filepath.Join(koren, "promjene-kote.csv"), "letva;datum;pomak_cm\nvodograd;1943-01-01;200\n")
 	db := praznaArhiva(t)
 	kvar(t, db, "INSERT", "promjene_kote", "")
-	_, err := promjeneKote(db, koren, io.Discard)
+	_, err := promjeneKote(db, koren, nil, io.Discard)
 	greskaSadrzi(t, "upis promjene", err, "namjerni kvar")
 }
 

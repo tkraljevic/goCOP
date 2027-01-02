@@ -20,7 +20,7 @@
   </div>
 </div>
 
-{{range $c.Napomene}}<div class="dash-traka propis-traka" role="status">{{icon "triangle-alert"}}<span>Program nije primijenio odredbu izmjene: {{.}} Ispravi članak ručno, prema prethodnom stanju i odredbi izmjene.</span></div>{{end}}
+{{range $c.Napomene}}<div class="dash-traka propis-traka" role="status">{{icon "triangle-alert"}}<span>{{if $c.JeProvjera .}}Program je primijenio odredbu izmjene, ali treba provjeriti: {{.}} U polju je već predloženi tekst; provjeri ga prema prethodnom stanju i odredbi izmjene.{{else}}Program nije primijenio odredbu izmjene: {{.}} Ispravi članak ručno, prema prethodnom stanju i odredbi izmjene.{{end}}</span></div>{{end}}
 {{with .Greska}}<div class="dash-traka propis-traka propis-greska" role="alert">{{icon "triangle-alert"}}<span>{{.}}</span></div>{{end}}
 
 <div class="propis-slaganje-stupci propis-ispravak-izvori">
@@ -60,8 +60,8 @@
     </div>
     <p class="form-help urednik-uputa-nabrajanje" hidden>Ovo nabrajanje uredi u polju, da brojevi točaka ostanu isti.</p>
     <textarea class="form-control propis-retci" id="tekst-clanka" name="tekst" rows="16" spellcheck="true">{{.Tekst}}</textarea>
-    <p class="form-help urednik-uputa-bez">Svaki stavak i svaka točka u svom retku: „(1) …”, „1. …”, „a) …” ili „– …”. Točku ispod točke uvuci s dva razmaka.{{if .Tablica}} Redak „[tablica]” je tablica iz teksta; ona se ovdje ne mijenja.{{end}}</p>
-    <p class="form-help urednik-uputa" hidden>Brojeve stavaka (1), (2) i točaka 1., 2. vodi uređivač: ne tipkaju se, a kad se stavak ili točka doda ili obriše, brojevi se slože sami. Broj s dodanim slovom (4.a) ostaje kakav jest. Zalijepljeni tekst gubi oblikovanje.{{if .Tablica}} Redak „[tablica]” je tablica iz teksta; ona se ovdje ne mijenja.{{end}}</p>
+    <p class="form-help urednik-uputa-bez">Svaki stavak i svaka točka u svom retku: „(1) …”, „1. …”, „a) …” ili „– …”. Točku ispod točke uvuci s dva razmaka.{{if .Tablica}} Redak „[tablica]” je tablica iz teksta; ona se ovdje ne mijenja.{{end}}{{if .Prijelom}} Oznaka „[novi red]” je prijelom retka unutar istog stavka.{{end}}</p>
+    <p class="form-help urednik-uputa" hidden>Brojeve stavaka (1), (2) i točaka 1., 2. vodi uređivač: ne tipkaju se, a kad se stavak ili točka doda ili obriše, brojevi se slože sami. Broj s dodanim slovom (4.a) ostaje kakav jest. Zalijepljeni tekst gubi oblikovanje.{{if .Tablica}} Redak „[tablica]” je tablica iz teksta; ona se ovdje ne mijenja.{{end}}{{if .Prijelom}} Oznaka „[novi red]” je prijelom retka unutar istog stavka.{{end}}</p>
     <button type="submit" name="radnja" value="pregled" class="btn btn-secondary btn-sm" formnovalidate>Pokaži promjene</button>
   </section>
 

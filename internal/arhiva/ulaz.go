@@ -276,7 +276,7 @@ func upisi(koren, sliv, letva, izvor, velicina, vrsta string, redci []Redak) (st
 	if err != nil {
 		return "", err
 	}
-	sort.Slice(redci, func(a, b int) bool { return redci[a].Vrijeme.Before(redci[b].Vrijeme) })
+	sort.Slice(redci, func(a, b int) bool { return prijeRedak(redci[a], redci[b]) })
 	put := filepath.Join(mapa, KanonskoIme(letva, izvor, velicina, vrsta,
 		redci[0].Vrijeme, redci[len(redci)-1].Vrijeme))
 
@@ -420,18 +420,41 @@ func Dopuni(koren, sliv, letva, izvor, velicina, vrsta string, redci []Redak) (s
 	return upisi(koren, sliv, letva, izvor, velicina, vrsta, spojiRetke(stare, redci, zonaIzvora(izvor)))
 }
 
-// spojiRetke spaja zatečene i nove retke. Isti trenutak nosi novu vrijednost,
-// a tako i isti zapisani sat kad ga niz ima samo jednom (ponovljeni_sat.go).
+// kljucRetka razlikuje redak po trenutku i po tome nosi li samo datum: dan bez
+// sata (00:00 UTC) i satno očitanje istog dana u 1 h zimi ili 2 h ljeti imaju
+// isti Unix trenutak, ali su dva različita zapisa.
+type kljucRetka struct {
+	kad    int64
+	poDanu bool
+}
+
+// kljucZaRedak slaže ključ retka za spajanje i usporedbu.
+func kljucZaRedak(r Redak) kljucRetka {
+	return kljucRetka{kad: r.Vrijeme.Unix(), poDanu: r.PoDanu}
+}
+
+// prijeRedak određuje stalan redoslijed redaka u datoteci: po vremenu, a za
+// isti trenutak prvo dan bez sata.
+func prijeRedak(a, b Redak) bool {
+	if !a.Vrijeme.Equal(b.Vrijeme) {
+		return a.Vrijeme.Before(b.Vrijeme)
+	}
+	return a.PoDanu && !b.PoDanu
+}
+
+// spojiRetke spaja zatečene i nove retke. Isti trenutak iste vrste (samo dan
+// ili sa satom) nosi novu vrijednost, a tako i isti zapisani sat kad ga niz
+// ima samo jednom (ponovljeni_sat.go).
 func spojiRetke(stari, novi []Redak, zona *time.Location) []Redak {
-	po := make(map[int64]Redak, len(stari)+len(novi))
+	po := make(map[kljucRetka]Redak, len(stari)+len(novi))
 	for _, r := range stari {
-		po[r.Vrijeme.Unix()] = r
+		po[kljucZaRedak(r)] = r
 	}
 	for _, r := range novi {
 		makniPonovljeniSat(po, r, zona)
 	}
 	for _, r := range novi {
-		po[r.Vrijeme.Unix()] = r
+		po[kljucZaRedak(r)] = r
 	}
 	spojeno := make([]Redak, 0, len(po))
 	for _, r := range po {
@@ -525,10 +548,10 @@ func redciIspodZaglavlja(cr *csv.Reader, ime string, zona *time.Location, poDanu
 	}
 }
 
-// uRedak vraća pročitani redak u obliku za upis. Sat u nizu po danu ostaje
-// sat: zapisan kao sam datum, gradnja bi ga poslije pročitala u ponoć.
+// uRedak vraća pročitani redak u obliku za upis. Sat ostaje sat, a datum bez
+// sata ostaje datum bez obzira na zaglavlje datoteke.
 func (rn redakNiza) uRedak(poDanu bool) Redak {
-	return Redak{Vrijeme: rn.t.UTC(), PoDanu: poDanu && !rn.imaSat, Vrijednost: rn.v, izDatotekeDana: poDanu}
+	return Redak{Vrijeme: rn.t.UTC(), PoDanu: !rn.imaSat, Vrijednost: rn.v, izDatotekeDana: poDanu}
 }
 
 // bezStupcaViska javlja grešku kad iza vrijednosti nešto piše. Gradnja taj

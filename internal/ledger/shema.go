@@ -21,6 +21,7 @@ package ledger
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -92,6 +93,25 @@ func izborPrethodne(entity string) Prethodna {
 	shemeMu.RLock()
 	defer shemeMu.RUnlock()
 	return prethodne[entity]
+}
+
+// ImaPraviloPrethodne javlja ima li entitet posebno pravilo izbora važeće
+// verzije (PostaviPrethodnu).
+func ImaPraviloPrethodne(entity string) bool { return izborPrethodne(entity) != nil }
+
+// VazecaVerzija bira važeću verziju zapisa iz povijesti (od najnovije prema
+// najstarijoj) po pravilu entiteta (PostaviPrethodnu), odnosno prvu kad
+// pravila nema.
+func VazecaVerzija(entity string, povijest []Version) Version {
+	if len(povijest) == 0 {
+		return Version{}
+	}
+	if izbor := izborPrethodne(entity); izbor != nil {
+		if v := izbor(povijest); v.VersionID != "" {
+			return v
+		}
+	}
+	return povijest[0]
 }
 
 // Nestao javlja je li ispravak nestao, tj. pokazuje li zapis i dalje onu
@@ -493,45 +513,64 @@ func upitCekanja(n Novost) (string, []any) {
 	return zapisaNovijeSheme, []any{n.Entity, n.Lokalna}
 }
 
-// UcitajNovosti pregleda knjigu pri pokretanju: zapise novije sheme (po
-// djelomičnom indeksu, pa je brzo) i entitete kojih program nema.
-func (r *Recorder) UcitajNovosti(ctx context.Context) error {
-	rows, err := r.db.QueryContext(ctx, `SELECT entity, schema_version, COUNT(*) FROM record_versions
+type redNovosti struct {
+	entity string
+	shema  int
+	n      int
+}
+
+// citajNovijeSheme čita iz knjige skupine zapisa čija je shema novija od 1.
+func citajNovijeSheme(ctx context.Context, db *sql.DB) ([]redNovosti, error) {
+	rows, err := db.QueryContext(ctx, `SELECT entity, schema_version, COUNT(*) FROM record_versions
 		WHERE schema_version > 1 AND NOT `+izvanGodina+` GROUP BY entity, schema_version`)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	type red struct {
-		entity string
-		shema  int
-		n      int
-	}
-	var redovi []red
+	defer rows.Close()
+	var redovi []redNovosti
 	for rows.Next() {
-		var x red
+		var x redNovosti
 		if err := rows.Scan(&x.entity, &x.shema, &x.n); err != nil {
-			rows.Close()
-			return err
+			return nil, err
 		}
 		redovi = append(redovi, x)
 	}
-	rows.Close()
-	ents, err := r.db.QueryContext(ctx, `SELECT entity, COUNT(*) FROM record_versions GROUP BY entity`)
+	return redovi, rows.Err()
+}
+
+// citajNepoznateEntitete čita iz knjige entitete koje ovaj program ne poznaje.
+func citajNepoznateEntitete(ctx context.Context, db *sql.DB) ([]redNovosti, error) {
+	ents, err := db.QueryContext(ctx, `SELECT entity, COUNT(*) FROM record_versions GROUP BY entity`)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	defer ents.Close()
+	var redovi []redNovosti
 	for ents.Next() {
 		var e string
 		var n int
 		if err := ents.Scan(&e, &n); err != nil {
-			ents.Close()
-			return err
+			return nil, err
 		}
 		if !poznatEntitet(e) {
-			redovi = append(redovi, red{e, 0, n})
+			redovi = append(redovi, redNovosti{e, 0, n})
 		}
 	}
-	ents.Close()
+	return redovi, ents.Err()
+}
+
+// UcitajNovosti pregleda knjigu pri pokretanju: zapise novije sheme (po
+// djelomičnom indeksu, pa je brzo) i entitete kojih program nema.
+func (r *Recorder) UcitajNovosti(ctx context.Context) error {
+	redovi, err := citajNovijeSheme(ctx, r.db)
+	if err != nil {
+		return err
+	}
+	nepoznati, err := citajNepoznateEntitete(ctx, r.db)
+	if err != nil {
+		return err
+	}
+	redovi = append(redovi, nepoznati...)
 	// Nepoznat entitet broji se jednom, svim verzijama (zato prvi); njegove
 	// verzije novije sheme iz prvog upita su već u tom broju i dižu samo shemu.
 	sort.SliceStable(redovi, func(i, j int) bool { return redovi[i].shema == 0 && redovi[j].shema != 0 })

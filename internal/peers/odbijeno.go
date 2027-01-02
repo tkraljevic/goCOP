@@ -76,21 +76,31 @@ func (s *Service) zabiljeziOdbijeno(ctx context.Context, vrsta, put, razlog, rac
 	s.zabiljeziOdbijenoBroj(ctx, vrsta, put, razlog, racunalo, 1)
 }
 
+// danOdbijenog je datum dana po zoni dnevnika razmjene (u programu models.Zagreb).
+func (s *Service) danOdbijenog(t time.Time) string {
+	return t.In(s.ZonaDnevnika()).Format(time.DateOnly)
+}
+
 // zabiljeziOdbijenoBroj doda broj događaja odjednom (npr. sve verzije s
 // krivim potpisom iz jedne poruke)
 func (s *Service) zabiljeziOdbijenoBroj(ctx context.Context, vrsta, put, razlog, racunalo string, broj int) {
-	sada := time.Now().UTC()
-	if err := s.dodajOdbijeno(ctx, vrsta, put, razlog, racunalo, broj, sada); err != nil {
+	s.zabiljeziOdbijenoU(ctx, time.Now(), vrsta, put, razlog, racunalo, broj)
+}
+
+// zabiljeziOdbijenoU je zabiljeziOdbijenoBroj u trenutku sada
+func (s *Service) zabiljeziOdbijenoU(ctx context.Context, sada time.Time, vrsta, put, razlog, racunalo string, broj int) {
+	if err := s.dodajOdbijeno(ctx, vrsta, put, razlog, racunalo, broj, sada.UTC()); err != nil {
 		log.Printf("razmjena: zapis odbijenog nije spremljen: %v", err)
 	}
 }
 
-// dodajOdbijeno doda broj događaja u zbroj dana kad je bio zadnji
+// dodajOdbijeno doda broj događaja u zbroj dana kad je bio zadnji; dan je po
+// zoni dnevnika, a trenutak zadnje u UTC-u
 func (s *Service) dodajOdbijeno(ctx context.Context, vrsta, put, razlog, racunalo string, broj int, zadnje time.Time) error {
 	if _, err := s.db.ExecContext(ctx, `INSERT INTO razmjena_odbijeno (dan, vrsta, put, razlog, racunalo, broj, zadnje)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (dan, vrsta, put, razlog, racunalo) DO UPDATE SET broj = broj + excluded.broj, zadnje = excluded.zadnje`,
-		zadnje.Format(time.DateOnly), vrsta, put, razlog, racunalo, broj, zadnje); err != nil {
+		s.danOdbijenog(zadnje), vrsta, put, razlog, racunalo, broj, zadnje); err != nil {
 		return err
 	}
 	s.ocistiOdbijeno(ctx, zadnje)
@@ -99,11 +109,11 @@ func (s *Service) dodajOdbijeno(ctx context.Context, vrsta, put, razlog, racunal
 
 // ocistiOdbijeno briše retke starije od 30 dana, najviše jednom na dan
 func (s *Service) ocistiOdbijeno(ctx context.Context, sada time.Time) {
-	dan := sada.Format(time.DateOnly)
+	dan := s.danOdbijenog(sada)
 	if prije, _ := s.odbijenoOcisceno.Swap(dan).(string); prije == dan {
 		return
 	}
-	granica := sada.AddDate(0, 0, -cuvajOdbijenoDana).Format(time.DateOnly)
+	granica := sada.In(s.ZonaDnevnika()).AddDate(0, 0, -cuvajOdbijenoDana).Format(time.DateOnly)
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM razmjena_odbijeno WHERE dan < ?`, granica); err != nil {
 		log.Printf("razmjena: stari zapis odbijenog nije obrisan: %v", err)
 	}
@@ -297,8 +307,13 @@ func (s *Service) oznakeZaZapis(ctx context.Context, racunalo string, oznake []s
 
 // zapisaneOznake su razlozi oznaka koje računalo danas već ima u zapisu
 func (s *Service) zapisaneOznake(ctx context.Context, racunalo string) (map[string]bool, error) {
+	return s.zapisaneOznakeU(ctx, racunalo, time.Now())
+}
+
+// zapisaneOznakeU čita razloge oznaka za dan trenutka sada po zoni dnevnika.
+func (s *Service) zapisaneOznakeU(ctx context.Context, racunalo string, sada time.Time) (map[string]bool, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT razlog FROM razmjena_odbijeno WHERE dan = ? AND vrsta = ? AND racunalo = ? AND razlog LIKE ?`,
-		time.Now().UTC().Format(time.DateOnly), VrstaDjelomicno, racunalo, RazlogOznaka+" %")
+		s.danOdbijenog(sada), VrstaDjelomicno, racunalo, RazlogOznaka+" %")
 	if err != nil {
 		return nil, err
 	}
@@ -359,10 +374,15 @@ func (s *Service) novost(n ledger.Novost, program string) {
 // nečitljivim vremenom koje su u knjizi (pripremiNecitljive ih prebroji pri
 // pokretanju, a ovdje su u današnjem danu), a sam ne piše.
 func (s *Service) Odbijeno(ctx context.Context, dana int) ([]ZapisOdbijenog, error) {
+	return s.odbijenoU(ctx, time.Now(), dana)
+}
+
+// odbijenoU je Odbijeno u trenutku sada; dani su po zoni dnevnika
+func (s *Service) odbijenoU(ctx context.Context, sada time.Time, dana int) ([]ZapisOdbijenog, error) {
 	s.vrataOdbila.upisi.Lock()
 	defer s.vrataOdbila.upisi.Unlock()
-	sada := time.Now().UTC()
-	od := sada.AddDate(0, 0, 1-dana).Format(time.DateOnly)
+	sada = sada.UTC()
+	od := sada.In(s.ZonaDnevnika()).AddDate(0, 0, 1-dana).Format(time.DateOnly)
 	rows, err := s.db.QueryContext(ctx, `SELECT dan, vrsta, put, razlog, racunalo, broj, zadnje
 		FROM razmjena_odbijeno WHERE dan >= ?`, od)
 	if err != nil {
@@ -379,10 +399,10 @@ func (s *Service) Odbijeno(ctx context.Context, dana int) ([]ZapisOdbijenog, err
 		return nil, err
 	}
 	for o, b := range s.vrataOdbila.cekaju() {
-		out = uzZapis(out, ZapisOdbijenog{b.zadnje.Format(time.DateOnly), VrstaVrata, o.put, o.razlog, o.racunalo, b.broj, b.zadnje}, od)
+		out = uzZapis(out, ZapisOdbijenog{s.danOdbijenog(b.zadnje), VrstaVrata, o.put, o.razlog, o.racunalo, b.broj, b.zadnje}, od)
 	}
 	if n := int(s.necitljivih.Load()); n > 0 {
-		out = append(out, ZapisOdbijenog{sada.Format(time.DateOnly), VrstaUKnjizi, "", RazlogVrijemeIzvan, "", n, sada})
+		out = append(out, ZapisOdbijenog{s.danOdbijenog(sada), VrstaUKnjizi, "", RazlogVrijemeIzvan, "", n, sada})
 	}
 	slices.SortFunc(out, func(a, b ZapisOdbijenog) int {
 		return cmp.Or(cmp.Compare(b.Dan, a.Dan), cmp.Compare(b.Broj, a.Broj), cmp.Compare(a.Vrsta, b.Vrsta),

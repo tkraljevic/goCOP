@@ -2,6 +2,7 @@ package svjeza
 
 import (
 	"testing"
+	"time"
 
 	"gocop/internal/models"
 )
@@ -26,7 +27,7 @@ func TestVerzijaSNemogucimVremenom(t *testing.T) {
 		if err := u.Baza.QueryRow(`SELECT count(*) FROM (`+upitObrisanih+`)`, args...).Scan(&obrisanih); err != nil {
 			t.Fatal(err)
 		}
-		stoji, _, err := u.uPovijesti("vodostaj", 777, []string{id})
+		stoji, _, err := u.uPovijesti("vodostaj", time.Date(2026, 11, 24, 5, 0, 0, 0, time.UTC), 777, []string{id})
 		if err != nil || (obrisanih == 1) != treba || stoji != treba {
 			t.Errorf("obrisanih %d, vrijednost u povijesti %v, očekivano %v (%v)", obrisanih, stoji, treba, err)
 		}

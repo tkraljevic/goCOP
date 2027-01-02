@@ -46,6 +46,9 @@ func brisanjeZnaTekst(w, v verzijaLista) bool {
 // Vrijeme iz godine 9999 ili kasnije nije iznimka. Od njega nije noviji
 // nijedan tekst, pa takvo brisanje miče svaki nacrt prije sebe, i drukčiji.
 func tekstNijeNoviji(v, w verzijaLista) bool {
+	if zastarjeliRazlikuje(v, w) {
+		return v.tekstZastario
+	}
 	if !napisano(v.list).After(napisano(w.list)) {
 		return true
 	}

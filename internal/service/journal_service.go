@@ -437,16 +437,34 @@ func (s *JournalService) SaveJournal(ctx context.Context, u *models.User, perms 
 	if err := s.pripremiDnevnik(u, perms, area, j); err != nil {
 		return err
 	}
-	cur, err := s.postojecaNaslovnica(ctx, u, perms, area, j)
-	if err != nil {
-		return err
+	if j.ID != "" {
+		return s.izmijeniNaslovnicu(ctx, u, perms, area, j)
 	}
-	if cur != nil {
-		primijeniNaslovnicu(cur, j)
-	} else if u != nil {
+	if u != nil {
 		j.CreatedBy = u.ID.String()
 	}
 	return s.repo.SaveJournal(ctx, j)
+}
+
+// izmijeniNaslovnicu u jednoj transakciji provjerava postojeći dnevnik i
+// mijenja samo polja naslovnice, bez diranja dežurnog i ostalih polja
+func (s *JournalService) izmijeniNaslovnicu(ctx context.Context, u *models.User, perms *models.UserPermissions, area models.Area, j *models.Journal) error {
+	_, err := s.repo.IzmijeniDnevnik(ctx, j.ID, func(cur *models.Journal) error {
+		if err := s.provjeriPostojecuNaslovnicu(cur, u, perms, area, j); err != nil {
+			return err
+		}
+		primijeniNaslovnicu(cur, j)
+		return nil
+	})
+	return poNestalomDnevniku(err)
+}
+
+// poNestalomDnevniku daje poruku za dnevnik koji ne postoji u bazi
+func poNestalomDnevniku(err error) error {
+	if errors.Is(err, repository.ErrDnevnikNijePronaden) {
+		return errors.New("dnevnik nije pronađen")
+	}
+	return err
 }
 
 // pripremiDnevnik provjerava pravo i polja naslovnice te popunjava zadano
@@ -502,28 +520,19 @@ func primijeniNaslovnicu(cur, j *models.Journal) {
 // porukaVrstaDnevnika kaže da se vrsta dnevnika ne mijenja
 const porukaVrstaDnevnika = "vrsta dnevnika ne mijenja se nakon otvaranja: za drugu vrstu otvori novi dnevnik"
 
-// postojecaNaslovnica vraća spremljeni dnevnik čiju naslovnicu j mijenja, a
-// nil za novi dnevnik. Dnevnik mora biti na području, pravo na naslovnicu
-// gleda se i nad spremljenim dnevnikom, a vrsta (pa ni program ugovora, po
-// kojem se zna tko je nadzor) se ne mijenja.
-func (s *JournalService) postojecaNaslovnica(ctx context.Context, u *models.User, perms *models.UserPermissions, area models.Area, j *models.Journal) (*models.Journal, error) {
-	if j.ID == "" {
-		return nil, nil
-	}
-	cur, err := s.repo.GetJournal(ctx, j.ID)
-	if err != nil {
-		return nil, err
-	}
+// provjeriPostojecuNaslovnicu provjerava pripadnost području, pravo na
+// naslovnicu i nepromijenjenu vrstu za postojeći dnevnik cur
+func (s *JournalService) provjeriPostojecuNaslovnicu(cur *models.Journal, u *models.User, perms *models.UserPermissions, area models.Area, j *models.Journal) error {
 	if cur == nil || cur.AreaID != area.ID {
-		return nil, errors.New("dnevnik nije pronađen")
+		return errors.New("dnevnik nije pronađen")
 	}
 	if !s.CanManage(u, perms, models.OpsegPodrucja(area), cur) {
-		return nil, errors.New(porukaNaslovnica)
+		return errors.New(porukaNaslovnica)
 	}
 	if j.Kind != cur.Kind {
-		return nil, errors.New(porukaVrstaDnevnika)
+		return errors.New(porukaVrstaDnevnika)
 	}
-	return cur, nil
+	return nil
 }
 
 func (s *JournalService) ListSheets(ctx context.Context, journalID string) ([]models.JournalSheet, error) {
@@ -1032,6 +1041,22 @@ func (s *JournalService) NumberGaps(ctx context.Context, journalID string) ([]in
 	return s.repo.NumberGaps(ctx, journalID)
 }
 
+// NumberGapsOdPrvog vraća rupe između prvog pozitivnog i zadnjeg rednog broja
+// u dnevniku (za dnevnik COP-a koji može nastaviti brojeve iz ranijeg uveza)
+func (s *JournalService) NumberGapsOdPrvog(ctx context.Context, journalID string) ([]int, error) {
+	return s.repo.NumberGapsOdPrvog(ctx, journalID)
+}
+
+// DuplicateEntryNumbers vraća ponovljene redne brojeve upisa u dnevniku
+func (s *JournalService) DuplicateEntryNumbers(ctx context.Context, journalID string) ([]int, error) {
+	return s.repo.DuplicateEntryNumbers(ctx, journalID)
+}
+
+// DuplicateSheetNumbers vraća ponovljene redne brojeve listova u dnevniku
+func (s *JournalService) DuplicateSheetNumbers(ctx context.Context, journalID string) ([]int, error) {
+	return s.repo.DuplicateSheetNumbers(ctx, journalID)
+}
+
 // SheetCapacity je koliko izvođačevih upisa stane na jednu stranicu
 // obrasca. Svaka stranica dnevnika nosi svoj broj lista: kad je list pun,
 // izvođač otvara novi, istog dana, s istom ili drugom ekipom. Upisi nadzora
@@ -1107,14 +1132,31 @@ func nijePotvrden(sh *models.JournalSheet) error {
 	return nil
 }
 
-// zapisUDnevniku čita upis id i vraća ga samo kad je u dnevniku j: prava
-// se računaju za dnevnik iz adrese, pa upis iz drugog dnevnika nije pronađen
-func (s *JournalService) zapisUDnevniku(ctx context.Context, j *models.Journal, id string) (*models.JournalEntry, error) {
-	e, err := s.repo.GetEntry(ctx, id)
-	if err == nil && (e == nil || j == nil || e.JournalID != j.ID) {
-		return nil, errors.New("upis nije pronađen u ovom dnevniku")
+// upisUDnevniku provjerava da upis pripada dnevniku j i da taj dnevnik u
+// bazi (svjezi) nije u međuvremenu ovjeren
+func upisUDnevniku(j, svjezi *models.Journal, e *models.JournalEntry) error {
+	if j == nil || e.JournalID != j.ID {
+		return errors.New("upis nije pronađen u ovom dnevniku")
 	}
-	return e, err
+	return neOvjeren(svjezi)
+}
+
+// poNestalomUpisu pretvara ErrUpisNijePronaden u poruku za korisnika
+func poNestalomUpisu(err error) error {
+	if errors.Is(err, repository.ErrUpisNijePronaden) {
+		return errors.New("upis nije pronađen u ovom dnevniku")
+	}
+	return err
+}
+
+// potvrdenList odbija radnju s porukom poruka kad su list potvrdili i
+// izvođač i nadzor: takav list se više ne mijenja, a ispravak je novi upis
+// s napomenom (Odluke (30. 10. 2026.), 6). Zapis bez lista prolazi.
+func potvrdenList(sh *models.JournalSheet, poruka string) error {
+	if sh != nil && sh.IsConfirmed() {
+		return errors.New(poruka)
+	}
+	return nil
 }
 
 // neOvjeren odbija izmjenu ovjerenog dnevnika: on je trajni potpisani
@@ -1124,16 +1166,6 @@ func neOvjeren(j *models.Journal) error {
 		return errors.New("ovjereni dnevnik više se ne mijenja: ne prima nove zapise, poništenja ni ispravke")
 	}
 	return nil
-}
-
-// zapisZaPonistenje je zapis dnevnika koji još nije poništen: drugo bi
-// poništenje prepisalo ime, vrijeme i razlog prvoga
-func (s *JournalService) zapisZaPonistenje(ctx context.Context, j *models.Journal, id string) (*models.JournalEntry, error) {
-	e, err := s.zapisUDnevniku(ctx, j, id)
-	if err == nil && e.Voided {
-		err = vecPonisten(e)
-	}
-	return e, err
 }
 
 // vecPonisten kaže tko je i kada poništio zapis, koliko uz njega piše
@@ -1160,38 +1192,31 @@ func (s *JournalService) VoidEntry(ctx context.Context, u *models.User, perms *m
 	if err := neOvjeren(j); err != nil {
 		return err
 	}
-	e, err := s.zapisZaPonistenje(ctx, j, id)
-	if err != nil {
+	return poNestalomUpisu(s.repo.IzmijeniUpis(ctx, id, func(e *models.JournalEntry, sh *models.JournalSheet, svjezi *models.Journal) error {
+		return s.ponistiUpisUTx(u, perms, o, j, svjezi, e, sh, reason)
+	}))
+}
+
+// ponistiUpisUTx provjerava pripadnost dnevniku, ovjeru dnevnika, pravo,
+// potvrdu lista i razlog te poništava upis e u transakciji spremanja
+func (s *JournalService) ponistiUpisUTx(u *models.User, perms *models.UserPermissions, o models.Opseg, j, svjezi *models.Journal, e *models.JournalEntry, sh *models.JournalSheet, reason string) error {
+	if err := upisUDnevniku(j, svjezi, e); err != nil {
 		return err
+	}
+	if e.Voided {
+		return vecPonisten(e)
 	}
 	if e.UserID != u.ID.String() && !s.CanSupervise(u, perms, o, j) {
 		return errors.New("tuđi upis poništava samo nadzor")
 	}
-	if err := s.naPotvrdenomListu(ctx, e, porukaStornoPotvrdenog); err != nil {
+	if err := potvrdenList(sh, porukaStornoPotvrdenog); err != nil {
 		return err
 	}
-	if strings.TrimSpace(reason) == "" {
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
 		return errors.New("za poništenje upiši razlog")
 	}
-	e.Voided, e.VoidReason, e.VoidedBy = true, strings.TrimSpace(reason), u.FullName
-	return s.repo.SaveEntry(ctx, e)
-}
-
-// naPotvrdenomListu odbija, s porukom poruka, storno ili ispravak upisa s
-// lista koji su potvrdili i izvođač i nadzor: takav list se više ne
-// mijenja, a ispravak je novi upis s napomenom (Odluke (30. 10. 2026.), 6).
-// Zapis bez lista (dnevnik COP-a) prolazi.
-func (s *JournalService) naPotvrdenomListu(ctx context.Context, e *models.JournalEntry, poruka string) error {
-	if e.SheetID == "" {
-		return nil
-	}
-	sh, err := s.repo.GetSheet(ctx, e.SheetID)
-	if err != nil {
-		return err
-	}
-	if sh != nil && sh.IsConfirmed() {
-		return errors.New(poruka)
-	}
+	e.Voided, e.VoidReason, e.VoidedBy = true, reason, u.FullName
 	return nil
 }
 
@@ -1212,8 +1237,15 @@ func (s *JournalService) SetTaskStatus(ctx context.Context, u *models.User, perm
 	if err := neOvjeren(j); err != nil {
 		return err
 	}
-	e, err := s.zapisUDnevniku(ctx, j, id)
-	if err != nil {
+	return poNestalomUpisu(s.repo.IzmijeniUpis(ctx, id, func(e *models.JournalEntry, _ *models.JournalSheet, svjezi *models.Journal) error {
+		return s.promijeniStanjeNalogaUTx(u, perms, o, j, svjezi, e, status)
+	}))
+}
+
+// promijeniStanjeNalogaUTx provjerava nalog, ovjeru dnevnika i ovlasti te
+// mijenja samo njegovo stanje u transakciji spremanja
+func (s *JournalService) promijeniStanjeNalogaUTx(u *models.User, perms *models.UserPermissions, o models.Opseg, j, svjezi *models.Journal, e *models.JournalEntry, status string) error {
+	if err := upisUDnevniku(j, svjezi, e); err != nil {
 		return err
 	}
 	if !e.IsTask() {
@@ -1226,7 +1258,7 @@ func (s *JournalService) SetTaskStatus(ctx context.Context, u *models.User, perm
 		return err
 	}
 	e.Status = status
-	return s.repo.SaveEntry(ctx, e)
+	return nil
 }
 
 // smijeStanjeNaloga provjerava smije li osoba nalogu e u dnevniku j dati
@@ -1307,9 +1339,9 @@ func vodiPodrucjeSektora(perms *models.UserPermissions, sektor string) bool {
 	})
 }
 
-// zaglavljeCOP: izmjena zaglavlja postojećeg dnevnika COP-a; mijenja ga
-// samo uprava sektora, a centar ostaje
-func (s *JournalService) zaglavljeCOP(ctx context.Context, perms *models.UserPermissions, j *models.Journal) error {
+// provjeriZaglavljeCOP provjerava pravo i granice zapisa prije izmjene
+// zaglavlja postojećeg dnevnika COP-a
+func (s *JournalService) provjeriZaglavljeCOP(ctx context.Context, perms *models.UserPermissions, j *models.Journal) error {
 	cur, err := s.repo.GetJournal(ctx, j.ID)
 	if err != nil {
 		return err
@@ -1317,12 +1349,7 @@ func (s *JournalService) zaglavljeCOP(ctx context.Context, perms *models.UserPer
 	if err := smijeZaglavljeCOP(cur, perms); err != nil {
 		return err
 	}
-	if err := s.provjeriGraniceZapisaCOP(ctx, cur, j); err != nil {
-		return err
-	}
-	cur.Title, cur.StartedAt, cur.EndedAt, cur.Notes = j.Title, j.StartedAt, j.EndedAt, j.Notes
-	*j = *cur
-	return nil
+	return s.provjeriGraniceZapisaCOP(ctx, cur, j)
 }
 
 func smijeZaglavljeCOP(cur *models.Journal, perms *models.UserPermissions) error {
@@ -1464,15 +1491,41 @@ func (s *JournalService) otvaranjeCOP(u *models.User, perms *models.UserPermissi
 // izvođača i nadzora: centar, naziv, početak dežurstva, i kraj kad obrana
 // prestane. Centar se poslije otvaranja ne mijenja — dnevnik je njegov.
 func (s *JournalService) SpremiCOPDnevnik(ctx context.Context, u *models.User, perms *models.UserPermissions, j *models.Journal) error {
-	var err error
 	if j.ID != "" {
-		err = s.zaglavljeCOP(ctx, perms, j)
-	} else {
-		err = s.otvaranjeCOP(u, perms, j)
+		return s.spremiZaglavljeCOP(ctx, perms, j)
 	}
-	if err != nil {
+	if err := s.otvaranjeCOP(u, perms, j); err != nil {
 		return err
 	}
+	if err := pripremiDatumeINaslovCOP(j); err != nil {
+		return err
+	}
+	return s.repo.SaveJournal(ctx, j)
+}
+
+// spremiZaglavljeCOP provjerava granice zapisa i datume pa u jednoj
+// transakciji mijenja samo zaglavlje dnevnika COP-a, bez diranja dežurnog
+func (s *JournalService) spremiZaglavljeCOP(ctx context.Context, perms *models.UserPermissions, j *models.Journal) error {
+	if err := s.provjeriZaglavljeCOP(ctx, perms, j); err != nil {
+		return err
+	}
+	if err := pripremiDatumeINaslovCOP(j); err != nil {
+		return err
+	}
+	_, err := s.repo.IzmijeniDnevnik(ctx, j.ID, func(cur *models.Journal) error {
+		if err := smijeZaglavljeCOP(cur, perms); err != nil {
+			return err
+		}
+		cur.Title, cur.Year, cur.StartedAt, cur.EndedAt, cur.Notes = j.Title, j.Year, j.StartedAt, j.EndedAt, j.Notes
+		*j = *cur
+		return nil
+	})
+	return poNestalomDnevnikuCOP(err)
+}
+
+// pripremiDatumeINaslovCOP provjerava početak i kraj te popunjava godinu i
+// zadani naziv dnevnika COP-a
+func pripremiDatumeINaslovCOP(j *models.Journal) error {
 	if j.StartedAt == nil {
 		return errors.New("upiši početak dežurstva")
 	}
@@ -1484,7 +1537,15 @@ func (s *JournalService) SpremiCOPDnevnik(ctx context.Context, u *models.User, p
 	if j.Title == "" {
 		j.Title = fmt.Sprintf("Dnevnik COP-a, %d.", j.Year)
 	}
-	return s.repo.SaveJournal(ctx, j)
+	return nil
+}
+
+// poNestalomDnevnikuCOP daje poruku za dnevnik COP-a koji ne postoji u bazi
+func poNestalomDnevnikuCOP(err error) error {
+	if errors.Is(err, repository.ErrDnevnikNijePronaden) {
+		return errors.New("dnevnik COP-a nije pronađen")
+	}
+	return err
 }
 
 // PripremiOvjeruCOP provjerava i označava završeni dnevnik za prvi potpis.
@@ -1696,6 +1757,17 @@ func (s *JournalService) GetEntry(ctx context.Context, id string) (*models.Journ
 // Dan zapisa se ne mijenja: dan je granica dnevnika i redoslijeda, a krivo
 // pročitan dan se rješava novim zapisom u pravom danu i stornom krivog.
 func (s *JournalService) IspraviPrijepis(ctx context.Context, u *models.User, perms *models.UserPermissions, o models.Opseg, j *models.Journal, id string, ispravak models.JournalEntry) error {
+	if err := s.smijeIspravitiPrijepis(u, perms, o, j); err != nil {
+		return err
+	}
+	return poNestalomUpisu(s.repo.IzmijeniUpis(ctx, id, func(e *models.JournalEntry, sh *models.JournalSheet, svjezi *models.Journal) error {
+		return s.ispraviPrijepisUTx(u, perms, o, j, svjezi, e, sh, ispravak)
+	}))
+}
+
+// smijeIspravitiPrijepis provjerava prijavu, pravo pisanja i da je dnevnik
+// neovjeren prijepis
+func (s *JournalService) smijeIspravitiPrijepis(u *models.User, perms *models.UserPermissions, o models.Opseg, j *models.Journal) error {
 	if u == nil {
 		return errors.New("ispravak zahtijeva prijavu")
 	}
@@ -1705,17 +1777,13 @@ func (s *JournalService) IspraviPrijepis(ctx context.Context, u *models.User, pe
 	if !s.PiseUDnevnik(perms, o, j) {
 		return errors.New("nemaš pravo ispravljati ovaj dnevnik")
 	}
-	if err := neOvjeren(j); err != nil {
-		return err
-	}
-	e, err := s.zapisUDnevniku(ctx, j, id)
-	if err != nil {
-		return err
-	}
-	if err := s.tudiZapisCOP(u, perms, o, j, e); err != nil {
-		return err
-	}
-	if err := s.naPotvrdenomListu(ctx, e, porukaIspravakPotvrdenog); err != nil {
+	return neOvjeren(j)
+}
+
+// ispraviPrijepisUTx provjerava upis, ovjeru dnevnika, potvrdu lista i sadržaj
+// ispravka te mijenja samo polja prijepisa u transakciji spremanja
+func (s *JournalService) ispraviPrijepisUTx(u *models.User, perms *models.UserPermissions, o models.Opseg, j, svjezi *models.Journal, e *models.JournalEntry, sh *models.JournalSheet, ispravak models.JournalEntry) error {
+	if err := s.provjeriUpisPrijepisa(u, perms, o, j, svjezi, e, sh); err != nil {
 		return err
 	}
 	if !slices.Contains(s.AllowedKinds(u, perms, o, j), ispravak.Kind) {
@@ -1729,7 +1797,19 @@ func (s *JournalService) IspraviPrijepis(ctx context.Context, u *models.User, pe
 		return err
 	}
 	e.Kind, e.Text, e.ReportedBy, e.HappenedAt, e.Podrucje = ispravak.Kind, ispravak.Text, strings.TrimSpace(ispravak.ReportedBy), ispravak.HappenedAt, ispravak.Podrucje
-	return s.repo.SaveEntry(ctx, e)
+	return nil
+}
+
+// provjeriUpisPrijepisa provjerava da upis pripada dnevniku, da dnevnik nije
+// ovjeren, da ga osoba smije ispravljati i da njegov list nije potvrđen
+func (s *JournalService) provjeriUpisPrijepisa(u *models.User, perms *models.UserPermissions, o models.Opseg, j, svjezi *models.Journal, e *models.JournalEntry, sh *models.JournalSheet) error {
+	if err := upisUDnevniku(j, svjezi, e); err != nil {
+		return err
+	}
+	if err := s.tudiZapisCOP(u, perms, o, j, e); err != nil {
+		return err
+	}
+	return potvrdenList(sh, porukaIspravakPotvrdenog)
 }
 
 // podrucjeUSektoru provjerava da područje zapisa pripada sektoru centra;

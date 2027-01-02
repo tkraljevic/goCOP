@@ -116,7 +116,7 @@ func (h *MtsHandler) ucitajPosiljku(w http.ResponseWriter, r *http.Request, data
 		p, err = h.uzPravo(r, data.Permissions, sve[:1])
 	}
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, greskaUDnevnik("sredstva", "Pošiljka sada se ne da pročitati", "Osvježi stranicu.", err), http.StatusInternalServerError)
 		return false
 	}
 	if !p[0].SmijeZaprimiti {
@@ -160,7 +160,7 @@ func (h *MtsHandler) HandleZaprimi(w http.ResponseWriter, r *http.Request) {
 	z.Kolicina = k
 	red, err := h.svc().Zaprimi(r.Context(), data.CurrentUser, data.Permissions, z)
 	if err != nil {
-		data.vratiUpisano(u, err.Error())
+		data.vratiUpisano(u, porukaBaze("sredstva", "Pošiljka nije zaprimljena", "Pokušaj ponovno.", err))
 		h.render(w, "zaprimi.html", data)
 		return
 	}
@@ -181,7 +181,7 @@ func (h *MtsHandler) HandleManjak(w http.ResponseWriter, r *http.Request) {
 	if _, err := h.svc().OtpisiManjak(r.Context(), data.CurrentUser, data.Permissions, data.Posiljka.Slanje.VezaID, razlog); err != nil {
 		u := noviUpisaniBrojevi(r)
 		u.tekst("razlog")
-		data.vratiUpisano(u, err.Error())
+		data.vratiUpisano(u, porukaBaze("sredstva", "Manjak nije otpisan", "Pokušaj ponovno.", err))
 		h.render(w, "zaprimi.html", data)
 		return
 	}

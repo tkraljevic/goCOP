@@ -136,7 +136,7 @@ func TestDnevnoIzvjesceOdbijanja(t *testing.T) {
 
 	// danas u 23:59 je danas; dan se svede na ponoć, stadij na „normalno”,
 	// a vodotok dođe iz dionice
-	iz := punoIzvjesce("P.1.1", danas().Add(23*time.Hour+59*time.Minute))
+	iz := punoIzvjesce("P.1.1", uSatu(danas(), 23, 59))
 	if err := o.svc.Spremi(ctx, o.pero, o.pisePero, o.d111, iz); err != nil {
 		t.Fatal(err)
 	}

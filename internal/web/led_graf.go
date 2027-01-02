@@ -65,7 +65,7 @@ func opisGrafaLeda(s led.Stanje) string {
 	if len(s.Put) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("Zbroj hladnih dana od %s do %s: danas %s, najviše %s do %s.", datumLeda(s.Put[0].Datum),
+	return fmt.Sprintf("Zbroj hladnih dana od %s do %s: danas %s, najviše %s do %s", datumLeda(s.Put[0].Datum),
 		datumLeda(s.Put[len(s.Put)-1].Datum), brojHRf(math.Round(s.FDD), 0), brojHRf(math.Round(s.Najvise), 0), datumLeda(s.DanNajvise))
 }
 

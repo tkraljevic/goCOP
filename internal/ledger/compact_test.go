@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -172,6 +173,152 @@ func TestSazimanjeCuvaNavedeneZapise(t *testing.T) {
 	if _, err := rec.CompactOsim(ctx, time.Now(), nil); err == nil {
 		t.Error("sažimanje zatvorene baze nije javilo grešku")
 	}
+}
+
+// PopisSazimljivih, ObrisiVerzijeUPaketima i NepregledaniIspravciIn rade nad
+// transakcijom samo za čitanje, brišu u više paketa i pri prekidu na pola
+// ostavljaju ispravnu knjigu.
+func TestPopisSazimljivihIObrisiUPaketima(t *testing.T) {
+	db := openTestDB(t)
+	// kao u programu: čitanje ispod ne smije zaustaviti brisanje paketa
+	if _, err := db.Exec(`PRAGMA journal_mode = WAL`); err != nil {
+		t.Fatal(err)
+	}
+	rec := New(db, "ured")
+	ctx := context.Background()
+	for i := range 6 {
+		if _, err := rec.Record(ctx, db, "stations", "st-tx", probni{"Primjerovo", 500 + i}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`UPDATE record_versions SET created_at = ?`, time.Now().AddDate(0, 0, -200)); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ispravci, err := rec.NepregledaniIspravciIn(ctx, tx)
+	if err != nil || len(ispravci) != 0 {
+		t.Fatalf("NepregledaniIspravciIn: %v %v", ispravci, err)
+	}
+	rok := time.Now().AddDate(0, 0, -90)
+	ids, err := rec.PopisSazimljivih(ctx, tx, rok, nil)
+	if err != nil || len(ids) != 5 {
+		t.Fatalf("PopisSazimljivih: %d (%v), očekivano 5", len(ids), err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	// Brisanje u više paketa (veličina 2): prvih 5 verzija odlazi u 3 paketa.
+	n, err := rec.obrisiVerzijeUPaketima(ctx, ids, 2, time.Millisecond)
+	if err != nil || n != 5 {
+		t.Fatalf("obrisiVerzijeUPaketima: obrisano %d, err=%v", n, err)
+	}
+	if hist, err := rec.History(ctx, "stations", "st-tx"); err != nil || len(hist) != 1 {
+		t.Fatalf("ostalo %d verzija (%v), očekivana 1", len(hist), err)
+	}
+	// Javna metoda ObrisiVerzijeUPaketima na praznom popisu i s jednim paketom.
+	if n, err := rec.ObrisiVerzijeUPaketima(ctx, nil); err != nil || n != 0 {
+		t.Fatalf("prazni ObrisiVerzijeUPaketima: %d %v", n, err)
+	}
+	for i := range 4 {
+		if _, err := rec.Record(ctx, db, "stations", "st-prekid", probni{"Primjerovo", 600 + i}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`UPDATE record_versions SET created_at = ?`, time.Now().AddDate(0, 0, -200)); err != nil {
+		t.Fatal(err)
+	}
+	idsPrekid, err := rec.PopisSazimljivih(ctx, db, rok, nil)
+	if err != nil || len(idsPrekid) != 3 {
+		t.Fatalf("PopisSazimljivih (prekid): %d %v", len(idsPrekid), err)
+	}
+	// Otkazan kontekst za vrijeme predaha između prvog i drugog paketa: prvi
+	// paket je obrisan, ostali nisu, a knjiga ostaje ispravna.
+	prekinut, odustani := context.WithCancel(ctx)
+	var prekinutN int64
+	var prekinutErr error
+	gotovo := make(chan struct{})
+	go func() {
+		defer close(gotovo)
+		prekinutN, prekinutErr = rec.obrisiVerzijeUPaketima(prekinut, idsPrekid, 1, 20*time.Second)
+	}()
+	kraj := time.Now().Add(20 * time.Second)
+	for time.Now().Before(kraj) {
+		var ostalo int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM record_versions WHERE version_id = ?`, idsPrekid[0]).Scan(&ostalo); err == nil && ostalo == 0 {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	odustani()
+	<-gotovo
+	if !errors.Is(prekinutErr, context.Canceled) || prekinutN != 1 {
+		t.Fatalf("prekid između paketa: n=%d err=%v", prekinutN, prekinutErr)
+	}
+	if n, err := rec.obrisiVerzijeUPaketima(prekinut, idsPrekid[1:], 1, 0); err == nil || n != 0 {
+		t.Errorf("otkazan kontekst prije prvog paketa: n=%d err=%v", n, err)
+	}
+	// Verzija s popisa koja je u međuvremenu postala zadnja ne smije se obrisati.
+	zadnjaPrekid, err := rec.Latest(ctx, "stations", "st-prekid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`DELETE FROM record_versions WHERE version_id = ?`, zadnjaPrekid.VersionID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := rec.ObrisiVerzijeUPaketima(ctx, idsPrekid[1:]); err != nil || n != 1 {
+		t.Errorf("kad najnovija nestane, smije se obrisati samo starija (1), a ne zadnja preostala: n=%d err=%v", n, err)
+	}
+	if ostalo, err := rec.History(ctx, "stations", "st-prekid"); err != nil || len(ostalo) != 1 {
+		t.Fatalf("zadnja preostala verzija nestala: %d (%v)", len(ostalo), err)
+	}
+	// Ponovno dodaj noviju verziju za provjeru okidača.
+	if _, err := rec.Record(ctx, db, "stations", "st-prekid", probni{"Primjerovo", 699}); err != nil {
+		t.Fatal(err)
+	}
+	// Greška čitanja retka u PopisSazimljivih (NULL umjesto teksta).
+	if _, err := rec.PopisSazimljivih(ctx, nullVerzijaExecer{db}, rok, nil); err == nil {
+		t.Error("PopisSazimljivih na nečitljivom retku nije javio grešku")
+	}
+	// Okidač koji odbija brisanje vraća grešku iz ObrisiVerzijeUPaketima, a
+	// naknadno zatvorena baza vraća grešku iz PopisSazimljivih.
+	if _, err := db.Exec(`CREATE TRIGGER odbij_brisanje BEFORE DELETE ON record_versions BEGIN SELECT RAISE(ABORT, 'ne'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rec.ObrisiVerzijeUPaketima(ctx, idsPrekid[1:]); err == nil {
+		t.Error("ObrisiVerzijeUPaketima uz odbijeno brisanje nije javio grešku")
+	}
+	if latest, err := rec.Latest(ctx, "stations", "st-prekid"); err != nil || latest == nil {
+		t.Fatalf("zadnja verzija nakon prekida mora ostati: %v %v", latest, err)
+	}
+	// Neispravna tablica vraća grešku iz PopisSazimljivih i CompactOsim.
+	if _, err := db.Exec(`DROP TRIGGER odbij_brisanje`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`DROP TABLE record_versions`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rec.PopisSazimljivih(ctx, db, rok, nil); err == nil {
+		t.Error("PopisSazimljivih bez tablice record_versions nije javio grešku")
+	}
+	if _, err := rec.CompactOsim(ctx, rok, nil); err == nil {
+		t.Error("CompactOsim bez tablice record_versions nije javio grešku")
+	}
+	db.Close()
+	if _, err := rec.PopisSazimljivih(ctx, db, rok, nil); err == nil {
+		t.Error("PopisSazimljivih na zatvorenoj bazi nije javio grešku")
+	}
+}
+
+type nullVerzijaExecer struct{ *sql.DB }
+
+func (n nullVerzijaExecer) QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error) {
+	if strings.HasPrefix(q, "SELECT version_id FROM record_versions WHERE ") {
+		return n.DB.QueryContext(ctx, `SELECT NULL`)
+	}
+	return n.DB.QueryContext(ctx, q, args...)
 }
 
 // Pravilo ZadrziPo: entitet zadržava i zadnju verziju svake vrijednosti
@@ -389,5 +536,58 @@ func TestSazimanjePravilomBezKljucaCuvaSveVerzije(t *testing.T) {
 		if h, err := rec.History(ctx, entitet, "p-1"); err != nil || len(h) != ocekivano {
 			t.Errorf("%s: %d verzija (%v), očekivano %d", entitet, len(h), err, ocekivano)
 		}
+	}
+}
+
+// Pravilo SPrethodnicima uz ključ "$" čuva i stariju verziju jednakog
+// sadržaja kad se kasnija verzija nastavlja na nju (supersedes), dok istu
+// takvu nevezanu verziju sažima.
+func TestSazimanjeSPrethodnicimaCuvaReference(t *testing.T) {
+	db := openTestDB(t)
+	rec := New(db, "ured")
+	ctx := context.Background()
+	vNevezana, err := rec.Record(ctx, db, "upisi", "u-1", probni{"Proba", 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// druga verzija jednakog sadržaja, ali s praznim supersedes (kao ponovljen uvoz)
+	vSpojA := "01a00000-0000-7000-8000-000000000002"
+	vIzmA := "01a00000-0000-7000-8000-000000000003"
+	vSpojB := "01a00000-0000-7000-8000-000000000004"
+	vIzmB := "01a00000-0000-7000-8000-000000000005"
+	if _, err := db.Exec(`UPDATE record_versions SET version_id = '01a00000-0000-7000-8000-000000000001' WHERE version_id = ?`, vNevezana); err != nil {
+		t.Fatal(err)
+	}
+	jsonZa := func(v int) string {
+		b, err := json.Marshal(probni{"Proba", v})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	for _, r := range []struct {
+		id, sup, cvor, payload string
+	}{
+		{vSpojA, "", "ured", jsonZa(100)},
+		{vIzmA, vSpojA, "ured", jsonZa(200)},
+		{vSpojB, "", "teren", jsonZa(100)},
+		{vIzmB, vSpojB, "teren", jsonZa(300)},
+	} {
+		if _, err := db.Exec(`INSERT INTO record_versions (version_id, entity, entity_id, node_id, supersedes, archived, payload, created_at, schema_version, channel)
+			VALUES (?, 'upisi', 'u-1', ?, ?, 0, ?, ?, 1, '')`, r.id, r.cvor, r.sup, r.payload, time.Now().AddDate(0, 0, -200)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`UPDATE record_versions SET created_at = ?`, time.Now().AddDate(0, 0, -200)); err != nil {
+		t.Fatal(err)
+	}
+	rok := time.Now().AddDate(0, 0, -90)
+	pravilo := ZadrziPo{Entity: "upisi", Kljuc: "$", SPrethodnicima: true}
+	if n, err := rec.Compact(ctx, rok, pravilo); err != nil || n != 1 {
+		t.Fatalf("obrisano %d (%v), očekivano 1 (samo nevezana starija verzija)", n, err)
+	}
+	hist, err := rec.History(ctx, "upisi", "u-1")
+	if err != nil || len(hist) != 4 {
+		t.Fatalf("ostalo %d verzija (%v), očekivano 4", len(hist), err)
 	}
 }

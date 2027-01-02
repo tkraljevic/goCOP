@@ -8,12 +8,32 @@ import (
 	"gocop/internal/peers"
 )
 
+// Opozivi su rečenice o opozivima koje popis članova pokaže uz računalo, redom
+// (peers.NepotvrdjeniOpozivi). Oduzimanje ovlasti ne piše kad je istim potezom
+// opozvano i članstvo.
+func Opozivi(opozivi []peers.Opoziv) (out []string) {
+	vidjeno := map[string]bool{}
+	for _, op := range opozivi {
+		kad := op.OpozvanoAt.In(models.Zagreb).Format("2. 1. 2006. u 15:04") + " na računalu " + op.Opozvao + "."
+		switch {
+		case vidjeno[kad]:
+		case op.Vrsta == peers.OpozivClanstva:
+			out = append(out, "Opozvano je "+kad)
+		default:
+			out = append(out, "Ovlast za primanje oduzeta je "+kad)
+		}
+		vidjeno[kad] = true
+	}
+	return out
+}
+
 // recenicaNevazenja su rečenice razloga bez datuma
 var recenicaNevazenja = map[peers.ZastoNevazi]string{
-	peers.NevaziBezMreze:        "čvor nije ni u jednoj mreži",
-	peers.NevaziNeispravanKljuc: "neispravan ključ",
-	peers.NevaziBezClanstva:     "na ovom računalu nema njegovog valjanog članstva",
-	peers.NevaziBezPotvrde:      "nema potvrde članstva",
+	peers.NevaziBezMreze:           "čvor nije ni u jednoj mreži",
+	peers.NevaziNeispravanKljuc:    "neispravan ključ",
+	peers.NevaziBezClanstva:        "na ovom računalu nema njegovog valjanog članstva",
+	peers.NevaziBezPotvrde:         "nema potvrde članstva",
+	peers.NevaziClanstvoNecitljivo: "članstvo se nije dalo pročitati",
 }
 
 // recenicaSDatumom su rečenice razloga u koje ide datum (Do)

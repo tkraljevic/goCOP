@@ -39,7 +39,7 @@ var bezPopravkaVremena = map[string]string{
 	"potpisi_slike": lokalnoVrijeme, "prava_na_potvrdi": lokalnoVrijeme, "preuzimanja_letve": lokalnoVrijeme, "prijave_gresaka_posta": lokalnoVrijeme,
 	"prijave_na_cekanju": lokalnoVrijeme, "racuni_sustava": lokalnoVrijeme, "razmjena_odbijeno": lokalnoVrijeme, "reading_follows": lokalnoVrijeme,
 	"rupe_knjige": lokalnoVrijeme, "rupe_pravilo": lokalnoVrijeme, "sessions": lokalnoVrijeme, "sync_log": lokalnoVrijeme,
-	"vracene_izmjene_racuna": lokalnoVrijeme, "zaboravljena_javna": lokalnoVrijeme, "zapamcena_racunala": lokalnoVrijeme,
+	"opozvane_duznosti": lokalnoVrijeme, "vracene_izmjene_racuna": lokalnoVrijeme, "zaboravljena_javna": lokalnoVrijeme, "zapamcena_racunala": lokalnoVrijeme,
 }
 
 const lokalnoVrijeme = "lokalna tablica: vrijeme upisuje samo ovo računalo, razmjenom ne stiže"
@@ -193,6 +193,7 @@ func TestPopravakVremenaIzIspravneVerzije(t *testing.T) {
 					delete(prije, "last_login_at")
 					delete(poslije, "last_login_at")
 				}
+				bezIzracunatogIsteka(t, prije, poslije)
 				if !maps.Equal(prije, poslije) {
 					t.Errorf("prije kvara:\n%v\nnakon popravka:\n%v", prije, poslije)
 				}
@@ -238,6 +239,7 @@ func TestPopravakVremenaBezIspravneVerzije(t *testing.T) {
 				}
 				delete(prije, "last_login_at")
 				delete(poslije, "last_login_at")
+				bezIzracunatogIsteka(t, prije, poslije)
 				if !maps.Equal(prije, poslije) {
 					t.Errorf("prije kvara:\n%v\nnakon popravka:\n%v", prije, poslije)
 				}
@@ -776,6 +778,56 @@ func TestIzvorVremenaCuvaZonuStupca(t *testing.T) {
 	for stupac, ocekivano := range map[string]string{"started_at": "2026-03-10 07:30:00 +0100 CET", "created_at": "2026-03-10 06:30:00 +0000 UTC"} {
 		if kad, ok := i.vrijeme(stupac, "started_at ended_at").(time.Time); !ok || kad.String() != ocekivano {
 			t.Errorf("%s: %v", stupac, kad)
+		}
+	}
+}
+
+// Kota upisana u m n. J. m. u tragu popravka vremena mora pisati u metrima
+// (npr. 143,75 m n. J. m.), a ne kao „14375 cm”; preračunati cm na letvi s
+// kotom nule i sirova vrijednost bez jedinice „m” ostaju u cm.
+func TestPopravakVremenaKotaUMetrima(t *testing.T) {
+	c := noviCvor(t, "ured")
+	const kad = "2026-01-01 00:00:00"
+	los := godina10000.String()
+	for _, x := range []struct {
+		upit string
+		args []any
+	}{
+		// Kota bez nule (jedinica='m' i kota_cm=level_cm) + nizvodna kota
+		{`INSERT INTO readings (id, station_id, measured_at, level_cm, kota_cm, jedinica, level2_cm, source, created_at, updated_at)
+			VALUES ('kota-obje', 'proba-letva', ?, 14375, 14375, 'm', 11250, 'RUČNO', ?, ?)`, []any{los, kad, kad}},
+		// Kota na letvi s nulom: na površini je level_cm=375 cm, a kota_cm=14375
+		{`INSERT INTO readings (id, station_id, measured_at, level_cm, kota_cm, jedinica, level2_cm, source, created_at, updated_at)
+			VALUES ('cm-s-nulom', 'proba-letva', ?, 375, 14375, 'm', 120, 'RUČNO', ?, ?)`, []any{los, kad, kad}},
+		// Samo jedinica='m' bez kota_cm (npr. starija baza prije preračuna)
+		{`INSERT INTO readings (id, station_id, measured_at, level_cm, jedinica, source, created_at, updated_at)
+			VALUES ('samo-jedinica', 'proba-letva', ?, 11200, 'm', 'RUČNO', ?, ?)`, []any{los, kad, kad}},
+		// Pokvareni uređaj s velikim brojem bez jedinice 'm' ostaje cm
+		{`INSERT INTO readings (id, station_id, measured_at, level_cm, source, user_id, created_at, updated_at)
+			VALUES ('bez-jedinice', 'proba-letva', ?, 14375, 'RUČNO', ?, ?, ?)`, []any{los, osnovaKorisnik.String(), kad, kad}},
+		// Očitanje bez vodostaja s jedinicom 'm' ne smije dodati prazan vodostaj
+		{`INSERT INTO readings (id, station_id, measured_at, jedinica, note, source, created_at, updated_at)
+			VALUES ('bez-broja', 'proba-letva', ?, 'm', 'suho', 'RUČNO', ?, ?)`, []any{los, kad, kad}},
+	} {
+		_, err := c.db.Exec(x.upit, x.args...)
+		nuzno(t, err)
+	}
+	pokreniPopravak(t, c)
+	popis, err := PopravljenaVremena(ctxRaz, c.db)
+	nuzno(t, err)
+	poID := map[string]string{}
+	for _, p := range popis {
+		poID[p.Zapis] = p.Vrijednost
+	}
+	for id, zelim := range map[string]string{
+		"kota-obje":     "vodostaj 143,75 m n. J. m.; nizvodno 112,50 m n. J. m.",
+		"cm-s-nulom":    "vodostaj 375 cm; nizvodno 120 cm",
+		"samo-jedinica": "vodostaj 112,00 m n. J. m.",
+		"bez-jedinice":  "vodostaj 14375 cm",
+		"bez-broja":     "suho",
+	} {
+		if got := poID[id]; got != zelim {
+			t.Errorf("%s: dobiveno %q, želim %q", id, got, zelim)
 		}
 	}
 }

@@ -32,6 +32,7 @@
 </div>
 
 {{with .DrugiPredani}}<div class="alert alert-warning">{{icon "triangle-alert"}} Dvostruki list: vidi i {{range $i, $d := .}}{{if $i}}, {{end}}<a href="/vodocuvar/{{$d.ID}}">list br. {{$d.Broj}}</a>{{end}}. Za isti dan predano je više listova. Nijedan se ne briše, jer su potpisani dokumenti.</div>{{end}}
+{{with .DrugiSIstimBrojem}}<div class="alert alert-warning" role="alert">{{icon "triangle-alert"}} Isti broj lista ({{$.List.Broj}}): isti broj {{if eq (len .) 1}}ima i{{else}}imaju i{{end}} {{range $i, $d := .}}{{if $i}}, {{end}}<a href="/vodocuvar/{{$d.ID}}">list od {{$d.Datum.Format "2. 1. 2006."}}</a>{{end}}. Brojevi se ne mijenjaju i list se i dalje može ovjeriti.</div>{{end}}
 
 {{/* List iz prošle godine: predaje se do 15. siječnja, a poslije je knjiga zaključena. */}}
 {{if and $obrazac .Arhivirana}}<div class="alert alert-warning">{{icon "lock"}} Ovaj list više ne možeš spremiti ni predati. Knjiga za {{$l.Datum.Year}}. zaključena je nakon {{.RokKnjige}}</div>
@@ -39,7 +40,7 @@
 
 {{if not $obrazac}}
 {{/* Prenesen list pokazuje samo rubrike u kojima nešto piše: radno vrijeme, potpis i ovjeru nije ni imao. */}}
-{{if $prenesen}}<p class="list-napomena list-napomena-prenesen">{{icon "history"}}<span>Ovjereno prijenosom, bez potpisa vodočuvara. List je prenesen iz ranije evidencije.</span></p>
+{{if $prenesen}}<p class="list-napomena list-napomena-prenesen">{{icon "history"}}<span>Ovjereno prijenosom, bez potpisa vodočuvara. {{if .Moj}}List za ovaj dan prenesen je iz starog programa, pa se ovdje ne mijenja. Ako taj dan trebaš voditi u goCOP-u, javi se rukovoditelju ili administratoru.{{else}}List je prenesen iz ranije evidencije.{{end}}</span></p>
 {{else if and .Moj (not $l.Potvrden)}}<p class="list-napomena">{{icon "check"}}<span>List je predan i više se ne mijenja. Rukovoditelj ga još nije ovjerio.</span></p>{{end}}
 {{with .ObjasnjenjeNaVrhu}}<p class="page-desc list-objasnjenje">{{.}}</p>{{end}}
 {{end}}
@@ -95,7 +96,7 @@
     {{range $l.Zadaci}}
       <li class="zadatak">
         <div class="zadatak-tekst">{{.Tekst}}</div>
-        <div class="form-help">zadao {{.Zadao}}, {{(localTime .ZadanoAt).Format "2. 1. 2006."}}</div>
+        <div class="form-help">od: {{.Zadao}}, {{(localTime .ZadanoAt).Format "2. 1. 2006."}}</div>
         <div class="zadatak-stanje" role="radiogroup" aria-label="Je li zadatak obavljen">
           <label><input type="radio" name="zadatak_status_{{.ID}}" value="OBAVLJEN" {{if eq .Status "OBAVLJEN"}}checked{{end}}> obavljeno</label>
           <label><input type="radio" name="zadatak_status_{{.ID}}" value="OTVOREN" {{if eq .Status "OTVOREN"}}checked{{end}}> nije obavljeno, prenosi se (obrazloži)</label>
@@ -134,7 +135,7 @@
     {{if .Arhivirana}}<button type="button" class="btn btn-primary" disabled title="knjiga je zaključena">Potpiši i predaj</button>
     {{else if $buduci}}<button type="button" class="btn btn-primary" disabled title="predaja od 00:00 {{$l.Datum.Format "02.01.2006."}}">Potpiši i predaj</button>
     {{else}}<button type="submit" class="btn btn-primary" name="radnja" value="predaj" onclick="return confirm('Potpisati i predati list? Nakon predaje se više ne mijenja.')">Potpiši i predaj</button>{{end}}
-    {{if and $l.ID (not .Stari)}}<button type="submit" formaction="/vodocuvar/{{$l.ID}}/radnja" name="radnja" value="obrisi" class="btn btn-secondary btn-opasno" onclick="return confirm('Obrisati ovaj nepredani list?')">Obriši list</button>{{end}}
+    {{if and $l.ID (not .Stari)}}<button type="submit" formaction="/vodocuvar/{{$l.ID}}/radnja" name="radnja" value="obrisi" class="btn btn-secondary btn-opasno" onclick="return confirm('Obrisati ovaj nepredani list?{{if $l.Necitljivo}} Dio koji se ne da pročitati neće ostati ni u povijesti izmjena.{{end}}')">Obriši list</button>{{end}}
     {{end}}
   </div>
 </form>
@@ -145,7 +146,7 @@
     {{if or (not $prenesen) $l.Prilike}}<dt>Vremenske prilike</dt><dd>{{if $l.Prilike}}{{$l.PrilikeBezIzvora}}{{if $l.PrilikeNaknadno}}<div class="form-help">naknadno, iz arhive vremena</div>{{end}}{{else}}<span title="Nije upisano">—</span>{{end}}</dd>{{end}}
     {{if or (not $prenesen) $l.Zadaci $l.UpisiNaredbe $l.NaredbeStavke}}<dt>Naredbe rukovoditelja</dt><dd>
       {{if or $l.Zadaci $l.UpisiNaredbe $l.NaredbeStavke}}<ol class="stavke">
-      {{range $l.Zadaci}}<li>{{.Tekst}}<div class="list-tko"><span class="form-help">zadao {{.Zadao}}, {{(localTime .ZadanoAt).Format "2. 1."}}</span> <span class="zadatak-oznaka {{.Status}}">{{.Oznaka}}</span></div>{{with .Odgovor}}<div>{{.}}</div>{{end}}</li>{{end}}
+      {{range $l.Zadaci}}<li>{{.Tekst}}<div class="list-tko"><span class="form-help">od: {{.Zadao}}, {{(localTime .ZadanoAt).Format "2. 1."}}</span> <span class="zadatak-oznaka {{.Status}}">{{.Oznaka}}</span></div>{{with .Odgovor}}<div>{{.}}</div>{{end}}</li>{{end}}
       {{range $l.UpisiNaredbe}}<li>{{.Tekst}}<div class="form-help">upisao {{.Ime}}{{with .Funkcija}}, {{.}}{{end}}, {{vrijemeLista .Kad}}</div></li>{{end}}
       {{range $l.NaredbeStavke}}<li>{{.}}</li>{{end}}
       </ol>{{else}}<span title="Nije upisano">—</span>{{end}}</dd>{{end}}
@@ -237,7 +238,7 @@
   <h2>Zadaci{{if not .Moj}}: {{$l.Ime}}{{end}}</h2>
   {{with .ObjasnjenjeUZadacima}}<p class="page-desc list-objasnjenje">{{.}}</p>{{end}}
   <ul class="zadaci-pregled">
-  {{range .ZadaciOsobe}}<li><div class="zadatak-tekst">{{.Tekst}}</div><div class="list-tko"><span class="form-help">zadao {{.Zadao}}, {{(localTime .ZadanoAt).Format "2. 1. 2006."}}</span> {{if .Otvoren}}<span class="zadatak-oznaka OTVOREN">otvoren</span>{{else}}<span class="zadatak-oznaka {{.Status}}">{{if eq .Status "OBAVLJEN"}}obavljen{{else if eq .Status "BEZ_ODGOVORA"}}bez upisanog odgovora{{else}}nije obavljen{{end}}</span>{{if .ListID}} <a href="/vodocuvar/{{.ListID}}">list</a>{{end}}{{end}}</div>{{if not .Otvoren}}{{with .Odgovor}}<div>{{.}}</div>{{end}}{{end}}</li>{{end}}
+  {{range .ZadaciOsobe}}<li><div class="zadatak-tekst">{{.Tekst}}</div><div class="list-tko"><span class="form-help">od: {{.Zadao}}, {{(localTime .ZadanoAt).Format "2. 1. 2006."}}</span> {{if .Otvoren}}<span class="zadatak-oznaka OTVOREN">otvoren</span>{{else}}<span class="zadatak-oznaka {{.Status}}">{{if eq .Status "OBAVLJEN"}}obavljen{{else if eq .Status "BEZ_ODGOVORA"}}bez upisanog odgovora{{else}}nije obavljen{{end}}</span>{{if .ListID}} <a href="/vodocuvar/{{.ListID}}">list</a>{{end}}{{end}}</div>{{if not .Otvoren}}{{with .Odgovor}}<div>{{.}}</div>{{end}}{{end}}</li>{{end}}
   </ul>
 </section>
 {{end}}

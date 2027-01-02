@@ -9,8 +9,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"gocop/internal/models"
 )
+
+// postaviKraj mijenja kraj dužnosti, kao administrator u obrascu
+func postaviKraj(t *testing.T, r *UserRepository, id uuid.UUID, kraj *time.Time) {
+	t.Helper()
+	d, err := r.GetDuty(id)
+	nuzno(t, err)
+	d.ExpiresAt = kraj
+	nuzno(t, r.UpdateDuty(d))
+}
 
 // istekni: upravi se postavi rok i pošalje svima, a zatim prođe. Računalo s ključem
 // pritom ništa ne radi, pa promjene na njemu i dalje čekaju.
@@ -23,7 +34,7 @@ func (g gubitak) istekni(t *testing.T) {
 func (g gubitak) dajRok(t *testing.T) {
 	t.Helper()
 	rok := time.Now().Add(time.Hour)
-	nuzno(t, g.m.racuni(g.k).PostaviIstek(g.d.ID, &rok))
+	postaviKraj(t, g.m.racuni(g.k), g.d.ID, &rok)
 	razmijeniKanalom(t, g.m.sva())
 }
 
@@ -32,8 +43,14 @@ func (g gubitak) prodjeRok(t *testing.T) {
 	if n := len(cekaju(t, g.k)); n == 0 {
 		t.Fatal("prije isteka ništa ne čeka")
 	}
+	pomakniSat(t, 2)
+}
+
+// pomakniSat: istek se do kraja testa gleda po satu koji ide toliko sati naprijed
+func pomakniSat(t *testing.T, sati int) {
+	t.Helper()
 	t.Cleanup(func() { satIsteka = time.Now })
-	satIsteka = func() time.Time { return time.Now().Add(2 * time.Hour) }
+	satIsteka = func() time.Time { return time.Now().Add(time.Duration(sati) * time.Hour) }
 }
 
 // Što god računalo s ključem poslije isteka prvo napravi, promjena koja je čekala ne
@@ -72,7 +89,7 @@ func TestIstekUpraveOdbijaStoCeka(t *testing.T) {
 func TestIstekUpravePromjenaCekaOdluku(t *testing.T) {
 	kasnije := time.Now().Add(100 * time.Hour)
 	for sto, radi := range map[string]func(t *testing.T, g gubitak){
-		"produljenje": func(t *testing.T, g gubitak) { nuzno(t, g.m.racuni(g.k).PostaviIstek(g.d.ID, &kasnije)) },
+		"produljenje": func(t *testing.T, g gubitak) { postaviKraj(t, g.m.racuni(g.k), g.d.ID, &kasnije) },
 		"nova dodjela": func(t *testing.T, g gubitak) {
 			nova := upravaZa(g.u.ID)
 			nuzno(t, g.m.racuni(g.k).AddDuty(&nova))

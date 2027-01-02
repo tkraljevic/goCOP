@@ -184,8 +184,12 @@ func TestPonovniUvozCuvaRucnuVezu(t *testing.T) {
 		t.Fatal(err)
 	}
 	mwNasipNovi, err := deps.Maintenance.GetWater(ctx, idNasip)
-	if err != nil || mwNasipNovi.StructureID == "" || mwNasipNovi.StructureID == stariNasipID {
-		t.Errorf("veza na obrisani nasip nije zamijenjena: %+v (%v)", mwNasipNovi, err)
+	if err != nil || mwNasipNovi.StructureID == "" {
+		t.Fatalf("lokacija je ostala bez nasipa: %+v (%v)", mwNasipNovi, err)
+	}
+	// Ponovno uvezen nasip iste šifre ima istu oznaku, pa se gleda postoji li
+	if st, err := deps.Structures.GetStructure(ctx, uuid.MustParse(mwNasipNovi.StructureID)); err != nil || st == nil || st.Name != "Nasip Probni" {
+		t.Errorf("veza vodi na nasip kojeg nema u registru: %+v (%v)", st, err)
 	}
 }
 

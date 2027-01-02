@@ -104,7 +104,7 @@ func TestProfiliSPoravnanjem(t *testing.T) {
 	}
 
 	ispis := uhvatiIspis(t, &os.Stdout, func() {
-		if err := profili(db, koren, "vodograd", poravnanja); err != nil {
+		if err := profili(db, koren, "vodograd", nil, poravnanja); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -167,7 +167,7 @@ func TestProfiliKojiSeNeDajuUpisati(t *testing.T) {
 				t.Logf("chmod: %v", err)
 			}
 		})
-		if err := profili(db, necitljiva, "", nil); err == nil {
+		if err := profili(db, necitljiva, "", nil, nil); err == nil {
 			t.Error("očekivana greška za nečitljivu mapu stabla")
 		}
 	})
@@ -181,7 +181,7 @@ func TestProfiliKojiSeNeDajuUpisati(t *testing.T) {
 		if err := os.Symlink(filepath.Join(koren, "nema.csv"), put); err != nil {
 			t.Fatal(err)
 		}
-		if err := profili(db, koren, "", nil); !errors.Is(err, fs.ErrNotExist) {
+		if err := profili(db, koren, "", nil, nil); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("greška %v, očekivano da datoteke nema", err)
 		}
 	})
@@ -189,7 +189,7 @@ func TestProfiliKojiSeNeDajuUpisati(t *testing.T) {
 		db := praznaArhiva(t)
 		koren := t.TempDir()
 		zapisiDatoteku(t, putProfila(koren, "dunav", "vodograd", "2009-11-17"), "stacionaza_m;visina_m\n0;9\"0\n")
-		greskaSadrzi(t, "navodnik", profili(db, koren, "", nil), "vodograd_profil_2009-11-17.csv:")
+		greskaSadrzi(t, "navodnik", profili(db, koren, "", nil, nil), "vodograd_profil_2009-11-17.csv:")
 	})
 	for _, s := range []struct {
 		ime, kada, tablica, greska string
@@ -205,12 +205,12 @@ func TestProfiliKojiSeNeDajuUpisati(t *testing.T) {
 			zapisiDatoteku(t, putProfila(koren, "dunav", "vodograd", "2009-11-17"), ispravna)
 			uhvatiIspis(t, &os.Stdout, func() {
 				if s.dvaput {
-					if err := profili(db, koren, "", nil); err != nil {
+					if err := profili(db, koren, "", nil, nil); err != nil {
 						t.Fatal(err)
 					}
 				}
 				kvar(t, db, s.kada, s.tablica, "")
-				err := profili(db, koren, "", nil)
+				err := profili(db, koren, "", nil, nil)
 				greskaSadrzi(t, s.ime, err, s.greska)
 				greskaSadrzi(t, s.ime, err, "namjerni kvar")
 			})
@@ -231,7 +231,7 @@ func TestZaglavljeSnimkeSNecitljivimBrojem(t *testing.T) {
 			koren := t.TempDir()
 			zapisiDatoteku(t, putProfila(koren, "dunav", "vodograd", "2009-11-17"),
 				s.zaglavlje+"\nstacionaza_m;visina_m\n0;93\n5;88\n")
-			greskaSadrzi(t, s.ime, profili(db, koren, "", nil),
+			greskaSadrzi(t, s.ime, profili(db, koren, "", nil, nil),
 				"vodograd_profil_2009-11-17.csv: u zaglavlju snimke nije broj: „"+s.ime)
 			if n := broj(t, db, `SELECT count(*) FROM profili`); n != 0 {
 				t.Errorf("%s: snimka s nečitljivim zaglavljem je upisana", s.ime)
@@ -263,7 +263,7 @@ func TestSnimkaKakvuJeZapisaoUvoz(t *testing.T) {
 				Tocke: []his2000.Tocka{{Stacionaza: "0", Visina: "92,8"}, {Stacionaza: "5,4", Visina: "88"}}}
 			zapisiDatoteku(t, putProfila(koren, "dunav", "vodograd", "2009-11-17"), string(his2000.ProfilCSV(p)))
 			uhvatiIspis(t, &os.Stdout, func() {
-				if err := profili(db, koren, "", nil); err != nil {
+				if err := profili(db, koren, "", nil, nil); err != nil {
 					t.Fatal(err)
 				}
 			})

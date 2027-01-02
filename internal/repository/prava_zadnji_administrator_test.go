@@ -98,7 +98,7 @@ func TestTkoStalnoImaUpravu(t *testing.T) {
 			d := models.Duty{UserID: u.ID, Role: sl.uloga, ScopeType: models.ScopeAll, Title: "Dužnost", ExpiresAt: sl.rok, IsTemporary: sl.privremena}
 			nuzno(t, racuni.AddDuty(&d))
 			if sl.opozvana {
-				nuzno(t, racuni.RevokeDuty(d.ID))
+				uBazi(t, c, `UPDATE duties SET is_active = 0 WHERE id = ?`, d.ID.String())
 			}
 			if sl.iskljucen {
 				uBazi(t, c, `UPDATE users SET is_active = 0 WHERE id = ?`, u.ID.String())

@@ -276,34 +276,18 @@ func WriteExample(path string, cfg Config) (bool, error) {
 }
 
 // UpisiIme upisuje ime čvora u postojeću datoteku postavki: zamijeni redak
-// id u odjeljku [node] ili ga doda. Ostatak datoteke, s komentarima, ostaje.
+// id u odjeljku [node] ili ga doda preko Izmijeni, uz provjeru čitljivosti
+// prije zapisa. Ostatak datoteke, s komentarima i redom odjeljaka, ostaje.
 func UpisiIme(path, ime string) error {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	zapisi := func(tekst string) error { return zapisiPreko(path, []byte(tekst)) }
-	redovi := strings.Split(string(b), "\n")
-	odjeljak, umetni := "", -1
-	for i, r := range redovi {
-		t := strings.TrimSpace(r)
-		if strings.HasPrefix(t, "[") {
-			odjeljak = t
-			if t == "[node]" {
-				umetni = i + 1
-			}
-			continue
-		}
-		if odjeljak == "[node]" && (strings.HasPrefix(t, "id ") || strings.HasPrefix(t, "id=")) {
-			redovi[i] = fmt.Sprintf("id = %q", ime)
-			return zapisi(strings.Join(redovi, "\n"))
-		}
+	novi, _, err := Izmijeni(b, map[string]any{"node.id": ime})
+	if err != nil {
+		return err
 	}
-	if umetni >= 0 {
-		redovi = append(redovi[:umetni], append([]string{fmt.Sprintf("id = %q", ime)}, redovi[umetni:]...)...)
-		return zapisi(strings.Join(redovi, "\n"))
-	}
-	return zapisi(strings.TrimRight(string(b), "\n") + fmt.Sprintf("\n\n[node]\nid = %q\n", ime))
+	return zapisiPreko(path, novi)
 }
 
 // ZadaniIzvorPlocica je OpenStreetMapov poslužitelj pločica

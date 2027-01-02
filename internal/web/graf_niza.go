@@ -62,6 +62,10 @@ type PrognozaNiza struct {
 	// NeProcitano: izdanje prognoze nije se dalo pročitati, pa se crta samo
 	// izmjereno uz ovu kratku poruku ispod grafa.
 	NeProcitano string
+	// Tude su mađarska i srpska prognoza za istu letvu, za usporedbu, a
+	// TudeNeProcitane kratka poruka kad se koja od njih ne da pročitati.
+	Tude            []TudaPrognoza
+	TudeNeProcitane string
 }
 
 // crtajNiz gradi graf iz spojenih vrijednosti. Pragovi se crtaju samo za
@@ -135,10 +139,14 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 	}
 	xOf := func(t time.Time) float64 { return left + t.Sub(c.From).Seconds()/span*plotW }
 
-	nacrtajDionice(c, prorijediDionice(dioniceNiza(pts), g.Najvise), xOf, yOf,
-		func(v float64) string { return oznakaVelicine(velicina, dec, v, jed) })
+	tocka := func(p models.SpojenaVrijednost) ChartPoint {
+		return ChartPoint{X: xOf(p.Kad), Y: yOf(p.Vrijednost), Level: int(math.Round(p.Vrijednost)), At: p.Kad,
+			Vrijednost: p.Vrijednost, Oznaka: oznakaVelicine(velicina, dec, p.Vrijednost, jed)}
+	}
+	nacrtajDionice(c, prorijediDionice(dioniceNiza(pts), g.Najvise), tocka)
 
 	nacrtajIliNapisiPrognozu(c, prog, neprocitano, xOf, yOf, left+plotW, velicina, dec, jed)
+	nacrtajTude(c, prog, xOf, yOf)
 
 	for _, v := range podjeleOsi(minY, maxY, korak) {
 		c.YTicks = append(c.YTicks, ChartTick{Pos: yOf(v), Label: oznakaOsi(velicina, v, korak)})
@@ -148,21 +156,13 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 	oznaciZadnjeMjerenje(c, velicina, dec, prog, pragY, xOf, yOf)
 	oznaciPrognozu7h(c, velicina, prog, pragY, xOf, yOf)
 	smjestiPragove(c, pragovi, velicina, prog, xOf, yOf)
+	postaviOdabir(c, velicina, prog, pts, xOf, yOf)
 
 	// Točke za pokazivač uz miša. Sam SVG ih ne crta — sedamsto kružića je
 	// teška slika i nečitljiva crta — nego ih čita skripta i pokazuje onu nad
 	// kojom je miš. Uz datum ide i ura: na satnom nizu sam datum ne kaže koje
 	// se od dvadeset četiri očitanja gleda.
-	var sj strings.Builder
-	sj.WriteByte('[')
-	for i, p := range c.Points {
-		if i > 0 {
-			sj.WriteByte(',')
-		}
-		zapisiTocku(&sj, p.X, p.Y, p.At, p.Oznaka, false, true)
-	}
-	sj.WriteByte(']')
-	c.Tocke = sj.String()
+	c.Tocke = zapisTocaka(tockeZaPokazivac(c, pts, tocka))
 
 	// Opis za čitač zaslona: što je nacrtano i za koje razdoblje. Bez njega je
 	// graf slika bez imena, a slijepom dežurnom ostaje samo tablica.
@@ -172,6 +172,39 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 		c.Opis += ", s prognozom do kraja razdoblja"
 	}
 	return c
+}
+
+// najviseZaOdabir je koliko mjerenja najviše ide na stranicu za odabir sata.
+// Satnih 30 dana stane cijelo, i s ručnim očitanjima. Na duljem grafu na isto
+// mjesto ionako padne više sati, a stranica bi narasla na megabajte.
+const najviseZaOdabir = 1500
+
+// tockeZaPokazivac su mjerenja koja se na grafu mogu pokazati. Uz odabir sata to
+// su sva, i ona koja je prorjeđivanje izbacilo s crte, inače bi za njih pisalo da
+// nisu izmjerena. Ostali grafovi i predugačak niz uzimaju točke s crte.
+func tockeZaPokazivac(c *Chart, pts []models.SpojenaVrijednost, tocka func(models.SpojenaVrijednost) ChartPoint) []ChartPoint {
+	if c.Odabir == nil || len(pts) > najviseZaOdabir {
+		return c.Points
+	}
+	out := make([]ChartPoint, len(pts))
+	for i, p := range pts {
+		out[i] = tocka(p)
+	}
+	return out
+}
+
+// zapisTocaka su izmjerene točke kao JSON.
+func zapisTocaka(tocke []ChartPoint) string {
+	var sj strings.Builder
+	sj.WriteByte('[')
+	for i, p := range tocke {
+		if i > 0 {
+			sj.WriteByte(',')
+		}
+		zapisiTocku(&sj, p.X, p.Y, p.At, p.Oznaka, false, true)
+	}
+	sj.WriteByte(']')
+	return sj.String()
 }
 
 // razdvojiPrognozu izdvaja poruku nepročitanog izdanja iz prognoze prije
@@ -208,25 +241,24 @@ func prognozaOd(prog *PrognozaNiza, od time.Time) *PrognozaNiza {
 	if len(p.Tocke) == 0 {
 		return nil
 	}
+	p.Tude = tudeOd(prog.Tude, od)
 	return &p
 }
 
 // rasponGrafa su razdoblje i najniža i najviša vrijednost na grafu. Prognoza
 // razvlači i vrijeme i visinu: os mora obuhvatiti i ono što tek dolazi, zajedno
-// s pojasom oko njega, inače bi crta izlazila iz slike. Jedno očitanje samo nema
-// razdoblja, pa stoji u sredini jednog dana.
+// s pojasom oko njega i tuđim prognozama, inače bi crta izlazila iz slike. Jedno
+// očitanje samo nema razdoblja, pa stoji u sredini jednog dana.
 func rasponGrafa(pts []models.SpojenaVrijednost, prog *PrognozaNiza) (od, do time.Time, najn, najv float64) {
 	od, do = pts[0].Kad, pts[len(pts)-1].Kad
 	najn, najv = pts[0].Vrijednost, pts[0].Vrijednost
 	for _, p := range pts {
 		najn, najv = math.Min(najn, p.Vrijednost), math.Max(najv, p.Vrijednost)
 	}
-	if prog != nil {
-		for _, q := range prog.Tocke {
-			najn, najv = math.Min(najn, q.Dolje), math.Max(najv, q.Gore)
-			if q.Kad.After(do) {
-				do = q.Kad
-			}
+	for _, q := range prog.sveTocke() {
+		najn, najv = math.Min(najn, q.Dolje), math.Max(najv, q.Gore)
+		if q.Kad.After(do) {
+			do = q.Kad
 		}
 	}
 	if !do.After(od) {
@@ -275,11 +307,10 @@ func nacrtajPrognozu(c *Chart, prog *PrognozaNiza, xOf func(time.Time) float64,
 	c.PrognozaOd = math.Max(c.Lijevo, xOf(pocetak)) // izdanje može biti starije od grafa
 	c.PrognozaSir = math.Max(0, desniRub-c.PrognozaOd)
 	c.PrognozaTocke = sj.String()
-	izdanoTekst := pocetak.In(models.Zagreb).Format("2.1.2006. u 15:04")
-	c.PrognozaIzdano = izdanoTekst
-	c.PrognozaNatpis = "Prognoza izdana " + izdanoTekst +
+	c.PrognozaIzdano = pocetak.In(models.Zagreb).Format("2.1.2006. u 15:04")
+	c.PrognozaNatpis = "Prognoza izdana " + c.PrognozaIzdano +
 		". Očekuje se da vrijednost ostane unutar raspona u " +
-		strconv.Itoa(prog.Udio) + " % slučajeva." + natpisUpitnog(prog.Upitno)
+		strconv.Itoa(prog.Udio) + "\u00a0% slučajeva." + natpisUpitnog(prog.Upitno)
 }
 
 // zapisiTocku ispisuje jednu točku za pokazivač: mjesto, datum, vrijednost, ura,

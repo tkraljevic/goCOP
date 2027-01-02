@@ -102,3 +102,91 @@ func TestPopisDjelatnikaGreskeBaze(t *testing.T) {
 		t.Errorf("popis iz zatvorene baze: %v", err)
 	}
 }
+
+// Popis djelatnika po sektoru, području, ulozi ili tekstu dužnosti ne smije
+// vratiti osobu kojoj je privremena dužnost istekla. Dužnost s rokom do kraja
+// današnjeg dana po zagrebačkom vremenu još vrijedi, a osoba s isteklom
+// dužnošću i dalje ostaje u općem popisu bez filtra.
+func TestPopisDjelatnikaIzostavljaIstekleDuznosti(t *testing.T) {
+	n := noviCvor(t, "ured")
+	repo := NewUserRepository(n.db, n.rec)
+
+	sadZg := time.Now().In(models.Zagreb)
+	prije2 := sadZg.AddDate(0, 0, -2)
+	isteklo := models.PrestanakNakonDana(prije2.Year(), prije2.Month(), prije2.Day())
+	doKrajaDana := models.PrestanakNakonDana(sadZg.Year(), sadZg.Month(), sadZg.Day())
+
+	sektorB := "B"
+	pod16 := 16
+
+	bivsi := novaOsoba(t, repo, "bbivsi", "Boris Bivši", nil)
+	nuzno(t, repo.AddDuty(&models.Duty{
+		UserID: bivsi.ID, Title: "Privremeni voditelj centra", Role: models.RoleCopLeader,
+		ScopeType: models.ScopeArea, SectorID: &sektorB, AreaID: &pod16, SectionCodes: "B.16.9",
+		IsTemporary: true, ExpiresAt: &isteklo, Rok: &isteklo,
+	}))
+	nuzno(t, repo.AddDuty(&models.Duty{
+		UserID: bivsi.ID, Title: "Privremeni admin", Role: models.RoleGlobalAdmin,
+		ScopeType: models.ScopeAll, IsTemporary: true, ExpiresAt: &isteklo, Rok: &isteklo,
+	}))
+
+	sadasnji := novaOsoba(t, repo, "ssadasnji", "Sanja Sadašnji", nil)
+	nuzno(t, repo.AddDuty(&models.Duty{
+		UserID: sadasnji.ID, Title: "Voditeljica do kraja dana", Role: models.RoleCopLeader,
+		ScopeType: models.ScopeArea, SectorID: &sektorB, AreaID: &pod16, SectionCodes: "B.16.8",
+		IsTemporary: true, ExpiresAt: &doKrajaDana, Rok: &doKrajaDana,
+	}))
+
+	stalna := novaOsoba(t, repo, "sstalna", "Stela Stalna", nil)
+	nuzno(t, repo.AddDuty(&models.Duty{
+		UserID: stalna.ID, Title: "Rukovoditeljica sektora", Role: models.RoleSectorLeader,
+		ScopeType: models.ScopeSector, SectorID: &sektorB,
+	}))
+
+	for _, c := range []struct {
+		naziv    string
+		sektor   string
+		podrucje int
+		uloga    string
+		trazi    string
+		ocek     []string
+	}{
+		{naziv: "po ulozi voditelja centra", sektor: "B", uloga: string(models.RoleCopLeader), ocek: []string{"Sanja Sadašnji"}},
+		{naziv: "po sektoru", sektor: "B", ocek: []string{"Sanja Sadašnji", "Stela Stalna"}},
+		{naziv: "po području", podrucje: 16, ocek: []string{"Sanja Sadašnji"}},
+		{naziv: "po nazivu istekle dužnosti", trazi: "Privremeni voditelj", ocek: []string{}},
+		{naziv: "po dionici istekle dužnosti", trazi: "B.16.9", ocek: []string{}},
+	} {
+		popis, err := repo.ListUsersDomena(c.sektor, c.podrucje, c.uloga, c.trazi, "", "")
+		if err != nil {
+			t.Fatalf("%s: %v", c.naziv, err)
+		}
+		if got := imenaDjelatnika(popis); !reflect.DeepEqual(got, c.ocek) {
+			t.Errorf("%s: dobiveno %v, očekivano %v", c.naziv, got, c.ocek)
+		}
+	}
+
+	admini, err := repo.GlobalniAdministratori()
+	nuzno(t, err)
+	for _, a := range admini {
+		if a.ID == bivsi.ID {
+			t.Error("osoba s isteklom dužnošću GLOBAL_ADMIN ostala u GlobalniAdministratori")
+		}
+	}
+
+	// Bez filtra po dužnosti osoba s isteklom dužnošću i dalje je na popisu, bez aktivnih dužnosti.
+	svi, err := repo.ListUsers("", 0, "", "", "")
+	nuzno(t, err)
+	nadjeno := false
+	for _, u := range svi {
+		if u.ID == bivsi.ID {
+			nadjeno = true
+			if len(u.Duties) != 0 {
+				t.Errorf("bivši ima aktivnih dužnosti: %+v", u.Duties)
+			}
+		}
+	}
+	if !nadjeno {
+		t.Error("osoba s isteklom dužnošću nestala iz općeg popisa bez filtra")
+	}
+}

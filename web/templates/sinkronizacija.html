@@ -119,7 +119,7 @@
     <thead><tr><th>Račun</th><th>Što se mijenja</th><th>S računala</th><th>Stiglo</th><th></th></tr></thead>
     <tbody>{{range .Ceka}}<tr>
       <td>{{.Racun}}</td>
-      <td>{{.Promjene}}{{if .Kasna}}<div class="muted">Stigla je nakon novije odluke o istom računu ili dužnosti, pa nije provedena. {{if .Potvrdiva}}Gumb Provedi oduzimanje za ovaj račun provodi sve što je zakasnilo: {{.Provodi}}. Lozinka i sve ostalo ostaju kakvi su sada. Ako nešto od toga ne treba provesti, najprije to odbij.{{else}}Ako je potrebna, upiši je ponovno na ovom računalu, a ovu odbij.{{end}}</div>{{else if not .Potvrdiva}}<div class="muted">Račun je u međuvremenu promijenjen bez ove promjene, pa se ona može samo odbiti.</div>{{else if not .Zadnja}}<div class="muted">Račun je u međuvremenu dobio noviju izmjenu. Odluka vrijedi za ovu promjenu, a novija izmjena se zatim gleda prema njoj.</div>{{end}}{{if and .MijenjaLozinku (not .Kasna)}}<div class="muted">S potvrdom za ovaj račun vrijedi i lozinka iz te promjene. Ako je lozinka u međuvremenu promijenjena na drugom računalu, vraća se ona iz promjene.</div>{{end}}</td>
+      <td>{{.Promjene}}{{if .Zadrzana}}<div class="muted">Napravljena je na ovom računalu prije nego što je dobilo ključ mreže. Nije potpisana jer nakon svih takvih promjena nitko ne bi imao trajna prava globalnog administratora.</div>{{end}}{{if .Kasna}}<div class="muted">Stigla je nakon novije odluke o istom računu ili dužnosti, pa nije provedena. {{if .Potvrdiva}}Gumb Provedi oduzimanje za ovaj račun provodi sve što je zakasnilo: {{.Provodi}}. Lozinka i sve ostalo ostaju kakvi su sada. Ako nešto od toga ne treba provesti, najprije to odbij.{{else}}Ako je potrebna, upiši je ponovno na ovom računalu, a ovu odbij.{{end}}</div>{{else if not .Potvrdiva}}<div class="muted">Račun je u međuvremenu promijenjen bez ove promjene, pa se ona može samo odbiti.</div>{{else if not .Zadnja}}<div class="muted">Račun je u međuvremenu dobio noviju izmjenu. Odluka vrijedi za ovu promjenu, a novija izmjena se zatim gleda prema njoj.</div>{{end}}{{if and .MijenjaLozinku (not .Kasna)}}<div class="muted">S potvrdom za ovaj račun vrijedi i lozinka iz te promjene. Ako je lozinka u međuvremenu promijenjena na drugom računalu, vraća se ona iz promjene.</div>{{end}}</td>
       <td>{{if .ImeCvora}}{{.ImeCvora}}{{else}}<span class="mono">{{.Cvor}}</span>{{end}}</td>
       <td>{{vrijemeHR .Stiglo}}</td>
       <td>{{if $.Prava.Nudi}}<form method="POST" action="/sinkronizacija/prava" class="actions">
@@ -202,6 +202,13 @@ function clan(rok) {
   if (rok.stanje === 'pricuva') return '<span class="badge badge-danger">isteklo ' + dan(rok.do) + '</span><br><span class="muted">razmjena radi još 30 dana od isteka</span>';
   return '<span class="badge ' + (rok.stanje === 'istjece' ? 'badge-warning' : 'badge-active') + '">član</span><br><span class="muted">do ' + dan(rok.do) + '</span>';
 }
+// clanStupac je ćelija stupca Član: član, nepoznato (članstva se nisu dala
+// pročitati) ili nije član
+function clanStupac(p) {
+  if (p.member) return clan(p.rok_clanstva);
+  if (p.clanstvo_nepoznato) return '<span class="badge badge-warning" title="' + esc(p.member_problem) + '">nepoznato</span>';
+  return '<span class="badge badge-inactive" title="' + esc(p.member_problem) + '">nije</span>';
+}
 function mb(n) { return n < 1e6 ? Math.round(n / 1e3) + ' kB' : (n / 1e6).toLocaleString('hr-HR', {maximumFractionDigits: 1}) + ' MB'; }
 // put je naziv puta zadnje razmjene i RTT
 // RECENICE_PUTA i FRAZE_PUTA su rečenice razloga puta s pločice razmjene
@@ -282,7 +289,7 @@ function render(st) {
       <td>${uloge(s)}</td>
       <td>${karta(s.karta, st.karta)}</td>
       <td><span class="dot ${p.reachability}"></span>${label[p.reachability] || p.reachability}${s.fails ? '<br><span class="muted">' + s.fails + '× zaredom nije uspjelo</span>' : ''}</td>
-      <td>${p.member ? clan(p.rok_clanstva) : '<span class="badge badge-inactive" title="' + esc(p.member_problem) + '">nije</span>'}</td>
+      <td>${clanStupac(p)}</td>
       <td>${when(s.last_ok)}${put(s)}${s.last_error ? '<br><span class="err">' + esc(s.last_error) + '</span>' : ''}${s.last_attempt && s.last_attempt !== s.last_ok ? '<br><span class="muted">pokušaj ' + when(s.last_attempt) + '</span>' : ''}</td>
       <td>${s.last_ok ? s.applied + ' / ' + s.sent + '<br><span class="muted">' + (s.duration_ms >= 1000 ? (s.duration_ms / 1000).toFixed(1) + ' s' : s.duration_ms + ' ms') + '</span>' + brojaci(s) : '—'}</td>
       <td>${s.last_ok ? (p.backlog ? p.backlog + ' ' + uzBroj(p.backlog, 'verzija', 'verzije', 'verzija') : 'ništa') + '<div class="bar"><i style="width:' + pct + '%"></i></div>' : '—'}</td>

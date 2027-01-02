@@ -188,12 +188,17 @@ func TestKartaTeritorijaPrikazujeSvjezeCelnike(t *testing.T) {
 	user := &models.User{Username: "admin"}
 	perms := &models.UserPermissions{IsGlobalAdmin: true}
 
-	zup := models.County{Code: "P1", Name: "Probna županija", Seat: "Primjerovo", Prefect: "Stari Župan Proba", Email: "stari.zupan@primjer.hr", Phone: "031-111-111"}
-	if err := terrService.CreateCounty(ctx, perms, &zup); err != nil {
+	// Granice u GeoJSON-u nose stalne brojeve iz početnog registra (1…21 za
+	// županije, 1… za općine), pa se probna županija i općina upisuju pod
+	// brojem 1 kao postojeći zapisi iz početnog punjenja.
+	zup := models.County{ID: 1, Code: "P1", Name: "Probna županija", Seat: "Primjerovo", Prefect: "Stari Župan Proba", Email: "stari.zupan@primjer.hr", Phone: "031-111-111"}
+	if _, err := baza.Exec(`INSERT INTO counties (id, code, name, seat, prefect, email, phone) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		zup.ID, zup.Code, zup.Name, zup.Seat, zup.Prefect, zup.Email, zup.Phone); err != nil {
 		t.Fatal(err)
 	}
-	opc := models.Municipality{CountyID: zup.ID, Name: "Probna općina", Type: "OPCINA", HeadTitle: "Načelnik", HeadName: "Stari Načelnik Proba", Email: "stari.nacelnik@primjer.hr", Phone: "031-222-222"}
-	if err := terrService.CreateMunicipality(ctx, perms, &opc); err != nil {
+	opc := models.Municipality{ID: 1, CountyID: zup.ID, Name: "Probna općina", Type: "OPCINA", HeadTitle: "Načelnik", HeadName: "Stari Načelnik Proba", Email: "stari.nacelnik@primjer.hr", Phone: "031-222-222"}
+	if _, err := baza.Exec(`INSERT INTO municipalities (id, county_id, name, type, head_title, head_name, email, phone) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		opc.ID, opc.CountyID, opc.Name, opc.Type, opc.HeadTitle, opc.HeadName, opc.Email, opc.Phone); err != nil {
 		t.Fatal(err)
 	}
 

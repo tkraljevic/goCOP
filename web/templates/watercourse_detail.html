@@ -24,7 +24,7 @@
     <a href="/watercourses/{{$w.Code}}/edit" class="btn btn-primary">Uredi</a>
     {{if eq (add $w.SectionCount $w.StationCount) 0}}
     <form method="POST" action="/api/watercourses/delete"
-          onsubmit="return confirm('Obrisati vodno tijelo „{{$w.Name}}“ iz registra? Zapis ostaje u povijesti.')">
+          onsubmit="return confirm('Obrisati vodno tijelo „{{$w.Name}}“ iz registra? Zapis ostaje u povijesti.{{if $w.Necitljivo}} Dio koji se ne da pročitati neće ostati ni u povijesti izmjena.{{end}}')">
       <input type="hidden" name="code" value="{{$w.Code}}">
       <button type="submit" class="btn btn-link btn-opasno">Obriši</button>
     </form>

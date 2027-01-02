@@ -114,51 +114,99 @@ func popuniOpis(otisak *string, bajtova *int, vrsta *string, b []byte) {
 	}
 }
 
+// ZadrziSadrzajNacrtaPrijave vraća provjeru za otpuštanje starog primljenog
+// sadržaja: čuva sadržaj vezan uz prijavu s terena koja još nije objavljena
+// (nacrt), dok se fotografije objavljenih i obrisanih prijava smiju otpustiti
+func ZadrziSadrzajNacrtaPrijave(db *sql.DB) sadrzaj.TrebaZapisu {
+	return func(ctx context.Context, _, entitet, id string) (bool, error) {
+		if entitet != EntityPrijave || id == "" {
+			return false, nil
+		}
+		var objavljeno sql.NullTime
+		err := db.QueryRowContext(ctx, `SELECT objavljeno_at FROM prijave WHERE id = ?`, id).Scan(&objavljeno)
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		return !objavljeno.Valid, nil
+	}
+}
+
 // ---- fotografije prijava ----
 
 // primiSlikePrijave veže fotografije primljene prijave uz njihov sadržaj i
 // upisuje što nedostaje na popis za dohvat. Fotografije objavljenih prijava
-// starijih od roka čuvanja ne traže se: ovaj čvor ih je namjerno otpustio,
-// pa bi ih razmjena inače vraćala u krug.
+// ne traže se kad je uključeno brisanje odmah po objavi (a želja ostala s
+// nacrta ili otprije uklanja se) ni kad im je prošao rok čuvanja: ovaj čvor
+// ih je namjerno otpustio, pa bi ih razmjena inače vraćala u krug.
 func primiSlikePrijave(ctx context.Context, tx *sql.Tx, p *models.PrijavaSTerena, kanal string) {
 	if spremiste == nil || len(p.Slike) == 0 {
 		return
 	}
-	trazi := true
-	if p.ObjavljenoAt != nil {
-		dani := cuvanjeSlikaDana(ctx, tx)
-		trazi = p.ObjavljenoAt.After(time.Now().AddDate(0, 0, -dani))
-	}
+	slikeOdmah, trazi := traziSlikePrijave(ctx, tx, p)
 	for _, sl := range p.Slike {
 		if sl.Sadrzaj == "" {
 			continue // opis otprije spremišta: fotografija se ne da dohvatiti
 		}
 		veza := sadrzaj.Veza{Entitet: EntityPrijave, EntitetID: p.ID, Uloga: ulogaSlike(sl.ID), Kanal: kanal}
-		if err := spremiste.Vezi(ctx, sl.Sadrzaj, veza); err != nil {
-			continue
+		primiJednuSlikuPrijave(ctx, sl, veza, kanal, slikeOdmah, trazi)
+	}
+}
+
+// primiJednuSlikuPrijave veže jednu fotografiju prijave i po potrebi je
+// stavlja na popis za dohvat. Kad se slike brišu odmah po objavi, a ovdje
+// fotografije nema, miče joj vezu i želju. Fotografija koja je već ovdje
+// ostaje do isteka roka: prijava je možda objavljena prije nego što je
+// brisanje uključeno.
+func primiJednuSlikuPrijave(ctx context.Context, sl models.SlikaPrijave, veza sadrzaj.Veza, kanal string, slikeOdmah, trazi bool) {
+	if slikeOdmah && !spremiste.Ima(ctx, sl.Sadrzaj) {
+		if _, err := spremiste.OdveziIUkloni(ctx, sl.Sadrzaj, "image/jpeg", veza); err != nil {
+			log.Printf("slike prijave %s: uklanjanje %s: %v", veza.EntitetID, sl.ID, err)
 		}
-		if trazi {
-			_ = spremiste.Zeli(ctx, sl.Sadrzaj, "image/jpeg", sl.Bajtova, "pretplata", kanal)
+		return
+	}
+	if err := spremiste.Vezi(ctx, sl.Sadrzaj, veza); err != nil {
+		return
+	}
+	if trazi {
+		if err := spremiste.Zeli(ctx, sl.Sadrzaj, "image/jpeg", sl.Bajtova, "pretplata", kanal); err != nil {
+			log.Printf("slike prijave %s: zahtjev za %s: %v", veza.EntitetID, sl.ID, err)
 		}
 	}
 }
 
-// cuvanjeSlikaDana čita rok čuvanja fotografija iz općih opcija. Kad se rok
-// ne da pročitati, vrijedi zadani, da se ne traže fotografije koje su sva
-// računala odavno obrisala: takve bi zauvijek ostale na popisu za dohvat. Ako
-// je pravi rok dulji, fotografije koje su zato izostale zatraži iduće
-// pokretanje programa (ReplaySurface), čim je rok opet čitljiv. Dnevno
-// brisanje po zadanom roku ne smije raditi, pa rok čita samo.
-func cuvanjeSlikaDana(ctx context.Context, tx *sql.Tx) int {
+// traziSlikePrijave javlja brišu li se slike objavljene prijave odmah i treba
+// li ih staviti na popis za dohvat. Nacrt uvijek čuva svoje slike.
+func traziSlikePrijave(ctx context.Context, tx *sql.Tx, p *models.PrijavaSTerena) (slikeOdmah, trazi bool) {
+	if p.ObjavljenoAt == nil {
+		return false, true
+	}
+	o := opcijeSlika(ctx, tx)
+	if o.SlikeOdmah {
+		return true, false
+	}
+	return false, p.ObjavljenoAt.After(time.Now().AddDate(0, 0, -o.CuvanjeSlika()))
+}
+
+// opcijeSlika čita opće opcije za čuvanje fotografija. Kad se opcije ne daju
+// pročitati, vrijede zadane (180 dana, bez brisanja odmah), da se ne traže
+// fotografije koje su sva računala odavno obrisala: takve bi zauvijek ostale
+// na popisu za dohvat. Ako je pravi rok dulji, fotografije koje su zato
+// izostale zatraži iduće pokretanje programa (ReplaySurface), čim su opcije
+// opet čitljive. Dnevno brisanje po zadanom roku ne smije raditi, pa rok
+// čita samo.
+func opcijeSlika(ctx context.Context, tx *sql.Tx) models.Opcije {
 	var vrijednost string
 	if err := tx.QueryRowContext(ctx, `SELECT vrijednost FROM postavke WHERE id = ?`, PostavkaOpcije).Scan(&vrijednost); err != nil {
-		return models.Opcije{}.CuvanjeSlika()
+		return models.Opcije{}
 	}
 	var o models.Opcije
 	if json.Unmarshal([]byte(vrijednost), &o) != nil {
-		return models.Opcije{}.CuvanjeSlika()
+		return models.Opcije{}
 	}
-	return o.CuvanjeSlika()
+	return o
 }
 
 // ---- jednokratno seljenje izvornika u spremište ----
@@ -229,6 +277,29 @@ func PreseliSadrzaj(ctx context.Context, db *sql.DB) (int, int64, error) {
 	return ukupno, bajtova, nil
 }
 
+type staraSlika struct {
+	id, prijavaID string
+	jpg           []byte
+}
+
+// citajStareSlike čita sve fotografije iz stare tablice prijave_slike_stari.
+func citajStareSlike(ctx context.Context, db *sql.DB) ([]staraSlika, error) {
+	rows, err := db.QueryContext(ctx, `SELECT id, prijava_id, slika FROM prijave_slike_stari`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var redovi []staraSlika
+	for rows.Next() {
+		var r staraSlika
+		if err := rows.Scan(&r.id, &r.prijavaID, &r.jpg); err != nil {
+			return nil, err
+		}
+		redovi = append(redovi, r)
+	}
+	return redovi, rows.Err()
+}
+
 // preseliSlike premješta fotografije prijava iz stare tablice u spremište.
 // Opis fotografije u knjizi verzija ostaje kakav je bio: otisak smanjene
 // slike u njemu nose tek fotografije snimljene nakon ove promjene, a stare
@@ -244,24 +315,10 @@ func preseliSlike(ctx context.Context, db *sql.DB) (int, int64, error) {
 	if spremiste == nil {
 		return 0, 0, errBezSpremista
 	}
-	rows, err := db.QueryContext(ctx, `SELECT id, prijava_id, slika FROM prijave_slike_stari`)
+	redovi, err := citajStareSlike(ctx, db)
 	if err != nil {
 		return 0, 0, err
 	}
-	type red struct {
-		id, prijavaID string
-		jpg           []byte
-	}
-	var redovi []red
-	for rows.Next() {
-		var r red
-		if err := rows.Scan(&r.id, &r.prijavaID, &r.jpg); err != nil {
-			rows.Close()
-			return 0, 0, err
-		}
-		redovi = append(redovi, r)
-	}
-	rows.Close()
 	var n int
 	var bajtova int64
 	for _, r := range redovi {
@@ -404,7 +461,11 @@ func prepisiVerzije(ctx context.Context, tx *sql.Tx, entitet, id, otisak string,
 		}
 		verzije = append(verzije, x)
 	}
+	err = rows.Err()
 	rows.Close()
+	if err != nil {
+		return err
+	}
 	for _, x := range verzije {
 		body, ok := bezBajtova(x.payload, otisak, bajtova)
 		if !ok {

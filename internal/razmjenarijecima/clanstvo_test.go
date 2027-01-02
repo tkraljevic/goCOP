@@ -2,6 +2,7 @@ package razmjenarijecima
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -28,12 +29,26 @@ func TestRecenicaNevazenja(t *testing.T) {
 			"članstvo je isteklo 1. 11. 2026. i pričuva je prošla; računalo treba ponovno primiti u mrežu"},
 		{peers.Nevazenje{ZastoNevazi: peers.NevaziBezClanstva}, "na ovom računalu nema njegovog valjanog članstva"},
 		{peers.Nevazenje{ZastoNevazi: peers.NevaziBezPotvrde}, "nema potvrde članstva"},
+		{peers.Nevazenje{ZastoNevazi: peers.NevaziClanstvoNecitljivo}, "članstvo se nije dalo pročitati"},
 		{peers.Nevazenje{ZastoNevazi: peers.NevaziOvlastPrije, Do: do}, "ovlast vrijedi tek od 1. 11. 2026."},
 		{peers.Nevazenje{ZastoNevazi: peers.NevaziOvlastIstekla, Do: do}, "ovlast je istekla 1. 11. 2026."},
 	} {
 		if got := Nevazenje(c.n); got != c.want {
 			t.Errorf("%+v:\n%q\nočekivano\n%q", c.n, got, c.want)
 		}
+	}
+}
+
+// Uz računalo na popisu članova piše kad je i gdje opozvano. Oduzimanje ovlasti
+// ne piše kad je istim potezom opozvano i članstvo.
+func TestRecenicaOpoziva(t *testing.T) {
+	op := func(vrsta string, sat int) peers.Opoziv {
+		return peers.Opoziv{Vrsta: vrsta, Opozvao: "ured-vukovar", OpozvanoAt: time.Date(2027, 1, 3, sat, 5, 0, 0, models.Zagreb).UTC()}
+	}
+	got := Opozivi([]peers.Opoziv{op(peers.OpozivClanstva, 9), op(peers.OpozivOvlasti, 9), op(peers.OpozivOvlasti, 8)})
+	want := []string{"Opozvano je 3. 1. 2027. u 09:05 na računalu ured-vukovar.", "Ovlast za primanje oduzeta je 3. 1. 2027. u 08:05 na računalu ured-vukovar."}
+	if !slices.Equal(got, want) || Opozivi(nil) != nil {
+		t.Errorf("%q\nočekivano\n%q", got, want)
 	}
 }
 

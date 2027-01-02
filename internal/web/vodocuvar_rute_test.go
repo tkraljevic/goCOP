@@ -216,7 +216,7 @@ func TestVodocuvarskiDnevnikKrozRute(t *testing.T) {
 
 	// današnji list: zadaci s imenom tko ih je zadao, očitanje letve
 	dan := zovi(markic, http.MethodGet, "/vodocuvar/dan?datum="+danas, nil)
-	for _, x := range []string{"Deponija pijeska Batina", "Potok Karašica", "zadao Ana Anić", "114 cm (", "Potpiši i predaj", "Obilazak nasipa s ovlaštenikom", "upisao Ivo Ivić"} {
+	for _, x := range []string{"Deponija pijeska Batina", "Potok Karašica", "od: Ana Anić", "114 cm (", "Potpiši i predaj", "Obilazak nasipa s ovlaštenikom", "upisao Ivo Ivić"} {
 		if !strings.Contains(dan.Body.String(), x) {
 			t.Fatalf("današnji list nema %q:\n%.1500s", x, dan.Body.String())
 		}

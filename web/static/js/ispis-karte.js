@@ -322,6 +322,17 @@
       if (stanje.mjerilo == null || ispisuje) return;
       ispisuje = true;
       osvjeziPlocu();
+      // U punom zaslonu preglednik prikazuje samo fullscreen element, pa bi
+      // platno i traka pripreme dodani u tijelo stranice ostali skriveni.
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        var izlaz = document.exitFullscreen || document.webkitExitFullscreen;
+        if (izlaz) {
+          try {
+            var r = izlaz.call(document);
+            if (r && typeof r.catch === 'function') r.catch(function () {});
+          } catch (e) {}
+        }
+      }
       var S = mjeriloIspisa(), k = korisno(), p = papir(), c = stanje.sredina;
       var platno = karta.getContainer(), roditelj = platno.parentNode, sljedeci = platno.nextSibling;
       var staro = { c: karta.getCenter(), z: karta.getZoom(), snap: karta.options.zoomSnap, stil: platno.getAttribute('style') };

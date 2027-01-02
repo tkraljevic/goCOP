@@ -131,15 +131,21 @@ func upitNepregledanih(uvjet string) string {
 // NepregledaniIspravci su svi nestali ispravci koje nitko nije pregledao, od
 // najnovijeg
 func (r *Recorder) NepregledaniIspravci(ctx context.Context) ([]Version, error) {
-	uvjet, args, err := mozdaNepregledan(ctx, r.db, "record_versions")
+	return r.NepregledaniIspravciIn(ctx, r.db)
+}
+
+// NepregledaniIspravciIn čita nepregledane nestale ispravke unutar zadane
+// transakcije ili veze.
+func (r *Recorder) NepregledaniIspravciIn(ctx context.Context, db Execer) ([]Version, error) {
+	uvjet, args, err := mozdaNepregledan(ctx, db, "record_versions")
 	if err != nil {
 		return nil, err
 	}
-	ispravci, err := r.query(ctx, upitNepregledanih(uvjet), args...)
+	ispravci, err := r.citajVerzije(ctx, db, upitNepregledanih(uvjet), args...)
 	if err != nil {
 		return nil, err
 	}
-	return r.poPravilu(ctx, r.db, ispravci)
+	return r.poPravilu(ctx, db, ispravci)
 }
 
 // NepregledanihUKanalu broji nestale ispravke drugih čvorova koje bi

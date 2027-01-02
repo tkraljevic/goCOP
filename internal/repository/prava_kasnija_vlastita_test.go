@@ -76,6 +76,7 @@ func TestPotvrdaOstajeNakonPokretanja(t *testing.T) {
 			k, b := m.kljucem, m.ostala[0]
 			svi := append([]*cvor{k}, m.ostala...)
 			uzDrugogAdministratora(t, k)
+			uzDrugogAdministratora(t, b)
 			u := noviRacun("aanic")
 			u.IsGlobalAdmin, u.PasswordHash = s.admin, "pocetna"
 			nuzno(t, m.racuni(k).CreateUser(&u, nil))
@@ -146,6 +147,7 @@ func TestPotvrdaNeMiceDrugaKojaCeka(t *testing.T) {
 		k := m.kljucem
 		svi := append([]*cvor{k}, m.ostala...)
 		uzDrugogAdministratora(t, k)
+		uzDrugogAdministratora(t, m.ostala[1])
 		u := noviAdmin("aanic")
 		u.PasswordHash = "pocetna"
 		nuzno(t, m.racuni(k).CreateUser(&u, nil))

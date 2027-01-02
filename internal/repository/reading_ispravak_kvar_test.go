@@ -62,7 +62,7 @@ func (k kvarBare) redom(od, do int) (out []time.Time) {
 // Jezero ima ispravak −30 i ispad od 20. do 30. sata, bara je bez ispravka.
 func TestRucnoIzKvaraNeZavrsavaCekanje(t *testing.T) {
 	for _, nacin := range []string{"bez kvara", "oznaka", "prepoznat"} {
-		for _, rucnih := range []int{1, najviseRucnihUNizu + 6} {
+		for _, rucnih := range []int{1, 26} {
 			t.Run(nacin, func(t *testing.T) {
 				o, kraj := novaOkolinaCekanja(t)
 				defer kraj()
@@ -258,9 +258,73 @@ func TestStanjeIspravkaGreskeCitanja(t *testing.T) {
 			}
 			prekinut, prekini := context.WithCancel(o.ctx)
 			prekini()
-			if _, err := o.readings.rucnaZaStanje(prekinut, letvaStanja{id: id}, &models.StanjeIspravka{}); err == nil {
+			if _, err := o.readings.rucnaZaStanje(prekinut, letvaStanja{id: id}, &models.StanjeIspravka{}, time.Time{}); err == nil {
 				t.Error("prekinuto čitanje ručnih nije javilo grešku")
 			}
 		})
+	}
+}
+
+// Kad uređaj dulje od 20 ručnih očitanja zaredom griješi više od najvećeg
+// ispravka, početak čekanja (RazlikaOd) mora ostati na prvom takvom ručnom,
+// da se raniji krivi sati uređaja ne bi vratili u arhivu i prognozu. Na letvi
+// s kraćim nizom razlika ishod ostaje isti kao prije.
+func TestDugiNizVelikihRazlikaNePomicePocetak(t *testing.T) {
+	o, kraj := novaOkolinaCekanja(t)
+	defer kraj()
+	k := noviKvarBare(o)
+
+	o.preuzeto(o.bara, 0, k.redom(0, 60)...)
+	o.rucno(o.bara, k.sat(5), 300) // slaže se s uređajem (300 cm)
+	for h := 10; h <= 35; h++ {    // 26 uzastopnih ručnih s razlikom 200 cm (> 150)
+		o.rucno(o.bara, k.sat(h), 500)
+	}
+	s, err := o.readings.StanjeIspravka(o.ctx, o.bara.ID.String(), k.sat(60))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.RazlikaOd.Equal(k.sat(10)) {
+		t.Fatalf("RazlikaOd = %v, očekivano %v (početak niza se pomaknuo naprijed)", s.RazlikaOd, k.sat(10))
+	}
+	if c := s.Cekanje(); c.Stanje != models.RazlikaVecaOd150 || !c.Od.Equal(k.sat(10)) {
+		t.Errorf("čekanje %+v, očekivano od %v", c, k.sat(10))
+	}
+
+	// Letva bez dugog niza (samo dva ručna s razlikom iza dobrog): ishod je isti.
+	o.preuzeto(o.jezero, 0, k.redom(0, 20)...)
+	o.rucno(o.jezero, k.sat(5), 300)
+	o.rucno(o.jezero, k.sat(10), 500)
+	o.rucno(o.jezero, k.sat(12), 500)
+	sj, err := o.readings.StanjeIspravka(o.ctx, o.jezero.ID.String(), k.sat(20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sj.RazlikaOd.Equal(k.sat(10)) {
+		t.Errorf("kraći niz: RazlikaOd = %v, očekivano %v", sj.RazlikaOd, k.sat(10))
+	}
+
+	// Kad cijeli prvi korak ručnih ima najbliži uređaj unutar kvara, zadnjeRucno
+	// mora nastaviti u sljedeći korak i naći ranije važeće ručno očitanje.
+	o2, kraj2 := novaOkolinaCekanja(t)
+	defer kraj2()
+	k2 := noviKvarBare(o2)
+	k2.oznaci(o2.bara)
+	o2.preuzeto(o2.bara, 0, k2.sat(10), k2.sat(40), k2.sat(95))
+	o2.rucno(o2.bara, k2.sat(10), 500)
+	for m := 1; m <= korakRucnih; m++ {
+		// Ručno je izvan kvara (prije sata 40), ali mu je najbliži uređaj na satu 40 (u kvaru).
+		o2.rucno(o2.bara, k2.sat(40).Add(-time.Duration(m)*time.Minute), 300)
+	}
+	if s2, err := o2.readings.StanjeIspravka(o2.ctx, o2.bara.ID.String(), k2.sat(95)); err != nil || !s2.RucnoKad.Equal(k2.sat(10)) {
+		t.Errorf("nastavak iza punog koraka u kvaru: %+v (%v)", s2, err)
+	}
+
+	// Greška čitanja u sljedećem koraku niza velikih razlika vraća grešku.
+	if _, err := o.readings.db.Exec(`UPDATE readings SET level_cm = 499.5 WHERE station_id = ? AND source = ? AND measured_at = ?`,
+		o.bara.ID.String(), models.ReadingSourceManual, k.sat(12)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.readings.StanjeIspravka(o.ctx, o.bara.ID.String(), k.sat(60)); err == nil {
+		t.Error("nečitljivo ručno u drugom koraku velikih razlika mora vratiti grešku")
 	}
 }

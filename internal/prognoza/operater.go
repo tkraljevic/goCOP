@@ -344,18 +344,18 @@ func boolInt(b bool) int {
 	return 0
 }
 
-// UcitajOperatere čita sve modele ispuštanja; prazno kad ih nema.
-func UcitajOperatere(db *sql.DB) (map[string]*OperaterModel, error) {
+// ucitajZaglavljaOperatera čita osnovne podatke modela ispuštanja iz tablice operateri.
+func ucitajZaglavljaOperatera(db *sql.DB) (map[string]*OperaterModel, error) {
 	out := map[string]*OperaterModel{}
 	r, err := db.Query(`SELECT letva, ulazi, prag FROM operateri`)
 	if err != nil {
 		return nil, err
 	}
+	defer r.Close()
 	for r.Next() {
 		var m OperaterModel
 		var ulazi string
 		if err := r.Scan(&m.Letva, &ulazi, &m.Prag); err != nil {
-			r.Close()
 			return nil, err
 		}
 		if ulazi != "" {
@@ -363,9 +363,14 @@ func UcitajOperatere(db *sql.DB) (map[string]*OperaterModel, error) {
 		}
 		out[m.Letva] = &m
 	}
-	r.Close()
-	if len(out) == 0 {
-		return out, nil
+	return out, r.Err()
+}
+
+// UcitajOperatere čita sve modele ispuštanja; prazno kad ih nema.
+func UcitajOperatere(db *sql.DB) (map[string]*OperaterModel, error) {
+	out, err := ucitajZaglavljaOperatera(db)
+	if err != nil || len(out) == 0 {
+		return out, err
 	}
 	rk, err := db.Query(`SELECT letva, rezim, doseg, koef, koristi, mae, mae_post FROM operater`)
 	if err != nil {

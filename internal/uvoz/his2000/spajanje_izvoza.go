@@ -241,16 +241,25 @@ func razloziIspadanja(sporovi []spor) map[*izvozNiza]string {
 // zajedničke vrijednosti iste. Zatečeni niz bez zajedničkog trenutka ne
 // potvrđuje ništa.
 func (p *Posao) slazeSeSaZatecenim(s *Sadrzaj) (bool, error) {
-	ime, err := zatecen(p.Cilj, p.Letva, p.Izvor, s.Vrsta)
-	if err != nil || ime == "" {
+	imena, err := zateceni(p.Cilj, p.Letva, p.Izvor, s.Vrsta)
+	if err != nil {
 		return false, nil // mape letve još nema, pa nema ni niza
 	}
-	stari, err := ucitaj(filepath.Join(p.Cilj, ime))
-	if err != nil {
-		return false, fmt.Errorf("%s: %w", ime, err)
+	imaZajednickih := false
+	for _, ime := range imena {
+		stari, err := ucitaj(filepath.Join(p.Cilj, ime))
+		if err != nil {
+			return false, fmt.Errorf("%s: %w", ime, err)
+		}
+		sukoba, samoStari, nepostojeci := Usporedi(stari, s.Niz)
+		if sukoba > 0 {
+			return false, nil
+		}
+		if len(stari) > samoStari+nepostojeci {
+			imaZajednickih = true
+		}
 	}
-	sukoba, samoStari, nepostojeci := Usporedi(stari, s.Niz)
-	return sukoba == 0 && len(stari) > samoStari+nepostojeci, nil
+	return imaZajednickih, nil
 }
 
 // razloziZastoja kaže za svaku datoteku niza zašto se ne upisuje.

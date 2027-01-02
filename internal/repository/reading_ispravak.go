@@ -114,9 +114,10 @@ func (r *ReadingRepository) stanjeUz(ctx context.Context, l letvaStanja) (models
 	return s, err
 }
 
-// najviseRucnihUNizu je koliko se ručnih očitanja najviše čita unatrag za
-// niz s prevelikom razlikom (RazlikaOd).
-const najviseRucnihUNizu = 20
+// korakRucnih je koliko se pouzdanih ručnih očitanja čita u jednom koraku
+// unatrag: dovoljno za uobičajen rad u jednom upitu, a čitanje se nastavlja
+// sljedećim korakom dokle god traje niz prevelikih razlika ili kvar uređaja.
+const korakRucnih = 20
 
 // rucnoZaStanje je ručno očitanje letve s vremenom.
 type rucnoZaStanje struct {
@@ -130,26 +131,41 @@ type rucnoZaStanje struct {
 // ispad: od tog ručnog ili od vrijednosti uređaja uz njega, kad je kasnija, a
 // bez ručnog od početka deset dana.
 func (r *ReadingRepository) zadnjeRucno(ctx context.Context, l letvaStanja, s *models.StanjeIspravka) (time.Time, error) {
-	rucna, err := r.rucnaZaStanje(ctx, l, s)
-	for i, o := range rucna {
-		sirovo, uredjajKad, ima, err := r.uredjajUz(ctx, l, o.kad)
-		if err != nil {
-			return o.kad, err
+	var prije time.Time
+	for {
+		rucna, err := r.rucnaZaStanje(ctx, l, s, prije)
+		for i, o := range rucna {
+			if pocetak, nasao, err := r.prihvatiZadnjeRucno(ctx, l, s, o, rucna[i+1:], len(rucna) == korakRucnih); nasao {
+				return pocetak, err
+			}
 		}
-		if uKvaru(l.kvar, uredjajKad) {
-			s.PreskociRucno(o.kad)
-			continue
+		if err != nil || len(rucna) < korakRucnih {
+			return l.sada.AddDate(0, 0, -10), err
 		}
-		s.RucnoKad, s.RucnoCm, s.SirovoCm, s.ImaRucno = o.kad, o.cm, sirovo, ima
-		s.RazlikaOd, err = r.razlikaOd(ctx, l, rucna[i:], s.PrevelikaRazlika())
-		// ispad se traži iza vrijednosti uređaja s kojom se ručno uspoređuje:
-		// kad se uređaj javio tek iza ručnog, ručno je već postavilo ispravak
-		if uredjajKad.After(o.kad) {
-			return uredjajKad, err
-		}
-		return o.kad, err
+		prije = rucna[len(rucna)-1].kad
 	}
-	return l.sada.AddDate(0, 0, -10), err
+}
+
+// prihvatiZadnjeRucno provjerava je li ručno o izvan kvara uređaja; kad jest,
+// upisuje ga u stanje, traži početak niza velikih razlika i vraća početak za
+// traženje ispada.
+func (r *ReadingRepository) prihvatiZadnjeRucno(ctx context.Context, l letvaStanja, s *models.StanjeIspravka, o rucnoZaStanje, ostatak []rucnoZaStanje, imaJos bool) (time.Time, bool, error) {
+	sirovo, uredjajKad, ima, err := r.uredjajUz(ctx, l, o.kad)
+	if err != nil {
+		return o.kad, true, err
+	}
+	if uKvaru(l.kvar, uredjajKad) {
+		s.PreskociRucno(o.kad)
+		return time.Time{}, false, nil
+	}
+	s.RucnoKad, s.RucnoCm, s.SirovoCm, s.ImaRucno = o.kad, o.cm, sirovo, ima
+	s.RazlikaOd, err = r.razlikaOd(ctx, l, s, o, ostatak, s.PrevelikaRazlika(), imaJos)
+	// ispad se traži iza vrijednosti uređaja s kojom se ručno uspoređuje:
+	// kad se uređaj javio tek iza ručnog, ručno je već postavilo ispravak
+	if uredjajKad.After(o.kad) {
+		return uredjajKad, true, err
+	}
+	return o.kad, true, err
 }
 
 // uKvaru javlja je li trenutak u nekom od kvarova; nulto vrijeme nije.
@@ -159,22 +175,20 @@ func uKvaru(kvar models.RazdobljaKvara, t time.Time) bool {
 }
 
 // rucnaZaStanje su pouzdana ručna očitanja letve (models.UvjetRucnogZaRacun)
-// iza kojih je preuzeto barem jedno očitanje uređaja, najnovije prvo,
-// najviše najviseRucnihUNizu. Procjena ili preračunato ne postavlja
-// ispravak, ne završava čekanje i ne prekida niz velikih razlika. Ručna iz
-// kvara se preskaču i ne broje, da ih dug kvar s ručnim svaki dan ne bi
-// potrošio; zadnje takvo ostaje zapisano u stanju.
-func (r *ReadingRepository) rucnaZaStanje(ctx context.Context, l letvaStanja, s *models.StanjeIspravka) ([]rucnoZaStanje, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT measured_at, level_cm FROM readings
-		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND `+models.UvjetRucnogZaRacun("")+`
-			AND measured_at < (SELECT MAX(measured_at) FROM readings WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL)
-		ORDER BY measured_at DESC`, l.id, models.ReadingSourceManual, l.id, models.ReadingSourceImport)
+// iza kojih je preuzeto barem jedno očitanje uređaja, najnovije prvo, najviše
+// korakRucnih u jednom koraku; kad je prije zadano, čita starija od njega.
+// Procjena ili preračunato ne postavlja ispravak, ne završava čekanje i ne
+// prekida niz velikih razlika. Ručna iz kvara se preskaču i ne broje, da ih
+// dug kvar s ručnim svaki dan ne bi potrošio; zadnje takvo ostaje zapisano
+// u stanju.
+func (r *ReadingRepository) rucnaZaStanje(ctx context.Context, l letvaStanja, s *models.StanjeIspravka, prije time.Time) ([]rucnoZaStanje, error) {
+	rows, err := r.upitRucnih(ctx, l.id, prije)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []rucnoZaStanje
-	for err == nil && len(out) < najviseRucnihUNizu && rows.Next() {
+	for err == nil && len(out) < korakRucnih && rows.Next() {
 		var o rucnoZaStanje
 		if err = rows.Scan(&o.kad, &o.cm); uKvaru(l.kvar, o.kad) {
 			s.PreskociRucno(o.kad)
@@ -185,30 +199,65 @@ func (r *ReadingRepository) rucnaZaStanje(ctx context.Context, l letvaStanja, s 
 	return procitano(out, rows, err)
 }
 
+// upitRucnih otvara pouzdana ručna očitanja letve najnovije prvo: od zadnjeg
+// preuzetog očitanja na prvom koraku, ili strogo prije zadanog trenutka na
+// idućim koracima.
+func (r *ReadingRepository) upitRucnih(ctx context.Context, stationID string, prije time.Time) (*sql.Rows, error) {
+	const osnovno = `SELECT measured_at, level_cm FROM readings
+		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND `
+	if !prije.IsZero() {
+		return r.db.QueryContext(ctx, osnovno+models.UvjetRucnogZaRacun("")+` AND measured_at < ?
+			ORDER BY measured_at DESC`, stationID, models.ReadingSourceManual, prije.UTC())
+	}
+	return r.db.QueryContext(ctx, osnovno+models.UvjetRucnogZaRacun("")+`
+			AND measured_at < (SELECT MAX(measured_at) FROM readings WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL)
+		ORDER BY measured_at DESC`, stationID, models.ReadingSourceManual, stationID, models.ReadingSourceImport)
+}
+
 // razlikaOd je prvo od uzastopnih ručnih očitanja s razlikom prema uređaju
 // većom od models.NajveciIspravak koja završavaju neposredno prije zadnjeg
-// ručnog (rucna[0]) ili na njemu, kad je i ono takvo (zadnjeVelika). Nula
+// ručnog (zadnje) ili na njemu, kad je i ono takvo (zadnjeVelika). Nula
 // kad ispred njega takvih nema. Ručno bez vrijednosti uređaja uz sebe
-// prekida niz, a ono uz koje je vrijednost iz kvara se preskače.
-func (r *ReadingRepository) razlikaOd(ctx context.Context, l letvaStanja, rucna []rucnoZaStanje, zadnjeVelika bool) (time.Time, error) {
+// prekida niz, a ono uz koje je vrijednost iz kvara se preskače. Kad prvi
+// korak ručnih ne prekine niz, čita se dalje unatrag dok razlika traje.
+func (r *ReadingRepository) razlikaOd(ctx context.Context, l letvaStanja, s *models.StanjeIspravka, zadnje rucnoZaStanje, rucna []rucnoZaStanje, zadnjeVelika, imaJos bool) (time.Time, error) {
 	var od time.Time
 	if zadnjeVelika {
-		od = rucna[0].kad
+		od = zadnje.kad
 	}
-	for _, o := range rucna[1:] {
+	prije := zadnje.kad
+	for {
+		var stani bool
+		var err error
+		if od, prije, stani, err = r.razlikaUKoraku(ctx, l, rucna, od, prije); stani || !imaJos {
+			return od, err
+		}
+		if rucna, err = r.rucnaZaStanje(ctx, l, s, prije); err != nil {
+			return od, err
+		}
+		imaJos = len(rucna) == korakRucnih
+	}
+}
+
+// razlikaUKoraku prolazi jedan korak ručnih očitanja unatrag i pomiče od dok
+// god traje razlika veća od models.NajveciIspravak; vraća stani=true čim
+// naiđe na ručno koje prekida niz ili na grešku čitanja.
+func (r *ReadingRepository) razlikaUKoraku(ctx context.Context, l letvaStanja, rucna []rucnoZaStanje, od, prije time.Time) (time.Time, time.Time, bool, error) {
+	for _, o := range rucna {
+		prije = o.kad
 		sirovo, uredjajKad, ima, err := r.uredjajUz(ctx, l, o.kad)
 		if err != nil {
-			return od, err
+			return od, prije, true, err
 		}
 		if uKvaru(l.kvar, uredjajKad) {
 			continue
 		}
 		if !(models.StanjeIspravka{ImaRucno: ima, RucnoCm: o.cm, SirovoCm: sirovo}).PrevelikaRazlika() {
-			return od, nil
+			return od, prije, true, nil
 		}
 		od = o.kad
 	}
-	return od, nil
+	return od, prije, false, nil
 }
 
 // ispadiPoslije upisuje u stanje ispade mjernog uređaja kojima je kraj

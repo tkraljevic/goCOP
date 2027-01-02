@@ -91,3 +91,57 @@ func TestUtrkaZaBravuJavljaSamoZauzeto(t *testing.T) {
 		t.Errorf("bravu su uzeli %d i %d puta", uzeto[0], uzeto[1])
 	}
 }
+
+// Kad prvi posao tek stvori praznu datoteku brave i još nije upisao svoje
+// stanje, drugi posao koji u tom trenutku pokuša uzeti bravu ne smije je
+// obrisati kao pokvarenu nego dobiva Zauzeto. Stara prazna brava (ostala od
+// prekinutog posla) i dalje se miče, a obična brava bez utrke radi kao prije.
+func TestSvjezaPraznaBravaNeBriseSe(t *testing.T) {
+	uz := filepath.Join(t.TempDir(), "vodostaji.db")
+	put := uz + ImeBrave
+
+	// Prazna upravo stvorena datoteka brave simulira prozor između stvoriBravu i zapisiBravu.
+	if err := os.WriteFile(put, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Uzmi(uz, "drugi posao", "cvor-b"); !JeZauzeta(err) {
+		t.Fatalf("drugi posao je uzeo svježu praznu bravu: %v", err)
+	}
+	if _, err := os.Stat(put); err != nil {
+		t.Fatalf("svježa prazna brava je obrisana: %v", err)
+	}
+
+	// Prazna brava starija od roka pisanja ostala je od prekinutog posla i preuzima se.
+	staro := time.Now().Add(-10 * time.Second)
+	if err := os.Chtimes(put, staro, staro); err != nil {
+		t.Fatal(err)
+	}
+	b, err := Uzmi(uz, "gradnja letve vodograd", "cvor-a")
+	if err != nil {
+		t.Fatalf("stara prazna brava nije preuzeta: %v", err)
+	}
+	b.Pusti()
+
+	// Bez utrke: uzimanje i puštanje brave ostaje nepromijenjeno.
+	c, err := Uzmi(uz, "gradnja letve mirnovod", "cvor-a")
+	if err != nil {
+		t.Fatalf("obična brava bez utrke: %v", err)
+	}
+	// Ako prvi posao dovrši upis baš između čitanja prazne brave i provjere,
+	// stanjePrazneBrave vraća njegovo Zauzeto.
+	if err := stanjePrazneBrave(put); !JeZauzeta(err) || !strings.Contains(err.Error(), "mirnovod") {
+		t.Errorf("nakon dovršenog upisa: %v", err)
+	}
+	c.Pusti()
+
+	// Kad brava u međuvremenu nestane ili u njoj stoji mrtav proces, ne blokira.
+	if err := stanjePrazneBrave(put); err != nil {
+		t.Errorf("za nestalu bravu: %v", err)
+	}
+	if err := os.WriteFile(put, []byte(`{"sto":"stari","pid":999999}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := stanjePrazneBrave(put); err != nil {
+		t.Errorf("za mrtvu bravu nakon upisa: %v", err)
+	}
+}

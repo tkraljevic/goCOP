@@ -110,17 +110,21 @@ func (s *Service) brisanjeKanala(ctx context.Context, kanal string, obrisi bool)
 	}
 	// dokumenti se brišu i kad obnova ne uspije: zapisi su već obrisani, a
 	// dokumenti tih zapisa više nemaju čemu služiti
-	return b, errors.Join(s.obnoviVlastite(ctx, vlastito.obnova), s.brisanjeSadrzaja(ctx, &b, vlastito.spomenici, obrisi))
+	var errObnova error
+	if obrisi {
+		errObnova = s.obnoviVlastite(ctx, vlastito.obnova)
+	}
+	return b, errors.Join(errObnova, s.brisanjeSadrzaja(ctx, &b, vlastito.spomenici, obrisi))
 }
 
 // koraciZaKanal vraća tablice površine kanala iz prijave brisanja; kanal
 // pod pretplatom i kanal koji prijava ne briše (nepoznata vrsta) ne brišu se
 func (s *Service) koraciZaKanal(ctx context.Context, kanal string) (KoraciKanala, error) {
-	wants, err := s.CurrentWants(ctx)
+	prati, err := s.pratiOvdje(ctx)
 	if err != nil {
-		return KoraciKanala{}, err
+		return KoraciKanala{}, fmt.Errorf("Ništa nije obrisano: ne može se pročitati što ovo računalo prati: %w", err)
 	}
-	if s.pratiKanal(ctx, wants)(kanal) {
+	if prati(kanal) {
 		return KoraciKanala{}, fmt.Errorf("Ništa nije obrisano: ovo računalo to još prati. Najprije makni pretplatu, a zatim obriši.")
 	}
 	koraci, brise := s.prijavaBrisanja().Za(kanal)
@@ -130,31 +134,26 @@ func (s *Service) koraciZaKanal(ctx context.Context, kanal string) (KoraciKanala
 	return koraci, nil
 }
 
-// brisanjeUBazi prođe tablice kanala pa knjigu i zapis rupa. Knjiga ide
-// zadnja, jer korak smije svoje retke naći po verziji u knjizi.
+// brisanjeUBazi prođe knjigu, tablice kanala i zapis rupa. Prije brisanja
+// površine provjeri što će obnova vlastitih ukloniti s površine ili vratiti
+// pod matičnu oznaku umjesto dvojnika, pa pregled i brisanje broje isto što
+// nakon obnove ostaje.
 func (s *Service) brisanjeUBazi(ctx context.Context, tx *sql.Tx, b *Brisanje, koraci KoraciKanala, drugiKljuc, obrisi bool) (vlastitoKanala, error) {
 	args := koraci.ArgumentiZa(b.Kanal, s.rec.Cvor())
-	for _, k := range koraci.Koraci {
-		obrisano, ostaje, err := k.izvedi(ctx, tx, args, obrisi)
-		if err != nil {
-			return vlastitoKanala{}, fmt.Errorf("brisanje kanala %s iz %s: %w", b.Kanal, k.Tablica, err)
-		}
-		b.Zapisa += obrisano
-		b.OstajeZapisa += ostaje
-	}
 	vlastito, err := s.vlastitoUKnjizi(ctx, tx, b.Kanal, drugiKljuc, obrisi)
 	if err != nil {
 		return vlastitoKanala{}, err
 	}
-	b.VracaSeZapisa = vlastito.vracaSe
-	if b.Nepregledanih, err = s.rec.NepregledanihUKanalu(ctx, tx, b.Kanal); err != nil {
+	usklade, err := s.planUskladeObnove(ctx, tx, b.Kanal, koraci.Koraci, args, &vlastito)
+	if err != nil {
 		return vlastitoKanala{}, err
 	}
-	b.Verzija, b.OstajeVerzija, err = s.rec.PurgeChannel(ctx, tx, b.Kanal, obrisi)
-	if !obrisi {
-		b.OstajeVerzija += len(vlastito.spomenici) // još nisu upisani
+	obrisanoPoTablici, err := izvediKorake(ctx, tx, b, koraci.Koraci, args, obrisi)
+	if err != nil {
+		return vlastitoKanala{}, err
 	}
-	return vlastito, errors.Join(err, obrisiRupeKanala(ctx, tx, b.Kanal, s.rec.Cvor(), obrisi))
+	primijeniUskladeObnove(b, usklade, obrisanoPoTablici)
+	return vlastito, s.dovrsiBrisanjeKnjige(ctx, tx, b, &vlastito, obrisi)
 }
 
 // zapisKnjige je jedan zapis u knjizi: entitet i oznaka
@@ -164,12 +163,31 @@ type zapisKnjige struct{ entitet, id string }
 // dira: spomenici su oni koji dobivaju vlastiti spomenik, a obnova oni koje
 // nakon brisanja treba vratiti iz knjige (UpitObnove). vracaSe je broj onih
 // kojima tuđe brisanje ode bez vlastitog spomenika. stari su upisani
-// spomenici zapisa bez potpisa, za dnevnik.
+// spomenici zapisa bez potpisa, za dnevnik. drugih je broj vlastitih
+// spomenika uz koje zapis ovdje ne ostaje obrisan ili nije nastao ovdje
+// (brisanje_ranije_obrisanog.go).
 type vlastitoKanala struct {
-	spomenici map[zapisKnjige]bool
-	obnova    []zapisKnjige
-	stari     []zapisKnjige
-	vracaSe   int
+	spomenici     map[zapisKnjige]bool
+	djelomicni    map[zapisKnjige]bool
+	vracaSeZapisi map[zapisKnjige]bool
+	obnova        []zapisKnjige
+	stari         []zapisKnjige
+	vracaSe       int
+	drugih        int
+}
+
+// zabiljeziSpomenik bilježi da zapis z dobiva vlastiti spomenik sp.
+func (v *vlastitoKanala) zabiljeziSpomenik(z zapisKnjige, sp vlastitiSpomenik) {
+	v.spomenici[z] = true
+	if sp.djelomicni {
+		v.djelomicni[z] = true
+	}
+}
+
+// zabiljeziPovrat bilježi zapis z koji se vraća jer mu brisanje nije ponovljeno.
+func (v *vlastitoKanala) zabiljeziPovrat(z zapisKnjige) {
+	v.vracaSeZapisi[z] = true
+	v.vracaSe++
 }
 
 // zapamtiStari zapiše za dnevnik zapis čiji spomenik ima sadržaj verzije bez
@@ -198,10 +216,16 @@ var tudjiSpomeniciVlastitih = `SELECT z.entity, z.entity_id, z.version_id FROM r
 // kanala: vlastita, ili tuđa iz drugog kanala. Granice oznake i vremena iste
 // su kao u tudjiSpomeniciVlastitih, da vlastiti spomenik ne dođe iza verzije
 // iz budućnosti: razmjena ga ne bi primila, a zapis se više ne bi dao urediti.
-var zadnjaKojaOstaje = `SELECT version_id, archived FROM record_versions
+var zadnjaKojaOstaje = upitKojaOstaje("")
+
+// upitKojaOstaje je upit za zadnju verziju zapisa koja ostaje nakon brisanja
+// kanala, uz dodatni uvjet
+func upitKojaOstaje(uvjet string) string {
+	return `SELECT version_id, archived FROM record_versions
 	WHERE entity = @entitet AND entity_id = @id AND (+node_id = @cvor OR +channel <> @kanal)
-	  AND version_id GLOB @oblik AND version_id <= @najvisa AND ` + ledger.UvjetVremena("created_at") + `
+	  AND version_id GLOB @oblik AND version_id <= @najvisa AND ` + ledger.UvjetVremena("created_at") + uvjet + `
 	ORDER BY version_id DESC LIMIT 1`
+}
 
 // vlastitoUKnjizi priprema knjigu za brisanje tuđih verzija kanala. Zapis
 // nastao ovdje koji je drugi čvor obrisao dobiva vlastiti spomenik u istom
@@ -215,13 +239,21 @@ var zadnjaKojaOstaje = `SELECT version_id, archived FROM record_versions
 // pod istom oznakom. Kad je zadnja verzija koja ostaje već brisanje, zapis
 // je i bez spomenika obrisan, pa se ne piše još jedan.
 //
+// Iza tuđeg brisanja pod istom oznakom može stajati novija verzija, a tuđe
+// brisanje može odnijeti dnevnik upisa napisanog ovdje. I tada nastaje
+// vlastiti spomenik, po pravilima iz brisanje_ranije_obrisanog.go.
+//
 // Uz obrisi=false spomenici se samo nabroje. Uz obrisi=true upišu se i
 // vraćaju se zapisi koje nakon brisanja treba vratiti iz knjige.
 func (s *Service) vlastitoUKnjizi(ctx context.Context, tx *sql.Tx, kanal string, drugiKljuc, obrisi bool) (vlastitoKanala, error) {
 	args := []any{sql.Named("kanal", kanal), sql.Named("cvor", s.rec.Cvor())}
 	oblik, najvisa := ledger.OznakeGranice(ledger.Sada())
 	uGranicama := append(slices.Clone(args), sql.Named("oblik", oblik), sql.Named("najvisa", najvisa))
-	v := vlastitoKanala{spomenici: map[zapisKnjige]bool{}}
+	v := vlastitoKanala{
+		spomenici:     map[zapisKnjige]bool{},
+		djelomicni:    map[zapisKnjige]bool{},
+		vracaSeZapisi: map[zapisKnjige]bool{},
+	}
 	tudji, err := citajZapise(ctx, tx, tudjiSpomeniciVlastitih, uGranicama, true)
 	if err != nil {
 		return v, err
@@ -231,8 +263,8 @@ func (s *Service) vlastitoUKnjizi(ctx context.Context, tx *sql.Tx, kanal string,
 			return v, err
 		}
 	}
-	if !obrisi {
-		return v, nil
+	if err := s.ponoviRanija(ctx, tx, &v, tudji, brisanjeKanalaU{kanal, najvisa, uGranicama, drugiKljuc, obrisi}); err != nil {
+		return v, err
 	}
 	zapisi, err := citajZapise(ctx, tx, s.prijavaBrisanja().UpitObnove(), args, false)
 	for _, z := range zapisi {
@@ -251,7 +283,7 @@ func (s *Service) ostaviObrisano(ctx context.Context, tx *sql.Tx, v *vlastitoKan
 	err := tx.QueryRowContext(ctx, zadnjaKojaOstaje, append(slices.Clone(uGranicama), sql.Named("entitet", z.entitet), sql.Named("id", z.id))...).Scan(&nakon, &obrisana)
 	switch {
 	case errors.Is(err, sql.ErrNoRows): // ostaje samo ono što razmjena ne bi primila
-		v.vracaSe++
+		v.zabiljeziPovrat(z.zapisKnjige)
 		return nil
 	case err != nil:
 		return fmt.Errorf("zadnja verzija zapisa %.80q/%.80q koja ostaje: %w", z.entitet, z.id, err)
@@ -276,20 +308,21 @@ func (v *vlastitoKanala) trebaSpomenik(z zapisKnjige, sp vlastitiSpomenik, err e
 	case err != nil || sp.vracen:
 		return false
 	case len(sp.sadrzaj) == 0:
-		v.vracaSe++
+		v.zabiljeziPovrat(z)
 		return false
 	}
-	v.spomenici[z] = true
+	v.zabiljeziSpomenik(z, sp)
 	return true
 }
 
 // vlastitiSpomenik je ono što spomenikZa kaže o zapisu koji je obrisao drugi
 // čvor. Uz prazan sadržaj spomenik se ne piše. stara: verzija iz koje je
 // sadržaj nema potpis. vracen: zapis je nakon tuđeg brisanja ovdje vraćen, pa
-// ostaje živ.
+// ostaje živ. djelomicni: spomenik pokriva samo dio sadržaja (npr. list bez
+// naknadnih bilješki), pa zapis na površini ostaje živ.
 type vlastitiSpomenik struct {
-	sadrzaj       json.RawMessage
-	stara, vracen bool
+	sadrzaj                   json.RawMessage
+	stara, vracen, djelomicni bool
 }
 
 // spomenikZa vraća sadržaj vlastitog spomenika za zapis koji je obrisao
@@ -334,6 +367,7 @@ func (s *Service) spomenikIz(ctx context.Context, tx *sql.Tx, tudji zapisVerzija
 		return vlastitiSpomenik{}, fmt.Errorf("spomenik zapisa %.80q/%.80q: %w", tudji.entitet, tudji.id, err)
 	}
 	sp.stara = razmjena.Nepotpisana(nasa.Potpis, nasa.KljucAutora)
+	sp.djelomicni = len(sp.sadrzaj) > 0 && !istiSadrzaj(sp.sadrzaj, nasa.Payload)
 	return sp, nil
 }
 

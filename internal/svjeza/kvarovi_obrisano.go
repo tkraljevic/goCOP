@@ -20,6 +20,11 @@ import (
 // nema i uz protok koji je izvor dao uz vodostaj koji je poslije ispravljen.
 const napomenaObrisanog = "očitanje je u bazi obrisano, ostalo bez te vrijednosti, nije pouzdano ili mu je ispravljen vodostaj"
 
+// napomenaPremjestenog stoji u popisu uz sate očitanja premještenih na drugu
+// letvu; takav redak ne prenosi se na datoteke drugih izvora u stablu stare
+// letve.
+const napomenaPremjestenog = "očitanje je u bazi premješteno na drugu letvu"
+
 // retciObrisanih su retci za uložene vrijednosti živih izvora kojih u bazi
 // više nema. Pišu se iznova svaki put, bez obzira na starost i na to je li
 // letva noćas uložena: kad izvor istu vrijednost ponovno da, ili je operater
@@ -70,7 +75,8 @@ func (u *Ulagac) makniIspravljeneObrisanih(m maknuta) error {
 }
 
 // makniIspravljeneNiza je makniIspravljeneObrisanih za jedan niz. Sat za koji
-// baza ima drugo pouzdano očitanje istog izvora ostaje.
+// baza ima drugo pouzdano očitanje istog izvora ostaje, kao i vrijednost iz
+// datoteke u stablu koja ne pripada premještenom očitanju.
 func (u *Ulagac) makniIspravljeneNiza(sliv string, n niz, m *maknutiNiz) error {
 	izvor := arhiva.Ispravljeni(n.izvor)
 	redci, err := arhiva.PostojeciRedci(u.Koren, sliv, n.letva, izvor, n.velicina, "satni")
@@ -87,13 +93,36 @@ func (u *Ulagac) makniIspravljeneNiza(sliv string, n niz, m *maknutiNiz) error {
 	if err != nil {
 		return err
 	}
-	makni := map[int64]bool{}
-	for _, r := range redci {
-		t := r.Vrijeme.Unix()
-		makni[t] = len(uBazi[n][t]) == 0
+	makni, err := u.satiIspravljenogZaMicanje(n, m, redci, uBazi[n])
+	if err != nil {
+		return err
 	}
 	return arhiva.PrepisiSate(u.Koren, sliv, n.letva, izvor, n.velicina, "satni",
 		func(t time.Time) bool { return makni[t.Unix()] }, nil)
+}
+
+// satiIspravljenogZaMicanje su trenuci u kojima ispravljeni vodostaj treba
+// maknuti iz stabla; za premješteno očitanje miče se samo vrijednost koju je
+// to očitanje stvarno imalo.
+func (u *Ulagac) satiIspravljenogZaMicanje(n niz, m *maknutiNiz, redci []arhiva.Redak, uBazi map[int64][]float64) (map[int64]bool, error) {
+	makni := map[int64]bool{}
+	for _, r := range redci {
+		t := r.Vrijeme.Unix()
+		if len(uBazi[t]) > 0 {
+			continue
+		}
+		if !m.samoPremjesteno(t) {
+			makni[t] = true
+			continue
+		}
+		oznake, _ := m.maknuto(n.velicina, false, t)
+		tko, err := u.odakle("ispravljeno", t, r.Vrijednost, oznake, m)
+		if err != nil {
+			return nil, err
+		}
+		makni[t] = tko == izZivog
+	}
+	return makni, nil
 }
 
 // stariObrisani su upisani retci obrisanih očitanja živih izvora letve;
@@ -121,21 +150,43 @@ func (u *Ulagac) retciObrisanihLetve(letva string, nizovi map[niz]*maknutiNiz) (
 	}
 	var out []arhiva.KvarPrograma
 	for _, n := range poredani(nizovi) {
-		var greske error
-		od, do := nizovi[n].razdoblje()
-		dijelovi, err := arhiva.DijeloviNiza(u.Koren, arhiva.KvarPrograma{Letva: n.letva, Izvor: n.izvor, Velicina: n.velicina,
-			Od: od, Do: &do, Napomena: napomenaObrisanog, Razlog: arhiva.RazlogObrisano},
-			func(t int64, v float64) bool {
-				maknuta, err := u.jeMaknuta(n, nizovi[n], len(uBazi[n][t]) > 0, t, v)
-				greske = errors.Join(greske, err)
-				return maknuta
-			})
-		if err := errors.Join(err, greske); err != nil {
+		dijelovi, err := u.retciObrisanihNiza(n, nizovi[n], uBazi[n])
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, dijelovi...)
 	}
 	return out, nil
+}
+
+// retciObrisanihNiza su retci jednog niza: odvojeno za obrisana/ispražnjena
+// očitanja i za premještena, da premještena nose svoju napomenu i ne prenose
+// se na druge izvore u stablu.
+func (u *Ulagac) retciObrisanihNiza(n niz, m *maknutiNiz, uBazi map[int64][]float64) ([]arhiva.KvarPrograma, error) {
+	obrisani, err := u.dijeloviObrisanih(n, m, uBazi, napomenaObrisanog, false)
+	if err != nil || !m.imaPremjestenih() {
+		return obrisani, err
+	}
+	premjesteni, err := u.dijeloviObrisanih(n, m, uBazi, napomenaPremjestenog, true)
+	return append(obrisani, premjesteni...), err
+}
+
+// dijeloviObrisanih izdvajaju iz stabla neprekinute dijelove niza koji su
+// obrisani (samoPremjestena=false) ili premješteni (samoPremjestena=true).
+func (u *Ulagac) dijeloviObrisanih(n niz, m *maknutiNiz, uBazi map[int64][]float64, napomena string, samoPremjestena bool) ([]arhiva.KvarPrograma, error) {
+	var greske error
+	od, do := m.razdoblje()
+	dijelovi, err := arhiva.DijeloviNiza(u.Koren, arhiva.KvarPrograma{Letva: n.letva, Izvor: n.izvor, Velicina: n.velicina,
+		Od: od, Do: &do, Napomena: napomena, Razlog: arhiva.RazlogObrisano},
+		func(t int64, v float64) bool {
+			if m.samoPremjesteno(t) != samoPremjestena {
+				return false
+			}
+			maknuta, err := u.jeMaknuta(n, m, len(uBazi[t]) > 0, t, v)
+			greske = errors.Join(greske, err)
+			return maknuta
+		})
+	return dijelovi, errors.Join(err, greske)
 }
 
 // vrijednostiBaze su pouzdane vrijednosti izvora koje baza ima za letvu od
@@ -159,12 +210,13 @@ func (u *Ulagac) vrijednostiBaze(letva string, od, do time.Time) (map[niz]map[in
 
 // jeMaknuta javlja je li vrijednost v iz stabla u trenutku t ona koje u bazi
 // više nema; uBazi kaže ima li baza za taj trenutak pouzdanu vrijednost, bez
-// obzira na oznaku zapisa očitanja. Protok ni vrijednost službenog niza ne
-// moraju biti iz očitanja, jer u isti niz ulaze i uvezene datoteke, pa se
-// izdvaja samo ono što je izvor dao uz očitanje (odakle).
+// obzira na oznaku zapisa očitanja. Protok, vrijednost službenog niza i
+// premješteno očitanje ne moraju biti jedini u tom satu (u isti niz ulaze i
+// uvezene datoteke u stablu), pa se izdvaja samo ono što je izvor dao uz
+// očitanje (odakle).
 func (u *Ulagac) jeMaknuta(n niz, m *maknutiNiz, uBazi bool, t int64, v float64) (bool, error) {
 	oznake, maknuto := m.maknuto(n.velicina, uBazi, t)
-	if !maknuto || (n.velicina != "protok" && !arhiva.Sluzbeni(n.izvor)) {
+	if !maknuto || (!m.samoPremjesteno(t) && n.velicina != "protok" && !arhiva.Sluzbeni(n.izvor)) {
 		return maknuto, nil
 	}
 	tko, err := u.odakle(n.velicina, t, v, oznake, m)

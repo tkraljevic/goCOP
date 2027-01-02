@@ -90,6 +90,13 @@ func (d *uhvacenDnevnik) String() string {
 	return d.b.String()
 }
 
+// Reset briše dosad uhvaćene retke dnevnika.
+func (d *uhvacenDnevnik) Reset() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.b.Reset()
+}
+
 // hvatajDnevnik preusmjerava log.Printf u spremnik dok test traje.
 func hvatajDnevnik(t *testing.T) *uhvacenDnevnik {
 	t.Helper()
@@ -525,7 +532,7 @@ func TestPrikazZaLetvuGreskaCitanjaIzdanja(t *testing.T) {
 	if !strings.Contains(html, "<svg") || !strings.Contains(html, "Prognoza se trenutačno ne da pročitati.") {
 		t.Errorf("stranica letve nema graf ili poruku nepročitane prognoze")
 	}
-	if strings.Contains(html, "s prognozom") || strings.Contains(html, "graf-legenda") {
+	if strings.Contains(html, "s prognozom") || strings.Contains(html, "graf-legenda") || strings.Contains(html, "graf-odabir") {
 		t.Errorf("stranica letve pokazuje legendu prognoze iako prognoza nije pročitana")
 	}
 

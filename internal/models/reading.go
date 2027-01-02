@@ -30,6 +30,8 @@ type Reading struct {
 	// očitanje ispravljeno po ručnom (IspravakTelemetrije). LevelCm je tada
 	// ispravljena vrijednost; prazno znači da očitanje nije ispravljano.
 	SirovoCm *int `json:"sirovo_cm,omitempty"`
+	// Program stoji samo na verziji koju je upisao automatski ispravak programa.
+	Program *UpisPrograma `json:"program,omitempty"`
 	// Jedinica je u čemu je vodostaj upisan na akumulaciji i retenciji
 	// (Jedinica*), da obrazac idući put ponudi istu; prazno na ostalim letvama
 	// i u starijim očitanjima. Novo polje (prosinac 2026.): stariji program ga
@@ -871,4 +873,13 @@ func apsCm(v int) int {
 		return -v
 	}
 	return v
+}
+
+// UpisPrograma kaže da je verziju očitanja upisao program: Kad je jednak
+// updated_at te verzije (starije izdanje polje prenese, ali mu updated_at
+// više ne odgovara), a Iza je oznaka zadnje odluke osobe za koju je program
+// znao.
+type UpisPrograma struct {
+	Kad time.Time `json:"kad"`
+	Iza string    `json:"iza"`
 }

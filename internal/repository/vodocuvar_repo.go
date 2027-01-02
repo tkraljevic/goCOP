@@ -89,6 +89,7 @@ func scanVodocuvarski(sc interface{ Scan(...any) error }) (models.VodocuvarskiLi
 	citajDio(&l.Necitljivo, prijave, "prijave s terena", &l.Prijave)
 	citajDio(&l.Necitljivo, prilozi, "prilozi", &l.Prilozi)
 	l.PredanoAt, l.PotvrdenoAt, l.NapisanoAt = vrijemeIliNil(predano), vrijemeIliNil(potvrdeno), vrijemeIliNil(napisano)
+	zapamtiProcitano(&l)
 	return l, nil
 }
 
@@ -156,6 +157,7 @@ func (r *VodocuvarRepository) Save(ctx context.Context, l *models.VodocuvarskiLi
 	if err := r.upisiListStanja(ctx, tx, l); err != nil {
 		return err
 	}
+	zapamtiProcitano(l)
 	return tx.Commit()
 }
 
@@ -273,11 +275,13 @@ func dopuniSPovrsine(ctx context.Context, tx *sql.Tx, l *models.VodocuvarskiList
 }
 
 // preuzmiNovijiTekst: objava prijave, upis rukovoditelja i akt spremaju i
-// tekst lista kakav su pročitali. Tekst koji je vodočuvar spremio poslije
-// njihova čitanja ostaje. Vodočuvarov obrazac (ZatekaoNapisano) piše svoj
-// tekst, a drukčiji odbija prepisaoBiTekst.
+// tekst lista kakav su pročitali. Ako se na površini u međuvremenu
+// promijenilo vrijeme vodočuvarova upisa — pa i na računalu kojem sat
+// kasni — ostaje tekst s površine. Vodočuvarov obrazac (ZatekaoNapisano ili
+// promijenjeno NapisanoAt od čitanja) piše svoj tekst, a drukčiji odbija
+// prepisaoBiTekst.
 func preuzmiNovijiTekst(l, p *models.VodocuvarskiList) {
-	if l.ZatekaoNapisano != nil || !napisano(*p).After(napisano(*l)) {
+	if !trebaPreuzetiTekst(l, p) {
 		return
 	}
 	l.Od, l.Do, l.Prilike, l.Naredbe, l.Opis, l.Zapazanja = p.Od, p.Do, p.Prilike, p.Naredbe, p.Opis, p.Zapazanja
@@ -285,6 +289,26 @@ func preuzmiNovijiTekst(l, p *models.VodocuvarskiList) {
 	if p.Broj != 0 {
 		l.Broj = p.Broj
 	}
+}
+
+// trebaPreuzetiTekst javlja treba li list l preuzeti vodočuvarov tekst s
+// površine p: kad l ne mijenja vodočuvarov tekst, a na površini je drukčije
+// vrijeme upisa nego što ga je l zatekao pri čitanju.
+func trebaPreuzetiTekst(l, p *models.VodocuvarskiList) bool {
+	if l.ZatekaoNapisano != nil {
+		return false
+	}
+	if l.ProcitanoNapisano != nil {
+		return napisano(*l).Equal(*l.ProcitanoNapisano) && !napisano(*p).Equal(*l.ProcitanoNapisano)
+	}
+	return napisano(*p).After(napisano(*l))
+}
+
+// zapamtiProcitano bilježi na listu koje je vrijeme vodočuvarova upisa imao
+// pri čitanju ili zadnjem spremanju.
+func zapamtiProcitano(l *models.VodocuvarskiList) {
+	t := napisano(*l)
+	l.ProcitanoNapisano = &t
 }
 
 // ErrListIzmijenjen: vodočuvar je na listu u međuvremenu spremio drukčiji
@@ -475,6 +499,38 @@ func (r *VodocuvarRepository) Dvojnici(ctx context.Context) ([]models.Vodocuvars
 	return r.upitListova(ctx, `SELECT `+vodocuvarskiColumns+` FROM vodocuvarski_listovi l
 		WHERE EXISTS (SELECT 1 FROM vodocuvarski_listovi d WHERE d.user_id = l.user_id AND d.datum = l.datum AND d.id <> l.id)
 		ORDER BY datum DESC, user_id, `+redDvojnika)
+}
+
+// upitIstihBrojeva prvo grupiranjem nalazi knjige i brojeve koji se ponavljaju,
+// a zatim indeksiranim traženjem (idx_vodocuvarski_user) čita samo njihove listove
+const upitIstihBrojeva = `WITH skupine AS (
+	SELECT user_id AS u, substr(datum, 1, 4) AS g, broj AS b
+	FROM vodocuvarski_listovi
+	WHERE broj > 0
+	GROUP BY user_id, substr(datum, 1, 4), broj
+	HAVING COUNT(*) > 1
+)
+SELECT ` + vodocuvarskiColumns + `
+FROM skupine
+CROSS JOIN vodocuvarski_listovi
+	ON user_id = u AND datum >= g || '-01-01' AND datum < g || '-99' AND broj = b
+ORDER BY g DESC, user_id, broj, datum, ` + redDvojnika
+
+// IstiBrojevi vraća listove kojima u istoj knjizi (ista osoba i godina)
+// postoji još jedan list s istim rednim brojem (broj > 0), poredane po
+// godini, osobi, broju i danu. Brojevi se ne mijenjaju.
+func (r *VodocuvarRepository) IstiBrojevi(ctx context.Context) ([]models.VodocuvarskiList, error) {
+	return r.upitListova(ctx, upitIstihBrojeva)
+}
+
+// ListoviSBrojem vraća sve listove osobe u zadanoj godini s rednim brojem broj
+func (r *VodocuvarRepository) ListoviSBrojem(ctx context.Context, userID string, godina, broj int) ([]models.VodocuvarskiList, error) {
+	if broj <= 0 {
+		return nil, nil
+	}
+	return r.upitListova(ctx, `SELECT `+vodocuvarskiColumns+` FROM vodocuvarski_listovi
+		WHERE user_id = ? AND substr(datum, 1, 4) = ? AND broj = ?
+		ORDER BY datum, `+redDvojnika, userID, fmt.Sprint(godina), broj)
 }
 
 // SljedeciBroj daje sljedeći redni broj lista vodočuvara u godini

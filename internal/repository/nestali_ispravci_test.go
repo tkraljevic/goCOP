@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -64,6 +65,13 @@ func TestNestaliIspravciZaPopis(t *testing.T) {
 	listS := func(polja string) string {
 		return `{"id":"` + list + `","journal_id":"d-1","date":"2026-10-05T00:00:00Z","created_at":"2026-10-05T08:00:00Z","updated_at":"2026-10-05T08:00:00Z"` + polja + `}`
 	}
+	// zajednička polja dnevnika i upisa; u spojenom zapisu imaju ih sve verzije
+	dnevnikS := func(polja string) string {
+		return `{"id":"` + list + `","title":"Dnevnik","created_at":"2026-10-05T08:00:00Z"` + polja + `}`
+	}
+	upisS := func(polja string) string {
+		return `{"id":"` + list + `","journal_id":"d-1","text":"nalog","date":"2026-10-05T00:00:00Z","created_at":"2026-10-05T08:00:00Z"` + polja + `}`
+	}
 	const potvrda = `,"contractor_confirmed_by":"Ana Anić","contractor_confirmed_at":"2026-10-05T10:00:00Z"`
 	letvaS := func(ime string) string { return `{"id":"` + letva + `","name":"` + ime + `","code":"x"}` }
 	aktS := func(status string) string {
@@ -90,6 +98,13 @@ func TestNestaliIspravciZaPopis(t *testing.T) {
 		"brisanje lista dnevnika":           {parVerzija{entitet: EntityJournalSheets, zapis: list, vidi: listS(""), pisalo: listS(""), brisanje: true}, true},
 		"ispravak obrisanog lista":          {parVerzija{entitet: EntityJournalSheets, zapis: list, vidi: listS(""), pisalo: listS(""), obrisano: true}, true},
 		"nečitljiv zadnji list":             {parVerzija{entitet: EntityJournalSheets, zapis: list, vidi: `{"id":3}`, pisalo: `{"id":4}`}, true},
+		"preuzeto dežurstvo u dnevniku":     {parVerzija{entitet: EntityJournals, zapis: list, vidi: dnevnikS(""), pisalo: dnevnikS(`,"dezurni_id":"u-1","dezurni_ime":"Ana Anić"`)}, false},
+		"drugi naziv dnevnika":              {parVerzija{entitet: EntityJournals, zapis: list, vidi: dnevnikS(""), pisalo: dnevnikS(`,"title":"Drugi"`)}, true},
+		"brisanje dnevnika":                 {parVerzija{entitet: EntityJournals, zapis: list, vidi: dnevnikS(""), pisalo: dnevnikS(""), brisanje: true}, true},
+		"nacrt ispred ovjerenog dnevnika":   {parVerzija{entitet: EntityJournals, zapis: list, vidi: dnevnikS(`,"zakljuceno_at":"2026-10-06T08:00:00Z"`), pisalo: dnevnikS(`,"dezurni_id":"u-1"`)}, true},
+		"poništen upis dnevnika":            {parVerzija{entitet: EntityJournalEntries, zapis: list, vidi: upisS(""), pisalo: upisS(`,"voided":true,"void_reason":"krivo"`)}, false},
+		"drugi tekst upisa":                 {parVerzija{entitet: EntityJournalEntries, zapis: list, vidi: upisS(""), pisalo: upisS(`,"place":"Vrbik"`)}, true},
+		"nečitljiv zadnji upis":             {parVerzija{entitet: EntityJournalEntries, zapis: list, vidi: `{"id":"` + list + `","text":3}`, pisalo: `{"id":"` + list + `","text":4}`}, true},
 		"ovjeren akt koji program pokazuje": {parVerzija{entitet: EntityAkti, zapis: akt, vidi: aktS("NACRT"), pisalo: aktS("OVJEREN")}, false},
 	} {
 		c := noviCvor(t, "laptop-c")
@@ -395,9 +410,10 @@ func TestPrazanIspravakRacunaKojiCeka(t *testing.T) {
 }
 
 // Dok ispravak nije pregledan, sažimanje ga čuva, a poslije ga smije
-// obrisati. List dnevnika slaže se iz svih svojih verzija, pa mu ispravak
-// ostaje i poslije.
+// obrisati. Dnevnik, njegov list i upis slažu se iz svih svojih verzija, pa
+// im ispravak ostaje i poslije.
 func TestSazimanjePoslijePregledaBriseIspravak(t *testing.T) {
+	sloziv := []string{EntityJournals, EntityJournalSheets, EntityJournalEntries}
 	for _, entitet := range []string{EntityStations, EntityAkti, EntityJournals, EntityJournalSheets, EntityJournalEntries, EntityDezurstva} {
 		c := noviCvor(t, "laptop-c")
 		zapis := uuid.NewString()
@@ -416,7 +432,7 @@ func TestSazimanjePoslijePregledaBriseIspravak(t *testing.T) {
 			t.Errorf("%s: sažimanje je obrisalo nepregledan ispravak", entitet)
 		}
 		nuzno(t, c.rec.OznaciPregledanim(ctxRaz, ispravak, "Ana Anić"))
-		if ostaje := entitet == EntityJournalSheets; (stoji() == 1) != ostaje {
+		if ostaje := slices.Contains(sloziv, entitet); (stoji() == 1) != ostaje {
 			t.Errorf("%s: poslije pregleda i sažimanja ispravak ostaje: %v", entitet, !ostaje)
 		}
 	}

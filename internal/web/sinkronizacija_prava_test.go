@@ -151,8 +151,15 @@ func TestPromjenePravaNaStanjuRazmjene(t *testing.T) {
 	if _, err := baza.Exec(`DROP TABLE prava_na_potvrdi`); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(stranica(kaoAdmin), "Promjene prava nisu pročitane") {
-		t.Error("greška čitanja nije na stranici")
+	if str := stranica(kaoAdmin); !strings.Contains(str, "Promjene prava nisu pročitane. Osvježi stranicu.") || strings.Contains(str, "no such table") {
+		t.Error("greška čitanja nije na stranici, ili je ondje tekst iz baze")
+	}
+	dnevnik := dnevnikPrograma(t)
+	if loc := odluci(kaoAdmin, "odbij", druga.VersionID).Header().Get("Location"); !strings.Contains(loc, "error=") || strings.Contains(loc, "such") {
+		t.Errorf("odluka uz kvar baze: %s", loc)
+	}
+	if !strings.Contains(dnevnik.String(), "no such table") {
+		t.Errorf("razlog nije u dnevniku programa: %s", dnevnik.String())
 	}
 }
 
@@ -194,6 +201,17 @@ func TestPromjenePravaUMrezi(t *testing.T) {
 		if !strings.Contains(str, ima) {
 			t.Errorf("računalo s ključem izvana nema %q", ima)
 		}
+	}
+	// promjena s ovog računala koju preuzimanje ključa nije potpisalo kaže zašto čeka
+	const zasto = "Nije potpisana jer nakon svih takvih promjena nitko ne bi imao trajna prava"
+	if strings.Contains(str, zasto) {
+		t.Error("uz promjenu s drugog računala piše da je s ovog")
+	}
+	if _, err := baza.Exec(`INSERT INTO prava_vlastite (version_id, kljucem) VALUES (?, 2)`, v.VersionID); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stranica(izvana), zasto) {
+		t.Error("uz zadržanu promjenu ne piše zašto čeka")
 	}
 	if w := odluci(izvana, url.Values{"odluka": {"potvrdi"}, "verzija": {v.VersionID}}); !strings.Contains(w.Header().Get("Location"), "error=") {
 		t.Errorf("izvana bez lozinke: %s", w.Header().Get("Location"))

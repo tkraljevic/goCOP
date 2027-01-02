@@ -4,6 +4,110 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.102-alfa — 2. 1. 2027.
+
+Na grafu uz našu prognozu stoje i mađarska i srpska. Novi model prognoze počinje
+računati usporedno s dosadašnjim, a na zaslonu se prognoza zasad ne mijenja.
+Popravljeno je više od sto grešaka.
+
+**Prognoza i graf**
+
+- **Tri prognoze na istom grafu.** Naša je plava s rasponom, izmjereno je crno,
+  mađarska narančasta, a srpska zelena. Dodirni dan na grafu i ispod njega piše
+  što koja služba očekuje. Dodirom na naziv crta se sakrije.
+- **Obližnja letva.** Kad služba ne izdaje prognozu za našu letvu, prikaže se ona
+  za letvu nasuprot ili malo uzvodno, pomaknuta na naš izmjereni vodostaj. Uz nju
+  piše za koju je letvu izdana i da je preračunata. Služi samo za usporedbu.
+- **Novi model.** Na računalu koje izdaje prognozu radi skriveno i ništa ne šalje
+  drugima. Ako zapne, redovita prognoza izlazi kao i dosad.
+- **Kartica „Jača kiša”.** Traka se vidi i za kišu koja tek dolazi, a piše i koliko
+  je već palo.
+- **Priprema modela.** Dok traje, postavke računa i snijega ne mogu se mijenjati,
+  pa izmjena više ne nestane. Izdanje uvijek nastaje iz jednog potpunog modela.
+- **Kiša koja kasni.** Napomena kaže otkad podaci kasne. Sati poslije zadnjeg
+  preuzimanja više se ne zovu palom kišom.
+- **Uzdužni profil.** Letva više ne nestaje zato što joj je uređaj kratko stao.
+  Crta „voda zadnjih 30 dana” osvježi se čim se označi kvar ili ispravi očitanje.
+
+**Očitanja i arhiva**
+
+- **Obrisano očitanje.** Više se ne vraća, ni idućim preuzimanjem ni razmjenom.
+- **Kvar uređaja.** Vodostaj u kvaru ne ulazi u trenutak prelaska praga ni u zadnje
+  mjerenje. Protok izračunat iz njega izlazi iz arhive.
+- **Kota vode.** Na letvama bez kote nule piše u m n. J. m. i u izvozu, popisima i
+  porukama, a ne u centimetrima.
+- **Ručno i uređaj.** Ručno upisan protok više ne skriva vodostaj u istom satu.
+  Kad su dva ručna očitanja jako različita, profil uzima ono s kojim se slaže
+  ispravan uređaj.
+- **Pomak sata.** U noći povratka na zimsko vrijeme čuvaju se oba očitanja između
+  2 i 3 sata.
+- **Paketi arhive.** Paket više ne može otići nepotpun ni prepisati novija
+  očitanja. Letve kojima datoteke treba dopuniti vide se na „Izvori arhive”.
+- **Izvori.** Pišu se nazivom, a ne šifrom.
+
+**Dnevnici, prijave i akti**
+
+- **Rad na dva računala.** Izmjene istog upisa, naloga, naslovnice ili dežurstva
+  napravljene na dva računala prije razmjene ostaju obje. Uz nacrt prijave vidi se
+  i raniji tekst.
+- **Ovjereni dnevnik COP-a.** Zapis koji je stigao poslije ovjere nosi oznaku „nije
+  u ovjerenom PDF-u”.
+- **Redni brojevi.** Dnevnici upozore na ponovljene brojeve i na rupe.
+- **Potvrđen list.** Uz nalog promijenjen poslije potvrde piše dan i sat promjene.
+- **Akt.** Kad se žig ili sken potpisa ne daju pročitati, akt se ne šalje bez njih.
+- **Listovi iz BP 16.** Na njima jasno piše da se ovdje ne mijenjaju i kome se
+  javiti.
+
+**Registri i propisi**
+
+- **Dva upisa iste stvari.** Nova naselja, općine, županije i objekti upisani na dva
+  računala više se ne miješaju. Uz dionicu upisanu dvaput stoji upozorenje i raniji
+  upis.
+- **Nasipi istog naziva.** Na popisu se razlikuju po opisu, vodi ili šifri, a
+  odabireš ih sam. Novi naziv nasipa prenosi se i na dionice.
+- **Propisi.** Prilozi se prepoznaju u izmjenama i pretrazi. Uređivanje čuva tablice
+  i prijelome redaka, a prikaz promjena je točniji. Gdje nije siguran, program traži
+  provjeru umjesto da pogađa.
+
+**Računi i dužnosti**
+
+- **Opoziv dužnosti je konačan.** Tko je treba ponovno, dobije novu.
+- **Zadnja uprava.** Ne može se opozvati dok upravu nema još netko. Vlastiti račun
+  ne možeš isključiti.
+- **Lozinka i isključen račun.** Ostaju kako su zadnji put upisani i kad izmjene
+  stignu krivim redom.
+- **Isto ime.** Pri otvaranju računa program upozori ako osoba tog imena već ima
+  račun. Kome je dužnost istekla, više nije na popisima ni u potpisu izvoza.
+
+**Razmjena i održavanje**
+
+- **Članstvo računala.** Opoziv vrijedi i kad stigne poslije obnove članstva. U
+  popisu članova piše kad je i gdje računalo opozvano, a Stanje razmjene upozori kad
+  ga treba ponovno primiti.
+- **Isto ime dvaju računala.** Ime zadržava ono koje je primljeno ključem mreže.
+- **Sat koji kasni.** Stanje razmjene javi kad zbog sata novi upisi ne stižu drugima
+  i kaže što učiniti.
+- **Sažmi povijest.** Ne zaustavlja druge upise i ne može obrisati zapis koji upravo
+  stiže.
+- **Nečitljivi podaci.** Kad se popis pročita samo dopola, program to kaže i ne
+  briše ništa po nepotpunom popisu. Oštećena slika ili PDF ponovno se zatraži.
+- **Poruke.** Kažu što nije uspjelo i što možeš učiniti. Tehnički razlog je u
+  dnevniku programa.
+
+**Rad na mobitelu i u pregledniku**
+
+- **Otvaranje stranica.** Traka se vidi odmah, i u Safariju. Kad je veza spora,
+  slanje se može prekinuti.
+- **Više obrazaca na stranici.** Kad pošalješ jedan, upisano u drugom ostaje.
+- **Cijeli zaslon.** Obavijesti i traka otvaranja vide se i na karti preko cijelog
+  zaslona. Na srednje širokim zaslonima brojevi u prognozi više ne izlaze iz polja.
+
+**Administratorima**
+
+- **Dužnosti opozvane prije ovog izdanja** ostaju opozvane. Prije nadogradnje ih
+  ispiši naredbom `gocop -pregled-opoziva <kopija baze>`.
+- **Redoslijed.** Prvo nadogradi računalo koje drži ključ mreže.
+
 ## 0.0.101-alfa — 1. 1. 2027.
 
 Isključen račun i nova lozinka vrijede na svim računalima i kad se osoba prijavi

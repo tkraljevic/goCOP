@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -190,12 +191,19 @@ func TestDuznostBezRacunaNaStanjuRazmjene(t *testing.T) {
 	}
 }
 
-// Poruka o satu ne ponavlja uvod, a druge greške ga imaju
+// Poruka o satu ne ponavlja uvod, a druge greške ga imaju. Tekst greške baze ne
+// pokazuje se, ni kad je uz nju naša greška.
 func TestOdlukaNijeZapisana(t *testing.T) {
 	if p := odlukaNijeZapisana(fmt.Errorf("users/x: %w", repository.ErrSatOdluke)); !strings.HasPrefix(p, "Promjena prava nije spremljena: ") {
 		t.Errorf("poruka o satu: %s", p)
 	}
 	if p := odlukaNijeZapisana(repository.ErrZadnjiAdministrator); !strings.HasPrefix(p, "Odluka nije zapisana: ") {
 		t.Errorf("druga greška: %s", p)
+	}
+	if p := odlukaNijeZapisana(greskaLozinkePrava{errors.New("trenutna lozinka nije točna")}); p != "Odluka nije zapisana: trenutna lozinka nije točna" {
+		t.Errorf("lozinka: %s", p)
+	}
+	if p := odlukaNijeZapisana(errors.New("constraint failed: proba (1811)")); p != "Odluka nije zapisana. Pokušaj ponovno. Ako se ponovi, razlog je u dnevniku programa." {
+		t.Errorf("greška baze: %s", p)
 	}
 }

@@ -132,6 +132,7 @@ func zadnjeOdluke(t *testing.T, c *cvor) []PromjenaPrava {
 func TestPotvrdaKljucemIzmjenaNaRacunaluSKljucem(t *testing.T) {
 	m := novaMreza(t, laptopMreze)
 	k, b := m.kljucem, m.ostala[0]
+	uzDrugogAdministratora(t, k)
 	u := noviAdmin("mmarkic")
 	nuzno(t, m.racuni(k).CreateUser(&u, nil))
 	if p := potvrdeUKnjizi(t, k, u.ID.String()); len(p) != 1 || p[0].Odluka != razmjena.OdlukaPotvrdeno || p[0].Potvrdio != "" {
@@ -171,6 +172,7 @@ func TestPotvrdaKljucemIzmjenaNaRacunaluSKljucem(t *testing.T) {
 func TestZadnjeOdlukeIsteNaRacunaluSKljucem(t *testing.T) {
 	m := novaMreza(t, laptopMreze)
 	k, b := m.kljucem, m.ostala[0]
+	uzDrugogAdministratora(t, k)
 	isto := func(kad string) {
 		t.Helper()
 		popis := func(c *cvor) []string {
@@ -413,6 +415,7 @@ func TestPotvrdaKljucemOdbijanje(t *testing.T) {
 func TestPotvrdaKljucemStaraPravaNeVrijede(t *testing.T) {
 	m := novaMreza(t, laptopMreze)
 	k, c := m.kljucem, m.ostala[0]
+	uzDrugogAdministratora(t, k)
 	u := noviAdmin("mmarkic")
 	nuzno(t, m.racuni(k).CreateUser(&u, nil))
 	sAdminom := u
@@ -737,6 +740,7 @@ func TestSazimanjeCuvaPotvrdePrava(t *testing.T) {
 func TestSazimanjeNeVracaOduzetaPrava(t *testing.T) {
 	m := novaMreza(t, laptopMreze)
 	k, b := m.kljucem, m.ostala[0]
+	uzDrugogAdministratora(t, k)
 	u := noviAdmin("mmarkic")
 	nuzno(t, m.racuni(k).CreateUser(&u, nil))
 	u.IsGlobalAdmin = false

@@ -432,3 +432,33 @@ func TestZahtjevObnoveIzBuducnosti(t *testing.T) {
 		t.Error("zahtjevi se ne daju pročitati, a računalo bi tražilo obnovu")
 	}
 }
+
+// Član bez ključa mreže može tražiti obnovu dok je u pričuvi, ali nakon
+// isteka pričuve dobiva ErrObnovaNakonRoka i zahtjev se ne upisuje; greška
+// baze pritom nije ErrObnovaNakonRoka.
+func TestZatraziObnovuRokIKvarBaze(t *testing.T) {
+	a := rubnaMreza(t, "cop-osijek")
+	uPricuvi := rubniCvor(t, "laptop-pricuva")
+	uMrezuSRokom(t, a, uPricuvi, -5*dan)
+	if _, err := uPricuvi.ZatraziObnovu(ctxRub); err != nil {
+		t.Fatalf("član u pričuvi: %v", err)
+	}
+	if n := verzijaZapisa(t, uPricuvi, EntityZahtjeviObnove, uPricuvi.node.ID); n != 1 {
+		t.Errorf("član u pričuvi: upisano %d zahtjeva, očekivano 1", n)
+	}
+
+	istekao := rubniCvor(t, "laptop-istekao")
+	uMrezuSRokom(t, a, istekao, -31*dan)
+	if _, err := istekao.ZatraziObnovu(ctxRub); !errors.Is(err, ErrObnovaNakonRoka) {
+		t.Errorf("nakon pričuve: %v, očekivano ErrObnovaNakonRoka", err)
+	}
+	if n := verzijaZapisa(t, istekao, EntityZahtjeviObnove, istekao.node.ID); n != 0 {
+		t.Errorf("nakon pričuve: upisano %d zahtjeva, očekivano 0", n)
+	}
+
+	// kvar baze pri provjeri članstva ne smije se pretvoriti u ErrObnovaNakonRoka
+	pokvariTablicu(t, uPricuvi, "memberships")
+	if _, err := uPricuvi.ZatraziObnovu(ctxRub); err == nil || errors.Is(err, ErrObnovaNakonRoka) {
+		t.Errorf("kvar baze pri obnovi: %v", err)
+	}
+}

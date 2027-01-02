@@ -139,7 +139,7 @@ func TestPreskoceneUkratko(t *testing.T) {
 // Letve i točke bez mape broje se odvojeno, uz prve tri šifre i broj ostalih.
 func TestBezMapeUkratko(t *testing.T) {
 	iz := Ishod{BezMape: []string{"a", "b", "c", "k-1", "k-2"}, BezMapeTocaka: 2}
-	if got, want := iz.BezMapeUkratko(), "3 letvi i 2 točaka nema mapu u stablu, a nova se ne pravi jer već imaju podatke u arhivi ili paket s drugog računala, pa se ne ulažu: a, b, c, i još 2"; got != want {
+	if got, want := iz.BezMapeUkratko(), "3 letvi i 2 točaka nema mapu u stablu, a nova se ne pravi jer su im podaci stigli s drugog računala, pa se ne ulažu: a, b, c, i još 2"; got != want {
 		t.Errorf("%q, želim %q", got, want)
 	}
 }

@@ -126,7 +126,7 @@ func TestIstekleUpraveUskladjujuSePrijePovrsine(t *testing.T) {
 	stari := log.Writer()
 	log.SetOutput(&zapis)
 	t.Cleanup(func() { log.SetOutput(stari) })
-	if _, err := baza.Exec(`DROP TABLE prava_na_potvrdi`); err != nil {
+	if _, err := baza.Exec(`ALTER TABLE prava_na_potvrdi RENAME TO sklonjeno`); err != nil {
 		t.Fatal(err)
 	}
 	verzije, err := rec.LatestOf(ctx, []string{repository.EntityReadings})
@@ -153,12 +153,12 @@ func TestIstekleUpraveUskladjujuSePrijePovrsine(t *testing.T) {
 		if !slices.Equal(kljuc.vidjeno, x.treba) || kljuc.ocitanja() != 1 {
 			t.Errorf("%s: pri usklađivanju je na površini bilo %v očitanja, poslije %d; treba %v i 1", put, kljuc.vidjeno, kljuc.ocitanja(), x.treba)
 		}
-		if !strings.Contains(zapis.String(), "istekla privremena uprava nisu usklađeni") {
+		if !strings.Contains(zapis.String(), "računi nisu usklađeni s odlukama") {
 			t.Errorf("%s: greška usklađivanja nije u dnevniku:\n%s", put, zapis.String())
 		}
 	}
 
-	// kvar pri usporedbi računa s odlukama: primjena se svejedno pokuša
+	// dok zbog kvara baze nije usklađen nijedan račun, primjena ih ne dira
 	osoba := &models.User{Username: "ana.anic", FullName: "Ana Anić", Email: "ana@primjer.hr", IsActive: true}
 	if err := repository.NewUserRepository(baza, rec).CreateUser(osoba, nil); err != nil {
 		t.Fatal(err)
@@ -167,13 +167,187 @@ func TestIstekleUpraveUskladjujuSePrijePovrsine(t *testing.T) {
 	if err != nil || len(racuni) != 1 {
 		t.Fatalf("verzije računa %+v %v", racuni, err)
 	}
-	if _, err := baza.Exec(`DROP TABLE network`); err != nil {
+	if _, err := baza.Exec(`UPDATE users SET full_name = 'Ana Horvat'`); err != nil {
+		t.Fatal(err)
+	}
+	var ime string
+	if err := primljeno(ctx, baza, rec, kljuc, nil, racuni); err != nil {
+		t.Error(err)
+	}
+	if err := baza.QueryRow(`SELECT full_name FROM users`).Scan(&ime); err != nil || ime != "Ana Horvat" {
+		t.Errorf("uz kvar baze račun je primijenjen: %q, %v", ime, err)
+	}
+
+	// kvar pri usporedbi računa s odlukama: primjena se svejedno pokuša
+	if _, err := baza.Exec(`ALTER TABLE sklonjeno RENAME TO prava_na_potvrdi; DROP TABLE network`); err != nil {
 		t.Fatal(err)
 	}
 	zapis.Reset()
 	if err := primljeno(ctx, baza, rec, kljuc, nil, racuni); err == nil || !strings.Contains(zapis.String(), "nisu uspoređene s odlukama") {
 		t.Errorf("kvar pri usporedbi: %v, dnevnik:\n%s", err, zapis.String())
 	}
+}
+
+// Račun koji se poslije isteka uprave ne da uskladiti primljeno i pokretanje preskaču:
+// lozinka koja na njemu čeka odluku ne prođe, dnevnik kaže koji je to račun i zašto, a
+// ostalo se primijeni. Kad kvar prođe, račun se uskladi.
+func TestNeuskladjenRacunSePreskace(t *testing.T) {
+	ctx := context.Background()
+	baza, rec, mreza, _ := cvorPlocice(t)
+	if err := mreza.CreateNetwork(ctx, "Proba"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repository.PotpisiStanjePrava(ctx, baza, rec, mreza); err != nil {
+		t.Fatal(err)
+	}
+	racuni := repository.NewUserRepository(baza, rec)
+	racuni.PostaviPotpisMreze(mreza)
+	ana := models.User{Username: "ana.anic", FullName: "Ana Anić", PasswordHash: "prava", IsActive: true, OrgType: models.OrgHrvatskeVode}
+	rok := time.Now().Add(1500 * time.Millisecond)
+	if err := racuni.CreateUser(&ana, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := racuni.AddDuty(&models.Duty{ID: uuid.New(), UserID: ana.ID, Role: models.RoleGlobalAdmin, ScopeType: models.ScopeAll,
+		IsActive: true, IsTemporary: true, ExpiresAt: &rok}); err != nil {
+		t.Fatal(err)
+	}
+	// primi je razmjena: laptop šalje račun u, a ovo računalo ga upiše i primijeni
+	primi := func(u models.User) {
+		t.Helper()
+		time.Sleep(2 * time.Millisecond)
+		p, err := json.Marshal(struct {
+			models.User
+			PasswordHash string `json:"password_hash"`
+		}{u, u.PasswordHash})
+		if err != nil {
+			t.Fatal(err)
+		}
+		v := []ledger.Version{{VersionID: uuid.Must(uuid.NewV7()).String(), Entity: repository.EntityUsers, EntityID: u.ID.String(),
+			NodeID: "laptop-baranja", Payload: p, CreatedAt: time.Now(), SchemaVersion: ledger.SchemaVersion}}
+		if _, err := rec.Apply(ctx, v); err != nil {
+			t.Fatal(err)
+		}
+		if err := primljeno(ctx, baza, rec, mreza, nil, v); err != nil {
+			t.Error(err)
+		}
+	}
+	ana.PasswordHash = "s-laptopa"
+	primi(ana)
+	time.Sleep(time.Until(rok.Add(10 * time.Millisecond)))
+
+	var zapis bytes.Buffer
+	stari := log.Writer()
+	log.SetOutput(&zapis)
+	t.Cleanup(func() { log.SetOutput(stari) })
+	stanje := func(kada, treba string) {
+		t.Helper()
+		var lozinka, promjena string
+		if err := baza.QueryRow(`SELECT u.password_hash, p.stanje FROM users u JOIN prava_na_potvrdi p ON p.entity_id = u.id
+			WHERE u.id = ?`, ana.ID.String()).Scan(&lozinka, &promjena); err != nil || lozinka != "prava" || promjena != treba {
+			t.Errorf("%s: lozinka %q, promjena %q, %v; treba prava i %q", kada, lozinka, promjena, err, treba)
+		}
+	}
+	if _, err := baza.Exec(`CREATE TRIGGER kvar BEFORE INSERT ON record_versions BEGIN SELECT RAISE(ABORT, 'proba kvara'); END`); err != nil {
+		t.Fatal(err)
+	}
+	for kada, radi := range map[string]func(){
+		"pokretanje": func() { obnovaPriPokretanju(ctx, baza, rec, mreza) },
+		"primljeno": func() {
+			if err := primljeno(ctx, baza, rec, mreza, nil, nil); err != nil {
+				t.Error(err)
+			}
+		},
+	} {
+		zapis.Reset()
+		radi()
+		stanje(kada, repository.PravaCeka)
+		if !strings.Contains(zapis.String(), "Ana Anić (ana.anic)") || !strings.Contains(zapis.String(), "proba kvara") {
+			t.Errorf("%s: u dnevniku ne piše koji račun nije usklađen i zašto:\n%s", kada, zapis.String())
+		}
+	}
+	if _, err := baza.Exec(`DROP TRIGGER kvar`); err != nil {
+		t.Fatal(err)
+	}
+	iva := models.User{ID: uuid.New(), Username: "iva.ivic", FullName: "Iva Ivić", IsActive: true, OrgType: models.OrgHrvatskeVode}
+	primi(iva)
+	stanje("poslije kvara", repository.PravaOdbijeno)
+	if _, err := racuni.GetUserByID(iva.ID); err != nil {
+		t.Errorf("novi račun: %v", err)
+	}
+}
+
+// Izmjena s laptopa koji za zamijenjenu lozinku ne zna stigne baš kad se odbijanje ne da
+// upisati. Ni primljeno ni ponovno pokretanje je ne primijene, a dnevnik kaže koji je to
+// račun. Kad kvar prođe, pokretanje je odbije, a telefon iz nje ostane.
+func TestZastarjelaIzmjenaCekaDoPokretanja(t *testing.T) {
+	ctx := context.Background()
+	baza, rec, mreza, _ := cvorPlocice(t)
+	rec.UzPrimljeno(repository.ZabiljeziZaPregled(mreza)) // kao main.go
+	racuni := repository.NewUserRepository(baza, rec)
+	racuni.PostaviPotpisMreze(mreza)
+	ana := models.User{Username: "ana.anic", FullName: "Ana Anić", PasswordHash: "stara", IsActive: true, OrgType: models.OrgHrvatskeVode}
+	uprava := models.Duty{ID: uuid.New(), Role: models.RoleGlobalAdmin, ScopeType: models.ScopeAll, IsActive: true}
+	uBazi := func(upit string) {
+		t.Helper()
+		if _, err := baza.Exec(upit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, korak := range []func() error{
+		func() error { return mreza.CreateNetwork(ctx, "Proba") },
+		func() error { _, err := repository.PotpisiStanjePrava(ctx, baza, rec, mreza); return err },
+		func() error {
+			return racuni.CreateUser(&models.User{Username: "admin", FullName: "Ivo Ivić", IsActive: true, IsGlobalAdmin: true, OrgType: models.OrgHrvatskeVode}, nil)
+		},
+		func() error { return racuni.CreateUser(&ana, nil) },
+		func() error { uprava.UserID = ana.ID; return racuni.AddDuty(&uprava) },
+		func() error { return racuni.ChangePassword(ana.ID, "nova") },
+		func() error { return racuni.RevokeDuty(uprava.ID) },
+	} {
+		if err := korak(); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	ana.Phone, ana.UpdatedAt = "031 2", time.Now().UTC()
+	sadrzaj, err := json.Marshal(struct {
+		models.User
+		PasswordHash string `json:"password_hash"`
+	}{ana, ana.PasswordHash})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := []ledger.Version{{VersionID: uuid.Must(uuid.NewV7()).String(), Entity: repository.EntityUsers, EntityID: ana.ID.String(),
+		NodeID: "laptop-baranja", Payload: sadrzaj, CreatedAt: time.Now(), SchemaVersion: ledger.SchemaVersion}}
+	if _, err := rec.Apply(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	uBazi(`CREATE TRIGGER kvar BEFORE INSERT ON record_versions BEGIN SELECT RAISE(ABORT, 'proba kvara'); END`)
+
+	var zapis bytes.Buffer
+	stari := log.Writer()
+	log.SetOutput(&zapis)
+	t.Cleanup(func() { log.SetOutput(stari) })
+	racun := func(kada, lozinka, telefon string) {
+		t.Helper()
+		var l, f string
+		if err := baza.QueryRow(`SELECT password_hash, phone FROM users WHERE id = ?`, ana.ID.String()).Scan(&l, &f); err != nil || l != lozinka || f != telefon {
+			t.Errorf("%s: lozinka %q, telefon %q, %v; treba %q i %q", kada, l, f, err, lozinka, telefon)
+		}
+	}
+	if err := primljeno(ctx, baza, rec, mreza, nil, s); err != nil {
+		t.Error(err)
+	}
+	racun("primljeno uz kvar", "nova", "")
+	zapis.Reset()
+	obnovaPriPokretanju(ctx, baza, rec, mreza)
+	racun("pokretanje uz kvar", "nova", "")
+	if !strings.Contains(zapis.String(), "Ana Anić (ana.anic)") || !strings.Contains(zapis.String(), "proba kvara") {
+		t.Errorf("u dnevniku ne piše koji račun čeka i zašto:\n%s", zapis.String())
+	}
+	uBazi(`DROP TRIGGER kvar`)
+	obnovaPriPokretanju(ctx, baza, rec, mreza)
+	racun("pokretanje poslije kvara", "nova", "031 2")
 }
 
 // Pri pokretanju dnevnik kaže koliko je obnova površine trajala i koliko
@@ -353,7 +527,8 @@ func TestPopravakVremenaPriPokretanju(t *testing.T) {
 // Pokretanje (run) popravi nečitljiva vremena prije svega što čita zapise, pa
 // obnovi površinu, a prava potpisuje tek nad obnovljenom. Kad popravak ne
 // uspije, stane. Razmjena zna kojim zapisima vrijeme popravlja prije nego što
-// računalo potpiše stare zapise i počne razmjenjivati.
+// računalo potpiše stare zapise i počne razmjenjivati. Prije toga knjiga zna i da
+// primljene izmjene računa čekaju usporedbu s odlukama.
 func TestPokretanjePopravljaVremenaPrijeObnove(t *testing.T) {
 	f, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, 0)
 	if err != nil {
@@ -379,7 +554,7 @@ func TestPokretanjePopravljaVremenaPrijeObnove(t *testing.T) {
 	if !stane {
 		t.Error("run nastavlja i kad popravak vremena u knjizi ne uspije")
 	}
-	red := []string{"popraviVremena", "RunFixups", "PostaviPopravakNastanka", "PotpisiVlastiteStare", "obnovaPriPokretanju", "upisiPunjenjeUKnjigu", "potpisiStanjePrava", "Serve"}
+	red := []string{"popraviVremena", "RunFixups", "UzPrimljeno", "ZabiljeziZaPregled", "PostaviPopravakNastanka", "PotpisiVlastiteStare", "obnovaPriPokretanju", "upisiPunjenjeUKnjigu", "potpisiStanjePrava", "preracunajIstek", "Serve"}
 	for i, ime := range red {
 		if mjesto[ime] == token.NoPos {
 			t.Errorf("run ne zove %s", ime)

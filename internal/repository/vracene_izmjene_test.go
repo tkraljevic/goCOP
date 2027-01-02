@@ -31,6 +31,7 @@ func pregaziRacun(t *testing.T, c *cvor, u models.User, n int, izmjena func(*mod
 	prijava := verzijaRacuna(t, u, sat.Add(2*time.Minute), sat.Add(-time.Minute), n+2, nil)
 	_, err := c.rec.Apply(ctxRaz, []ledger.Version{verzijaRacuna(t, u, sat, sat, n, nil), nova, prijava})
 	nuzno(t, err)
+	uBazi(t, c, `DELETE FROM racuni_za_pregled`) // primio ih je stariji program, koji tu tablicu nije imao
 	tx, err := c.db.Begin()
 	nuzno(t, err)
 	defer tx.Rollback()

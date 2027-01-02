@@ -351,7 +351,7 @@ func TestSitniceSlaganjaRacuna(t *testing.T) {
 	if rm := (&PrognozeHandler{}).racuniModela(); len(rm.glavni)+len(rm.nacrti)+len(rm.zapisi) != 0 {
 		t.Errorf("bez baze prognoza: %+v", rm)
 	}
-	if (*CitacPrognoza)(nil).NacrtiModela() != nil {
+	if n, err := (*CitacPrognoza)(nil).NacrtiModela(); n != nil || err != nil {
 		t.Error("bez čitača nema nacrta")
 	}
 	if len(izborUlaza(nil, "a", "Potok")) != 0 {
@@ -376,21 +376,21 @@ func TestSitniceSlaganjaRacuna(t *testing.T) {
 	}
 }
 
-// Zatvorena baza prognoza: nacrta nema, a stranica radi kao da ih nema.
+// Zatvorena baza prognoza: čitanje nacrta vraća grešku, a otvorena praznu mapu.
 func TestNacrtiIzZatvoreneBaze(t *testing.T) {
 	put := bazaPrognoza(t, 1)
 	c, err := OtvoriPrognoze(put)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.NacrtiModela() == nil {
-		t.Error("otvorena baza bez nacrta daje praznu mapu")
+	if n, err := c.NacrtiModela(); n == nil || err != nil {
+		t.Errorf("otvorena baza bez nacrta daje praznu mapu: %v, %v", n, err)
 	}
 	if err := c.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if c.NacrtiModela() != nil {
-		t.Error("zatvorena baza prognoza")
+	if n, err := c.NacrtiModela(); n != nil || err == nil {
+		t.Errorf("zatvorena baza prognoza mora vratiti grešku: %v, %v", n, err)
 	}
 }
 

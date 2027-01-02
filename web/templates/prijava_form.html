@@ -17,6 +17,8 @@
   </div>
 </div>
 
+{{if .SukobNecitljiv}}<div class="alert alert-warning" role="status">{{icon "triangle-alert"}} Program trenutačno nije mogao provjeriti je li ovaj nacrt prije razmjene uređivan i na drugom računalu.</div>{{else}}{{with .SukobNacrta}}<div class="alert alert-warning" role="alert">{{icon "triangle-alert"}}<p>{{if gt (len .Inacice) 2}}Isti je nacrt prije razmjene uređivan na više računala, pa je ostala samo kasnija inačica.{{else}}Isti je nacrt prije razmjene uređivan i na drugom računalu, pa je ostala samo kasnija inačica.{{end}} Ako ti treba dio ranijeg teksta, prepiši ga u nacrt i spremi ga; upozorenje tada nestaje.</p>{{range .RanijeInacice}}<p><strong>Ranija inačica</strong> — računalo <span class="mono">{{.NodeID}}</span> ({{vrijemeHR .CreatedAt}}){{if .Naslov}}: {{.Naslov}}{{end}}</p>{{if .Opis}}<div class="upisano-tekst">{{.Opis}}</div>{{end}}{{if .Slike}}<p class="form-help">Fotografije ({{len .Slike}}): {{range $i, $s := .Slike}}{{if $i}}, {{end}}{{$s}}{{end}}</p>{{end}}{{end}}</div>{{end}}{{end}}
+
 {{if .Izmijenjen}}
 <section class="detail-section list-kartica">
   <h2>Što je sada spremljeno ({{vrijemeLista $p.UpdatedAt}})</h2>

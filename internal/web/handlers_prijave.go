@@ -38,6 +38,7 @@ type PrijaveHandler struct {
 	tmplPopis *template.Template
 	tmplForm  *template.Template
 	tmplView  *template.Template
+	greske    dnevnikGresaka
 }
 
 // NewPrijaveHandler sastavlja rukovatelja
@@ -132,6 +133,10 @@ type PrijavePageData struct {
 	Izmijenjen bool
 	// OznakaObrasca je jednokratna oznaka obrasca nove prijave (oznaka_obrasca.go)
 	OznakaObrasca OznakaObrasca
+	// SukobNacrta pokazuje raniju inačicu nacrta uređivanog na drugom računalu
+	// prije razmjene; SukobNecitljiv javlja kvar provjere u knjizi verzija.
+	SukobNacrta    *models.SukobNacrtaPrijave
+	SukobNecitljiv bool
 }
 
 func (h *PrijaveHandler) base(r *http.Request) (*models.User, *models.UserPermissions, PrijavePageData) {
@@ -268,10 +273,32 @@ func (h *PrijaveHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Prijava, d.Moja, d.Napisano = p, true, napisanoNaNacrtu(p)
 	d.Izmijenjen, d.OznakaObrasca = r.URL.Query().Has("izmijenjen"), novaOznakaObrasca(r)
+	h.ucitajSukobNacrta(r.Context(), s, &d)
 	h.popuniMjesto(r.Context(), &d, p)
 	if err := h.tmplForm.ExecuteTemplate(w, "prijava_form.html", d); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// ucitajSukobNacrta za vlastiti spremljeni nacrt provjerava je li uređivan na
+// više računala prije razmjene kako bi stranica pokazala raniji tekst.
+func (h *PrijaveHandler) ucitajSukobNacrta(ctx context.Context, s *service.PrijavaService, d *PrijavePageData) {
+	if !trebaProvjeruSukobaNacrta(d) {
+		return
+	}
+	sukob, err := s.SukobNacrta(ctx, d.Prijava.ID)
+	if err != nil {
+		h.greske.zapisi(time.Now(), "prijava_sukob", "nacrt prijave %s: provjera nezavisnih izmjena: %v", d.Prijava.ID, err)
+		d.SukobNecitljiv = true
+		return
+	}
+	d.SukobNacrta = sukob
+}
+
+// trebaProvjeruSukobaNacrta javlja odnosi li se stranica na vlastiti već
+// spremljeni nacrt prijave.
+func trebaProvjeruSukobaNacrta(d *PrijavePageData) bool {
+	return d.Moja && d.Prijava != nil && d.Prijava.ID != "" && !d.Prijava.Objavljena()
 }
 
 // napisanoNaNacrtu je kad je nacrt zadnji put izmijenjen, za polje napisano;
@@ -534,6 +561,7 @@ func (h *PrijaveHandler) ShowPrijava(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Prijava, d.Moja, d.Napisano = p, p.UserID == u.ID.String(), napisanoNaNacrtu(p)
 	d.SmijeRijesiti = s.SmijeRijesiti(perms, p)
+	h.ucitajSukobNacrta(r.Context(), s, &d)
 	h.popuniMjesto(r.Context(), &d, p)
 	if h.vod.potpis != nil {
 		if ps := h.vod.potpis(); ps != nil {

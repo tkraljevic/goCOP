@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"os"
 	"path/filepath"
@@ -295,36 +296,75 @@ func (s *Spremiste) Citaj(ctx context.Context, otisak string) ([]byte, string, e
 	return b, vrsta, err
 }
 
-// CitajSKanalom vraća bajtove, vrstu i kanal sadržaja; ErrNema kad ga nema
+// CitajSKanalom vraća bajtove, vrstu i kanal sadržaja; ErrNema kad ga nema.
+// Pri čitanju provjerava otisak: ako je datoteka na disku oštećena, ne briše
+// je, nego sadržaj stavlja na popis za ponovni dohvat i vraća ErrNema.
 func (s *Spremiste) CitajSKanalom(ctx context.Context, otisak string) ([]byte, string, string, error) {
 	var vrsta, kanal, rel string
-	err := s.db.QueryRowContext(ctx, `SELECT vrsta, kanal, datoteka FROM sadrzaj WHERE otisak = ?`, otisak).Scan(&vrsta, &kanal, &rel)
+	var bajtova int
+	err := s.db.QueryRowContext(ctx, `SELECT vrsta, kanal, datoteka, bajtova FROM sadrzaj WHERE otisak = ?`, otisak).Scan(&vrsta, &kanal, &rel, &bajtova)
 	if err == sql.ErrNoRows {
 		return nil, "", "", ErrNema
 	}
 	if err != nil {
 		return nil, "", "", err
 	}
-	b, err := s.dat.citaj(rel)
-	if errors.Is(err, ErrNema) {
-		if b = s.izStupca(ctx, otisak); b != nil {
-			err = nil // još nije preseljen
-		}
-	}
+	b, err := s.citajBajtove(ctx, otisak, rel)
 	if err != nil {
 		return nil, "", "", err
+	}
+	if Otisak(b) != otisak {
+		s.zatraziOsteceni(ctx, otisak, vrsta, bajtova, kanal, rel)
+		return nil, "", "", ErrNema
 	}
 	return b, vrsta, kanal, nil
 }
 
-// Ima javlja drži li čvor sadržaj: redak u popisu i datoteku. Bez datoteke
-// (netko je obrisao mapu) sadržaj se opet traži od drugih čvorova.
+// citajBajtove čita bajtove sadržaja iz datoteke, odnosno iz starog stupca
+// dok seljenje još traje.
+func (s *Spremiste) citajBajtove(ctx context.Context, otisak, rel string) ([]byte, error) {
+	b, err := s.dat.citaj(rel)
+	if errors.Is(err, ErrNema) {
+		if b = s.izStupca(ctx, otisak); b != nil {
+			return b, nil // još nije preseljen
+		}
+	}
+	return b, err
+}
+
+// zatraziOsteceni stavlja oštećeni sadržaj na popis za ponovni dohvat od
+// drugih čvorova, bez brisanja zatečene datoteke na disku; kad je u međuvremenu
+// već zamijenjena ispravnom, ne traži je.
+func (s *Spremiste) zatraziOsteceni(ctx context.Context, otisak, vrsta string, bajtova int, kanal, rel string) {
+	s.upis.Lock()
+	defer s.upis.Unlock()
+	if s.dat.mapa != "" {
+		if put, err := s.dat.put(rel); err == nil && datotekaImaOtisak(put, otisak) {
+			return // u međuvremenu je stigla ispravna datoteka
+		}
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO sadrzaj_zeljen (otisak, vrsta, bajtova, razlog, kanal) VALUES (?, ?, ?, 'ostecen', ?)
+		ON CONFLICT(otisak) DO UPDATE SET razlog = excluded.razlog, kanal = excluded.kanal`, otisak, vrsta, bajtova, kanal)
+	if err != nil {
+		log.Printf("sadržaj %.12s: datoteka je oštećena, ali zahtjev za ponovni dohvat nije upisan: %v", otisak, err)
+		return
+	}
+	log.Printf("sadržaj %.12s: datoteka na disku ne odgovara otisku, tražim ponovno", otisak)
+}
+
+// Ima javlja drži li čvor ispravan sadržaj: redak u popisu i datoteku
+// odgovarajuće veličine, bez otvorenog zahtjeva za ponovni dohvat. Bez
+// datoteke ili uz pogrešan otisak sadržaj se opet traži od drugih čvorova.
 func (s *Spremiste) Ima(ctx context.Context, otisak string) bool {
+	if s.Zeljen(ctx, otisak) {
+		return false
+	}
 	var rel string
-	if s.db.QueryRowContext(ctx, `SELECT datoteka FROM sadrzaj WHERE otisak = ?`, otisak).Scan(&rel) != nil {
+	var bajtova int64
+	if s.db.QueryRowContext(ctx, `SELECT datoteka, bajtova FROM sadrzaj WHERE otisak = ?`, otisak).Scan(&rel, &bajtova) != nil {
 		return false // nema retka ili se baza ne da pitati
 	}
-	return s.dat.ima(rel) || s.uStupcu(ctx, otisak)
+	return s.dat.ima(rel, otisak, bajtova) || s.uStupcu(ctx, otisak)
 }
 
 // Vezi bilježi da zapis drži sadržaj; sadržaj ne mora još biti ovdje
@@ -538,13 +578,19 @@ type sadrzajUKanalu struct {
 	bajtova int64
 }
 
+// TrebaLiZapisu javlja drži li sadržaj barem jedna njegova veza za koju treba
+// vrati true, bez uplitanja spremišta u značenje zapisa
+func (s *Spremiste) TrebaLiZapisu(ctx context.Context, otisak string, treba TrebaZapisu) (bool, error) {
+	return s.trebaZapisu(ctx, otisak, treba)
+}
+
 // trebaZapisu javlja treba li sadržaj barem jednom zapisu uz koji je vezan,
 // a koji nakon brisanja kanala ostaje na računalu
 func (s *Spremiste) trebaZapisu(ctx context.Context, otisak string, treba TrebaZapisu) (bool, error) {
 	if treba == nil {
 		return false, nil
 	}
-	veze, err := s.zapisiSadrzaja(ctx, otisak)
+	veze, err := s.ZapisiSadrzaja(ctx, otisak)
 	if err != nil {
 		return false, err
 	}
@@ -556,8 +602,8 @@ func (s *Spremiste) trebaZapisu(ctx context.Context, otisak string, treba TrebaZ
 	return false, nil
 }
 
-// zapisiSadrzaja su zapisi (entitet, oznaka) uz koje je sadržaj vezan
-func (s *Spremiste) zapisiSadrzaja(ctx context.Context, otisak string) ([][2]string, error) {
+// ZapisiSadrzaja vraća parove (entitet, oznaka) zapisa uz koje je sadržaj vezan.
+func (s *Spremiste) ZapisiSadrzaja(ctx context.Context, otisak string) ([][2]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT entitet, entitet_id FROM sadrzaj_veze WHERE otisak = ? AND entitet <> ''`, otisak)
 	if err != nil {
 		return nil, err

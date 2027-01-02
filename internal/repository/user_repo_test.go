@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -170,9 +171,10 @@ func TestPrijavaSeBiljeziJednomDnevno(t *testing.T) {
 }
 
 // Prijašnja zaduženja: opozvana i istekla, najnovije prvo. Opozvanom je
-// vrijeme opoziva vrijeme njegove zadnje verzije u knjizi; opozvano bez
-// verzije (upisano mimo knjige) nema vrijeme opoziva, a isteklo ga nema jer
-// je prestalo rokom. Aktivno zaduženje nije prijašnje.
+// vrijeme opoziva vrijeme iz oznake prvog opoziva u knjizi, i kad poslije njega
+// ima još verzija; opozvano bez verzije (upisano mimo knjige) nema vrijeme
+// opoziva, a isteklo ga nema jer je prestalo rokom. Aktivno zaduženje nije
+// prijašnje.
 func TestPrijasnjaZaduzenja(t *testing.T) {
 	n := noviCvor(t, "ured")
 	repo := NewUserRepository(n.db, n.rec)
@@ -184,15 +186,17 @@ func TestPrijasnjaZaduzenja(t *testing.T) {
 		nuzno(t, repo.AddDuty(d))
 	}
 	nuzno(t, repo.RevokeDuty(opozvano.ID))
+	prviOpoziv := tekstIz(t, n, `SELECT MAX(version_id) FROM record_versions WHERE entity_id = ?`, opozvano.ID.String())
+	opozvanoU, _ := ledger.VrijemeOznake(prviOpoziv)
+	novaMilisekunda()
+	nuzno(t, repo.RevokeDuty(opozvano.ID))
 	bezVerzije := uuid.New()
-	opozvanoU := time.Date(2026, 3, 1, 9, 30, 0, 0, time.UTC)
 	for _, q := range []struct {
 		upit string
 		args []any
 	}{
 		{`UPDATE duties SET created_at = ? WHERE id = ?`, []any{time.Date(2026, 1, 5, 8, 0, 0, 0, time.UTC), isteklo.ID.String()}},
 		{`UPDATE duties SET created_at = ? WHERE id = ?`, []any{time.Date(2026, 2, 1, 8, 0, 0, 0, time.UTC), opozvano.ID.String()}},
-		{`UPDATE record_versions SET created_at = ? WHERE entity = ? AND entity_id = ?`, []any{opozvanoU, EntityDuties, opozvano.ID.String()}},
 		{`INSERT INTO duties (id, user_id, title, role, scope_type, sector_id, area_id, is_primary, created_at, is_active)
 			VALUES (?, ?, 'Vodočuvar', 'WATER_GUARD', 'SECTION', 'B', 16, 0, ?, 0)`,
 			[]any{bezVerzije.String(), osnovaKorisnik.String(), time.Date(2025, 12, 1, 8, 0, 0, 0, time.UTC)}},

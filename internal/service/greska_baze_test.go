@@ -10,6 +10,7 @@ import (
 	"log"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -58,13 +59,78 @@ func TestJeTehnickaGreskaBaze(t *testing.T) {
 	}
 }
 
-func uhvatiDnevnik(t *testing.T) *bytes.Buffer {
+func TestJeZauzetaBaza(t *testing.T) {
+	if JeZauzetaBaza(nil) {
+		t.Error("nil nije zauzeta baza")
+	}
+	if !JeZauzetaBaza(errors.New("upis očitanja: database is locked")) {
+		t.Error("tekst database is locked mora biti zauzeta baza")
+	}
+	if JeZauzetaBaza(errors.New("vodostaj je izvan raspona")) {
+		t.Error("naša poruka ne smije biti zauzeta baza")
+	}
+	// Stvarni SQLITE_BUSY s druge veze na istoj bazi.
+	put := filepath.Join(t.TempDir(), "zauzeta.db")
+	b1, err := db.BazaIzPredloska(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b1.Close()
+	b2, err := sql.Open("sqlite", put+"?_pragma=busy_timeout(1)&_txlock=immediate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b2.Close()
+	tx, err := b1.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	_, errBusy := b2.BeginTx(context.Background(), nil)
+	if errBusy == nil || !JeZauzetaBaza(errBusy) {
+		t.Errorf("stvarni SQLITE_BUSY: %v (JeZauzetaBaza=%v)", errBusy, JeZauzetaBaza(errBusy))
+	}
+	// Drugi SQLite kvar (npr. nepostojeća tablica) nije zauzeta baza, ali jest tehnička greška.
+	_, errTablica := b2.Exec(`INSERT INTO nema_tablice VALUES (1)`)
+	if errTablica == nil || JeZauzetaBaza(errTablica) || !JeTehnickaGreskaBaze(errTablica) {
+		t.Errorf("drugi SQLite kvar: err=%v zauzeta=%v tehnicka=%v", errTablica, JeZauzetaBaza(errTablica), JeTehnickaGreskaBaze(errTablica))
+	}
+}
+
+// uhvacenDnevnik čuva zapise dnevnika programa uz zaključavanje, jer u njega
+// mogu pisati i pozadinski poslovi dok test čita.
+type uhvacenDnevnik struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (d *uhvacenDnevnik) Write(p []byte) (int, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.b.Write(p)
+}
+
+func (d *uhvacenDnevnik) String() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.b.String()
+}
+
+func (d *uhvacenDnevnik) Reset() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.b.Reset()
+}
+
+// uhvatiDnevnik preusmjerava log.Printf u zaključani spremnik i na kraju testa
+// vraća prijašnji izlaz zapisnika.
+func uhvatiDnevnik(t *testing.T) *uhvacenDnevnik {
 	t.Helper()
-	var buf bytes.Buffer
+	d := &uhvacenDnevnik{}
 	stari := log.Writer()
-	log.SetOutput(&buf)
+	log.SetOutput(d)
 	t.Cleanup(func() { log.SetOutput(stari) })
-	return &buf
+	return d
 }
 
 // bezUpisaNaList: predan list i novija shema zadržavaju svoju poruku, a

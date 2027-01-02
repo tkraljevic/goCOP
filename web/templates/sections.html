@@ -30,6 +30,19 @@
   </div>
 </details>
 
+{{if .SukobiNecitljivi}}
+<div class="alert alert-warning" role="status">{{icon "triangle-alert"}} Program trenutačno nije mogao provjeriti postoje li dionice koje je prije razmjene upisalo ili mijenjalo više računala.</div>
+{{else if .SukobiDionica}}
+<div class="alert alert-warning" role="alert">
+  {{icon "triangle-alert"}}
+  {{if eq (len .SukobiDionica) 1}}
+    {{$s := index .SukobiDionica 0}}{{if gt (len $s.PrviUpisi) 2}}Dionicu <a href="/sections/{{$s.Code}}">{{$s.Code}}</a> upisalo je ili mijenjalo više računala prije razmjene. Otvori je i provjeri.{{else}}Dionicu <a href="/sections/{{$s.Code}}">{{$s.Code}}</a> upisala su ili mijenjala dva računala prije razmjene. Otvori je i provjeri.{{end}}
+  {{else}}
+    Ove su dionice prije razmjene upisala ili mijenjala dva ili više računala: {{range $i, $s := .SukobiDionica}}{{if $i}}, {{end}}<a href="/sections/{{$s.Code}}">{{$s.Code}}</a>{{end}}. Otvori ih i provjeri.
+  {{end}}
+</div>
+{{end}}
+
 <form method="GET" action="/sections" class="akti-filtri-obrazac">
   {{with .SelectedSector}}<input type="hidden" name="sector" value="{{.}}">{{end}}
   {{with .SelectedArea}}<input type="hidden" name="area" value="{{.}}">{{end}}

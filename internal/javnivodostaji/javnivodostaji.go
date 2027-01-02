@@ -194,7 +194,7 @@ func (u *Uvoznik) sPopisa(ctx context.Context, popis *popisKruga, adresa string)
 		if p.ID != id || p.ZadnjeCm == nil {
 			continue
 		}
-		kad, ok := vrijemeSPopisa(p.Zadnje)
+		kad, ok := vrijemeSPopisa(p.Zadnje, popis.kad)
 		return Redak{Kad: kad, LevelCm: p.ZadnjeCm}, ok
 	}
 	return Redak{}, false
@@ -213,7 +213,9 @@ func brojNaPopisu(adresa string) (int, bool) {
 // reVrijemePopisa čita "23.09.2026. 12:00 h" kako popis piše vrijeme.
 var reVrijemePopisa = regexp.MustCompile(`(\d{1,2})\.(\d{1,2})\.(\d{4})\.?\s+(\d{1,2}):(\d{2})`)
 
-func vrijemeSPopisa(s string) (time.Time, bool) {
+// vrijemeSPopisa čita vrijeme s popisa postaja u UTC; u jesenskom satu koji
+// dolazi dvaput bira raniji (ljetni) dok kasniji (zimski) još nije došao.
+func vrijemeSPopisa(s string, procitano time.Time) (time.Time, bool) {
 	m := reVrijemePopisa.FindStringSubmatch(s)
 	if m == nil {
 		return time.Time{}, false
@@ -223,7 +225,9 @@ func vrijemeSPopisa(s string) (time.Time, bool) {
 	g, _ := strconv.Atoi(m[3])
 	h, _ := strconv.Atoi(m[4])
 	min, _ := strconv.Atoi(m[5])
-	return time.Date(g, time.Month(mj), d, h, min, 0, 0, models.Zagreb).UTC(), true
+	r := []Redak{{Kad: time.Date(g, time.Month(mj), d, h, min, 0, 0, models.Zagreb).UTC()}}
+	razdvojiPonovljeniSat(r, procitano, true)
+	return r[0].Kad, true
 }
 
 // reStranicaPostaje vadi brojeve postaja s popisa jednog sektora
@@ -449,11 +453,12 @@ func (c *Client) Postaje(ctx context.Context) ([]Postaja, error) {
 
 // Ocitanja vraća satna očitanja postaje za zadnja dva-tri dana, najstarije prvo
 func (c *Client) Ocitanja(ctx context.Context, postajaID int) ([]Redak, error) {
+	procitano := time.Now()
 	b, err := c.post(ctx, "/Home/PregledPodatakaPostaje?id="+strconv.Itoa(postajaID)+"&prikazVodostaja=true&natrag=true")
 	if err != nil {
 		return nil, err
 	}
-	return CitajTablicu(string(b))
+	return CitajTablicu(string(b), procitano)
 }
 
 // reRedak prepoznaje redak tablice: datum, vrijeme i vodostaj u tri ćelije.
@@ -465,7 +470,7 @@ var errPraznaTablica = errors.New("tablica je prazna")
 
 // CitajTablicu čita HTML tablicu očitanja. Vrijeme na stranici je lokalno,
 // kao i na letvi, pa se pretvara u UTC jednako kao zalijepljeni ispis.
-func CitajTablicu(html string) ([]Redak, error) {
+func CitajTablicu(html string, procitano ...time.Time) ([]Redak, error) {
 	if strings.Contains(html, "an error occurred") {
 		return nil, fmt.Errorf("stranica je javila grešku umjesto podataka")
 	}
@@ -486,6 +491,7 @@ func CitajTablicu(html string) ([]Redak, error) {
 		}
 		return nil, fmt.Errorf("na stranici nema tablice očitanja — je li se stranica promijenila?")
 	}
+	razdvojiPonovljeniSat(out, vrijemeCitanja(procitano), true)
 	sort.Slice(out, func(i, j int) bool { return out[i].Kad.Before(out[j].Kad) })
 	return out, nil
 }
@@ -620,6 +626,12 @@ type Uvoznik struct {
 	// Uz ručne oznake (Spremiste.OznakeKvara) iz tih se sati ne izvodi
 	// ispravak po ručnom očitanju; nil znači da vrijede samo ručne oznake.
 	Kvarovi func(ctx context.Context, sifra string, od, do time.Time) (models.RazdobljaKvara, error)
+
+	// ImaArhivu javlja ima li ovo računalo arhivu vodostaja iz koje može
+	// provjeriti kvar mjernog uređaja; nil znači da se ne ograničava.
+	// Računalo bez arhive svježa očitanja i dalje upisuje, ali već upisane
+	// sate ne prepravlja, da ne prepiše točan ispravak računala koje kvar vidi.
+	ImaArhivu func() bool
 
 	// Krivulje daje naše krivulje protoka letve iz arhive. Kad izvor da
 	// vodostaj bez protoka, protok se izračuna njima (protokIzKrivulje); nil

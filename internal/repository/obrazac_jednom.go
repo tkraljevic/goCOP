@@ -211,18 +211,6 @@ func (r *JournalRepository) SaveJournalJednom(ctx context.Context, j *models.Jou
 	return tx.Commit()
 }
 
-func (r *JournalRepository) upisiDnevnikUTx(ctx context.Context, tx *sql.Tx, j *models.Journal) error {
-	if _, err := tx.ExecContext(ctx, journalUpsert, journalArgs(j)...); err != nil {
-		return fmt.Errorf("greška pri upisu dnevnika: %w", err)
-	}
-	channel := journalChannel(j)
-	if _, err := tx.ExecContext(ctx, `UPDATE journals SET channel = ? WHERE id = ?`, channel, j.ID); err != nil {
-		return err
-	}
-	_, err := r.rec.RecordIn(ctx, tx, channel, EntityJournals, j.ID, j)
-	return err
-}
-
 // SaveNacrtJednom upisuje novi nacrt akta kojem je oznaku dao obrazac, osim
 // kad akt s tom oznakom već postoji (nacrt ili ovjeren) ili je obrisan.
 func (r *AktiRepository) SaveNacrtJednom(ctx context.Context, a *models.Akt) error {

@@ -2,7 +2,6 @@ package web
 
 import (
 	"fmt"
-	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -86,16 +85,14 @@ func prorijediDionicu(d []models.SpojenaVrijednost, kosara int) []models.Spojena
 
 // nacrtajDionice crta izmjereno: svaku dionicu svojom crtom i plohom, a
 // dionicu od jednog očitanja točkom, jer se crta od jedne točke ne vidi.
-func nacrtajDionice(c *Chart, dionice [][]models.SpojenaVrijednost, xOf func(time.Time) float64,
-	yOf func(float64) float64, oznaka func(float64) string) {
+func nacrtajDionice(c *Chart, dionice [][]models.SpojenaVrijednost, tocka func(models.SpojenaVrijednost) ChartPoint) {
 	var crta, ploha strings.Builder
 	dno := c.DnoY()
 	for _, d := range dionice {
 		prva := len(c.Points)
 		potez := " M"
 		for _, p := range d {
-			t := ChartPoint{X: xOf(p.Kad), Y: yOf(p.Vrijednost), Level: int(math.Round(p.Vrijednost)), At: p.Kad,
-				Vrijednost: p.Vrijednost, Oznaka: oznaka(p.Vrijednost)}
+			t := tocka(p)
 			c.Points = append(c.Points, t)
 			fmt.Fprintf(&crta, "%s%.1f %.1f", potez, t.X, t.Y)
 			fmt.Fprintf(&ploha, "%s%.1f %.1f", potez, t.X, t.Y)

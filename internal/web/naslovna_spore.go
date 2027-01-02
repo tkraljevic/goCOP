@@ -1134,7 +1134,7 @@ func redakBezUloge(bez []models.User, sad time.Time) (RedakKartice, bool) {
 		return RedakKartice{}, false
 	case 1:
 		u := bez[0]
-		return RedakKartice{Ikona: "user", Glavno: "Novi djelatnik čeka ulogu", Sporedno: u.FullName + ", prijavio se " + danNaslovne(*u.LastLoginAt, sad),
+		return RedakKartice{Ikona: "user", Glavno: "Novi djelatnik čeka ulogu", Sporedno: u.FullName + ", zadnja prijava: " + danNaslovne(*u.LastLoginAt, sad),
 			URL: "/users/" + u.ID.String()}, true
 	}
 	var imena []string

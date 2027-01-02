@@ -86,12 +86,16 @@ func sazmiLozinke(lozinke []string) ([]string, error) {
 	return sazeci, errors.Join(greske...)
 }
 
-// citajImenik čita imenik uz bazu; bez datoteke vraća prazan popis
+// citajImenik čita imenik uz bazu; samo nepostojeću datoteku smatra praznim
+// popisom, a drugu grešku čitanja vraća pozivatelju.
 func citajImenik() ([]seedUser, error) {
 	raw, err := os.ReadFile(ImenikPath)
-	if err != nil {
+	if errors.Is(err, os.ErrNotExist) {
 		log.Printf("Imenik %s nije nađen — stvara se samo račun admin; djelatnici stižu sinkronizacijom ili uvozom", ImenikPath)
 		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("greška pri čitanju %s: %w", ImenikPath, err)
 	}
 	var users []seedUser
 	if err := json.Unmarshal(raw, &users); err != nil {

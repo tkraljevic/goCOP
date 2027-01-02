@@ -240,6 +240,10 @@ type niz struct {
 	// odbijeno koliko ih je izgubio (bezOdbijenih)
 	odbijeni []KvarPrograma
 	odbijeno int
+	// kvarniVodostaj su trenuci (UTC sekunde) u kojima je popis kvarova
+	// izdvojio vodostaj istog izvora i vrste, za satni protok izračunat iz
+	// tog vodostaja.
+	kvarniVodostaj map[int64]bool
 }
 
 // Zagreb je vremenska zona hrvatskih izvora.
@@ -342,7 +346,11 @@ func javi(zapisi io.Writer, sto string, gotovo, ukupno int) {
 	}
 }
 
-func Izgradi(koren, baza, samo string, zapisi io.Writer) (Izvjestaj, error) {
+// Izgradi gradi cijelu arhivu (samo == "") ili jednu letvu iz stabla izvornih
+// datoteka. Nizovi iz zamjene smiju imati manje očitanja nego primljeni paket,
+// jer ih je operater izričito zamijenio; svi ostali primljeni nizovi ostaju
+// zaštićeni.
+func Izgradi(koren, baza, samo string, zapisi io.Writer, zamjene ...ZamjenaNiza) (Izvjestaj, error) {
 	var iz Izvjestaj
 	if zapisi == nil {
 		zapisi = io.Discard
@@ -386,33 +394,15 @@ func Izgradi(koren, baza, samo string, zapisi io.Writer) (Izvjestaj, error) {
 	if err != nil {
 		return iz, err
 	}
-	if gotovo, err := bezIspraznjenih(db, koren, nizovi, samo, &iz, zapisi); gotovo {
+	kvarovi, preskocene, err := pripremiGradnjuNizova(db, koren, samo, nizovi, nedostupni, zamjene, zapisi)
+	if err != nil {
+		return iz, err
+	}
+	if gotovo, err := bezIspraznjenih(db, koren, nizovi, samo, preskocene.skup, &iz, zapisi); gotovo {
 		return iz, err
 	}
 
-	javi(zapisi, "čitam promjene kote nule", 0, 0)
-	promjene, err := promjeneKote(db, koren, zapisi)
-	if err != nil {
-		return iz, err
-	}
-	javi(zapisi, "čitam poprečne profile", 0, 0)
-	poravnanja, err := poravnanjaProfila(koren)
-	if err != nil {
-		return iz, err
-	}
-	if err := profili(db, koren, samo, poravnanja); err != nil {
-		return iz, err
-	}
-	javi(zapisi, "čitam krivulje protoka", 0, 0)
-	kg, err := krivulje(db, koren, samo)
-	if err != nil {
-		return iz, err
-	}
-	iz.MaknuteKrivulje, iz.ZadrzaneKrivulje, iz.NeupisaneKrivulje = kg.maknute, kg.zadrzane, kg.neupisane
-	javiKrivuljeGradnje(zapisi, kg)
-
-	javi(zapisi, "čitam popis kvarova", 0, 0)
-	kvarovi, err := kvaroviGradnje(db, koren, nizovi, nedostupni)
+	promjene, err := gradiPratece(db, koren, samo, preskocene.skup, &iz, zapisi)
 	if err != nil {
 		return iz, err
 	}
@@ -431,7 +421,7 @@ func Izgradi(koren, baza, samo string, zapisi io.Writer) (Izvjestaj, error) {
 	}
 
 	javi(zapisi, "spajam izvore u jedan niz", len(nizovi), len(nizovi))
-	iz.Spojenih, err = spoji(db, samo)
+	iz.Spojenih, err = spojiBez(db, samo, preskocene.skup)
 	if err != nil {
 		return iz, err
 	}
@@ -440,8 +430,35 @@ func Izgradi(koren, baza, samo string, zapisi io.Writer) (Izvjestaj, error) {
 	if err != nil {
 		return iz, err
 	}
+	iz.Sirotani = preskocene.bezSirotana(iz.Sirotani)
 	javiBezDatoteke(zapisi, iz.Sirotani)
-	return iz, nil
+	return iz, preskocene.greska()
+}
+
+// gradiPratece upisuje u arhivu prateće podatke stabla (promjene kote nule,
+// poprečne profile i krivulje protoka), preskačući letve iz skupa preskocene.
+func gradiPratece(db *sql.DB, koren, samo string, preskocene map[string]bool, iz *Izvjestaj, zapisi io.Writer) (map[string][]promjena, error) {
+	javi(zapisi, "čitam promjene kote nule", 0, 0)
+	promjene, err := promjeneKote(db, koren, preskocene, zapisi)
+	if err != nil {
+		return nil, err
+	}
+	javi(zapisi, "čitam poprečne profile", 0, 0)
+	poravnanja, err := poravnanjaProfila(koren)
+	if err != nil {
+		return nil, err
+	}
+	if err := profili(db, koren, samo, preskocene, poravnanja); err != nil {
+		return nil, err
+	}
+	javi(zapisi, "čitam krivulje protoka", 0, 0)
+	kg, err := krivulje(db, koren, samo, preskocene)
+	if err != nil {
+		return nil, err
+	}
+	iz.MaknuteKrivulje, iz.ZadrzaneKrivulje, iz.NeupisaneKrivulje = kg.maknute, kg.zadrzane, kg.neupisane
+	javiKrivuljeGradnje(zapisi, kg)
+	return promjene, nil
 }
 
 // bezIspraznjenih makne iz arhive nizove koje je program ispraznio
@@ -451,8 +468,8 @@ func Izgradi(koren, baza, samo string, zapisi io.Writer) (Izvjestaj, error) {
 // krivulje protoka i snimke korita (nalaz pregleda #1113); inače je to
 // greška. Kad je nešto maknuto, samo se spoji ono što je ostalo. Uz grešku
 // je gradnja uvijek gotova.
-func bezIspraznjenih(db *sql.DB, koren string, nizovi map[string]*niz, samo string, iz *Izvjestaj, zapisi io.Writer) (bool, error) {
-	maknuto, err := makniIspraznjene(db, koren, nizovi, samo, zapisi)
+func bezIspraznjenih(db *sql.DB, koren string, nizovi map[string]*niz, samo string, preskocene map[string]bool, iz *Izvjestaj, zapisi io.Writer) (bool, error) {
+	maknuto, err := makniIspraznjene(db, koren, nizovi, samo, preskocene, zapisi)
 	switch {
 	case err != nil:
 		return true, fmt.Errorf("popis ispražnjenih nizova: %w", err)
@@ -461,7 +478,7 @@ func bezIspraznjenih(db *sql.DB, koren string, nizovi map[string]*niz, samo stri
 	case maknuto == 0:
 		return gradnjaBezNizova(db, koren, samo)
 	}
-	iz.Spojenih, err = spoji(db, samo)
+	iz.Spojenih, err = spojiBez(db, samo, preskocene)
 	return true, err
 }
 
@@ -1064,7 +1081,7 @@ func kratka(p []string) []string {
 // datum, drugi vrijednost; decimalni zarez je hrvatski zapis.
 // promjeneKote učitava zabilježena premještanja nule i sprema ih u arhivu.
 // Vraća ih po letvi, da se pri čitanju nizova mogu i primijeniti.
-func promjeneKote(db *sql.DB, koren string, zapisi io.Writer) (map[string][]promjena, error) {
+func promjeneKote(db *sql.DB, koren string, preskocene map[string]bool, zapisi io.Writer) (map[string][]promjena, error) {
 	put := filepath.Join(koren, "promjene-kote.csv")
 	f, err := os.Open(put)
 	if os.IsNotExist(err) {
@@ -1099,7 +1116,7 @@ func promjeneKote(db *sql.DB, koren string, zapisi io.Writer) (map[string][]prom
 		upisi = append(upisi, []any{letva, datum, cm, nth(r, 3), nth(r, 4)})
 		out[letva] = append(out[letva], promjena{do: t.UTC().Unix(), pomak: float64(cm)})
 	}
-	if err := upisiPromjeneKote(db, upisi); err != nil {
+	if err := upisiPromjeneKote(db, bezPreskocenihPromjena(upisi, preskocene)); err != nil {
 		return nil, err
 	}
 	if len(out) > 0 {
@@ -1108,12 +1125,16 @@ func promjeneKote(db *sql.DB, koren string, zapisi io.Writer) (map[string][]prom
 	return out, nil
 }
 
-// upisiPromjeneKote upisuje sve promjene kote nule iz datoteke u jednoj
-// transakciji. Svaki redak su vrijednosti letva, datum, pomak u cm, izvor i
-// napomena. Redak datoteke koji se ne da pročitati tako ne ostavi upisane
-// one prije sebe.
+// upisiPromjeneKote usklađuje tablicu promjena kote nule sa sadržajem datoteke
+// u jednoj transakciji, ne dirajući letve primljene paketom. Svaki redak su
+// vrijednosti letva, datum, pomak u cm, izvor i napomena. Redak datoteke koji
+// se ne da pročitati tako ne ostavi upisane one prije sebe.
 func upisiPromjeneKote(db *sql.DB, upisi [][]any) error {
 	return uTransakciji(db, func(q Izvrsitelj) error {
+		if _, err := q.Exec(`DELETE FROM promjene_kote
+			WHERE NOT EXISTS (SELECT 1 FROM primljena_izdanja p WHERE p.letva = promjene_kote.letva)`); err != nil {
+			return err
+		}
 		for _, u := range upisi {
 			if _, err := q.Exec(`INSERT OR REPLACE INTO promjene_kote (letva, datum, pomak_cm, izvor, napomena)
 				VALUES (?,?,?,?,?)`, u...); err != nil {
@@ -1463,14 +1484,14 @@ func poravnanjaProfila(koren string) (map[string]Poravnanje, error) {
 	return out, nil
 }
 
-func profili(db *sql.DB, koren, samo string, poravnanja map[string]Poravnanje) error {
+func profili(db *sql.DB, koren, samo string, preskocene map[string]bool, poravnanja map[string]Poravnanje) error {
 	puts, err := datotekePodmape(koren, "profil", "*.csv")
 	if err != nil {
 		return err
 	}
 	for _, p := range puts {
 		letva := filepath.Base(filepath.Dir(filepath.Dir(p)))
-		if samo != "" && letva != samo {
+		if preskociLetvu(samo, letva, preskocene) {
 			continue
 		}
 		f, err := os.Open(p)
@@ -1628,7 +1649,7 @@ func kotaNule(ostatak string) (float64, string, error) {
 // upišu, ali se one kojih u datoteci nema ne miču, nego vraćaju kao zadržane,
 // a krivulja iz datoteke ne zamjenjuje drukčiju krivulju istog početka
 // valjanosti, nego se vraća kao neupisana.
-func krivulje(db *sql.DB, koren, samo string) (krivuljeGradnje, error) {
+func krivulje(db *sql.DB, koren, samo string, preskocene map[string]bool) (krivuljeGradnje, error) {
 	puts, err := datotekePodmape(koren, "hq", "*_hq_krivulje.csv")
 	if err != nil {
 		return krivuljeGradnje{}, err
@@ -1638,7 +1659,7 @@ func krivulje(db *sql.DB, koren, samo string) (krivuljeGradnje, error) {
 	zatecene := zateceneKrivulje{}
 	for _, p := range puts {
 		letva := filepath.Base(filepath.Dir(filepath.Dir(p)))
-		if samo != "" && letva != samo {
+		if preskociLetvu(samo, letva, preskocene) {
 			continue
 		}
 		uDatoteci, neupisane, err := upisiDatotekuKrivulja(db, p, letva, zatecene)
@@ -1932,10 +1953,10 @@ var zadaniIzvori = []Izvor{
 	// Kao svaki preračun ne ulazi u red spajanja nego na kraj, samo gdje
 	// mjerenja nema — zato isključen; točnost mu se ipak čita.
 	{"preracun-bezdan", 5, 30, false, "", "Batina 1960.–2001. preračunata iz Bezdana (RHMZ): Batina = Bezdan + 20,2 − 0,0099·Bezdan; protok isti kao Bezdanov"},
-	{"his2000-cs", 0, 10, false, "", "Donji Miholjac — odlučuje se kad dođe Drava"},
-	{"his2000-spojeno", 0, 10, false, "", "Donji Miholjac — odlučuje se kad dođe Drava"},
-	{"his2000-ukinuta-nizv", 0, 10, false, "", "Donji Miholjac — odlučuje se kad dođe Drava"},
-	{"his2000-ukinuto", 0, 10, false, "", "Donji Miholjac — odlučuje se kad dođe Drava"},
+	{"his2000-cs", 0, 10, false, "", "Donji Miholjac, letva kod crpne stanice od 1993."},
+	{"his2000-spojeno", 0, 10, false, "", "Donji Miholjac, spojeni niz do 2016."},
+	{"his2000-ukinuta-nizv", 0, 10, false, "", "Donji Miholjac, ukinuta letva nizvodno, 1970.–1992."},
+	{"his2000-ukinuto", 0, 10, false, "", "Donji Miholjac, ukinuta letva, do 1971."},
 	// s letve — ono što je čovjek očitao; ovjereni niz je zaglađen i takve
 	// trenutke zna izgubiti, pa stoji ispred dojava
 	{izvorRucnog, 1, 15, true, "", "očitanje s letve, upisano u programu"},
@@ -2009,7 +2030,25 @@ func ZadaniIzvori() []Izvor { return slices.Clone(zadaniIzvori) }
 const (
 	napomenaNoviIzvor = "novi izvor — uključiti ručno"
 	napomenaKvar      = "sati mjernog uređaja u kvaru; ne ulazi u račun"
+	// napomenaStariMiholjac je radna napomena koju su četiri niza Donjeg
+	// Miholjca imala do 31. 12. 2026.
+	napomenaStariMiholjac = "Donji Miholjac — odlučuje se kad dođe Drava"
 )
+
+// osvjeziStareNapomene zamjenjuje zastarjele zadane napomene izvora novima
+// na postojećoj arhivi; napomene koje je upisao operater ostaju kakve jesu.
+func osvjeziStareNapomene(db Izvrsitelj) error {
+	if _, err := db.Exec(`UPDATE izvori SET napomena = ? WHERE napomena = ?`, napomenaIspravljeno, napomenaPrijeSpoja); err != nil {
+		return fmt.Errorf("napomena ispravljenih izvora: %w", err)
+	}
+	for _, i := range zadaniIzvori {
+		if _, err := db.Exec(`UPDATE izvori SET napomena = ? WHERE naziv = ? AND napomena = ?`,
+			i.Napomena, i.Naziv, napomenaStariMiholjac); err != nil {
+			return fmt.Errorf("napomena izvora %s: %w", i.Naziv, err)
+		}
+	}
+	return nil
+}
 
 // upisiZadaneIzvore puni tablicu prvi put i dopunjuje ju izvorima koji su se
 // u međuvremenu pojavili u nizovima. Novi izvor ulazi **isključen**: bolje da
@@ -2026,8 +2065,8 @@ func upisiZadaneIzvore(db Izvrsitelj) error {
 		zadanaTocnost(""), napomenaIspravljeno, "%"+NastavakIspravljeno); err != nil {
 		return fmt.Errorf("upis ispravljenih izvora: %w", err)
 	}
-	if _, err := db.Exec(`UPDATE izvori SET napomena = ? WHERE napomena = ?`, napomenaIspravljeno, napomenaPrijeSpoja); err != nil {
-		return fmt.Errorf("napomena ispravljenih izvora: %w", err)
+	if err := osvjeziStareNapomene(db); err != nil {
+		return err
 	}
 	if err := upisiKvarIzvore(db); err != nil {
 		return err
@@ -2053,7 +2092,11 @@ func upisiKvarIzvore(db Izvrsitelj) error {
 
 // Izvori vraća sve izvore koje arhiva poznaje, po redu povjerenja. Služi
 // stranici na kojoj se uređuju; gradnja koristi citajIzvore.
-func Izvori(db *sql.DB) ([]Izvor, error) {
+func Izvori(db *sql.DB) ([]Izvor, error) { return izvoriIz(db) }
+
+// izvoriIz čita sve izvore koje arhiva poznaje kroz zadani izvršitelj (bazu
+// ili transakciju).
+func izvoriIz(db Izvrsitelj) ([]Izvor, error) {
 	rows, err := db.Query(`SELECT naziv, tocnost, red, ukljucen, ` + stupacMape(db) + `, napomena
 		FROM izvori ORDER BY red, tocnost, naziv`)
 	if err != nil {
@@ -2075,7 +2118,7 @@ func Izvori(db *sql.DB) ([]Izvor, error) {
 // pa se u njoj ne može ni dopuniti — a čvor koji je preuzeo starije izdanje
 // nema taj stupac. Čitanje mora raditi i ondje, inače bi mu popis izvora
 // nestao zbog stupca koji nema.
-func stupacMape(db *sql.DB) string {
+func stupacMape(db Izvrsitelj) string {
 	var ima int
 	if err := db.QueryRow(
 		`SELECT count(*) FROM pragma_table_info('izvori') WHERE name = 'mapa'`).Scan(&ima); err != nil || ima == 0 {
@@ -2084,12 +2127,30 @@ func stupacMape(db *sql.DB) string {
 	return "mapa"
 }
 
-// PostaviIzvor mijenja jedan izvor i javlja koje letve zbog toga treba ponovno
-// spojiti — one koje od njega imaju ijedan niz. Spajanje se ne pokreće ovdje:
-// na velikoj letvi traje sekundama, pa je odluka kad ga pokrenuti na pozivatelju.
+// PostaviIzvor mijenja jedan izvor i u istoj transakciji ponovno spaja letve
+// koje od njega imaju ijedan niz. Ako spajanje ne uspije, vraća se i postavka
+// izvora da arhiva ne ostane napola. Vraća popis ponovno spojenih letava.
 func PostaviIzvor(db *sql.DB, i Izvor) ([]string, error) {
+	var letve []string
+	err := uTransakciji(db, func(q Izvrsitelj) error {
+		var err error
+		letve, err = postaviIzvorU(q, i)
+		if err != nil {
+			return err
+		}
+		return spojiLetveU(q, letve)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return letve, nil
+}
+
+// postaviIzvorU upisuje izmjenu izvora unutar otvorene transakcije i vraća
+// letve koje zbog toga treba ponovno spojiti.
+func postaviIzvorU(q Izvrsitelj, i Izvor) ([]string, error) {
 	var prije Izvor
-	err := db.QueryRow(`SELECT tocnost, red, ukljucen, `+stupacMape(db)+`, napomena FROM izvori WHERE naziv=?`,
+	err := q.QueryRow(`SELECT tocnost, red, ukljucen, `+stupacMape(q)+`, napomena FROM izvori WHERE naziv=?`,
 		i.Naziv).Scan(&prije.Tocnost, &prije.Red, &prije.Ukljucen, &prije.Mapa, &prije.Napomena)
 	if err != nil {
 		return nil, fmt.Errorf("izvor %q: %w", i.Naziv, err)
@@ -2098,7 +2159,7 @@ func PostaviIzvor(db *sql.DB, i Izvor) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := db.Exec(`UPDATE izvori SET tocnost=?, red=?, ukljucen=?, mapa=?, napomena=? WHERE naziv=?`,
+	if _, err := q.Exec(`UPDATE izvori SET tocnost=?, red=?, ukljucen=?, mapa=?, napomena=? WHERE naziv=?`,
 		i.Tocnost, i.Red, i.Ukljucen, i.Mapa, i.Napomena, i.Naziv); err != nil {
 		return nil, fmt.Errorf("upis izvora %q: %w", i.Naziv, err)
 	}
@@ -2107,10 +2168,20 @@ func PostaviIzvor(db *sql.DB, i Izvor) ([]string, error) {
 	if !mijenjaSpoj(prije, i) {
 		return nil, nil
 	}
-	return letveIzvora(db, i.Naziv)
+	return letveIzvora(q, i.Naziv)
 }
 
-func letveIzvora(db *sql.DB, naziv string) ([]string, error) {
+// spojiLetveU spaja sve zadane letve unutar iste transakcije.
+func spojiLetveU(q Izvrsitelj, letve []string) error {
+	for _, l := range letve {
+		if _, err := SpojiU(q, l); err != nil {
+			return fmt.Errorf("ponovno spajanje letve %s: %w", l, err)
+		}
+	}
+	return nil
+}
+
+func letveIzvora(db Izvrsitelj, naziv string) ([]string, error) {
 	rows, err := db.Query(`SELECT DISTINCT letva FROM nizovi WHERE izvor=? ORDER BY letva`, naziv)
 	if err != nil {
 		return nil, err
@@ -2172,14 +2243,20 @@ func citajIzvore(db Izvrsitelj) (red []string, tocnosti map[string]float64, err 
 			return nil, nil, err
 		}
 		tocnosti[n] = t
-		// ispravljeni izvor i niz kvarova nisu u redu spajanja ni kad ih
-		// netko uključi: ispravljeni vodostaj ide uz svoj izvor
-		// (ispraviSatne), a u nizu kvarova su vrijednosti uređaja u kvaru
-		if ukljucen && !JeIspravljeno(n) && !jeKvar(n) {
+		// ispravljeni izvor, niz kvarova i preračun nisu u redu spajanja ni
+		// kad ih netko uključi: ispravljeni ide uz svoj izvor, kvarovi ne
+		// ulaze u spoj, a preračun samo gdje mjerenja nema
+		if ulaziURedSpajanja(n, ukljucen) {
 			red = append(red, n)
 		}
 	}
 	return red, tocnosti, rows.Err()
+}
+
+// ulaziURedSpajanja javlja smije li izvor ući u red spajanja mjerenja:
+// ispravljeni izvor, niz kvarova i preračun ulaze na svojim mjestima.
+func ulaziURedSpajanja(izvor string, ukljucen bool) bool {
+	return ukljucen && !JeIspravljeno(izvor) && !jeKvar(izvor) && !JePreracun(izvor)
 }
 
 // spoji gradi dva niza po letvi i veličini — satni i dnevni — uzimajući svaku
@@ -2212,14 +2289,19 @@ func isprazniNiz(q Izvrsitelj, id int64, n *niz) error {
 
 // SpojiU slaže spojeni niz jedne letve unutar zadane transakcije.
 func SpojiU(q Izvrsitelj, letva string) (int, error) {
-	return spojiSve(q, letva, nil)
+	return spojiSve(q, letva, nil, nil)
 }
 
 func spoji(db *sql.DB, samo string) (int, error) {
+	return spojiBez(db, samo, nil)
+}
+
+// spojiBez spaja nizove kao spoji, ali ne dira letve iz skupa preskocene.
+func spojiBez(db *sql.DB, samo string, preskocene map[string]bool) (int, error) {
 	// Svaka letva i veličina dobiva svoju transakciju: puna gradnja spaja
 	// preko deset milijuna vrijednosti, a to u jednoj transakciji napuhne
 	// dnevnik pisanja preko svake mjere.
-	return spojiSve(db, samo, func(f func(Izvrsitelj) error) error { return uTransakciji(db, f) })
+	return spojiSve(db, samo, preskocene, func(f func(Izvrsitelj) error) error { return uTransakciji(db, f) })
 }
 
 // uTransakciji izvodi f u jednoj transakciji: upiše se sve ili ništa, i to
@@ -2238,9 +2320,10 @@ func uTransakciji(db *sql.DB, f func(Izvrsitelj) error) error {
 	return tx.Commit()
 }
 
-// spojiSve spaja letvu ili sve letve. Kad je zadan omotac, svaki par letva i
-// veličina prolazi kroz njega; bez njega sve teče u zatečenoj transakciji.
-func spojiSve(q Izvrsitelj, samo string, omotac func(func(Izvrsitelj) error) error) (int, error) {
+// spojiSve spaja letvu ili sve letve osim onih u skupu preskocene. Kad je
+// zadan omotac, svaki par letva i veličina prolazi kroz njega; bez njega sve
+// teče u zatečenoj transakciji.
+func spojiSve(q Izvrsitelj, samo string, preskocene map[string]bool, omotac func(func(Izvrsitelj) error) error) (int, error) {
 	// Red povjerenja i točnosti čitaju se jednom, iz arhive. Isti paket mora
 	// na svakom čvoru dati iste brojeve, pa postavke ne smiju ovisiti o tome
 	// koju je verziju programa tko pokrenuo.
@@ -2255,6 +2338,7 @@ func spojiSve(q Izvrsitelj, samo string, omotac func(func(Izvrsitelj) error) err
 	if err := obrisiSpojBezNiza(q, samo, parovi, omotac); err != nil {
 		return 0, err
 	}
+	parovi = bezPreskocenihParova(parovi, preskocene)
 
 	ukupno := 0
 	for _, p := range parovi {
@@ -2376,6 +2460,24 @@ func uzmiSatne(nizovi []nizSpoja, redSpajanja []string, uzmi func(nizSpoja) erro
 	return nil
 }
 
+// nizoviZaSpoj čita sve nizove jedne letve i veličine koji ulaze u spoj.
+func nizoviZaSpoj(db Izvrsitelj, letva, velicina string) ([]nizSpoja, error) {
+	rows, err := db.Query(`SELECT id, izvor, vrsta FROM nizovi WHERE letva=? AND velicina=?`, letva, velicina)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var nizovi []nizSpoja
+	for rows.Next() {
+		var n nizSpoja
+		if err := rows.Scan(&n.id, &n.izvor, &n.vrsta); err != nil {
+			return nil, err
+		}
+		nizovi = append(nizovi, n)
+	}
+	return nizovi, rows.Err()
+}
+
 func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, tocnosti map[string]float64) (int, error) {
 	tocnost := func(izvor string) float64 {
 		if t, ok := tocnosti[izvor]; ok {
@@ -2384,20 +2486,10 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 		return zadanaTocnost(izvor)
 	}
 	// koji nizovi postoje i kojim korakom
-	rows, err := db.Query(`SELECT id, izvor, vrsta FROM nizovi WHERE letva=? AND velicina=?`, letva, velicina)
+	nizovi, err := nizoviZaSpoj(db, letva, velicina)
 	if err != nil {
 		return 0, err
 	}
-	var nizovi []nizSpoja
-	for rows.Next() {
-		var n nizSpoja
-		if err := rows.Scan(&n.id, &n.izvor, &n.vrsta); err != nil {
-			rows.Close()
-			return 0, err
-		}
-		nizovi = append(nizovi, n)
-	}
-	rows.Close()
 
 	satni := map[int64]spojena{}
 	dnevni := map[int64]spojena{}
@@ -2409,6 +2501,7 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 		}
 		defer r.Close()
 		t := tocnost(n.izvor)
+		zona := zonaIzvora(n.izvor)
 		for r.Next() {
 			var kad int64
 			var v float64
@@ -2416,7 +2509,7 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 				return err
 			}
 			if poDanu {
-				kad = PocetakDana(kad)
+				kad = danUZoni(kad, zona)
 			}
 			if prije, ima := cilj[kad]; ima && prije.tocnost <= t {
 				continue
@@ -2469,20 +2562,8 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 	}
 	// preračun ide na kraj, samo tamo gdje ničega drugoga nema; sati koje je
 	// popis kvarova iz njega izdvojio (-kvar) ne ulaze nikad
-	for _, n := range nizovi {
-		if JePreracun(n.izvor) {
-			cilj, vrsta := dnevni, n.vrsta
-			if n.vrsta == "satni" {
-				cilj, vrsta = satni, "trenutna"
-				if err := uzmi(cilj, n, vrsta, false); err != nil {
-					return 0, err
-				}
-				continue
-			}
-			if err := uzmi(cilj, n, vrsta, true); err != nil {
-				return 0, err
-			}
-		}
+	if err := dopuniPreracunom(nizovi, satni, dnevni, uzmi); err != nil {
+		return 0, err
 	}
 
 	n, err := upisiSpoj(db, letva, velicina, satni, dnevni)
@@ -2491,6 +2572,38 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 			"", letva, "→ spojeni niz", velicina, n, len(satni), len(dnevni))
 	}
 	return n, err
+}
+
+// dopuniPreracunom dodaje preračune s drugih letvi samo za sate i dane bez
+// mjerenja. Kad isti prazan trenutak pokrivaju dva preračuna, bolju točnost
+// dobiva onaj s manjim brojem.
+func dopuniPreracunom(nizovi []nizSpoja, satni, dnevni map[int64]spojena, uzmi func(map[int64]spojena, nizSpoja, string, bool) error) error {
+	prSatni, prDnevni := map[int64]spojena{}, map[int64]spojena{}
+	for _, n := range nizovi {
+		if !JePreracun(n.izvor) {
+			continue
+		}
+		cilj, vrsta, poDanu := prDnevni, n.vrsta, true
+		if n.vrsta == "satni" {
+			cilj, vrsta, poDanu = prSatni, "trenutna", false
+		}
+		if err := uzmi(cilj, n, vrsta, poDanu); err != nil {
+			return err
+		}
+	}
+	dopuniGdjeNema(satni, prSatni)
+	dopuniGdjeNema(dnevni, prDnevni)
+	return nil
+}
+
+// dopuniGdjeNema prepisuje u cilj samo trenutke kojih ondje još nema, pa
+// preračun nikad ne istiskuje mjerenje bez obzira na upisanu točnost.
+func dopuniGdjeNema(cilj, dopuna map[int64]spojena) {
+	for kad, r := range dopuna {
+		if _, ima := cilj[kad]; !ima {
+			cilj[kad] = r
+		}
+	}
 }
 
 // upisiSpoj obriše stari spoj letve i veličine i upiše novi. Upisuje se

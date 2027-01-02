@@ -9,8 +9,13 @@ import (
 )
 
 // danaOdObjave su redni brojevi dana od objave kako ih pišu odredbe o
-// stupanju na snagu.
-var danaOdObjave = map[string]int{"prvoga": 1, "osmoga": 8, "petnaestoga": 15, "tridesetoga": 30}
+// stupanju na snagu, u dugom i kraćem obliku („osmoga” i „osmog”).
+var danaOdObjave = map[string]int{
+	"prvoga": 1, "prvog": 1,
+	"osmoga": 8, "osmog": 8,
+	"petnaestoga": 15, "petnaestog": 15,
+	"tridesetoga": 30, "tridesetog": 30,
+}
 
 // mjeseciGenitiv su mjeseci u genitivu, kako stoje u datumu („1. kolovoza 2021.”).
 var mjeseciGenitiv = map[string]time.Month{
@@ -23,7 +28,7 @@ var mjeseciGenitiv = map[string]time.Month{
 // uzorakStupanja hvata odredbu o stupanju na snagu: „… dana od dana objave”,
 // „danom objave” ili stalni datum.
 var uzorakStupanja = regexp.MustCompile(`stupa na snagu\s+(?:` +
-	`((prvoga|osmoga|petnaestoga|tridesetoga)\s+dana od dana objave)` +
+	`((prvoga?|osmoga?|petnaestoga?|tridesetoga?)\s+dana od dana objave)` +
 	`|(danom objave)` +
 	`|((\d{1,2})\.\s*(siječnja|veljače|ožujka|travnja|svibnja|lipnja|srpnja|kolovoza|rujna|listopada|studenoga?|prosinca)\s+(\d{4})\.))`)
 

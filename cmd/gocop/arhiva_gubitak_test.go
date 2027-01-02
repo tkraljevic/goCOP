@@ -925,3 +925,62 @@ func TestZapeleRijecima(t *testing.T) {
 		t.Errorf("bez registra i naziva: %q", r)
 	}
 }
+
+// Ako slaganje iste letve uloži nova očitanja između početne provjere i
+// početka transakcije ugradnje paketa, ponovljena provjera pod bravom mora
+// zaustaviti stariji paket prije brisanja i javiti gubitak, dok paket bez
+// gubitka prolazi kao i prije.
+func TestUgradiPaketPonavljaProvjeruPodBravom(t *testing.T) {
+	ctx := context.Background()
+	dnevnik := zapisDnevnika(t)
+	ured, drugi, laptop := noviCvorArhive(t, "ured"), noviCvorArhive(t, "drugi"), noviCvorArhive(t, "laptop")
+
+	// Početno stanje: ured izdaje v1 (sati 0..5), laptop ga ugrađuje.
+	ured.gradi("vodograd", sati(5))
+	ured.izdajIObjavi()
+	ured.prenesi(laptop, true)
+	laptop.r.primi(ctx)
+	if n := laptop.ocitanja("vodograd"); n != 6 {
+		t.Fatalf("početno na laptopu %d očitanja, očekivano 6", n)
+	}
+
+	// Drugi čvor prima v1, gradi v2 sa satima 0..8 i objavljuje ga.
+	ured.prenesi(drugi, true)
+	drugi.r.primi(ctx)
+	drugi.gradi("vodograd", sati(8))
+	drugi.izdajIObjavi()
+	drugi.prenesi(laptop, true)
+
+	// Simulira slaganje na laptopu koje završi (sati 0..15) upravo između
+	// gubitakPrimanja(ro, s) i početka ugradnje pod bravom.
+	praviUgradi := laptop.r.ugradi
+	umetnuto := false
+	laptop.r.ugradi = func(s *arhiva.Sadrzaj) error {
+		if !umetnuto {
+			umetnuto = true
+			laptop.gradi("vodograd", sati(15))
+		}
+		return praviUgradi(s)
+	}
+
+	laptop.r.primi(ctx)
+	if n := laptop.ocitanja("vodograd"); n != 16 {
+		t.Fatalf("nakon utrke ostalo %d očitanja, očekivano 16 (nova očitanja su pregažena)", n)
+	}
+	if !strings.Contains(dnevnik.String(), "nije ugrađen, jer bi nestalo") {
+		t.Errorf("dnevnik nema poruku o odbijenom paketu:\n%s", dnevnik.String())
+	}
+	if st := laptop.r.stanje(ctx); st.Odbijeno != 1 {
+		t.Errorf("stanje nakon odbijanja pod bravom: %+v, očekivano Odbijeno=1", st)
+	}
+
+	// Paket bez gubitka (druga letva bez utrke) ugrađuje se kao i prije.
+	ured.gradi("mirna", sati(4))
+	ured.izdajIObjavi()
+	ured.prenesi(laptop, true)
+	laptop.r.ugradi = praviUgradi
+	laptop.r.primi(ctx)
+	if n := laptop.ocitanja("mirna"); n != 5 {
+		t.Errorf("letva bez gubitka ima %d očitanja, očekivano 5", n)
+	}
+}

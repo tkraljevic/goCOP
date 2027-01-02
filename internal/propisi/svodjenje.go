@@ -12,7 +12,9 @@ import (
 // kopiranjem i izgledaju isto kao latinica, a pretraga ih inače ne bi našla.
 var svedeniZnak = map[rune]rune{
 	'č': 'c', 'ć': 'c', 'š': 's', 'ž': 'z', 'đ': 'd',
-	'о': 'o', 'а': 'a', 'е': 'e', 'с': 'c', 'р': 'p', 'х': 'x', 'і': 'i',
+	'о': 'o', 'а': 'a', 'е': 'e', 'с': 'c', 'р': 'p', 'х': 'x', 'і': 'i', 'ј': 'j',
+	// mala slova ćiriličnih В, К, М, Н i Т (izgledaju kao latinična B, K, M, H, T)
+	'в': 'b', 'к': 'k', 'м': 'm', 'н': 'h', 'т': 't',
 }
 
 // Svedi priprema tekst za pretragu: mala slova, bez kvačica (đ postaje d) i

@@ -158,32 +158,10 @@ func linkWatercourses(database *sql.DB) error {
 
 	// Postaje — vodotok postaje utvrđen je ranije, iz naziva ili stacionaže.
 	// Branjeno područje postaje uzima se s dionica kojima je mjerodavna.
-	stationRows, err := tx.Query(`
-		SELECT st.id, st.watercourse,
-		       COALESCE(GROUP_CONCAT(DISTINCT a.name), '')
-		FROM stations st
-		LEFT JOIN section_stations ss ON ss.station_id = st.id
-		LEFT JOIN sections s ON s.code = ss.section_code
-		LEFT JOIN areas a ON a.id = s.area_id
-		WHERE st.watercourse <> '' AND st.watercourse_code = ''
-		GROUP BY st.id
-	`)
+	stationLinks, err := postajeZaVodotok(tx, index)
 	if err != nil {
 		return err
 	}
-	type stationLink struct{ id, code string }
-	var stationLinks []stationLink
-	for stationRows.Next() {
-		var id, name, areaText string
-		if err := stationRows.Scan(&id, &name, &areaText); err != nil {
-			stationRows.Close()
-			return err
-		}
-		if code := hydro.ResolveWatercourse(index, name, "", areaText); code != "" {
-			stationLinks = append(stationLinks, stationLink{id, code})
-		}
-	}
-	stationRows.Close()
 
 	for _, l := range stationLinks {
 		if _, err := tx.Exec(`UPDATE stations SET watercourse_code = ? WHERE id = ?`, l.code, l.id); err != nil {
@@ -234,4 +212,35 @@ func linkWatercourses(database *sql.DB) error {
 	}
 
 	return nil
+}
+
+type vodotokVeza struct{ id, code string }
+
+// postajeZaVodotok pronalazi šifre vodotoka za postaje koje imaju naziv vodotoka bez šifre.
+func postajeZaVodotok(tx *sql.Tx, index map[string][]hydro.Candidate) ([]vodotokVeza, error) {
+	stationRows, err := tx.Query(`
+		SELECT st.id, st.watercourse,
+		       COALESCE(GROUP_CONCAT(DISTINCT a.name), '')
+		FROM stations st
+		LEFT JOIN section_stations ss ON ss.station_id = st.id
+		LEFT JOIN sections s ON s.code = ss.section_code
+		LEFT JOIN areas a ON a.id = s.area_id
+		WHERE st.watercourse <> '' AND st.watercourse_code = ''
+		GROUP BY st.id
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer stationRows.Close()
+	var stationLinks []vodotokVeza
+	for stationRows.Next() {
+		var id, name, areaText string
+		if err := stationRows.Scan(&id, &name, &areaText); err != nil {
+			return nil, err
+		}
+		if code := hydro.ResolveWatercourse(index, name, "", areaText); code != "" {
+			stationLinks = append(stationLinks, vodotokVeza{id, code})
+		}
+	}
+	return stationLinks, stationRows.Err()
 }

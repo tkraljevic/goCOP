@@ -52,9 +52,20 @@ func TestUpisAkta(t *testing.T) {
 	if izvor != "goCOP, poništenje akta "+a.Oznaka() {
 		t.Errorf("izvor: %q", izvor)
 	}
-	want := "Poništen je akt " + a.Naslov() + " (" + a.Oznaka() + "), branjeno područje 1, dionice P.1.1. Razlog: krivo upisana letva. Akt ne vrijedi i ne ulazi u stanje obrane. Poništio Pero Perić."
+	want := "Poništen je akt " + a.Naslov() + " (" + a.Oznaka() + "), branjeno područje 1, dionice P.1.1. Razlog: krivo upisana letva. Akt ne vrijedi i ne ulazi u stanje obrane. Poništenje upisano: Pero Perić."
 	if tekst != want {
 		t.Errorf("tekst poništenja:\n%q\n%q", tekst, want)
+	}
+	for _, r := range []struct{ ulaz, ocek string }{
+		{"krivi datum", "Razlog: krivi datum. Akt"},
+		{"krivi datum?", "Razlog: krivi datum? Akt"},
+		{"krivi datum!", "Razlog: krivi datum! Akt"},
+		{"krivi datum…", "Razlog: krivi datum… Akt"},
+	} {
+		a.Storno.Razlog = r.ulaz
+		if got := TekstPonistenja(a); !strings.Contains(got, r.ocek) {
+			t.Errorf("TekstPonistenja(%q) = %q, očekivano sadrži %q", r.ulaz, got, r.ocek)
+		}
 	}
 }
 

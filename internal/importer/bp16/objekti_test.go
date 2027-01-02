@@ -460,3 +460,58 @@ func TestUvozBP16DopunjujePogonCrpneStanice(t *testing.T) {
 		t.Errorf("ponovljeni uvoz: %v, %v, %v", rep.DopunjeniPogoni, rep.DopunjeneKote, err)
 	}
 }
+
+// Nova letva iz šifrarnika vodomjera nastaje prije povezivanja ustava, pa u
+// bazi bez te letve ustava odmah dobiva nizvodnu vezu i uvoz prolazi bez
+// zaustavljanja (i u pregledu bez upisa i kod stvarnog upisa)
+func TestUvozBP16NovaLetvaPrijePovezivanjaUstave(t *testing.T) {
+	_, deps := registarLetvi(t)
+	ctx := context.Background()
+	deps.StvoriObjekte = true
+
+	izvor := probniIzvor{zbirke: map[string][]json.RawMessage{
+		"ustave":           raw(`{"id":1,"naziv":"Ustava Zmajevac","status":"published"}`),
+		"vodomjerna_letva": raw(`{"id":1,"naziv":"Dunav - Zmajevac"}`),
+		"vodostaji_na_ustavama": raw(
+			`{"id":10,"ustava":1,"datum":"2025-07-04","vrijeme":"07:00:00","vodostaj_uzvodni":215,"vodostaj_nizvodni":148,"zapornica":"z"}`,
+		),
+	}}
+
+	// bez -upisi: pregled ne javlja nedostajuću letvu i ne mijenja bazu
+	suho := deps
+	suho.DryRun = true
+	rep, err := Run(ctx, izvor, suho)
+	if err != nil {
+		t.Fatalf("pregled bez upisa pao: %v (bez letve: %v)", err, rep.BezLetve)
+	}
+	if len(rep.BezLetve) != 0 || rep.Inserted != 1 {
+		t.Errorf("pregled bez upisa: umetnuto=%d, bez letve=%v", rep.Inserted, rep.BezLetve)
+	}
+	if st, err := deps.Stations.GetStationByCode(ctx, "dunav-zmajevac"); err != nil || st != nil {
+		t.Errorf("pregled bez upisa stvorio letvu: %+v %v", st, err)
+	}
+	if u, err := deps.Structures.GetByCode(ctx, "bp16-ustava-zmajevac"); err != nil || u != nil {
+		t.Errorf("pregled bez upisa stvorio ustavu: %+v %v", u, err)
+	}
+
+	// stvarni upis: ustava je vezana na novu nizvodnu letvu i oba vodostaja su upisana
+	rep, err = Run(ctx, izvor, deps)
+	if err != nil {
+		t.Fatalf("uvoz pao: %v (bez letve: %v)", err, rep.BezLetve)
+	}
+	if len(rep.BezLetve) != 0 || rep.Inserted != 1 {
+		t.Errorf("uvoz: umetnuto=%d, bez letve=%v", rep.Inserted, rep.BezLetve)
+	}
+	ustava, err := deps.Structures.GetByCode(ctx, "bp16-ustava-zmajevac")
+	if err != nil || ustava == nil {
+		t.Fatalf("ustava nije stvorena: %+v %v", ustava, err)
+	}
+	if ustava.StationID != letvaID("zmajevac") || ustava.StationDownID != letvaID("dunav-zmajevac") {
+		t.Errorf("veze ustave: uzvodno=%q, nizvodno=%q (očekivano %q, %q)",
+			ustava.StationID, ustava.StationDownID, letvaID("zmajevac"), letvaID("dunav-zmajevac"))
+	}
+	ocitanja, err := deps.Readings.List(ctx, repository.ReadingFilter{StationID: letvaID("dunav-zmajevac")})
+	if err != nil || len(ocitanja) != 1 || ocitanja[0].LevelCm == nil || *ocitanja[0].LevelCm != 148 {
+		t.Errorf("nizvodna očitanja ustave: %+v %v", ocitanja, err)
+	}
+}

@@ -49,8 +49,12 @@ func novoRacunaloUMrezi(t *testing.T, noviZove bool) {
 	if noviZove {
 		tko, koga = novo, staro
 	}
-	_, _, err := tko.svc.SyncWith(ctx, koga.id)
-	uredi(err)
+	// zapis o računalu s kojim se uparilo novo upiše u knjigu nakon prve
+	// razmjene, pa on stiže drugom
+	for range 2 {
+		_, _, err := tko.svc.SyncWith(ctx, koga.id)
+		uredi(err)
+	}
 	if primljeno, _, err := tko.svc.SyncWith(ctx, koga.id); err != nil || primljeno != 0 {
 		t.Errorf("ponovljena razmjena primila je %d verzija, %v", primljeno, err)
 	}

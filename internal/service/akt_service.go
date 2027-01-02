@@ -137,8 +137,14 @@ func (s *AktService) SetKljuc(k ed25519.PrivateKey) { s.kljuc = k }
 // SetVode daje servisu registar voda, iz kojeg akt piše vodu letve
 func (s *AktService) SetVode(v *repository.WatercourseRepository) { s.vode = v }
 
-// SetProvjeraKvara daje aktu provjeru kvara mjernog uređaja.
-func (s *AktService) SetProvjeraKvara(p *ProvjeraKvara) { s.kvar = p }
+// SetProvjeraKvara daje aktu i epizodama obrane provjeru kvara mjernog
+// uređaja.
+func (s *AktService) SetProvjeraKvara(p *ProvjeraKvara) {
+	s.kvar = p
+	if s.episodes != nil {
+		s.episodes.kvar = p
+	}
+}
 
 // Stanja elektroničkog potpisa akta
 const (
@@ -1165,6 +1171,18 @@ func (s *AktService) Ovjeri(ctx context.Context, perms *models.UserPermissions, 
 	if err := potvrdeOvjere(u, a, p, s.PitanjeKvaraZaOvjeru(ctx, a), s.PregledPrimatelja(ctx, a), time.Now()); err != nil {
 		return nil, nil, err
 	}
+	return s.dovrsiOvjeru(ctx, perms, u, a, p)
+}
+
+// dovrsiOvjeru provjerava da se žig sektora i sken potpisa ovjeritelja
+// daju pročitati prije upisa ovjere, da izvornik ne ostane bez otisaka
+func (s *AktService) dovrsiOvjeru(ctx context.Context, perms *models.UserPermissions, u *models.User, a *models.Akt, p PotvrdaOvjere) (*models.Akt, []string, error) {
+	if _, err := s.Zig(ctx, a.Sektor); err != nil {
+		return nil, nil, err
+	}
+	if _, err := s.PotpisSlika(ctx, u.ID.String()); err != nil {
+		return nil, nil, err
+	}
 	return s.zakljuciOvjeruSaSkenom(ctx, perms, u, a, time.Now(), nil, ocekivaniOtisakNacrta(a, p))
 }
 
@@ -1908,13 +1926,24 @@ func (s *AktService) ObrisiPrimatelja(ctx context.Context, perms *models.UserPer
 
 // ---- žig centra ----
 
-// Zig vraća skenirani žig sektora; nil kad ga nema
-func (s *AktService) Zig(ctx context.Context, sektor string) *models.Zig {
+// ErrZigNeprocitan javlja da se žig sektora nije dao pročitati iz baze
+var ErrZigNeprocitan = errors.New("žig sektora nije se dao pročitati iz baze; pokušaj ponovno, a ako se ponavlja, provjeri žig na stranici sektora")
+
+// ErrPotpisNeprocitan javlja da se sken potpisa nije dao pročitati iz baze
+var ErrPotpisNeprocitan = errors.New("sken potpisa nije se dao pročitati iz baze; pokušaj ponovno ili ga provjeri u profilu")
+
+// ErrPotpisNeotkljucan javlja da se sken potpisa ne da otključati ključem ovog računala
+var ErrPotpisNeotkljucan = errors.New("sken potpisa ne da se otključati na ovom računalu; učitaj ga ponovno u profilu ili ga ondje ukloni")
+
+// Zig vraća skenirani žig sektora; nil bez greške kad nije spremljen, a
+// ErrZigNeprocitan kad se ne da pročitati iz baze
+func (s *AktService) Zig(ctx context.Context, sektor string) (*models.Zig, error) {
 	z, err := s.repo.GetZig(ctx, sektor)
 	if err != nil {
-		return nil
+		log.Printf("žig sektora %s nije se dao pročitati: %v", sektor, err)
+		return nil, ErrZigNeprocitan
 	}
-	return z
+	return z, nil
 }
 
 // SpremiZig sprema sken žiga sektora: PNG ili JPEG do 2 MB; smije uprava sektora
@@ -1983,36 +2012,54 @@ func (s *AktService) kljucSlika() []byte {
 	return posta.Kljuc(append([]byte("sken potpisa\x00"), s.kljuc.Seed()...))
 }
 
-// PotpisSlika vraća sken potpisa korisnika, otključan; nil kad ga na ovom
-// čvoru nema ili je šifriran drugim ključem
-func (s *AktService) PotpisSlika(ctx context.Context, userID string) *models.PotpisSlika {
+// PotpisSlika vraća sken potpisa korisnika, otključan; nil bez greške kad
+// ga na ovom čvoru nema, a ErrPotpisNeprocitan ili ErrPotpisNeotkljucan kad
+// se ne da pročitati ili otključati
+func (s *AktService) PotpisSlika(ctx context.Context, userID string) (*models.PotpisSlika, error) {
 	z, err := s.repo.GetPotpisSlika(ctx, userID)
-	if err != nil || z == nil {
-		return nil
+	if err != nil {
+		log.Printf("sken potpisa korisnika %s nije se dao pročitati: %v", userID, err)
+		return nil, ErrPotpisNeprocitan
+	}
+	if z == nil {
+		return nil, nil
 	}
 	slika, err := posta.Otkljucaj(s.kljucSlika(), z.Slika)
 	if err != nil {
-		return nil
+		log.Printf("sken potpisa korisnika %s nije se dao otključati: %v", userID, err)
+		return nil, ErrPotpisNeotkljucan
 	}
 	z.Slika = []byte(slika)
-	return z
+	return z, nil
 }
 
 // OtisciIspisa su slike za PDF akta koji se crta iznova (akt bez
 // izvornika, npr. iz ranije evidencije ili s drugog čvora): samo žig
 // sektora. Sken potpisa ovjeritelja ide samo u izvornik, u trenutku ovjere.
-func (s *AktService) OtisciIspisa(ctx context.Context, a *models.Akt) models.OtisciAkta {
-	return models.OtisciAkta{Zig: s.Zig(ctx, a.Sektor)}
+func (s *AktService) OtisciIspisa(ctx context.Context, a *models.Akt) (models.OtisciAkta, error) {
+	zig, err := s.Zig(ctx, a.Sektor)
+	if err != nil {
+		return models.OtisciAkta{}, err
+	}
+	return models.OtisciAkta{Zig: zig}, nil
 }
 
 // OtisciAkta skuplja slike za izvornik akta pri ovjeri: žig sektora i
-// potpis ovjeritelja
-func (s *AktService) OtisciAkta(ctx context.Context, a *models.Akt) models.OtisciAkta {
-	o := models.OtisciAkta{Zig: s.Zig(ctx, a.Sektor)}
-	if a.Ovjeren() && a.OvjerioID != "" {
-		o.Potpis = s.PotpisSlika(ctx, a.OvjerioID)
+// potpis ovjeritelja; grešku čitanja ili otključavanja vraća umjesto da
+// akt ostane bez otiska
+func (s *AktService) OtisciAkta(ctx context.Context, a *models.Akt) (models.OtisciAkta, error) {
+	zig, err := s.Zig(ctx, a.Sektor)
+	if err != nil {
+		return models.OtisciAkta{}, err
 	}
-	return o
+	o := models.OtisciAkta{Zig: zig}
+	if a.Ovjeren() && a.OvjerioID != "" {
+		o.Potpis, err = s.PotpisSlika(ctx, a.OvjerioID)
+		if err != nil {
+			return models.OtisciAkta{}, err
+		}
+	}
+	return o, nil
 }
 
 // SpremiPotpisSliku sprema sken vlastitog potpisa: PNG ili JPEG do 1 MB.
@@ -2089,6 +2136,14 @@ func (s *AktService) Opcije(ctx context.Context) models.Opcije {
 	return o
 }
 
+// ErrOpcijeOstecene javlja da je spremljeni zapis općih opcija u bazi oštećen
+// i ne može se pročitati kao ispravan JSON
+var ErrOpcijeOstecene = errors.New("zapis općih opcija je oštećen")
+
+// ErrOpcijeNisuOstecene javlja da zamjena oštećenog zapisa nije dopuštena jer
+// je zapis opcija čitljiv ili se baza trenutačno ne da pročitati
+var ErrOpcijeNisuOstecene = errors.New("zapis općih opcija nije oštećen")
+
 // ProcitajOpcije je Opcije koje javljaju i grešku čitanja. Treba ih svatko tko
 // po opciji nešto briše: zadani rok umjesto nepročitanog obrisao bi prerano.
 // Opcije koje još nitko nije spremio nisu greška, i tada vrijedi zadano.
@@ -2096,7 +2151,9 @@ func (s *AktService) ProcitajOpcije(ctx context.Context) (models.Opcije, error) 
 	var o models.Opcije
 	v, err := s.repo.GetPostavka(ctx, repository.PostavkaOpcije)
 	if err == nil && v != "" {
-		err = json.Unmarshal([]byte(v), &o)
+		if uerr := json.Unmarshal([]byte(v), &o); uerr != nil {
+			return o, fmt.Errorf("%w: %w", ErrOpcijeOstecene, uerr)
+		}
 	}
 	return o, err
 }
@@ -2111,6 +2168,19 @@ func (s *AktService) SpremiOpcije(ctx context.Context, perms *models.UserPermiss
 		return err
 	}
 	return s.repo.SavePostavka(ctx, repository.PostavkaOpcije, string(b))
+}
+
+// ZamijeniOsteceneOpcije zamjenjuje oštećeni zapis općih opcija novim, samo
+// za globalnog administratora i samo kad je spremljeni zapis doista oštećen;
+// prethodni zapis ostaje u povijesti izmjena
+func (s *AktService) ZamijeniOsteceneOpcije(ctx context.Context, perms *models.UserPermissions, o models.Opcije) error {
+	if perms == nil || !perms.IsGlobalAdmin {
+		return ErrUnauthorized
+	}
+	if _, err := s.ProcitajOpcije(ctx); !errors.Is(err, ErrOpcijeOstecene) {
+		return ErrOpcijeNisuOstecene
+	}
+	return s.SpremiOpcije(ctx, perms, o)
 }
 
 // ErrOpcijeNeprocitane javlja se kad se zapis općih postavki u bazi ne da
@@ -2303,18 +2373,125 @@ func (s *AktService) SmijeObrisatiTrajno(ctx context.Context, perms *models.User
 	return perms.IsGlobalAdmin || perms.CanAdminister(a.Sektor, 0)
 }
 
-// ObrisiAktTrajno briše ovjeren akt s izvornikom i dnevnikom slanja. Stanje
-// obrane na dionicama koje je akt proglasio ne vraća se samo.
-func (s *AktService) ObrisiAktTrajno(ctx context.Context, perms *models.UserPermissions, id string) error {
+// ObrisiAktTrajno briše ovjeren akt s izvornikom i dnevnikom slanja. Ako je
+// baš taj akt otvorio razdoblje obrane koje nijedan drugi valjan akt nije
+// nastavio ni prekinuo, briše i to razdoblje te ponovno usklađuje povijest
+// dionice i privremena imenovanja.
+func (s *AktService) ObrisiAktTrajno(ctx context.Context, perms *models.UserPermissions, id string) ([]string, error) {
 	a, err := s.repo.GetAkt(ctx, id)
 	if err != nil || a == nil {
-		return err
+		return nil, err
 	}
-	if !s.SmijeObrisatiTrajno(ctx, perms, a) {
-		if !s.Opcije(ctx).BrisanjeOvjerenihAkata {
-			return fmt.Errorf("ovjeren akt se ne briše; brisanje ovjerenih akata uključuje uprava u Administraciji › Opcije")
+	if err := s.provjeriTrajnoBrisanje(ctx, perms, a); err != nil {
+		return nil, err
+	}
+	upozorenja, uskladjeno, err := s.obrisiTrajnoSUskladom(ctx, a)
+	if err != nil || !uskladjeno {
+		return upozorenja, err
+	}
+	return append(upozorenja, s.uskladiPrivremene()...), nil
+}
+
+// provjeriTrajnoBrisanje provjerava je li opcija uključena i ima li korisnik
+// ovlast za trajno brisanje ovjerenog akta.
+func (s *AktService) provjeriTrajnoBrisanje(ctx context.Context, perms *models.UserPermissions, a *models.Akt) error {
+	if s.SmijeObrisatiTrajno(ctx, perms, a) {
+		return nil
+	}
+	if !s.Opcije(ctx).BrisanjeOvjerenihAkata {
+		return fmt.Errorf("ovjeren akt se ne briše; brisanje ovjerenih akata uključuje uprava u Administraciji › Opcije")
+	}
+	return ErrUnauthorized
+}
+
+// obrisiTrajnoSUskladom pod bravom povijesti sektora utvrđuje dionice na
+// kojima je akt jedini otvorio razdoblje obrane, briše akt i usklađuje te
+// dionice.
+func (s *AktService) obrisiTrajnoSUskladom(ctx context.Context, a *models.Akt) (upozorenja []string, uskladjeno bool, err error) {
+	b := s.bravaPovijesti(a.Sektor)
+	b.Lock()
+	defer b.Unlock()
+	ovjereni, dionice, err := s.dioniceZaUskladuBrisanja(ctx, a)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := s.repo.DeleteAktTrajno(ctx, a.ID); err != nil {
+		return nil, false, err
+	}
+	if len(dionice) == 0 {
+		return nil, false, nil
+	}
+	ctx, gotovo := NakonUpisa(ctx)
+	defer gotovo()
+	return s.uskladiDioniceNakonBrisanja(ctx, a.ID, ovjereni, dionice), true, nil
+}
+
+// dioniceZaUskladuBrisanja čita ovjerene akte sektora i izdvaja dionice na
+// kojima je baš akt a jedini akt razdoblja koje je otvorio.
+func (s *AktService) dioniceZaUskladuBrisanja(ctx context.Context, a *models.Akt) ([]models.Akt, []string, error) {
+	if s.episodes == nil || a.Radnja != models.AktUspostava || a.Storniran() {
+		return nil, nil, nil
+	}
+	ovjereni, err := s.repo.ListAkti(ctx, repository.FiltarAkata{Sektor: a.Sektor, Status: models.AktOvjeren})
+	if err != nil {
+		return nil, nil, fmt.Errorf("povijest obrane nije se dala provjeriti: %w", err)
+	}
+	return ovjereni, dioniceSamoOvogAkta(ovjereni, a, time.Now()), nil
+}
+
+// uskladiDioniceNakonBrisanja briše razdoblja koja je otvorio obrisani akt i
+// ponovno izvodi povijest zadanih dionica iz preostalih ovjerenih akata.
+func (s *AktService) uskladiDioniceNakonBrisanja(ctx context.Context, obrisaniID string, ovjereni []models.Akt, dionice []string) []string {
+	preostali := bezAkta(ovjereni, obrisaniID)
+	sada := time.Now()
+	var upozorenja []string
+	for _, d := range dionice {
+		moguci := append(moguceEpizode(preostali, d), models.IDEpizodeIzAkta(d, obrisaniID))
+		if err := s.episodes.UskladiIzAkata(ctx, d, epizodeIzAkata(preostali, d, sada), moguci); err != nil {
+			log.Printf("trajno brisanje akta %s: povijest dionice %s: %v", obrisaniID, d, err)
+			upozorenja = append(upozorenja, d+": "+err.Error())
 		}
-		return ErrUnauthorized
 	}
-	return s.repo.DeleteAktTrajno(ctx, id)
+	return upozorenja
+}
+
+// bezAkta vraća presliku popisa akata bez akta zadane oznake.
+func bezAkta(akti []models.Akt, id string) []models.Akt {
+	return slices.DeleteFunc(slices.Clone(akti), func(a models.Akt) bool { return a.ID == id })
+}
+
+// dioniceSamoOvogAkta vraća šifre dionica na kojima je baš akt a otvorio
+// razdoblje obrane i nijedan drugi valjan akt ga poslije nije nastavio ni
+// prekinuo (uključujući već ovjerene akte koji tek stupaju na snagu).
+func dioniceSamoOvogAkta(ovjereni []models.Akt, a *models.Akt, sada time.Time) []string {
+	kraj := krajRazdobljaAkata(ovjereni, sada)
+	var out []string
+	for _, d := range a.Dionice {
+		if razdobljeSamoAkta(models.RazdobljaObrane(ovjereni, d.Code, kraj), a.ID) {
+			out = append(out, d.Code)
+		}
+	}
+	return out
+}
+
+// krajRazdobljaAkata je kasniji od sada i najkasnijeg vremena stupanja na
+// snagu među ovjerenim aktima.
+func krajRazdobljaAkata(ovjereni []models.Akt, sada time.Time) time.Time {
+	kraj := sada
+	for _, x := range ovjereni {
+		if x.Vrijedi.After(kraj) {
+			kraj = x.Vrijedi
+		}
+	}
+	return kraj
+}
+
+// razdobljeSamoAkta javlja je li akt id jedini akt razdoblja koje je otvorio.
+func razdobljeSamoAkta(razdoblja []models.RazdobljeObrane, id string) bool {
+	for _, r := range razdoblja {
+		if r.Akti[0].ID == id {
+			return len(r.Akti) == 1
+		}
+	}
+	return false
 }

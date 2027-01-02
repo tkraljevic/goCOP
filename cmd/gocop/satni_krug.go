@@ -124,6 +124,11 @@ type arhivaKisomjera interface {
 	IzdajArhivu(letva string, probno bool, zapisi io.Writer) (arhiva.IzvjestajIzdanja, error)
 }
 
+// probaLanca u pozadini računa novi lanac za zadani sat i krug ne čeka
+type probaLanca interface {
+	Pokreni(sat int64, oborine *prognoza.OborinskiIzvor)
+}
+
 // satniKrug drži ono o čemu krug ovisi i dan zadnjeg ulaganja kišomjera
 type satniKrug struct {
 	uvoznik     *javnivodostaji.Uvoznik
@@ -140,6 +145,7 @@ type satniKrug struct {
 	objavi      func(context.Context, *prognoza.Ishod) error
 	svjeza      *svjezaArhiva // dnevno ulaganje svježih podataka; nil bez njega
 	rokStrane   time.Duration // rok jedne strane prognoze; prazno znači podjelu minute na sve izvore
+	proba       probaLanca    // novi lanac na probi; nil kad se ne računa
 
 	kisUlozeno  string          // dan zadnjeg ulaganja mjerenja u arhivu
 	kisCekaju   []string        // letve tog dana koje još nisu izgrađene i izdane
@@ -438,7 +444,8 @@ func javiGreskuIzgradnje(javljeno map[string]bool, korak, letva, opis string, er
 }
 
 // izracunajIIzdaj izračuna prognozu za ovaj sat (ili iznova, kad je
-// tražena rukom), zapiše je i objavi; kad vrh lanca kasni, to javi
+// tražena rukom), zapiše je i objavi; kad vrh lanca kasni, to javi. Tek poslije
+// uspjele objave kreće proba novog lanca za isti sat.
 func (k *satniKrug) izracunajIIzdaj(ctx context.Context) {
 	javniUvoznik, osvjezivac, objaviIzdanje := k.uvoznik, k.osvjezivac, k.objavi
 	javniUvoznik.Korak("izračun prognoze", 96)
@@ -467,7 +474,11 @@ func (k *satniKrug) izracunajIIzdaj(ctx context.Context) {
 		javniUvoznik.Redak("prognoza: zapis: %v", err)
 		return
 	}
-	javiIzdanje(javniUvoznik, ishod, objaviIzdanje(ctx, ishod))
+	err = objaviIzdanje(ctx, ishod)
+	javiIzdanje(javniUvoznik, ishod, err)
+	if err == nil && k.proba != nil {
+		k.proba.Pokreni(ishod.Sada, osvjezivac.Oborine)
+	}
 }
 
 // javiPreskoceno kaže zašto krug nije izdao novu prognozu. Kad stoji jer

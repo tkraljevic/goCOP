@@ -29,23 +29,24 @@ func (u *Ulagac) slivZa(kljuc, sliv string, tocka bool, nizovi map[niz][]arhiva.
 }
 
 // novaMapa je sliv nove mape za letvu ili točku koja u stablu mape nema.
-// Mapa se pravi samo za letvu ili točku bez ikakve povijesti: arhiva ovog
-// računala ne drži nijedan njezin niz, ni kojeg izvora, i mreža nema njezin
-// paket (Ulagac.UMrezi). Inače bi gradnja iz nove mape, u kojoj su samo
-// novi dani, i paket koji iz nje nastane potisnuli tu povijest; takva ide
-// u BezMape. Jedno ulaganje napravi najviše NajviseNovihMapa novih mapa,
-// a ostale čekaju iduće (CekajuMapu).
+// Mapa se ne pravi za letvu ili točku s tuđom poviješću: kad je njezin niz
+// u arhivi ovog računala stigao paketom s drugog računala ili kad mreža već
+// ima njezin paket (Ulagac.UMrezi), jer bi gradnja iz nove mape potisnula
+// tu povijest; takva ide u BezMape. Kad arhiva ima samo stari lokalno građen
+// niz na ovom računalu, mapa se otvara uz upozorenje (NoveMapeSPovijescu), a
+// pojedine zatečene nizove i dalje štiti bezZatecenih. Jedno ulaganje napravi
+// najviše NajviseNovihMapa novih mapa, a ostale čekaju iduće (CekajuMapu).
 //
 // Sliv je samo ime mape i nijedan račun o njemu ne ovisi, ali mora biti
 // predvidljiv: točka ide u sliv meteoroloških postaja, a letva po toku
 // vode (slivPoToku).
 func (u *Ulagac) novaMapa(kljuc string, tocka bool, iz *Ishod) (string, error) {
-	povijest, err := u.imaPovijest(kljuc)
+	tudja, lokalna, err := u.povijestLetve(kljuc)
 	if err != nil {
 		return "", err
 	}
 	switch {
-	case povijest:
+	case tudja:
 		iz.BezMape = append(iz.BezMape, kljuc)
 		if tocka {
 			iz.BezMapeTocaka++
@@ -54,26 +55,46 @@ func (u *Ulagac) novaMapa(kljuc string, tocka bool, iz *Ishod) (string, error) {
 	case len(iz.NoveMape) >= NajviseNovihMapa:
 		iz.CekajuMapu = append(iz.CekajuMapu, kljuc)
 		return "", nil
-	case tocka:
+	}
+	sliv, err := u.slivNoveMape(kljuc, tocka)
+	if sliv != "" && lokalna {
+		iz.NoveMapeSPovijescu = append(iz.NoveMapeSPovijescu, kljuc)
+	}
+	return sliv, err
+}
+
+// slivNoveMape bira sliv nove mape: meteorološki za točku, po toku vode za
+// letvu.
+func (u *Ulagac) slivNoveMape(kljuc string, tocka bool) (string, error) {
+	if tocka {
 		return kisomjeri.SlivStabla, nil
 	}
 	return u.slivPoToku(kljuc)
 }
 
-// imaPovijest javlja drži li arhiva ovog računala ijedan niz letve ili
-// točke, ili ima li mreža njezin paket.
-func (u *Ulagac) imaPovijest(kljuc string) (bool, error) {
+// povijestLetve javlja ima li letva ili točka tuđu povijest (paket s drugog
+// računala u arhivi ili u mreži) te ima li u lokalnoj arhivi stari lokalni
+// niz bez paketa.
+func (u *Ulagac) povijestLetve(kljuc string) (tudja, lokalna bool, err error) {
 	if u.Arhiva != nil {
-		var ima bool
-		err := u.Arhiva.QueryRow(`SELECT EXISTS (SELECT 1 FROM nizovi WHERE letva = ?)`, kljuc).Scan(&ima)
-		if err != nil || ima {
-			return ima, err
+		if tudja, lokalna, err = u.nizoviUArhivi(kljuc); err != nil || tudja {
+			return tudja, lokalna, err
 		}
 	}
 	if u.UMrezi == nil {
-		return false, nil
+		return false, lokalna, nil
 	}
-	return u.UMrezi(kljuc)
+	tudja, err = u.UMrezi(kljuc)
+	return tudja, lokalna, err
+}
+
+// nizoviUArhivi provjerava u lokalnoj arhivi ima li letva primljen paket s
+// drugog računala (tudja) ili lokalno građen niz (lokalna).
+func (u *Ulagac) nizoviUArhivi(kljuc string) (tudja, lokalna bool, err error) {
+	err = u.Arhiva.QueryRow(`SELECT
+		EXISTS (SELECT 1 FROM primljena_izdanja WHERE letva = ?) OR EXISTS (SELECT 1 FROM nizovi WHERE letva = ? AND primljen <> ''),
+		EXISTS (SELECT 1 FROM nizovi WHERE letva = ?)`, kljuc, kljuc, kljuc).Scan(&tudja, &lokalna)
+	return tudja, lokalna, err
 }
 
 // bezZatecenih su nizovi koji se smiju uložiti. Niz koji u stablu još nema

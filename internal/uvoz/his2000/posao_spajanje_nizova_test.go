@@ -54,13 +54,14 @@ func uveziDnevne(t *testing.T, cilj string, zamijeni bool, dat ...Datoteka) ([]s
 	if err != nil {
 		t.Fatal(err)
 	}
-	ime, err := zatecen(cilj, "uzorak", "his2000", Vrsta{Velicina: "vodostaj", Gustoca: "srednjak"})
+	imena, err := zateceni(cilj, "uzorak", "his2000", Vrsta{Velicina: "vodostaj", Gustoca: "srednjak"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ime == "" {
+	if len(imena) == 0 {
 		return preskoceno, ""
 	}
+	ime := imena[0]
 	var v []string
 	for _, r := range strings.Split(strings.TrimSpace(procitajDatoteku(t, filepath.Join(cilj, ime))), "\n")[1:] {
 		v = append(v, r[strings.Index(r, ";")+1:])

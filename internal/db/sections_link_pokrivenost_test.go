@@ -59,8 +59,8 @@ func TestLinkerVodaIzOpisa(t *testing.T) {
 	if want := []string{"potok-probnica", "potok-probnica", "rijeka-proba", "vec-vezano", "", ""}; !slices.Equal(kodovi, want) {
 		t.Errorf("vode poddionica %v, želim %v", kodovi, want)
 	}
-	if l.Added.Waters != 1 {
-		t.Errorf("upisano voda %d, želim 1", l.Added.Waters)
+	if l.Added.Waters != 1 || !slices.Equal(l.NoveVode, []string{"potok-probnica"}) {
+		t.Errorf("upisano voda %d, nove vode %v, želim 1 i [potok-probnica]", l.Added.Waters, l.NoveVode)
 	}
 	var naziv, ime, vrsta, podrijetlo string
 	if err := tx.QueryRow(`SELECT official_name, name, kind, origin FROM watercourses WHERE code = 'potok-probnica'`).
@@ -72,6 +72,35 @@ func TestLinkerVodaIzOpisa(t *testing.T) {
 	}
 	if sec.SectorID != "P" {
 		t.Errorf("sektor iz područja %q", sec.SectorID)
+	}
+}
+
+// Kad je BezNovihVoda uključeno, postojeća voda se i dalje veže iz opisa, a
+// voda koje nema u registru ne upisuje se nego ide u PreskoceneVode (jednom).
+func TestLinkerBezNovihVodaIzOpisa(t *testing.T) {
+	database, _ := bazaKazala(t)
+	if _, err := database.Exec(`INSERT INTO watercourses (code, official_name, name, kind) VALUES ('rijeka-proba', 'rijeka Proba', 'Proba', 'rijeka')`); err != nil {
+		t.Fatal(err)
+	}
+	l, tx := linkerKazala(t, database)
+	l.BezNovihVoda = true
+	sec := dionicaPodrucja61(
+		models.SectionPart{Description: "potok Probnica, lijeva obala"},
+		models.SectionPart{Description: "potok Probnica, desna obala"},
+		models.SectionPart{Description: "rijeka Proba, lijeva obala"},
+	)
+	if err := l.LinkRegistries(context.Background(), sec); err != nil {
+		t.Fatal(err)
+	}
+	if sec.Parts[0].WatercourseCode != "" || sec.Parts[1].WatercourseCode != "" || sec.Parts[2].WatercourseCode != "rijeka-proba" {
+		t.Errorf("kodovi poddionica: %q %q %q", sec.Parts[0].WatercourseCode, sec.Parts[1].WatercourseCode, sec.Parts[2].WatercourseCode)
+	}
+	if !slices.Equal(l.PreskoceneVode, []string{"potok Probnica"}) || len(l.NoveVode) != 0 || l.Added.Waters != 0 {
+		t.Errorf("preskočene %v, nove %v, dodano %d", l.PreskoceneVode, l.NoveVode, l.Added.Waters)
+	}
+	var ima int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM watercourses WHERE code = 'potok-probnica'`).Scan(&ima); err != nil || ima != 0 {
+		t.Errorf("preskočena voda je upisana u tablicu: %d %v", ima, err)
 	}
 }
 

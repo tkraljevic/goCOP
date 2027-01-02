@@ -88,7 +88,7 @@ func TestProvjeraPotpisaAkta(t *testing.T) {
 // Sken vlastoručnog potpisa sprema samo prijavljena osoba, šifriran ključem
 // čvora: bez ključa se ne sprema, a čvor s drugim ključem ga ne otključava.
 // Sken je PNG ili JPEG od barem 120×40 točaka i najviše 1 MB. Obrisan sken
-// se više ne nalazi, a kad se ne da pročitati, akt ide bez njega.
+// se više ne nalazi, a nečitljiv ili neotključiv javlja grešku.
 func TestSkenPotpisaSifriranKljucemCvora(t *testing.T) {
 	o := novaOkolinaAkta(t)
 	ctx := context.Background()
@@ -102,8 +102,8 @@ func TestSkenPotpisaSifriranKljucemCvora(t *testing.T) {
 		err.Error() != "ključ čvora nije učitan; sken se ne može sigurno spremiti" {
 		t.Fatalf("bez ključa čvora: %v", err)
 	}
-	if p := o.akti.PotpisSlika(ctx, id); p != nil {
-		t.Fatalf("sken spremljen bez ključa: %+v", p)
+	if p, err := o.akti.PotpisSlika(ctx, id); err != nil || p != nil {
+		t.Fatalf("sken spremljen bez ključa: %+v %v", p, err)
 	}
 
 	o.akti.SetKljuc(kljucCvora(1))
@@ -123,8 +123,8 @@ func TestSkenPotpisaSifriranKljucemCvora(t *testing.T) {
 			t.Errorf("%s: %v, želi %q", x.opis, err, x.greska)
 		}
 	}
-	if p := o.akti.PotpisSlika(ctx, id); p != nil {
-		t.Fatalf("odbijen sken je spremljen: %+v", p)
+	if p, err := o.akti.PotpisSlika(ctx, id); err != nil || p != nil {
+		t.Fatalf("odbijen sken je spremljen: %+v %v", p, err)
 	}
 
 	// JPEG se u PDF stavlja kakav jest, pa i fotografija potpisa s telefona
@@ -137,9 +137,9 @@ func TestSkenPotpisaSifriranKljucemCvora(t *testing.T) {
 	if err := o.akti.SpremiPotpisSliku(ctx, o.rukovod, slika); err != nil {
 		t.Fatal(err)
 	}
-	p := o.akti.PotpisSlika(ctx, id)
-	if p == nil || p.Mime != "image/png" || !bytes.Equal(p.Slika, slika) {
-		t.Fatalf("otključan sken: %+v", p)
+	p, err := o.akti.PotpisSlika(ctx, id)
+	if err != nil || p == nil || p.Mime != "image/png" || !bytes.Equal(p.Slika, slika) {
+		t.Fatalf("otključan sken: %+v %v", p, err)
 	}
 	if u, err := repoAkata(o).GetPotpisSlika(ctx, id); err != nil || u == nil || bytes.Contains(u.Slika, slika[:16]) {
 		t.Fatalf("sken u bazi nije šifriran: %v", err)
@@ -147,33 +147,33 @@ func TestSkenPotpisaSifriranKljucemCvora(t *testing.T) {
 
 	// isti zapis na čvoru s drugim ključem, ili bez ključa, ne otključava se
 	drugiCvor := service.NewAktService(repoAkata(o), nil, nil, nil, nil, nil, nil, "drugi")
-	if p := drugiCvor.PotpisSlika(ctx, id); p != nil {
-		t.Errorf("čvor bez ključa otključao je sken")
+	if p, err := drugiCvor.PotpisSlika(ctx, id); !errors.Is(err, service.ErrPotpisNeotkljucan) || p != nil {
+		t.Errorf("čvor bez ključa: %+v %v, želi ErrPotpisNeotkljucan", p, err)
 	}
 	drugiCvor.SetKljuc(kljucCvora(2))
-	if p := drugiCvor.PotpisSlika(ctx, id); p != nil {
-		t.Errorf("čvor s drugim ključem otključao je sken")
+	if p, err := drugiCvor.PotpisSlika(ctx, id); !errors.Is(err, service.ErrPotpisNeotkljucan) || p != nil {
+		t.Errorf("čvor s drugim ključem: %+v %v, želi ErrPotpisNeotkljucan", p, err)
 	}
 
 	if err := o.akti.ObrisiPotpisSliku(ctx, nil); !errors.Is(err, service.ErrUnauthorized) {
 		t.Errorf("brisanje bez osobe: %v", err)
 	}
-	if o.akti.PotpisSlika(ctx, id) == nil {
-		t.Fatal("odbijeno brisanje obrisalo je sken")
+	if p, err := o.akti.PotpisSlika(ctx, id); err != nil || p == nil {
+		t.Fatalf("odbijeno brisanje obrisalo je sken: %+v %v", p, err)
 	}
 	if err := o.akti.ObrisiPotpisSliku(ctx, o.rukovod); err != nil {
 		t.Fatal(err)
 	}
-	if p := o.akti.PotpisSlika(ctx, id); p != nil {
-		t.Fatalf("sken nije obrisan: %+v", p)
+	if p, err := o.akti.PotpisSlika(ctx, id); err != nil || p != nil {
+		t.Fatalf("sken nije obrisan: %+v %v", p, err)
 	}
 
 	if err := o.akti.SpremiPotpisSliku(ctx, o.rukovod, slika); err != nil {
 		t.Fatal(err)
 	}
 	pokvariTablicu(t, o, "potpisi_slike")
-	if p := o.akti.PotpisSlika(ctx, id); p != nil {
-		t.Errorf("nečitljiv sken: %+v", p)
+	if p, err := o.akti.PotpisSlika(ctx, id); !errors.Is(err, service.ErrPotpisNeprocitan) || p != nil {
+		t.Errorf("nečitljiv sken: %+v %v, želi ErrPotpisNeprocitan", p, err)
 	}
 }
 
@@ -206,7 +206,10 @@ func TestOtisciAkta(t *testing.T) {
 		{"ovjeren bez ovjeritelja", &bezOvjeritelja, false},
 		{"ovjeritelj bez skena", &tudji, false},
 	} {
-		ot := o.akti.OtisciAkta(ctx, x.akt)
+		ot, err := o.akti.OtisciAkta(ctx, x.akt)
+		if err != nil {
+			t.Fatalf("%s: neočekivana greška: %v", x.opis, err)
+		}
 		if ot.Zig == nil || ot.Zig.Sektor != "P" {
 			t.Errorf("%s: bez žiga sektora: %+v", x.opis, ot.Zig)
 		}

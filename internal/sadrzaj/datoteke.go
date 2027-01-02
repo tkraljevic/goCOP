@@ -1,11 +1,14 @@
 package sadrzaj
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -134,10 +137,12 @@ func (d *datoteke) put(rel string) (string, error) {
 	return filepath.Join(d.mapa, lokalno), nil
 }
 
-// zapisi sprema bajtove na mjesto rel. Datoteka koja već postoji ostaje:
-// isto mjesto nosi otisak, a isti otisak su isti bajtovi. Nova se piše pod
-// privremenim imenom, ide na disk i tek onda dobije pravo ime, pa nakon
-// nestanka struje nema napola zapisane datoteke pod pravim imenom.
+// zapisi sprema bajtove na mjesto rel. Datoteka koja već postoji i ima točno
+// iste bajtove ostaje netaknuta; oštećena datoteka iste ili druge veličine
+// zamjenjuje se novom. Nova se piše pod privremenim imenom, ide na disk i tek
+// onda dobije pravo ime, pa nakon nestanka struje nema napola zapisane
+// datoteke pod pravim imenom, a postojeća se ne briše prije nego je nova
+// spremljena.
 func (d *datoteke) zapisi(rel string, b []byte) error {
 	put, err := d.put(rel)
 	if err != nil {
@@ -147,7 +152,7 @@ func (d *datoteke) zapisi(rel string, b []byte) error {
 		d.uMemoriju(rel, b)
 		return nil
 	}
-	if fi, err := os.Stat(put); err == nil && fi.Size() == int64(len(b)) {
+	if datotekaJednaka(put, b) {
 		return nil
 	}
 	mapa := filepath.Dir(put)
@@ -159,6 +164,17 @@ func (d *datoteke) zapisi(rel string, b []byte) error {
 	}
 	syncMapu(mapa)
 	return nil
+}
+
+// datotekaJednaka javlja postoji li na putu datoteka s točno bajtovima b.
+// Oštećena datoteka iste veličine ne prolazi, pa je zapisi zamijeni novom.
+func datotekaJednaka(put string, b []byte) bool {
+	fi, err := os.Stat(put)
+	if err != nil || fi.Size() != int64(len(b)) {
+		return false
+	}
+	postojeci, err := os.ReadFile(put)
+	return err == nil && bytes.Equal(postojeci, b)
 }
 
 // uMemoriju sprema kopiju bajtova memorijskog spremišta
@@ -226,20 +242,57 @@ func (d *datoteke) citaj(rel string) ([]byte, error) {
 	return b, err
 }
 
-// ima javlja postoji li datoteka na mjestu rel
-func (d *datoteke) ima(rel string) bool {
+// ima javlja postoji li datoteka na mjestu rel s očekivanom veličinom
+// bajtova; kad se veličina ne slaže, provjerava i SHA-256 otisak prije nego
+// javi da datoteku treba ponovno zatražiti. Zdravu datoteku ne čita s diska.
+func (d *datoteke) ima(rel, otisak string, bajtova int64) bool {
 	put, err := d.put(rel)
 	if err != nil {
 		return false
 	}
 	if d.mapa == "" {
-		d.mu.Lock()
-		defer d.mu.Unlock()
-		_, ok := d.mem[rel]
-		return ok
+		return d.imaUMemoriji(rel, otisak, bajtova)
 	}
-	_, err = os.Stat(put)
-	return err == nil
+	return imaNaDisku(put, otisak, bajtova)
+}
+
+// imaUMemoriji provjerava memorijsko spremište po veličini i otisku.
+func (d *datoteke) imaUMemoriji(rel, otisak string, bajtova int64) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	b, ok := d.mem[rel]
+	if !ok {
+		return false
+	}
+	return (bajtova > 0 && int64(len(b)) == bajtova) || Otisak(b) == otisak
+}
+
+// imaNaDisku brzo provjerava postojanje i veličinu datoteke, a otisak računa
+// tek kad veličina odstupa od zapisa u bazi.
+func imaNaDisku(put, otisak string, bajtova int64) bool {
+	fi, err := os.Stat(put)
+	if err != nil || fi.IsDir() {
+		return false
+	}
+	if bajtova > 0 && fi.Size() == bajtova {
+		return true
+	}
+	return datotekaImaOtisak(put, otisak)
+}
+
+// datotekaImaOtisak računa SHA-256 otisak datoteke na disku bez učitavanja
+// cijele datoteke u memoriju i javlja slaže li se s očekivanim otiskom.
+func datotekaImaOtisak(put, otisak string) bool {
+	f, err := os.Open(put)
+	if err != nil {
+		return false
+	}
+	defer f.Close() //nolint:errcheck // datoteka se samo čita
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return false
+	}
+	return hex.EncodeToString(h.Sum(nil)) == otisak
 }
 
 // obrisi miče datoteku. Ako ne ide (na Windowsu je netko još čita), ostaje

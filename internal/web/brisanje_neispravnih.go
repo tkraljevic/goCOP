@@ -13,11 +13,11 @@ import (
 // Provjeru traži samo za ono što nije obnovljeno. Prvi rezultat je vrsta
 // poruke („success” ili „error”).
 func porukaNakonBrisanja(obrisano int, o repository.ObnovaNakonBrisanja, err error) (vrsta, poruka string) {
-	verzija := fmt.Sprintf("%d %s", obrisano, models.UzBrojHR(obrisano, "neispravna verzija", "neispravne verzije", "neispravnih verzija"))
+	verzija := obrisaneNeispravneVerzije(obrisano)
 	if err != nil {
-		return "error", fmt.Sprintf("Obrisano je %s, ali zapisi nisu obnovljeni iz povijesti izmjena: %v. Pokreni Obnovi zapise iz povijesti.", verzija, err)
+		return "error", uDnevnik(velikimSlovom(verzija)+", ali zapisi nisu obnovljeni iz povijesti izmjena", err) + " Pokreni Obnovi zapise iz povijesti."
 	}
-	vrsta, dijelovi := "success", []string{"Iz povijesti izmjena obrisano je " + verzija + "."}
+	vrsta, dijelovi := "success", []string{"Iz povijesti izmjena " + verzija + "."}
 	if o.Obnovljeno > 0 {
 		dijelovi = append(dijelovi, "Zapisi su obnovljeni iz povijesti izmjena.")
 	}
@@ -38,6 +38,15 @@ func porukaNakonBrisanja(obrisano int, o repository.ObnovaNakonBrisanja, err err
 			n, models.UzBrojHR(n, "zapis", "zapisa", "zapisa"), vrste))
 	}
 	return vrsta, strings.Join(dijelovi, " ")
+}
+
+// obrisaneNeispravneVerzije slaže glagol i imenicu uz broj obrisanih
+// neispravnih verzija u poruci nakon čišćenja povijesti izmjena.
+func obrisaneNeispravneVerzije(n int) string {
+	return fmt.Sprintf("%s %d %s",
+		models.UzBrojHR(n, "obrisana je", "obrisane su", "obrisano je"),
+		n,
+		models.UzBrojHR(n, "neispravna verzija", "neispravne verzije", "neispravnih verzija"))
 }
 
 // bezVerzije zbroji zapise i složi njihove vrste riječima, npr. „Letve: 2,

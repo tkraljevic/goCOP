@@ -518,7 +518,8 @@ function javiVraceno(f, upisano, receno, odbaci) {
 // Kad upisano vraća i poslužitelj, prazan je adresa obrasca bez njega.
 function odbaciVraceno(kljucevi, prazan) {
   if (!window.confirm("Odbaciti sve što je upisano u obrazac? To se ne može vratiti.")) return;
-  spremisteUpisanog((s) => kljucevi.forEach((k) => s.removeItem(k)));
+  // isto upisano zna biti zapamćeno i kao neposlano, ako je u međuvremenu poslan drugi obrazac
+  spremisteUpisanog((s) => Object.keys(s).filter((k) => kljucevi.some((x) => k === x || k.startsWith(NEPOSLANO + x + "#"))).forEach((k) => s.removeItem(k)));
   window.history.replaceState(null, ""); // ista adresa inače zadrži ono iz zapamtiPoslano
   if (prazan) { window.location.replace(prazan); return; }
   const q = new URLSearchParams(window.location.search);
@@ -557,7 +558,7 @@ function javiBezObrasca(upisano, uzPoruku, zaboravi) {
 function gumbOdbaci(radi) {
   const gumb = document.createElement("button");
   gumb.type = "button";
-  gumb.className = "btn btn-sm btn-link";
+  gumb.className = "btn btn-sm btn-link upisano-odbaci";
   gumb.textContent = "Odbaci upisano";
   gumb.addEventListener("click", radi);
   return gumb;
@@ -603,6 +604,97 @@ function pratiProgramskiDatum(f) {
   });
 }
 
+// Obrazac s data-zadrzi-upisano u kojem je osoba nešto promijenila, a poslan
+// je drugi obrazac iste stranice, pamti se zasebno (NEPOSLANO), da tekst ne
+// nestane kad se stranica ponovno otvori. On nije poslan: uz njega ne piše
+// ništa o slanju i ne šalje se sam.
+const NEPOSLANO = "neposlano:";
+
+// kljuceviNeposlanih su obrasci stranice uz ključ pod kojim se pamte kad nisu
+// poslani: ključ upisanog i redni broj među obrascima istog ključa, jer isti
+// ključ imaju i dva obrasca iste adrese. Čita se jednom, pri otvaranju: slanje
+// poslije mijenja adresu obrasca (oznaciSlanje), a time i ključ.
+function kljuceviNeposlanih() {
+  const koliko = {};
+  return Array.from(document.querySelectorAll("form[data-zadrzi-upisano]")).map((g) => {
+    const k = kljucUpisanog(g);
+    koliko[k] = (koliko[k] || 0) + 1;
+    return [g, NEPOSLANO + k + "#" + koliko[k]];
+  });
+}
+
+function procitajNeposlano(k) { return spremisteUpisanog((s) => JSON.parse(s.getItem(k))); }
+
+// zapamtiNeposlano pri slanju obrasca f zapamti što je osoba upisala u ostale
+// obrasce stranice (parovi iz kljuceviNeposlanih), a netaknute i sam f zaboravi.
+// Zove se prije nego što se zapamti novo slanje: obrazac u koji je vratiPoslano
+// vratio već poslano, a osoba ga nije mijenjala, nije neposlan. Nije ni drugi
+// primjerak obrasca f (uski i široki zaslon) u kojem još stoji vraćeno. Pismo se
+// ne pamti, jer primatelje osoba bira pred samo slanje.
+function zapamtiNeposlano(parovi, f, osoba) {
+  const poslano = (window.history.state || {}).poslano;
+  const vecPoslan = (k) => Boolean(poslano && !poslano.mijenjano && k.startsWith(NEPOSLANO + poslano.kljuc + "#"));
+  const svoj = parovi.find(([g]) => g === f)[1].slice(NEPOSLANO.length).replace(/#\d+$/, "");
+  const vraceno = spremisteUpisanog((s) => JSON.parse(s.getItem(svoj)));
+  const primjerak = (g, k) => Boolean(vraceno) && k.startsWith(NEPOSLANO + svoj + "#") && vidljivaUpisana(g, vraceno).every((x) => istaVrijednost(x.p[x.vrijednost], vraceno.polja[x.ime]));
+  parovi.forEach(([g, k]) => {
+    const upisano = g === f || vecPoslan(k) || primjerak(g, k) || g.hasAttribute("data-slanje-poste") ? null : neposlanoIz(g, procitajNeposlano(k));
+    spremisteUpisanog((s) => (upisano ? s.setItem(k, JSON.stringify({ osoba, ...upisano })) : s.removeItem(k)));
+  });
+}
+
+// neposlanoIz su polja koja je osoba promijenila i ono što je u njima pisalo
+// prije toga; null kad takvih nema. Izbor i redci istog imena čine cjelinu.
+// Upisano koje još čeka prepisivanje (vratiUObrazac) ostaje iz ranijeg zapisa.
+// Lozinka i datoteka se ne pamte (poljaZaPamcenje).
+function neposlanoIz(f, ranije) {
+  const polja = {}, prije = {}, vidljiva = poljaZaPamcenje(f).filter((x) => x.p.type !== "hidden");
+  const mijenjana = new Set(vidljiva.filter((x) => !istaVrijednost(x.p[x.vrijednost], saStranice(x))).map((x) => x.p.name));
+  const cekaju = ranije ? spremljenoDrugo(f, ranije) : new Set();
+  vidljiva.forEach((x) => {
+    if (mijenjana.has(x.p.name)) [polja[x.ime], prije[x.ime]] = [x.p[x.vrijednost], saStranice(x)];
+    else if (cekaju.has(x.p.name) && x.ime in ranije.polja) [polja[x.ime], prije[x.ime]] = [ranije.polja[x.ime], ranije.prije[x.ime]];
+  });
+  return Object.keys(polja).length ? { polja, prije } : null;
+}
+
+// spremljenoDrugo su imena polja u kojima više ne piše ono što je pisalo kad je
+// osoba počela pisati: u međuvremenu je spremljeno nešto drugo
+function spremljenoDrugo(f, neposlano) {
+  return new Set(vidljivaUpisana(f, neposlano).filter((x) => !istaVrijednost(saStranice(x), neposlano.prije[x.ime])).map((x) => x.p.name));
+}
+
+// vratiNeposlano vrati u obrasce stranice ono što je u njima upisano, a nije
+// poslano. Ostaje dok se obrazac ne pošalje ili osoba ne otvori stranicu s
+// drugim obrascima; tuđe se briše, a stranica bez obrazaca (npr. prijava) ga ne dira.
+function vratiNeposlano(parovi, osoba) {
+  const naStranici = new Set(parovi.map(([, k]) => k));
+  parovi.forEach(([g, k]) => {
+    const neposlano = procitajNeposlano(k);
+    if (neposlano && neposlano.osoba === osoba) vratiUObrazac(g, neposlano, () => spremisteUpisanog((s) => s.removeItem(k)));
+  });
+  (spremisteUpisanog((s) => Object.keys(s).filter((k) => k.startsWith(NEPOSLANO))) || []).forEach((k) => {
+    const neposlano = procitajNeposlano(k);
+    if (!neposlano || osoba && neposlano.osoba !== osoba || parovi.length && !naStranici.has(k)) spremisteUpisanog((s) => s.removeItem(k));
+  });
+}
+
+// vratiUObrazac vrati neposlano samo u polja u kojima piše isto što i kad je
+// osoba počela pisati. Gdje je u međuvremenu spremljeno drugo, npr. novi
+// vodostaj u tekstu akta, ostaje spremljeno, a upisano se pokaže na vrhu.
+function vratiUObrazac(f, neposlano, zaboravi) {
+  const polja = {}, ostalo = [], drugo = spremljenoDrugo(f, neposlano);
+  vidljivaUpisana(f, neposlano).forEach((x) => {
+    const upisano = neposlano.polja[x.ime];
+    if (!drugo.has(x.p.name)) polja[x.ime] = upisano;
+    else if (typeof upisano === "string" && upisano.trim() && ![saStranice(x), neposlano.prije[x.ime]].some((v) => istaVrijednost(v, upisano))) ostalo.push((natpisPolja(x.p) ? natpisPolja(x.p) + ": " : "") + upisano.trim());
+  });
+  if (Object.keys(polja).length) vratiUpisano(f, { polja });
+  if (!ostalo.length) return;
+  const poruka = porukaNaVrhu("U međuvremenu je u obrascu spremljeno nešto drugo, pa dio upisanog nije vraćen. Prepiši što ti treba. ",
+    sklopljenTekst("Pokaži upisano", ostalo.join("\n")), gumbOdbaci(() => { zaboravi(); poruka.remove(); }));
+}
+
 function initZadrziUpisano() {
   const upit = new URLSearchParams(window.location.search);
   // djelomicno: akt je dijelu primatelja već poslan, pa se isti izbor ne nudi ponovno
@@ -611,6 +703,7 @@ function initZadrziUpisano() {
   const procitaj = (kljuc) => spremisteUpisanog((s) => JSON.parse(s.getItem(kljuc)));
   const makni = (kljuc) => spremisteUpisanog((s) => s.removeItem(kljuc));
   const receno = new Set();
+  const neposlani = kljuceviNeposlanih();
   const zadrzi = {}; // vraćeno ostaje sačuvano dok se obrazac ne spremi: mobitel zna stranicu učitati ponovno
   document.querySelectorAll("form[data-zadrzi-upisano]").forEach((f) => {
     pratiProgramskiDatum(f);
@@ -629,6 +722,7 @@ function initZadrziUpisano() {
       // za drugi pritisak dok prvo slanje traje (odziv.js): odgovor će stići na oznaku prvoga.
       if (e.defaultPrevented || f.dataset.odzivSalje) return;
       f.dataset.saljePoslano = "1";
+      zapamtiNeposlano(neposlani, f, osoba);
       const slanje = novaOznakaSlanja();
       zapamtiPoslano(f, kljuc, osoba, slanje);
       if (zapamtiUpisano(f, kljuc, osoba, Boolean(e.submitter && e.submitter.name === "proba"), slanje)) oznaciSlanje(f, e.submitter, slanje);
@@ -641,6 +735,7 @@ function initZadrziUpisano() {
       else if (e.persisted) vratiPoslano(f, kljuc, osoba, poslano);
     });
   });
+  vratiNeposlano(neposlani, osoba);
   // što je ostalo pripada drugom obrascu: spremljen je, pa se zaboravlja, osim
   // onoga kojem je prijava istekla prije spremanja (prijava.js) i onoga na čije
   // slanje program nije odgovorio
@@ -769,6 +864,21 @@ function osvjeziAkoSmije(poruka) {
   }, 1200);
 }
 
+// Domaćin plutajućih obavijesti: element preko cijelog zaslona dok je aktivan,
+// inače tijelo stranice, jer preglednik u punom zaslonu prikazuje samo njega.
+function domacinObavijesti() {
+  return document.fullscreenElement || document.webkitFullscreenElement || document.body;
+}
+
+// Premješta okvir plutajućih obavijesti u trenutnog domaćina kako poruke ne bi
+// ostale skrivene iza elementa preko cijelog zaslona.
+function smjestiToastOkvir(container) {
+  const cilj = domacinObavijesti();
+  if (container && cilj && container.parentNode !== cilj) {
+    cilj.appendChild(container);
+  }
+}
+
 // Prikaz plutajuće toast obavijesti
 function showToast(msg) {
   let container = document.getElementById("toast-container");
@@ -776,8 +886,8 @@ function showToast(msg) {
     container = document.createElement("div");
     container.id = "toast-container";
     container.className = "toast-container";
-    document.body.appendChild(container);
   }
+  smjestiToastOkvir(container);
 
   const toast = document.createElement("div");
   toast.className = "toast";
@@ -788,6 +898,12 @@ function showToast(msg) {
     toast.remove();
   }, 4000);
 }
+
+["fullscreenchange", "webkitfullscreenchange"].forEach((vrsta) => {
+  document.addEventListener(vrsta, () => {
+    smjestiToastOkvir(document.getElementById("toast-container"));
+  });
+});
 
 // Otvaranje i zatvaranje modala
 function openModal(id) {
@@ -1100,6 +1216,17 @@ function renderMarkdown(md) {
     });
   }
 
+  // Najbliža točka niza, poredanog po vodoravnoj osi.
+  function najbliza(niz, x) {
+    var lo = 0, hi = niz.length - 1;
+    while (lo < hi) {
+      var sr = (lo + hi) >> 1;
+      if (niz[sr][0] < x) lo = sr + 1; else hi = sr;
+    }
+    if (lo > 0 && Math.abs(niz[lo - 1][0] - x) < Math.abs(niz[lo][0] - x)) lo--;
+    return niz[lo];
+  }
+
   function postavi(box) {
     if (box.dataset.pokazivacPostavljen) return;
     var svg = box.querySelector('svg');
@@ -1108,71 +1235,30 @@ function renderMarkdown(md) {
     if (!svg || !oblacic || !pokazivac) return;
     box.dataset.pokazivacPostavljen = '1';
 
-    // Pokazivač ide i preko prognoze: gledatelj koji hoće znati koliko će biti u
-    // utorak u 6 h ne smije ostati bez odgovora samo zato što taj utorak još nije
-    // došao. Izdanje je starije od zadnjeg očitanja, pa se prvi sati prognoze
-    // preklapaju s izmjerenim; zato dva niza ostaju odvojena, svaki poredan po
-    // vodoravnoj osi.
-    var mjereno, prognoza;
-    try {
-      mjereno = JSON.parse(box.dataset.tocke || '[]');
-      prognoza = JSON.parse(box.dataset.prognoza || '[]');
-    } catch (e) { return; }
-    if (!mjereno.length && !prognoza.length) return;
+    var mjereno;
+    try { mjereno = JSON.parse(box.dataset.tocke || '[]'); } catch (e) { return; }
+    if (!mjereno.length) return;
 
     var vodilja = pokazivac.querySelector('.vodilja');
     var biljeg = pokazivac.querySelector('.biljeg');
     var vb = svg.viewBox.baseVal;
 
-    function najbliza(niz, x) {
-      var lo = 0, hi = niz.length - 1;
-      while (lo < hi) {
-        var sr = (lo + hi) >> 1;
-        if (niz[sr][0] < x) lo = sr + 1; else hi = sr;
-      }
-      if (lo > 0 && Math.abs(niz[lo - 1][0] - x) < Math.abs(niz[lo][0] - x)) lo--;
-      return niz[lo];
-    }
-
-    // Dok ima izmjerenog, pokazuje se izmjereno; prognoza je glavna samo u rupi
-    // i iza zadnjeg očitanja.
-    function glavna(x) {
-      var m = najbliza(mjereno, x);
-      var p = najbliza(prognoza, x);
-      if (!m) return p;
-      return p && !p[6] && Math.abs(p[0] - x) < Math.abs(m[0] - x) ? p : m;
-    }
-
-    // Prognoza za isti dan i uru kao očitanje, za drugi redak oblačića.
-    function istiSat(t) {
-      if (t[5] === 1) return null;
-      return prognoza.filter(function (p) { return p[2] === t[2] && p[4] === t[4]; })[0];
-    }
-
     function pomak(ev) {
       var r = svg.getBoundingClientRect();
       if (!r.width) return;
       var x = (ev.clientX - r.left) / r.width * vb.width;
-      var t = glavna(x);
+      var t = najbliza(mjereno, x);
       pokazivac.removeAttribute('hidden');
       vodilja.setAttribute('x1', t[0]);
       vodilja.setAttribute('x2', t[0]);
       biljeg.setAttribute('cx', t[0]);
       biljeg.setAttribute('cy', t[1]);
 
-      var jePrognoza = t[5] === 1;
-      var uzOcitanje = istiSat(t);
-      biljeg.classList.toggle('prognoza', jePrognoza);
-      vodilja.classList.toggle('prognoza', jePrognoza);
-
       oblacic.hidden = false;
       // Ura ide pod datum: na satnom nizu sam datum ne kaže koje se od dvadeset
       // četiri očitanja gleda.
-      oblacic.classList.toggle('prognoza', jePrognoza);
       oblacic.innerHTML = '<strong>' + t[3] + '</strong><span>' + t[2] + '</span>' +
-        (t[4] ? '<span class="ura">' + t[4] + '</span>' : '') +
-        (jePrognoza ? '<span class="znak">prognoza</span>' : '') +
-        (uzOcitanje ? '<span class="uz-ocitanje">prognoza ' + uzOcitanje[3] + '</span>' : '');
+        (t[4] ? '<span class="ura">' + t[4] + '</span>' : '');
       // oblačić prati miša, ali ne izlazi iz okvira
       var lijevo = (t[0] / vb.width) * r.width;
       var sirina = oblacic.offsetWidth || 120;
@@ -1199,6 +1285,207 @@ function renderMarkdown(md) {
     svg.addEventListener('touchmove', function (ev) {
       if (ev.touches.length) pomak(ev.touches[0]);
     }, { passive: true });
+  }
+
+  // Graf s prognozom umjesto oblačića ima redak ispod sebe: odabrani sat i
+  // vrijednost svake prognoze. Miš odabire sat dok je nad grafom, a klik, dodir
+  // ili povlačenje prstom ga zadrži. Tipkovnicom se do grafa dođe tipkom Tab, a
+  // strelice lijevo i desno zadrže susjedni sat. Isti sat odabran još jednom ili
+  // tipka Esc vraća sljedećih 7 h, kako ih je ispisao poslužitelj. Široki i uski
+  // oblik pokazuju isti sat i iste crte.
+  var DANI = ['nedjelja', 'ponedjeljak', 'utorak', 'srijeda', 'četvrtak', 'petak', 'subota'];
+
+  function minute(sat) { return +sat.slice(0, 2) * 60 + +sat.slice(3); }
+
+  function satZaRedak(sat) { return sat.slice(3) === '00' ? +sat.slice(0, 2) + ' h' : +sat.slice(0, 2) + sat.slice(2); }
+
+  function danISat(dan, sat) {
+    var d = dan.split('.');
+    return DANI[new Date(+d[2], d[1] - 1, +d[0]).getDay()] + ' ' + +d[0] + '. ' + +d[1] + '. u ' + satZaRedak(sat);
+  }
+
+  // Vrijednost prognoze u odabranom satu i ono što uz nju piše sitno. Kad baš tog
+  // sata nema, uzima se najbliži istog dana i piše koji je; naša ima svaki puni
+  // sat, pa se od nje ne uzima ništa dalje od sata. Isto pravilo ima poslužitelj
+  // (vrijednostiDana.u).
+  function vrijednostU(poDanu, dan, sat, nasa) {
+    var naj = null, razlika = nasa ? 60 : 24 * 60;
+    ((poDanu || {})[dan] || []).forEach(function (v) {
+      var d = Math.abs(minute(v[0]) - minute(sat));
+      if (d < razlika) { naj = v; razlika = d; }
+    });
+    if (!naj) return ['nema', ''];
+    if (razlika === 0) return [naj[1], naj[2]];
+    return [naj[1], 'u ' + satZaRedak(naj[0]) + (naj[2] ? ', ' + naj[2] : '')];
+  }
+
+  function procitajGraf(box) {
+    var svg = box.querySelector('svg');
+    var ploha = (box.dataset.ploha || '0 1').split(' ').map(Number);
+    return {
+      svg: svg, vodilja: svg.querySelector('.odabrani-sat'), tocka: svg.querySelector('.odabrana-tocka'),
+      od: ploha[0], sirina: ploha[1] - ploha[0],
+      mjereno: JSON.parse(box.dataset.tocke || '[]'),
+      prognoza: JSON.parse(box.dataset.prognoza || '[]').concat(JSON.parse(box.dataset.tude || '[]'))
+        .sort(function (a, b) { return a[0] - b[0]; })
+    };
+  }
+
+  // Dok ima izmjerenog, bira se izmjereno; prognoza samo u rupi i iza zadnjeg
+  // očitanja.
+  function tockaNa(g, x) {
+    var m = najbliza(g.mjereno, x);
+    var p = najbliza(g.prognoza, x);
+    if (!m) return p;
+    return p && !p[6] && Math.abs(p[0] - x) < Math.abs(m[0] - x) ? p : m;
+  }
+
+  function oznaciSat(g, x) {
+    var t = tockaNa(g, x);
+    g.vodilja.setAttribute('x1', t[0]);
+    g.vodilja.setAttribute('x2', t[0]);
+    g.tocka.setAttribute('cx', t[0]);
+    g.tocka.setAttribute('cy', t[1]);
+    g.tocka.classList.toggle('izmjerena', t[5] !== 1);
+    // sat koji ima samo tuđa prognoza nema našu točku
+    if (t[3]) g.tocka.removeAttribute('hidden'); else g.tocka.setAttribute('hidden', '');
+    return t;
+  }
+
+  // Mjesto susjednog sata, lijevo (smjer -1) ili desno (1) od označenog; null na
+  // kraju grafa. Sat prognoze koji ima izmjereno ne bira se, kao ni u tockaNa.
+  function susjedniSat(g, smjer) {
+    var sad = +g.vodilja.getAttribute('x1'), naj = null;
+    g.mjereno.concat(g.prognoza.filter(function (p) { return !p[6]; })).forEach(function (t) {
+      var korak = (t[0] - sad) * smjer;
+      if (korak > 0 && (naj === null || korak < (naj - sad) * smjer)) naj = t[0];
+    });
+    return naj;
+  }
+
+  // Oznake kako ih je nacrtao poslužitelj. Vraćaju se doslovno: u početnom satu
+  // ne mora biti nijedne točke, pa bi oznaciSat crtu odveo na neki drugi sat, a
+  // ispod grafa bi i dalje pisao početni.
+  function procitajOznake(g) {
+    var tocka = {};
+    ['cx', 'cy', 'hidden'].forEach(function (a) { tocka[a] = g.tocka.getAttribute(a); });
+    return { x: g.vodilja.getAttribute('x1'), tocka: tocka, izmjerena: g.tocka.classList.contains('izmjerena') };
+  }
+
+  function vratiOznake(g, o) {
+    g.vodilja.setAttribute('x1', o.x);
+    g.vodilja.setAttribute('x2', o.x);
+    Object.keys(o.tocka).forEach(function (a) {
+      if (o.tocka[a] == null) g.tocka.removeAttribute(a); else g.tocka.setAttribute(a, o.tocka[a]);
+    });
+    g.tocka.classList.toggle('izmjerena', o.izmjerena);
+  }
+
+  function postaviOdabir(okvir) {
+    var redak = okvir.querySelector('.graf-odabir');
+    if (!redak || okvir.dataset.odabirPostavljen) return;
+    var grafovi, vrijednosti;
+    try {
+      vrijednosti = JSON.parse(redak.dataset.vrijednosti || '{}');
+      grafovi = Array.from(okvir.querySelectorAll('.graf-niza')).map(procitajGraf);
+    } catch (e) { return; }
+    okvir.dataset.odabirPostavljen = '1';
+
+    var sat = redak.querySelector('[data-sat]');
+    var izmjereno = redak.querySelector('[data-izmjereno]');
+    var izmjerenoCm = izmjereno.querySelector('strong');
+    var gumbi = Array.from(redak.querySelectorAll('.graf-prognoza')).map(function (g) {
+      return { niz: g.dataset.niz, gumb: g, cm: g.querySelector('[data-cm]'), uz: g.querySelector('[data-uz]') };
+    });
+
+    function upisi(naslov, mjereno, prognoze) {
+      sat.textContent = naslov;
+      izmjerenoCm.textContent = mjereno;
+      izmjereno.hidden = !mjereno;
+      gumbi.forEach(function (g, i) {
+        g.cm.textContent = prognoze[i][0];
+        g.uz.textContent = prognoze[i][1];
+      });
+    }
+
+    function pokazi(g, x) {
+      var t = oznaciSat(g, x);
+      var udio = (t[0] - g.od) / g.sirina;
+      grafovi.forEach(function (d) { if (d !== g) oznaciSat(d, d.od + udio * d.sirina); });
+      upisi(danISat(t[2], t[4]), t[5] === 1 ? '' : t[3], gumbi.map(function (b) {
+        return vrijednostU(vrijednosti[b.niz], t[2], t[4], b.niz === 'nasa');
+      }));
+      return t[2] + t[4];
+    }
+
+    // Početno stanje pamti se kakvo je stiglo i vraća kad odabira nema.
+    var pocetno = {
+      sat: sat.textContent, izmjereno: izmjereno.hidden ? '' : izmjerenoCm.textContent,
+      prognoze: gumbi.map(function (b) { return [b.cm.textContent, b.uz.textContent]; }),
+      oznake: grafovi.map(procitajOznake)
+    };
+    var zadrzano = null;
+
+    function vrati() {
+      if (zadrzano) { pokazi(zadrzano.graf, zadrzano.x); return; }
+      grafovi.forEach(function (g, i) { vratiOznake(g, pocetno.oznake[i]); });
+      upisi(pocetno.sat, pocetno.izmjereno, pocetno.prognoze);
+    }
+
+    grafovi.forEach(function (g) {
+      // dolje je mjesto na kojem prst dira graf, null dok ga ne dira; zadnji je
+      // sat koji je pokazan dok je prst vukao
+      var dolje = null, povuceno = false, zadnji = null;
+      function odaberi(x) { return { graf: g, x: x, sat: pokazi(g, x) }; }
+      function xOd(ev) {
+        var r = g.svg.getBoundingClientRect();
+        return r.width ? (ev.clientX - r.left) / r.width * g.svg.viewBox.baseVal.width : g.od;
+      }
+      g.svg.addEventListener('pointerdown', function (ev) { dolje = ev.clientX; povuceno = false; });
+      g.svg.addEventListener('pointermove', function (ev) {
+        if (ev.pointerType !== 'mouse' && dolje !== null && Math.abs(ev.clientX - dolje) > 8) povuceno = true;
+        zadnji = odaberi(xOd(ev));
+      });
+      g.svg.addEventListener('pointerup', function (ev) {
+        if (povuceno) zadrzano = odaberi(xOd(ev));
+        dolje = null;
+      });
+      // Prst koji vuče i prijeđe rub zadrži zadnji sat, kao da je ondje dignut.
+      // Miš koji ode s grafa ne zadrži ništa.
+      g.svg.addEventListener('pointerleave', function () {
+        if (povuceno && dolje !== null) zadrzano = zadnji;
+        dolje = null;
+        vrati();
+      });
+      g.svg.addEventListener('pointercancel', function () { dolje = null; vrati(); });
+      g.svg.addEventListener('click', function (ev) {
+        if (povuceno) return;
+        var odabrano = odaberi(xOd(ev));
+        zadrzano = zadrzano && zadrzano.sat === odabrano.sat ? null : odabrano;
+        vrati();
+      });
+      g.svg.addEventListener('keydown', function (ev) {
+        var smjer = { ArrowLeft: -1, ArrowRight: 1 }[ev.key];
+        if (!smjer || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+        ev.preventDefault();
+        var x = susjedniSat(g, smjer);
+        if (x !== null) zadrzano = odaberi(x);
+      });
+    });
+    // Esc vrijedi ma gdje na stranici bio fokus, pa i poslije klika ili dodira.
+    // Graf koji je zamijenjen novim (7 ili 30 dana) više ne sluša.
+    document.addEventListener('keydown', function naEsc(ev) {
+      if (!okvir.isConnected) document.removeEventListener('keydown', naEsc);
+      else if (ev.key === 'Escape' && zadrzano) { zadrzano = null; vrati(); }
+    });
+
+    gumbi.forEach(function (b) {
+      b.gumb.addEventListener('click', function () {
+        var skrivena = b.gumb.getAttribute('aria-pressed') === 'true';
+        b.gumb.setAttribute('aria-pressed', skrivena ? 'false' : 'true');
+        okvir.classList.toggle('bez-' + b.niz, skrivena);
+      });
+    });
   }
 
   // Graf letve na stranici Prognoze: dohvaća se tek pri prvom otvaranju,
@@ -1276,6 +1563,7 @@ function renderMarkdown(md) {
         stanje = 'ucitano';
         ucitanoU = Date.now();
         prostor.querySelectorAll('.graf-niza').forEach(postavi);
+        prostor.querySelectorAll('.graf-s-prognozom').forEach(postaviOdabir);
       }).catch(function () {
         if (moj !== zahtjev) return;
         stanje = 'greska';
@@ -1328,6 +1616,7 @@ function renderMarkdown(md) {
 
   document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('.graf-niza').forEach(postavi);
+    document.querySelectorAll('.graf-s-prognozom').forEach(postaviOdabir);
     document.querySelectorAll('.prog-graf-gumb').forEach(postaviGumbGrafa);
   });
 })();
@@ -2669,6 +2958,9 @@ function dodajKontroleKarte(karta, platno, opcije) {
     }
     posljedice.push('');
     posljedice.push('Zapis ostaje u povijesti verzija i može se vratiti.');
+    if (f.hasAttribute('data-necitljivo')) {
+      posljedice.push('Dio koji se ne da pročitati neće ostati ni u povijesti izmjena.');
+    }
 
     if (!window.confirm(posljedice.join('\n'))) {
       e.preventDefault();

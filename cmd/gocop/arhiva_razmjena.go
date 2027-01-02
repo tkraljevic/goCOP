@@ -434,18 +434,26 @@ func (r *razmjenaArhive) uKazalu(letva string) (int, string) {
 }
 
 // upisiUKazalo stavlja paket u spremište sadržaja i upisuje njegovo kazalo u
-// knjigu pod zadanim kanalom.
+// knjigu pod zadanim kanalom, u jednoj transakciji da čitanje zadnje verzije
+// i upis nove budu u ispravnom poretku.
 func (r *razmjenaArhive) upisiUKazalo(ctx context.Context, p arhiva.UPaketu, b []byte, kanal string) error {
 	otisak, err := r.sp.Upisi(ctx, VrstaPaketa, b, "ovdje",
 		sadrzaj.Veza{Entitet: EntitetArhive, EntitetID: p.Letva, Uloga: "paket", Kanal: kanal})
 	if err != nil {
 		return err
 	}
-	_, err = r.rec.Record(ctx, r.baza, EntitetArhive, p.Letva, paketUKnjizi{
+	tx, err := r.baza.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := r.rec.Record(ctx, tx, EntitetArhive, p.Letva, paketUKnjizi{
 		Letva: p.Letva, Izdanje: p.Izdanje, Otisak: p.Otisak, Sadrzaj: otisak, Bajtova: int64(len(b)),
 		Nizova: p.Nizova, Zapisa: p.Zapisa, Od: p.Od, Do: p.Do, Izdao: r.rec.Cvor(), Kanal: kanal,
-	})
-	return err
+	}); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // primi prolazi kazalo u knjizi: što ovaj čvor prati, a nema u tom izdanju,
@@ -647,21 +655,40 @@ func (r *razmjenaArhive) ugradiPaket(ro *sql.DB, autor string, p paketUKnjizi, b
 		return false, fmt.Errorf("arhiva se ne da pročitati: %w", err)
 	}
 	if g.Ima() {
-		izdao := s.Manifest.Izdao
-		r.javiJednom(fmt.Sprintf("neuspjelo:%s|%d", p.Letva, p.Izdanje),
-			"arhiva: paket letve %s (v%d) s računala %s nije ugrađen, jer bi nestalo %d očitanja %s Na računalu %s treba dopuniti izvorne datoteke; ovdje ostaju dosadašnja očitanja.",
-			p.Letva, p.Izdanje, izdao, g.Ocitanja, g.Razdoblje(models.Zagreb), izdao)
-		r.zapamtiZapelu("primanje:"+p.Letva, zapeliPaket{letva: p.Letva, racunalo: izdao, razdoblje: g.Razdoblje(models.Zagreb)})
+		r.javiGubitakPrimanja(s, p, g)
 		return true, nil
 	}
+	s.BezGubitka = true
 	if err := r.ugradi(s); err != nil {
-		if jeTrajnaGreskaUgradnje(err) {
-			return false, trajnaGreskaPaketa{err}
-		}
-		return false, err
+		return r.obradiGreskuPaketa(s, p, err)
 	}
 	r.makniZapelu("primanje:" + p.Letva)
 	return false, nil
+}
+
+// javiGubitakPrimanja zapisuje u dnevnik i na pločicu da paket nije ugrađen
+// jer bi odnio očitanja koja arhiva već ima.
+func (r *razmjenaArhive) javiGubitakPrimanja(s *arhiva.Sadrzaj, p paketUKnjizi, g arhiva.Gubitak) {
+	izdao := s.Manifest.Izdao
+	r.javiJednom(fmt.Sprintf("neuspjelo:%s|%d", p.Letva, p.Izdanje),
+		"arhiva: paket letve %s (v%d) s računala %s nije ugrađen, jer bi nestalo %d očitanja %s Na računalu %s treba dopuniti izvorne datoteke; ovdje ostaju dosadašnja očitanja.",
+		p.Letva, p.Izdanje, izdao, g.Ocitanja, g.Razdoblje(models.Zagreb), izdao)
+	r.zapamtiZapelu("primanje:"+p.Letva, zapeliPaket{letva: p.Letva, racunalo: izdao, razdoblje: g.Razdoblje(models.Zagreb)})
+}
+
+// obradiGreskuPaketa razvrstava grešku ugradnje paketa: gubitak očitanja
+// opažen tek pod bravom javlja isto kao početna provjera, trajnu grešku
+// paketa označava za odbijanje, a privremenu vraća za idući krug.
+func (r *razmjenaArhive) obradiGreskuPaketa(s *arhiva.Sadrzaj, p paketUKnjizi, err error) (bool, error) {
+	var gg arhiva.GreskaGubitka
+	if errors.As(err, &gg) {
+		r.javiGubitakPrimanja(s, p, gg.Gubitak)
+		return true, nil
+	}
+	if jeTrajnaGreskaUgradnje(err) {
+		return false, trajnaGreskaPaketa{err}
+	}
+	return false, err
 }
 
 // gubitakPrimanja kaže što bi paket s odnio iz arhive ro: rupe u skupinama
@@ -993,7 +1020,9 @@ func stanjeRazmjene(ctx context.Context, p *peers.Service, rec *ledger.Recorder,
 	out := web.RazmjenaStanje{Disk: upozorenjaDiska(nd, p.Node())}
 	st, err := p.Status(ctx, false)
 	if err != nil {
-		out.Upozorenja = append(out.Upozorenja, "Stanje razmjene se ne da pročitati: "+err.Error())
+		log.Printf("razmjena: stanje se ne da pročitati: %v", err)
+		out.Neprocitano = true
+		out.Upozorenja = append(out.Upozorenja, "Stanje razmjene se ne da pročitati. Osvježi stranicu. Ako se ponovi, razlog je u dnevniku programa.")
 		return out
 	}
 	razmjenarijecima.Popuni(st)
@@ -1008,7 +1037,8 @@ func stanjeRazmjene(ctx context.Context, p *peers.Service, rec *ledger.Recorder,
 	// potpisom autora (zapis odbijenog, G7)
 	kvarovi, err := p.KvaroviRazmjene(ctx)
 	if err != nil {
-		out.Upozorenja = append(out.Upozorenja, razmjenarijecima.OdbijenoSeNeCita(err))
+		log.Printf("razmjena: zapis odbijenih razmjena se ne da pročitati: %v", err)
+		out.Upozorenja = append(out.Upozorenja, razmjenarijecima.OdbijenoSeNeCita())
 	}
 	out.Upozorenja = append(out.Upozorenja, razmjenarijecima.Ploca(kvarovi)...)
 	// zapisi koje je poslao noviji program, ovdje i na drugim računalima:

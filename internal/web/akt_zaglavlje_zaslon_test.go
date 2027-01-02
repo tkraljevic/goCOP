@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"strings"
 	"testing"
+	"time"
 
 	"gocop/internal/models"
 	webassets "gocop/web"
@@ -71,5 +72,123 @@ func TestOvjeriteljAkta(t *testing.T) {
 	a.Status, a.UZamjeni, a.OvjerioID = models.AktOvjeren, true, "nije-oznaka"
 	if h.ovjeriteljAkta(a) != nil {
 		t.Error("ovjeritelj s neispravnom oznakom")
+	}
+}
+
+// Poništen akt odvaja razlog točkom samo kad već nema završni znak i ne
+// pretpostavlja rod („Poništenje upisano: Ime, …”), a nacrt piše „Nacrt: Ime”.
+func TestAktPonistenINacrtNatpisi(t *testing.T) {
+	kad := time.Date(2026, 12, 26, 12, 44, 0, 0, models.Zagreb)
+	u := &models.User{FullName: "Ana Anić"}
+	perms := &models.UserPermissions{IsGlobalAdmin: true}
+
+	for _, c := range []struct{ razlog, ocek string }{
+		{"Krivi datum", "Krivi datum. Poništenje upisano: Ana Anić,"},
+		{"Krivi datum.", "Krivi datum. Poništenje upisano: Ana Anić,"},
+		{"Krivi datum?", "Krivi datum? Poništenje upisano: Ana Anić,"},
+		{"Krivi datum!", "Krivi datum! Poništenje upisano: Ana Anić,"},
+		{"Krivi datum…", "Krivi datum… Poništenje upisano: Ana Anić,"},
+	} {
+		a := aktZaZaglavlje(models.PhaseRegular, 16)
+		a.Status = models.AktOvjeren
+		a.Storno = &models.StornoAkta{Ponistio: "Ana Anić", PonistenoAt: kad, Razlog: c.razlog}
+		html := iscrtaj(t, "akt.html", AktiPageData{
+			CurrentUser: u, Permissions: perms, Akt: a,
+			Sektor: sektorZaglavlja, Podrucje: ispostavaZaglavlja,
+		})
+		if !strings.Contains(html, c.ocek) {
+			t.Errorf("akt.html za razlog %q nema %q", c.razlog, c.ocek)
+		}
+		if strings.Contains(html, "Poništio ") {
+			t.Errorf("akt.html za razlog %q još ima „Poništio ”", c.razlog)
+		}
+	}
+
+	nacrt := aktZaZaglavlje(models.PhaseRegular, 16)
+	nacrt.Status = models.AktNacrt
+	nacrt.Izradio = "Ana Anić"
+	nacrt.IzradenoAt = kad
+	htmlNacrt := iscrtaj(t, "akt.html", AktiPageData{
+		CurrentUser: u, Permissions: perms, Akt: nacrt,
+		Sektor: sektorZaglavlja, Podrucje: ispostavaZaglavlja,
+	})
+	if !strings.Contains(htmlNacrt, "Nacrt: Ana Anić,") || strings.Contains(htmlNacrt, "Sastavio ") {
+		t.Errorf("akt.html nacrt nema „Nacrt: Ana Anić,” ili još ima „Sastavio ”")
+	}
+}
+
+// Na stranici akta datum i sat izvan samog teksta akta pišu se s točkom iza
+// godine, razmacima i riječju „u” („26. 12. 2026. u 12:44”), dok datum u
+// samom tekstu akta („26.12.2026.”) i opći formatDate ostaju nepromijenjeni.
+func TestAktDatumISatNaZaslonu(t *testing.T) {
+	izrada := time.Date(2026, 12, 26, 12, 44, 0, 0, models.Zagreb)
+	vrijedi := time.Date(2027, 1, 5, 8, 15, 0, 0, models.Zagreb)
+	vodostajKad := time.Date(2026, 12, 26, 11, 0, 0, 0, models.Zagreb)
+	u := &models.User{FullName: "Ana Anić"}
+	perms := &models.UserPermissions{IsGlobalAdmin: true}
+
+	nacrt := aktZaZaglavlje(models.PhaseRegular, 16)
+	nacrt.Status = models.AktNacrt
+	nacrt.Izradio = "Ana Anić"
+	nacrt.IzradenoAt = izrada
+	nacrt.Vrijedi = vrijedi
+	cm := 320
+	nacrt.VodostajCm = &cm
+	nacrt.VodostajKad = vodostajKad
+	nacrt.Uvod = nacrt.Osnova()
+	htmlNacrt := iscrtaj(t, "akt.html", AktiPageData{
+		CurrentUser: u, Permissions: perms, Akt: nacrt,
+		Sektor: sektorZaglavlja, Podrucje: ispostavaZaglavlja,
+	})
+	for _, zeli := range []string{
+		"Nacrt: Ana Anić, 26. 12. 2026. u 12:44.",
+		"Nacrt sastavio: Ana Anić, 26. 12. 2026. u 12:44.",
+		"<strong>05.01.2027. u 08:15 sati</strong>",
+		"dana 26.12.2026. u 11:00",
+	} {
+		if !strings.Contains(htmlNacrt, zeli) {
+			t.Errorf("nacrt akta nema %q", zeli)
+		}
+	}
+	for _, ne := range []string{"26.12.2026 12:44", "05.01.2027 08:15"} {
+		if strings.Contains(htmlNacrt, ne) {
+			t.Errorf("nacrt akta još ima datum bez točke iza godine %q", ne)
+		}
+	}
+
+	ovjera := time.Date(2026, 12, 26, 13, 5, 0, 0, models.Zagreb)
+	ovjeren := aktZaZaglavlje(models.PhaseRegular, 16)
+	ovjeren.Status = models.AktOvjeren
+	ovjeren.Ovjerio = "Marko Markić"
+	ovjeren.OvjerenoAt = &ovjera
+	ovjeren.Vrijedi = vrijedi
+	ovjeren.Storno = &models.StornoAkta{Ponistio: "Iva Ivić", PonistenoAt: izrada, Razlog: "Krivi datum"}
+	htmlOvjeren := iscrtaj(t, "akt.html", AktiPageData{
+		CurrentUser: u, Permissions: perms, Akt: ovjeren, Potpis: "VRIJEDI",
+		Sektor: sektorZaglavlja, Podrucje: ispostavaZaglavlja,
+	})
+	for _, zeli := range []string{
+		"Poništenje upisano: Iva Ivić, 26. 12. 2026. u 12:44.",
+		"<dt>Kada</dt><dd>26. 12. 2026. u 12:44</dd>",
+		"Ovjereno u goCOP-u: Marko Markić, 26. 12. 2026. u 13:05",
+		"26. 12. 2026. u 13:05, ključem računala",
+	} {
+		if !strings.Contains(htmlOvjeren, zeli) {
+			t.Errorf("ovjereni/poništeni akt nema %q", zeli)
+		}
+	}
+	for _, ne := range []string{"26.12.2026 12:44", "26.12.2026 13:05"} {
+		if strings.Contains(htmlOvjeren, ne) {
+			t.Errorf("ovjereni/poništeni akt još ima %q", ne)
+		}
+	}
+
+	// opći formatDate ostaje kakav je bio za ostale stranice, a datumSatHR za nulto vrijeme vraća crticu
+	fn := templateFuncs()["formatDate"].(func(time.Time) string)
+	if got := fn(izrada); got != "26.12.2026 12:44" {
+		t.Errorf("formatDate promijenjen u %q", got)
+	}
+	if got := datumSatHR(time.Time{}); got != "-" {
+		t.Errorf("datumSatHR(zero) = %q, očekivano -", got)
 	}
 }

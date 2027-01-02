@@ -218,22 +218,35 @@ func (k KisaNaslovne) ImaOcekivano() bool {
 	return false
 }
 
-func imaOcekivanoURetcima(retci []RedakJaceKise, najvise int) bool {
+// imaNaTraci kaže ima li na trakama prvih nekoliko redaka pale, odnosno
+// očekivane kiše
+func imaNaTraci(retci []RedakJaceKise, najvise int, ocekivano bool) bool {
 	return slices.ContainsFunc(retci[:min(len(retci), najvise)], func(r RedakJaceKise) bool {
-		return slices.ContainsFunc(r.Dijelovi, func(d DioTrake) bool { return d.Ocekivano })
+		return slices.ContainsFunc(r.Dijelovi, func(d DioTrake) bool { return d.Ocekivano == ocekivano })
 	})
+}
+
+// ImaPaloNaTraci kaže pokazuje li koja traka palu kišu: kad kiša tek dolazi,
+// ključ „pala oborina” nema što objasniti
+func (k KisaNaslovne) ImaPaloNaTraci() bool {
+	return imaNaTraci(k.Retci, NajviseRedaka, false)
+}
+
+// ImaPaloNaTraciMobitel isto kaže za trake vidljive na mobitelu
+func (k KisaNaslovne) ImaPaloNaTraciMobitel() bool {
+	return imaNaTraci(k.Retci, NajviseRedakaMobitel, false)
 }
 
 // ImaOcekivanoNaTraci kaže pokazuje li koja traka očekivanu kišu, da je ključ
 // ispod redaka ne objašnjava kad je nema; gleda samo retke koje kartica crta
 func (k KisaNaslovne) ImaOcekivanoNaTraci() bool {
-	return imaOcekivanoURetcima(k.Retci, NajviseRedaka)
+	return imaNaTraci(k.Retci, NajviseRedaka, true)
 }
 
 // ImaOcekivanoNaTraciMobitel kaže pokazuje li koja od traka vidljivih na
 // mobitelu (prva NajviseRedakaMobitel retka) očekivanu kišu
 func (k KisaNaslovne) ImaOcekivanoNaTraciMobitel() bool {
-	return imaOcekivanoURetcima(k.Retci, NajviseRedakaMobitel)
+	return imaNaTraci(k.Retci, NajviseRedakaMobitel, true)
 }
 
 // imeSliva: naziv iz registra, a bez njega oznaka
@@ -271,11 +284,33 @@ func natpisTrake(s SlivUKisi, r RedakJaceKise) string {
 }
 
 // redakDolazi je redak međusliva bez boje kojem bi kiša sljedeća 72 h
-// prešla prag: samo ime i rečenica, s bojom te razine na rubu retka
-func redakDolazi(s SlivUKisi) RedakJaceKise {
-	r, _ := prognoza.Dolazi72(s.StanjeSliva)
-	return RedakJaceKise{Naziv: imeSliva(s), URL: "/slivovi#sliv-" + s.Sliv, Klasa: razineKise[r][0] + " kisa-dolazi",
+// prešla prag: ime, traka te kiše po danima i rečenica, s bojom te razine na
+// rubu retka
+func redakDolazi(s SlivUKisi, izdano time.Time) RedakJaceKise {
+	razina, _ := prognoza.Dolazi72(s.StanjeSliva)
+	r := RedakJaceKise{Naziv: imeSliva(s), URL: "/slivovi#sliv-" + s.Sliv, Klasa: razineKise[razina][0] + " kisa-dolazi",
 		Dolazi: prognoza.NapomenaDolazi72(s.StanjeSliva)}
+	dani := daniKojiDolaze(s, izdano)
+	r.Dijelovi, r.Crtice = slozenaTraka(dani, s.Pragovi.Dan3, "72 h")
+	var opis []string
+	for _, d := range dani {
+		opis = append(opis, d.naslov())
+	}
+	// broj i „mm” ostaju u istom redu
+	r.Ocekivano = "očekivano: " + strings.ReplaceAll(strings.Join(opis, " · "), " mm", "\u00a0mm")
+	r.Opis = strings.Join(slices.DeleteFunc([]string{r.Ocekivano, pragZa(s.Pragovi.Dan3[0], "72 h")},
+		func(t string) bool { return t == "" }), "; ")
+	return r
+}
+
+// daniKojiDolaze su sljedeća tri dana s kišom kakvu zbraja prognoza.Dolazi72,
+// koja je već provjerila da su sva tri poznata
+func daniKojiDolaze(s SlivUKisi, izdano time.Time) []danTrake {
+	var out []danTrake
+	for i, mm := range []float64{s.Dani[3], s.Dani[4], s.Poslije48} {
+		out = append(out, danTrake{oznaka: oznakaProzora(i+1, izdano), mm: mm, ocekivano: true})
+	}
+	return out
 }
 
 // samoDolazi su međuslivovi bez boje kojima bi kiša sljedeća 72 h prešla
@@ -408,32 +443,53 @@ func pragZa(p float64, za string) string {
 }
 
 // trakaKise: dani jedan za drugim (palo pa očekivano) i crtice pragova za
-// 72 h; mjerilo je najviši prag uz malo zraka, ili zbroj dana kad je veći.
-// Kad je razinu dala kiša zadnja 24 h, traka pokazuje samo nju i pragove za
+// 72 h. Kad je razinu dala kiša zadnja 24 h, traka pokazuje samo nju i pragove za
 // 24 h, da crtica koju je prešla bude ispod kraja trake.
 func trakaKise(s SlivUKisi, izdano time.Time) ([]DioTrake, []CrticaTrake) {
-	pragovi, za, dani := razdobljeTrake(s)
-	zbroj := 0.0
-	for i := dani[0]; i <= dani[1]; i++ {
+	pragovi, za, raspon := razdobljeTrake(s)
+	var dani []danTrake
+	for i := raspon[0]; i <= raspon[1]; i++ {
 		if s.ImaDan[i] {
-			zbroj += s.Dani[i]
+			dani = append(dani, danTrake{oznaka: oznakaProzora(i-2, izdano), mm: s.Dani[i], ocekivano: i > 2})
 		}
+	}
+	return slozenaTraka(dani, pragovi, za)
+}
+
+// danTrake je kiša jednog prozora od 24 h na traci
+type danTrake struct {
+	oznaka    string
+	mm        float64
+	ocekivano bool
+}
+
+func (d danTrake) naslov() string { return d.oznaka + " " + brojHRf(d.mm, 0) + " mm" }
+
+// slozenaTraka slaže dane i crtice pragova u postocima širine trake; mjerilo
+// je najviši prag uz malo zraka, ili zbroj dana kad je veći
+func slozenaTraka(dani []danTrake, pragovi [3]float64, za string) ([]DioTrake, []CrticaTrake) {
+	zbroj := 0.0
+	for _, d := range dani {
+		zbroj += d.mm
 	}
 	mjerilo := math.Max(najveciPrag(pragovi)*1.12, zbroj)
 	if mjerilo <= 0 {
 		return nil, nil
 	}
 	posto := func(v float64) float64 { return math.Round(v/mjerilo*1000) / 10 }
-	dijelovi := dijeloviTrake(s, dani, izdano, posto)
-	var crtice []CrticaTrake
+	return dijeloviTrake(dani, posto), crticeTrake(pragovi, za, posto)
+}
+
+func crticeTrake(pragovi [3]float64, za string, posto func(float64) float64) []CrticaTrake {
+	var out []CrticaTrake
 	for j, p := range pragovi {
 		if p <= 0 {
 			continue // prag 0 mm znači da praga nema
 		}
-		crtice = append(crtice, CrticaTrake{Lijevo: posto(p), Klasa: razineKise[j+1][0],
+		out = append(out, CrticaTrake{Lijevo: posto(p), Klasa: razineKise[j+1][0],
 			Naslov: "prag za " + za + ": " + rijecimaRazine[j] + ", " + brojHRf(p, 0) + " mm"})
 	}
-	return dijelovi, crtice
+	return out
 }
 
 // razdobljeTrake: pragovi, njihovo razdoblje i dani (indeksi u Dani) koje
@@ -446,19 +502,16 @@ func razdobljeTrake(s SlivUKisi) ([3]float64, string, [2]int) {
 	return s.Pragovi.Dan3, "72 h", [2]int{0, len(s.Dani) - 1}
 }
 
-// dijeloviTrake: dani razdoblja jedan za drugim, bez dana bez kiše
-func dijeloviTrake(s SlivUKisi, dani [2]int, izdano time.Time, posto func(float64) float64) []DioTrake {
+// dijeloviTrake: dani jedan za drugim, bez dana bez kiše
+func dijeloviTrake(dani []danTrake, posto func(float64) float64) []DioTrake {
 	var out []DioTrake
 	lijevo := 0.0
-	for i := dani[0]; i <= dani[1]; i++ {
-		v := s.Dani[i]
-		if !s.ImaDan[i] || v <= 0 {
+	for _, d := range dani {
+		if d.mm <= 0 {
 			continue
 		}
-		d := i - 2
-		out = append(out, DioTrake{Lijevo: posto(lijevo), Sirina: posto(v), Ocekivano: d > 0,
-			Naslov: oznakaProzora(d, izdano) + " " + brojHRf(v, 0) + " mm"})
-		lijevo += v
+		out = append(out, DioTrake{Lijevo: posto(lijevo), Sirina: posto(d.mm), Ocekivano: d.ocekivano, Naslov: d.naslov()})
+		lijevo += d.mm
 	}
 	return out
 }
@@ -492,7 +545,7 @@ func kisaNaslovne(p kisaSlivovaPodaci, upozorenja []SlivUKisi, sad time.Time) Ki
 		k.Retci = append(k.Retci, redakKise(s, izdano))
 	}
 	for _, s := range samoDolazi(p.Slivovi) {
-		k.Retci = append(k.Retci, redakDolazi(s))
+		k.Retci = append(k.Retci, redakDolazi(s, izdano))
 	}
 	k.Vise, k.ViseMobitel = viseKise(k.Retci, NajviseRedaka), viseKise(k.Retci, NajviseRedakaMobitel)
 	return k

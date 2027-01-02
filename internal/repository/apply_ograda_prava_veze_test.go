@@ -8,6 +8,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -197,7 +198,6 @@ func TestPravaLokalnaIzmjenaCeka(t *testing.T) {
 		{"brisanje", repo.DeleteUser(u.ID), ErrRacunCekaPotvrdu},
 		{"dužnost", repo.UpdateDuty(&d), ErrDuznostCekaPotvrdu},
 		{"opoziv", repo.RevokeDuty(d.ID), ErrDuznostCekaPotvrdu},
-		{"istek", repo.PostaviIstek(d.ID, nil), ErrDuznostCekaPotvrdu},
 		{"nova_primarna", repo.AddDuty(&models.Duty{UserID: u.ID, Role: models.RoleNationalLeader, ScopeType: models.ScopeAll, IsPrimary: true}),
 			ErrDuznostCekaPotvrdu},
 		{"prijava", repo.MarkLogin(u.ID, time.Now()), nil},
@@ -214,10 +214,8 @@ func TestPravaLokalnaIzmjenaCeka(t *testing.T) {
 	}
 	priv, err := repo.PrivremeneSIstekom()
 	nuzno(t, err)
-	for _, p := range priv {
-		if p.ID == d.ID {
-			t.Error("preračun isteka uzima dužnost koja čeka potvrdu")
-		}
+	if !slices.ContainsFunc(priv, func(p models.Duty) bool { return p.ID == d.ID }) {
+		t.Error("preračun isteka preskače dužnost koja čeka potvrdu, a još vrijedi")
 	}
 	nuzno(t, OdbijPromjenuPrava(ctxRaz, c.db, c.rec, nil, vr.VersionID, tkoOdlucuje))
 	nuzno(t, OdbijPromjenuPrava(ctxRaz, c.db, c.rec, nil, vd.VersionID, tkoOdlucuje))

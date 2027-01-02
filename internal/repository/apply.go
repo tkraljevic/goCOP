@@ -185,7 +185,20 @@ func ReplaySurface(ctx context.Context, db *sql.DB, rec *ledger.Recorder) (int, 
 	if err == nil && len(versions) > 0 {
 		err = ApplyVersions(ctx, db, rec, versions)
 	}
-	return len(versions), errors.Join(ostaci, err)
+	return obnovljenoPriPrimjeni(len(versions)-brojPreskocenih(ctx, versions), err), errors.Join(ostaci, err)
+}
+
+// obnovljenoPriPrimjeni vraća koliko je zapisa stvarno obnovljeno na površini:
+// sve kad nema greške, broj primijenjenih kod djelomične primjene, inače 0.
+func obnovljenoPriPrimjeni(ukupno int, err error) int {
+	if err == nil {
+		return ukupno
+	}
+	var ned *greskaNedovrsenih
+	if errors.As(err, &ned) {
+		return ned.primijenjeno
+	}
+	return 0
 }
 
 // nedovrseni su zapisi čija se zadnja verzija nije dala primijeniti jer joj
@@ -301,7 +314,7 @@ func ApplyVersions(ctx context.Context, db *sql.DB, rec *ledger.Recorder, versio
 		nedovrseni.kljucevi[f.v.Entity+"|"+f.v.EntityID] = true
 	}
 	nedovrseni.Unlock()
-	return greskaZa(failed)
+	return greskaZa(failed, len(primijenjeni))
 }
 
 // neuspjeh je verzija koja nije prošla na površinu, i zašto
@@ -310,13 +323,13 @@ type neuspjeh struct {
 	err error
 }
 
-// greskaZa javlja koji zapisi nisu prošli (*greskaNedovrsenih); nil kad su
-// prošli svi
-func greskaZa(failed []neuspjeh) error {
+// greskaZa javlja koji zapisi nisu prošli (*greskaNedovrsenih) i koliko ih je
+// prošlo; nil kad su prošli svi
+func greskaZa(failed []neuspjeh, primijenjeno int) error {
 	if len(failed) == 0 {
 		return nil
 	}
-	g := &greskaNedovrsenih{broj: len(failed), prva: failed[0].v}
+	g := &greskaNedovrsenih{broj: len(failed), primijenjeno: primijenjeno, prva: failed[0].v}
 	for _, f := range failed {
 		g.zapisi = append(g.zapisi, f.v.Entity+"|"+f.v.EntityID)
 		g.greske = append(g.greske, f.err)
@@ -339,12 +352,13 @@ func potvrdiPrimjenu(ctx context.Context, tx *sql.Tx, paket []ledger.Version) er
 }
 
 // greskaNedovrsenih javlja da dio verzija nije prošao na površinu; ostale
-// jesu i potvrđene su, a neuspjele čekaju među nedovršenima
+// (primijenjeno) jesu i potvrđene su, a neuspjele čekaju među nedovršenima
 type greskaNedovrsenih struct {
-	broj   int
-	zapisi []string // ključevi neuspjelih, kao u nedovrseni
-	prva   ledger.Version
-	greske []error // za svaku neuspjelu verziju, prva je za prva
+	broj         int
+	primijenjeno int
+	zapisi       []string // ključevi neuspjelih, kao u nedovrseni
+	prva         ledger.Version
+	greske       []error // za svaku neuspjelu verziju, prva je za prva
 }
 
 // ErrBezRoditelja: sve je primijenjeno osim zapisa kojima nedostaje zapis
@@ -358,8 +372,16 @@ func (g *greskaNedovrsenih) Is(cilj error) bool {
 }
 
 func (g *greskaNedovrsenih) Error() string {
-	return fmt.Sprintf("%d %s na površinu, ostale jesu i pokušat će se iznova sa sljedećom razmjenom; prva: %s/%s: %v",
-		g.broj, models.UzBrojHR(g.broj, "verzija nije primijenjena", "verzije nisu primijenjene", "verzija nije primijenjeno"), g.prva.Entity, g.prva.EntityID, g.greske[0])
+	return fmt.Sprintf("%d %s na površinu%s i pokušat će se iznova sa sljedećom razmjenom; prva: %s/%s: %v",
+		g.broj, models.UzBrojHR(g.broj, "verzija nije primijenjena", "verzije nisu primijenjene", "verzija nije primijenjeno"), dioOstale(g.primijenjeno), g.prva.Entity, g.prva.EntityID, g.greske[0])
+}
+
+// dioOstale dodaje napomenu da su ostale verzije primijenjene samo kad ih je bilo.
+func dioOstale(primijenjeno int) string {
+	if primijenjeno > 0 {
+		return ", ostale jesu"
+	}
+	return ""
 }
 
 // zadrziNepotvrdjeno stavlja cijeli paket među nedovršene kad transakcija

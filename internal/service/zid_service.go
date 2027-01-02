@@ -1072,8 +1072,12 @@ func (c *opisivac) dnevnikCOPa(d *Dogadjaj, v ledger.Version, nova bool) bool {
 }
 
 // promjenaDnevnika: izmjena dnevnika COP-a na zidu je samo ovjera i
-// zaključenje, prema dnevniku iz verzije koju je zamijenila
+// zaključenje, prema dnevniku iz verzije koju je zamijenila. Zapis spajanja
+// nosi isto vrijeme izmjene kao prethodna verzija i nije novi događaj.
 func promjenaDnevnika(d *Dogadjaj, j, prije models.Journal) bool {
+	if !j.UpdatedAt.IsZero() && j.UpdatedAt.Equal(prije.UpdatedAt) {
+		return false
+	}
 	switch {
 	case j.Ovjeren() && !prije.Ovjeren():
 		d.Naslov, d.Tekst, d.Tko = "Ovjeren dnevnik COP-a", j.DisplayTitle(), j.Zakljucio
@@ -1321,10 +1325,10 @@ func (c *opisivac) ocitanjeIznadPraga(d *Dogadjaj, v ledger.Version, nova bool) 
 	return true
 }
 
-// ucitajBrisanjaOcitanja jednim upitom čita zadnju verziju svih novih
-// očitanja u komadu knjige koji zid opisuje, pa redak očitanja iznad praga
-// ne traži knjigu zasebno. Očitanje čija je zadnja verzija spomenik je
-// obrisano; očitanje obrisano pa vraćeno (nova živa verzija) nije. Kad se
+// ucitajBrisanjaOcitanja čita važeću verziju svih novih očitanja iznad praga
+// u komadu knjige koji zid opisuje (po istom pravilu kao površina, pa i kad
+// iznad brisanja stoji automatski ispravak programa). Očitanje čija je važeća
+// verzija spomenik je obrisano; obrisano pa vraćeno od osobe nije. Kad se
 // knjiga ne da pročitati, očitanja vrijede kao i prije.
 func (c *opisivac) ucitajBrisanjaOcitanja(verzije []ledger.Version) {
 	if c.brisanjaOcitanja == nil {
@@ -1334,13 +1338,13 @@ func (c *opisivac) ucitajBrisanjaOcitanja(verzije []ledger.Version) {
 	if len(ids) == 0 {
 		return
 	}
-	var zadnje map[string]ledger.Version
+	var vazece map[string]ledger.Version
 	if c.s.rec != nil {
-		zadnje, _ = c.s.rec.ZadnjeZapisa(c.ctx, repository.EntityReadings, ids) // bez knjige očitanja vrijede
+		vazece, _ = repository.VazeceVerzijeOcitanja(c.ctx, c.s.rec, ids) // bez knjige očitanja vrijede
 	}
 	for _, id := range ids {
 		c.brisanjaOcitanja[id] = nil
-		if v, ok := zadnje[id]; ok && v.Archived {
+		if v, ok := vazece[id]; ok && v.Archived {
 			c.brisanjaOcitanja[id] = c.ponistenjeOcitanja(v)
 		}
 	}

@@ -46,7 +46,7 @@ func TestKotaIdeUArhivuTekSKotomNule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	iz, nisu := razvrstaj(o)
+	iz, nisu := razvrstaj(o, models.Umjerenje{})
 	if len(iz.rucno)+len(iz.mjereno) != 0 || nisu.kotaBezNule != 3 || iz.broj("temperatura") != 2 {
 		t.Errorf("bez nule: vodostaja %d, kota koje čekaju %d, temperatura %d", len(iz.rucno)+len(iz.mjereno), nisu.kotaBezNule, iz.broj("temperatura"))
 	}

@@ -243,10 +243,10 @@ func TestMicanjeIspraznjenihBaza(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO nizovi (sliv, letva, izvor, velicina, vrsta, osvjezeno) VALUES ('dunav', 'vodograd', 'cop-rucno', 'vodostaj', 'satni', '')`); err != nil {
 		t.Fatal(err)
 	}
-	if m, err := makniIspraznjene(db, koren, nil, "", &bytes.Buffer{}); err != nil || m != 1 {
+	if m, err := makniIspraznjene(db, koren, nil, "", nil, &bytes.Buffer{}); err != nil || m != 1 {
 		t.Errorf("niz bez vremena gradnje: %d %v", m, err)
 	}
-	if m, err := makniIspraznjene(db, koren, nil, "druga", &bytes.Buffer{}); err != nil || m != 0 {
+	if m, err := makniIspraznjene(db, koren, nil, "druga", nil, &bytes.Buffer{}); err != nil || m != 0 {
 		t.Errorf("gradnja druge letve: %d %v", m, err)
 	}
 	if err := zabiljeziIspraznjen(koren, ispraznjen{"vodograd", "cop-dojava", "vodostaj", "satni"}, time.Now()); err != nil {
@@ -260,13 +260,13 @@ func TestMicanjeIspraznjenihBaza(t *testing.T) {
 	if _, err := db.Exec(`CREATE TRIGGER bez_brisanja BEFORE DELETE ON nizovi BEGIN SELECT RAISE(ABORT, 'ne'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if m, err := makniIspraznjene(db, koren, nil, "", &bytes.Buffer{}); err == nil || m != 0 {
+	if m, err := makniIspraznjene(db, koren, nil, "", nil, &bytes.Buffer{}); err == nil || m != 0 {
 		t.Errorf("brisanje koje baza odbije: %d %v", m, err)
 	}
 	if _, err := db.Exec(`DROP TABLE nizovi`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := makniIspraznjene(db, koren, nil, "", &bytes.Buffer{}); err == nil {
+	if _, err := makniIspraznjene(db, koren, nil, "", nil, &bytes.Buffer{}); err == nil {
 		t.Error("micanje bez tablice nizova prošlo je bez greške")
 	}
 }

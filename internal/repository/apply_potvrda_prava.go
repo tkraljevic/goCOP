@@ -26,6 +26,7 @@ package repository
 // ključa mreže kojim bi se odluka provjerila.
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -344,8 +345,12 @@ func stanjeZaStranicu(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, i
 
 // poOdlukama je verzija zapisa koja ide na površinu po stanju iz knjige, i
 // ide li (spomenik kad zapis treba maknuti); treći ishod javlja odlučuju li
-// o zapisu potpisane odluke. Izračun se upisuje i za stranicu.
+// o zapisu potpisane odluke. Izračun se upisuje i za stranicu. Račun koji se
+// preskače (preskociRacun) ostaje na površini i na popisu kakav jest.
 func poOdlukama(ctx context.Context, tx *sql.Tx, entitet, id string) (ledger.Version, bool, bool, error) {
+	if preskoci, err := preskociRacun(ctx, tx, entitet, id); err != nil || preskoci {
+		return ledger.Version{}, false, true, err
+	}
 	o := ogradePrava[entitet]
 	s, mjerodavno, err := stanjeZaStranicu(ctx, tx, o, entitet, id)
 	if err != nil || !mjerodavno {
@@ -503,7 +508,7 @@ func potpisiOdlukuOPromjeni(ctx context.Context, tx *sql.Tx, rec *ledger.Recorde
 	if err == nil {
 		v, err = verzijaTx(ctx, tx, p.VersionID)
 	}
-	prije := racuniPrijeOdluke(ctx, tx, potpis, v)
+	prije := racuniPrijeOdluke(ctx, tx, rec, potpis, v)
 	if err == nil {
 		err = potpisiOdluku(ctx, tx, rec, potpis, v, stanje, razmjena.NacinOdluka, tko)
 	}
@@ -603,10 +608,12 @@ func stanjeDrugdje(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id s
 // knjige. Svaki put: izmjene napravljene na ovom računalu bez potpisa, npr.
 // prije nego što je dobilo ključ ili oporavkom lozinke dok program nije
 // radio (potpisiVlastitu). Verzija s imenom ovog računala koja je stigla
-// razmjenom nije vlastita i ne potpisuje se. Zove se pri pokretanju i kad
-// računalo dobije ključ mreže. Vraća koliko je potvrda zapisa potpisano. Uz
-// ErrSatOdluke ostalo je potpisano, a zapisi kojima vrijeme ne odgovara satu i
-// prijelaz čekaju sljedeće pokretanje.
+// razmjenom nije vlastita i ne potpisuje se, a kad bi vlastite izmjene svima oduzele
+// stalna prava globalnog administratora, sve ostaju na popisu (potpisiBezGubitkaUprave).
+// Zove se pri pokretanju i kad računalo dobije ključ mreže. Vraća koliko je potvrda
+// zapisa potpisano. Uz ErrSatOdluke, NeuskladjeniRacuni i ErrZadnjiAdministrator ostalo
+// je potpisano; zapisi kojima vrijeme ne odgovara satu, neusklađeni računi i prijelaz
+// tada čekaju sljedeće pokretanje.
 func PotpisiStanjePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis PotpisMreze) (int, error) {
 	if !drziKljuc(potpis) {
 		return 0, nil
@@ -615,47 +622,82 @@ func PotpisiStanjePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder,
 	n := 0
 	if err == nil {
 		defer tx.Rollback()
-		n, err = potpisiSve(ctx, tx, rec, potpis)
+		n, err = potpisiUzPregled(ctx, tx, rec, potpis)
 	}
-	satKriv := errors.Is(err, ErrSatOdluke)
-	if err == nil || satKriv {
+	preskoceno := ostaloPotpisano(err)
+	if err == nil || preskoceno {
 		err = errors.Join(err, tx.Commit())
 	}
-	if err != nil && !satKriv {
+	if err != nil && !preskoceno {
 		return 0, err
 	}
 	return n, err
 }
 
+// ostaloPotpisano: uz tu grešku potpisano je sve osim onoga o čemu ona govori
+func ostaloPotpisano(err error) bool {
+	samo, greska := odvojiPreskoceno(err)
+	return samo != nil || errors.Is(greska, ErrZadnjiAdministrator)
+}
+
 // potpisiSve potpisuje polazno stanje i vlastite izmjene svih računa i
 // dužnosti, pa prijelaz kad ga još nema; vraća koliko je potvrda zapisa
 // potpisano. Prije toga odbija ono što je čekalo na računima kojima je uprava
-// istekla (uskladiIstekle). Zapis kojem vrijeme ne odgovara satu preskače, a
-// prijelaz tada čeka: poslije njega bi taj zapis bez potpisa promijenio prava.
+// istekla (uskladiIstekle). Zapis kojem vrijeme ne odgovara satu i račun koji se nije
+// dao uskladiti ili pročitati preskače, a prijelaz tada čeka: poslije njega bi taj zapis
+// bez potpisa promijenio prava.
 func potpisiSve(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) (int, error) {
+	neuskladjeni := &NeuskladjeniRacuni{}
+	if err := uskladiIstekle(ctx, tx, rec, potpis); err != nil && !errors.As(err, &neuskladjeni) {
+		return 0, err
+	}
+	ctx = BezNeuskladjenih(ctx, neuskladjeni.greska())
 	zapisi, err := zapisiPrava(ctx, tx)
-	if err == nil {
-		err = uskladiIstekle(ctx, tx, rec, potpis)
-	}
-	n := 0
-	var sat error
-	for _, z := range zapisi {
-		if err == nil {
-			var k int
-			k, err = potpisiZapis(ctx, tx, rec, potpis, z[0], z[1])
-			n += k
-		}
-		if errors.Is(err, ErrSatOdluke) {
-			sat, err = uZapisu(z, err), nil
-		}
-	}
-	if err == nil {
-		err = sat
-	}
+	zapisi = bezPreskocenih(ctx, zapisi)
+	n, sat, err := potpisiZapise(ctx, tx, rec, potpis, zapisi, neuskladjeni, err)
+	err = cmp.Or(err, errors.Join(neuskladjeni.greska(), sat))
 	if err == nil {
 		err = dovrsiPrijelaz(ctx, tx, rec, potpis, zapisi)
 	}
 	return n, err
+}
+
+// potpisiZapise je potpisiOdvojeno za sve zapise, osim kad je ranije već bila greška
+// (err). Vraća koliko je potvrda potpisano i grešku zapisa kojem vrijeme ne odgovara
+// satu. Ona ne zaustavlja ostale, kao ni račun koji se ne da pročitati: on ide među
+// neuskladjene.
+func potpisiZapise(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, zapisi [][2]string, neuskladjeni *NeuskladjeniRacuni, err error) (n int, sat, greska error) {
+	for i := 0; err == nil && i < len(zapisi); i++ {
+		var k int
+		var r *NeuskladjenRacun
+		k, r, err = potpisiOdvojeno(ctx, tx, rec, potpis, zapisi[i])
+		if errors.Is(err, ErrSatOdluke) {
+			sat, err = err, nil
+		}
+		n += k
+		neuskladjeni.dodaj(r)
+	}
+	return n, sat, err
+}
+
+// potpisiOdvojeno je potpisiZapis u vlastitom savepointu. Kad ne uspije zbog samog
+// zapisa, sve njegovo se vrati, a javi se njegov račun (uskladiOdvojeno).
+func potpisiOdvojeno(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, z [2]string) (n int, neuskladjen *NeuskladjenRacun, err error) {
+	var sat error
+	neuskladjen, err = uskladiOdvojeno(ctx, tx, z[1], func() (greska error) {
+		n, greska = potpisiZapis(ctx, tx, rec, potpis, z[0], z[1])
+		if errors.Is(greska, ErrSatOdluke) {
+			sat, greska = greska, nil
+		}
+		return greska
+	})
+	if neuskladjen == nil {
+		return n, nil, cmp.Or(err, sat)
+	}
+	if racun, err := racunZapisa(ctx, tx, z[0], z[1]); err == nil {
+		neuskladjen.ID, neuskladjen.Ime = racun, imeZaPopis(ctx, tx, racun)
+	}
+	return 0, neuskladjen, nil
 }
 
 // dovrsiPrijelaz potpisuje prijelaz kad ga još nema i stavlja na površinu
@@ -751,7 +793,7 @@ func pravaZaPolaziste(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, i
 	if err == nil && ima {
 		drugdje, err = izracunajStanje(ctx, tx, o, entitet, id, odlukeZapisa{}, nil, nil)
 	}
-	if !ima || drugdje.prava == povrsina {
+	if !ima || istaPrava(entitet, drugdje.prava, povrsina) {
 		povrsina = ""
 	}
 	return povrsina, drugdje, err

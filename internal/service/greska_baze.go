@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 var tehnickeGreskeBaze = []error{
@@ -23,6 +24,19 @@ var tehnickiTekstBaze = []string{
 	"sql: ",
 	"SQL logic error",
 	"database is locked",
+}
+
+// JeZauzetaBaza javlja da upis ili čitanje nije uspjelo jer je baza
+// trenutačno zauzeta (SQLITE_BUSY ili „database is locked”).
+func JeZauzetaBaza(err error) bool {
+	if err == nil {
+		return false
+	}
+	var se *sqlite.Error
+	if errors.As(err, &se) {
+		return se.Code()&0xff == sqlite3.SQLITE_BUSY
+	}
+	return strings.Contains(err.Error(), "database is locked")
 }
 
 // JeTehnickaGreskaBaze javlja je li greška tehnički kvar baze ili upita

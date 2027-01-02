@@ -290,7 +290,7 @@ func odredbeZaClanak(iz *models.IzmjenaPropisa, c propisi.ClanakIzmjene) []Odred
 	}
 	var out []OdredbaIzmjene
 	for _, u := range iz.Upute {
-		if odredbaDira(u, c, broj) {
+		if u.MijenjaPropis() && odredbaDira(u, c, broj) {
 			out = append(out, OdredbaIzmjene{Tekst: u.Tekst, Blok: u.Blok})
 		}
 	}
@@ -401,6 +401,7 @@ type UredjivanjeClanka struct {
 	Tekst    string // retci uređivača
 	Razlog   string
 	Tablica  bool           // članak ima tablicu, koja se u uređivaču ne mijenja
+	Prijelom bool           // dio ima prijelom retka unutar stavka ili točke ([novi red])
 	Clanak   bool           // dio je članak, pa ima polje za naslov iznad članka
 	Promjene PromjeneDijela // upisani tekst prema prethodnom stanju
 	Greska   string         // tekst se ne da pročitati
@@ -421,7 +422,9 @@ func (s *PropisiService) Uredjivanje(ctx context.Context, adresa, kljuc, oznaka 
 	if osnova == nil {
 		return nil, ErrIspravakBrisanog
 	}
-	u := &UredjivanjeClanka{StranicaSlaganja: *st, Naslov: osnova.Naslov, Tekst: propisi.RetciDijela(*osnova),
+	retci := propisi.RetciDijela(*osnova)
+	u := &UredjivanjeClanka{StranicaSlaganja: *st, Naslov: osnova.Naslov, Tekst: retci,
+		Prijelom: strings.Contains(retci, propisi.PrijelomRetka),
 		Promjene: c.Promjene, Clanak: osnova.Vrsta == models.DioClanak}
 	for _, sv := range osnova.Stavci {
 		u.Tablica = u.Tablica || sv.Tablica != nil

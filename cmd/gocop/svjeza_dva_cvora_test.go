@@ -70,7 +70,7 @@ func TestSvjezaArhivaDvaCvora(t *testing.T) {
 	if n, err := ra.objavi(ctx); err != nil || n != 1 {
 		t.Fatalf("objava paketa letve: %d %v", n, err)
 	}
-	stA := stanjeSvjezeArhive(bazaA, putA, podaci, s.uloge)
+	stA := stanjeSvjezeArhive(bazaA, putA, podaci, s.uloge, s)
 	if !stA.Ulaze || stA.Letvi != 1 || stA.Paketa != 1 || !strings.Contains(stA.PaketiOstalima(), "(1 paket)") {
 		t.Errorf("stanje kućnog servera: %+v", stA)
 	}
@@ -123,7 +123,7 @@ func TestSvjezaArhivaDvaCvora(t *testing.T) {
 	if n != 5*4 || izvor != "hv-uzivo" {
 		t.Errorf("laptop ima %d satnih vodostaja letve iz %q, želim 20 iz hv-uzivo", n, izvor)
 	}
-	stB := stanjeSvjezeArhive(bazaB, putB, "", func() ulogecvora.Uloge { return ulogecvora.Uloge{} })
+	stB := stanjeSvjezeArhive(bazaB, putB, "", func() ulogecvora.Uloge { return ulogecvora.Uloge{} }, nil)
 	if stB.Ulaze || stB.PrimljenoLetvi != 1 || stB.Primljeno.IsZero() {
 		t.Errorf("stanje laptopa: %+v", stB)
 	}
@@ -246,7 +246,7 @@ func TestStanjeSvjezeBezArhive(t *testing.T) {
 	baza, _, _ := cvorZaTest(t, "laptop")
 	bez := func() ulogecvora.Uloge { return ulogecvora.Uloge{} }
 	for _, put := range []string{"", filepath.Join(t.TempDir(), "nema.db")} {
-		if s := stanjeSvjezeZa(baza, put, "", bez)(); s.Ulaze || !s.Primljeno.IsZero() {
+		if s := stanjeSvjezeZa(baza, put, "", bez, nil)(); s.Ulaze || !s.Primljeno.IsZero() {
 			t.Errorf("%q: %+v", put, s)
 		}
 	}

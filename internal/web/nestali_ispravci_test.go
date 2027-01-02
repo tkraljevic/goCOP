@@ -259,7 +259,7 @@ func TestRedakIspravkaPokazujeSamoDopusteno(t *testing.T) {
 	}{
 		{"očitanje", repository.EntityReadings, `{"station_id":"` + letvaIspravka + `","measured_at":"2026-10-05T05:00:00Z","level_cm":120,"temp_c":7.5}`,
 			`{"station_id":"` + letvaIspravka + `","measured_at":"2026-10-05T05:00:00Z","level_cm":125}`, false, false,
-			"Vrbik, 5. 10. 2026. u 07:00", []string{"Vodostaj (cm): 120", "Temperatura vode (°C): 7,5"}, []string{"Vodostaj (cm): 125", "Temperatura vode (°C): nije upisano"}},
+			"Vrbik, 5. 10. 2026. u 07:00", []string{"Vodostaj: 120 cm", "Temperatura vode (°C): 7,5"}, []string{"Vodostaj: 125 cm", "Temperatura vode (°C): nije upisano"}},
 		{"lozinka", repository.EntityUsers, `{"full_name":"Ana Anić","password_hash":"tajna1","is_active":true}`, `{"full_name":"Ana Anić","password_hash":"tajna2"}`, false, false,
 			"Ana Anić", []string{"Račun je aktivan: da"}, []string{"Račun je aktivan: ne", skriveno}},
 		{"dužnost", repository.EntityDuties, `{"user_id":"` + osoba + `","title":"dežurni","area_id":16}`, `{"user_id":"nema je","title":"dežurni","area_id":16}`, false, false,
@@ -315,5 +315,66 @@ func TestPotvrdaPregledaKazeDaSeBrise(t *testing.T) {
 		if s := stranicaBaze(t, h); strings.Count(s, "a program poslije smije trajno obrisati ovaj ispravak.") != 1 {
 			t.Errorf("%s: u potvrdi ne piše da se ispravak poslije smije obrisati", entitet)
 		}
+	}
+}
+
+// Vodostaj upisan kao kota u m n. J. m. u ispravcima koji se ne vide mora
+// pisati u metrima (npr. 143,75 m n. J. m.), a ne kao „cm”. Isto vrijedi
+// za vodostaj akta, najviši vodostaj epizode, izvješće i opis korita.
+func TestNestaliIspravakKotaUMetrima(t *testing.T) {
+	_, _, baza := cvorZaUvoz(t, "laptop-c")
+	imena := imenaOznaka{ctx: t.Context(), db: baza}
+	for _, p := range []struct {
+		opis, entitet, vidi, pisalo string
+		stoji, pisaloJe             []string
+	}{
+		{"očitanje kota", repository.EntityReadings,
+			`{"level_cm":14375,"jedinica":"m"}`, `{"level_cm":14380,"jedinica":"m"}`,
+			[]string{"Vodostaj: 143,75 m n. J. m."}, []string{"Vodostaj: 143,80 m n. J. m."}},
+		{"očitanje promjena jedinice", repository.EntityReadings,
+			`{"level_cm":250,"jedinica":"cm"}`, `{"level_cm":14375,"jedinica":"m"}`,
+			[]string{"Vodostaj: 250 cm"}, []string{"Vodostaj: 143,75 m n. J. m."}},
+		{"očitanje samo jedinica", repository.EntityReadings,
+			`{"level_cm":14375,"jedinica":"m"}`, `{"level_cm":14375,"jedinica":""}`,
+			[]string{"Vodostaj: 143,75 m n. J. m."}, []string{"Vodostaj: 14375 cm"}},
+		{"očitanje bez jedinice m ostaje cm", repository.EntityReadings,
+			`{"level_cm":14375}`, `{"level_cm":14380}`,
+			[]string{"Vodostaj: 14375 cm"}, []string{"Vodostaj: 14380 cm"}},
+		{"akt kota i cm", repository.EntityAkti,
+			`{"vodostaj_cm":14375}`, `{"vodostaj_cm":350}`,
+			[]string{"Vodostaj: 143,75 m n. J. m."}, []string{"Vodostaj: 350 cm"}},
+		{"epizoda kota i cm", repository.EntityEpisodes,
+			`{"peak_cm":14375}`, `{"peak_cm":410}`,
+			[]string{"Najviši vodostaj: 143,75 m n. J. m."}, []string{"Najviši vodostaj: 410 cm"}},
+		{"očitanje prazan ili necijeli vodostaj", repository.EntityReadings,
+			`{"level_cm":12.5}`, `{}`,
+			[]string{"Vodostaj: 12,5"}, []string{"Vodostaj: nije upisano"}},
+	} {
+		r := redakNestalog(repository.NestaoIspravak{
+			Ispravak: ledger.Version{Entity: p.entitet, Payload: []byte(p.pisalo)},
+			Vidljiva: ledger.Version{Entity: p.entitet, Payload: []byte(p.vidi)}}, imena, time.Now())
+		if !slices.Equal(r.Vidi, p.stoji) || !slices.Equal(r.Pisalo, p.pisaloJe) {
+			t.Errorf("%s:\nvidi   %q (želim %q)\npisalo %q (želim %q)", p.opis, r.Vidi, p.stoji, r.Pisalo, p.pisaloJe)
+		}
+	}
+	// Izvješće (DOCX): nizvodni vodostaj upisan kao kota.
+	k1, k2 := 14375, 11250
+	rd := models.Reading{LevelCm: &k1, KotaCm: &k1, Jedinica: models.JedinicaM, Level2Cm: &k2, Kota2Cm: &k2, Jedinica2: models.JedinicaM,
+		MeasuredAt: time.Date(2026, 10, 5, 5, 0, 0, 0, time.UTC)}
+	if got := vodostaj2HR(rd); got != "112,50 m n. J. m." {
+		t.Errorf("vodostaj2HR za kotu: %q", got)
+	}
+	if xml := dokumentXML(t, IzvjesceLetve{Station: models.Station{Name: "Vrbik"}, Dio: izvjesceOcitanja, Ocitanja: []models.Reading{rd}}); !strings.Contains(xml, "143,75 m n. J. m. / 112,50 m n. J. m. nizvodno") {
+		t.Errorf("izvješće nema nizvodnu kotu u metrima")
+	}
+	cm2 := 125
+	if got := vodostaj2HR(models.Reading{Level2Cm: &cm2}); got != "125 cm" {
+		t.Errorf("vodostaj2HR za cm: %q", got)
+	}
+	// Opis korita za kotu bez nule.
+	var data ReadingHistoryData
+	data.vodaUKoritu(&rd)
+	if !strings.HasPrefix(data.KoritoOpis, "143,75 m n. J. m., ") {
+		t.Errorf("KoritoOpis za kotu: %q", data.KoritoOpis)
 	}
 }

@@ -12,25 +12,50 @@ import (
 
 // PovijestZaduzenja su sva zaduženja osobe, i opozvana i istekla, kako su
 // stajala kroz vrijeme (models.SloziPovijestZaduzenja): ranije verzije iz
-// knjige verzija, a zadnje stanje sa zapisa na površini. Samo čita.
+// knjige verzija, a zadnje stanje sa zapisa na površini. Opozvano ne vrijedi ni po
+// verziji koju je poslije opoziva napisalo računalo koje za njega nije znalo. Samo
+// čita.
 func (r *UserRepository) PovijestZaduzenja(userID uuid.UUID) ([]models.VerzijaZaduzenja, error) {
 	sva, err := r.dutiesForUser(userID, `1 = 1`, `created_at ASC`)
 	if err != nil {
 		return nil, err
 	}
-	knjiga, err := r.verzijeZaduzenja(userID)
+	opozvana, err := r.oznakeOpoziva(sva)
+	if err != nil {
+		return nil, err
+	}
+	knjiga, err := r.verzijeZaduzenja(userID, opozvana)
 	if err != nil {
 		return nil, err
 	}
 	return models.SloziPovijestZaduzenja(sva, knjiga), nil
 }
 
+// oznakeOpoziva su oznake opoziva opozvanih zaduženja, po oznaci zaduženja
+func (r *UserRepository) oznakeOpoziva(zaduzenja []models.Duty) (map[uuid.UUID]string, error) {
+	out := map[uuid.UUID]string{}
+	for _, d := range zaduzenja {
+		if d.IsActive {
+			continue
+		}
+		opoziv, err := r.opozivDuznosti(d.ID)
+		if err != nil {
+			return nil, err
+		}
+		if opoziv != "" {
+			out[d.ID] = opoziv
+		}
+	}
+	return out, nil
+}
+
 // verzijeZaduzenja su verzije zaduženja osobe iz knjige verzija, po
-// zaduženju redom nastanka. Verzija koja se ne da pročitati je greška:
+// zaduženju redom nastanka. Verzija napisana poslije opoziva (opozvana, po
+// zaduženju) više ne vrijedi. Verzija koja se ne da pročitati je greška:
 // povijest bez nje pogrešno bi produljila prethodnu verziju.
-func (r *UserRepository) verzijeZaduzenja(userID uuid.UUID) ([]models.VerzijaZaduzenja, error) {
+func (r *UserRepository) verzijeZaduzenja(userID uuid.UUID, opozvana map[uuid.UUID]string) ([]models.VerzijaZaduzenja, error) {
 	rows, err := r.db.Query(`
-		SELECT v.payload, v.created_at FROM record_versions v
+		SELECT v.version_id, v.payload, v.created_at FROM record_versions v
 		JOIN duties d ON d.id = v.entity_id
 		WHERE v.entity = ? AND d.user_id = ? AND `+ledger.UvjetVremena("v.created_at")+`
 		ORDER BY v.entity_id, v.version_id`, EntityDuties, userID.String())
@@ -40,13 +65,16 @@ func (r *UserRepository) verzijeZaduzenja(userID uuid.UUID) ([]models.VerzijaZad
 	defer rows.Close()
 	var out []models.VerzijaZaduzenja
 	for rows.Next() {
-		var payload string
+		var oznaka, payload string
 		var v models.VerzijaZaduzenja
-		if err := rows.Scan(&payload, &v.Od); err != nil {
+		if err := rows.Scan(&oznaka, &payload, &v.Od); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(payload), &v.Duty); err != nil {
 			return nil, err
+		}
+		if opoziv := opozvana[v.ID]; opoziv != "" && oznaka > opoziv {
+			v.IsActive = false
 		}
 		out = append(out, v)
 	}

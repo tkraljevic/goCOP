@@ -1243,11 +1243,28 @@ func InitSchema(database *sql.DB) error {
 		// računala koja je stigla razmjenom ovdje nije, pa ne vrijedi kao
 		// vlastita. kljucem = 1: računalo je tada držalo ključ mreže i
 		// potpisalo što treba, pa verzija vrijedi samo koliko i drugdje.
+		// kljucem = 2: verzija se više ne vodi kao vlastita, jer bi s
+		// potpisom svih takvih mreža ostala bez globalnog administratora
+		// (repository/apply_preuzet_kljuc.go).
 		// Lokalno: ne ide u knjigu ni u razmjenu.
 		`CREATE TABLE IF NOT EXISTS prava_vlastite (
 			version_id TEXT PRIMARY KEY,
 			kljucem INTEGER NOT NULL DEFAULT 0
 		);`,
+		// Primljene verzije računa koje računalo s ključem mreže još nije
+		// usporedilo s odlukama (repository/apply_za_pregled.go). Dok je verzija
+		// ovdje, njezin račun (racun) ne mijenja se na površini. Lokalno: ne
+		// ide u knjigu ni u razmjenu.
+		`CREATE TABLE IF NOT EXISTS racuni_za_pregled (
+			version_id TEXT PRIMARY KEY,
+			racun TEXT NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_racuni_za_pregled_racun ON racuni_za_pregled(racun);`,
+		// Jedan redak dok računalo radi bez ključa mreže, pa primljene izmjene
+		// računa ne uspoređuje s odlukama. Kad ključ dobije, po njemu zna da to
+		// mora nadoknaditi (repository/apply_za_pregled.go). Lokalno: ne ide u
+		// knjigu ni u razmjenu.
+		`CREATE TABLE IF NOT EXISTS racuni_bez_usporedbe (id INTEGER PRIMARY KEY CHECK (id = 1));`,
 		// Računi kojima je prvo pokretanje novog programa vratilo izmjenu koju
 		// je prije pregazila prijava s drugog računala
 		// (repository/vracene_izmjene.go), za Održavanje baze: ime i što se
@@ -1258,6 +1275,19 @@ func InitSchema(database *sql.DB) error {
 			ime TEXT NOT NULL,
 			vraceno TEXT NOT NULL,
 			pregledati INTEGER NOT NULL DEFAULT 0,
+			kad DATETIME NOT NULL
+		);`,
+
+		// Dužnosti koje je prvo pokretanje novog programa ugasilo, jer su već
+		// bile opozvane, a izmjena s drugog računala ih je vratila
+		// (repository/opozvane_duznosti.go), za Održavanje baze. Lokalno: ne ide
+		// u knjigu ni u razmjenu.
+		`CREATE TABLE IF NOT EXISTS opozvane_duznosti (
+			id TEXT PRIMARY KEY,
+			ime TEXT NOT NULL,
+			duznost TEXT NOT NULL,
+			opozvano DATETIME NOT NULL,
+			glavna TEXT NOT NULL DEFAULT '',
 			kad DATETIME NOT NULL
 		);`,
 
@@ -1278,6 +1308,26 @@ func InitSchema(database *sql.DB) error {
 			node_id TEXT PRIMARY KEY,
 			potpis TEXT NOT NULL,
 			kad DATETIME NOT NULL
+		);`,
+
+		// Članstva i ovlasti za primanje koje je ovo računalo obnovilo
+		// ključem mreže, i što je obnovljeno (JSON potvrde). Kad stigne
+		// opoziv obnovljenoga, opoziva se i obnova (peers/obnova_opozvanog.go).
+		// Lokalno: ne ide u knjigu ni u razmjenu.
+		`CREATE TABLE IF NOT EXISTS obnove_kljucem (
+			potpis TEXT PRIMARY KEY,
+			vrsta TEXT NOT NULL,
+			obnova TEXT NOT NULL,
+			osnova TEXT NOT NULL
+		);`,
+
+		// Što je administrator na ovom računalu s ključem mreže svjesno
+		// potvrdio (peers/obnova_opozvanog.go): potpisi članstava i ovlasti
+		// koje je ovdje izdao, i oznake opoziva unatoč kojima je računalo
+		// gumbom Obnovi ostavio u mreži. Na njih ploča više ne upozorava.
+		// Lokalno.
+		`CREATE TABLE IF NOT EXISTS svjesne_potvrde (
+			oznaka TEXT PRIMARY KEY
 		);`,
 
 		// Poznati čvorovi. Identitet čvora je njegov javni ključ; adresa je
@@ -1591,7 +1641,8 @@ func InitSchema(database *sql.DB) error {
 			dezurni_od DATETIME,
 			zakljucio_id TEXT NOT NULL DEFAULT '',
 			zakljucio TEXT NOT NULL DEFAULT '',
-			zakljuceno_at DATETIME
+			zakljuceno_at DATETIME,
+			ovjereni_zapisi TEXT NOT NULL DEFAULT ''
 		);`,
 		`CREATE TABLE IF NOT EXISTS journal_sheets (
 			id TEXT PRIMARY KEY,
@@ -1925,6 +1976,7 @@ func migrateSchema(database *sql.DB) error {
 		{"journals", "zakljucio_id", "TEXT NOT NULL DEFAULT ''"},
 		{"journals", "zakljucio", "TEXT NOT NULL DEFAULT ''"},
 		{"journals", "zakljuceno_at", "DATETIME"},
+		{"journals", "ovjereni_zapisi", "TEXT NOT NULL DEFAULT ''"},
 		{"mts_promet", "area_id", "INTEGER NOT NULL DEFAULT 0"},
 		{"mts_promet", "structure_id", "TEXT NOT NULL DEFAULT ''"},
 		{"mts_promet", "mjesto", "TEXT NOT NULL DEFAULT ''"},
@@ -2430,6 +2482,48 @@ func migrateSchema(database *sql.DB) error {
 	return rekeySeedIdentities(database)
 }
 
+type prekodiranaVeza struct{ old, new string }
+
+// letveZaPrekodiranjeIzBaze čita postaje čija oznaka nije stalna oznaka iz šifre.
+func letveZaPrekodiranjeIzBaze(database *sql.DB) ([]letvaZaPrekodiranje, error) {
+	var stations []letvaZaPrekodiranje
+	rows, err := database.Query(`SELECT id, code FROM stations`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, code string
+		if err := rows.Scan(&id, &code); err != nil {
+			return nil, err
+		}
+		if want := StableID("station", code).String(); want != id {
+			stations = append(stations, letvaZaPrekodiranje{id, want, code})
+		}
+	}
+	return stations, rows.Err()
+}
+
+// vezeZaPrekodiranje čita veze postaja i dionica čija oznaka nije stalna oznaka iz para.
+func vezeZaPrekodiranje(tx *sql.Tx) ([]prekodiranaVeza, error) {
+	linkRows, err := tx.Query(`SELECT id, section_code, station_id FROM section_stations`)
+	if err != nil {
+		return nil, err
+	}
+	defer linkRows.Close()
+	var links []prekodiranaVeza
+	for linkRows.Next() {
+		var id, code, station string
+		if err := linkRows.Scan(&id, &code, &station); err != nil {
+			return nil, err
+		}
+		if want := StableID("section_station", code+"|"+station).String(); want != id {
+			links = append(links, prekodiranaVeza{id, want})
+		}
+	}
+	return links, linkRows.Err()
+}
+
 // rekeySeedIdentities prevodi postaje seedane starim, nasumičnim UUID-ovima
 // na determinističke — bez toga bi dva čvora imala istu postaju pod dva
 // identiteta i sinkronizacija bi pukla. Prekodiraju se i sve reference:
@@ -2449,25 +2543,11 @@ func migrateSchema(database *sql.DB) error {
 // zaduženja po redoslijedu redaka srušilo je kućni server (2.10.2026.).
 // Preimenovani korisnik zadržava svoj identifikator.
 func rekeySeedIdentities(database *sql.DB) error {
-	type rename struct{ old, new string }
-
 	// postaje: identitet iz šifre
-	var stations []letvaZaPrekodiranje
-	rows, err := database.Query(`SELECT id, code FROM stations`)
+	stations, err := letveZaPrekodiranjeIzBaze(database)
 	if err != nil {
 		return err
 	}
-	for rows.Next() {
-		var id, code string
-		if err := rows.Scan(&id, &code); err != nil {
-			rows.Close()
-			return err
-		}
-		if want := StableID("station", code).String(); want != id {
-			stations = append(stations, letvaZaPrekodiranje{id, want, code})
-		}
-	}
-	rows.Close()
 
 	tx, err := database.Begin()
 	if err != nil {
@@ -2496,22 +2576,10 @@ func rekeySeedIdentities(database *sql.DB) error {
 		return err
 	}
 	// veze postaja i dionica: i njihov id slijedi iz para
-	linkRows, err := tx.Query(`SELECT id, section_code, station_id FROM section_stations`)
+	links, err := vezeZaPrekodiranje(tx)
 	if err != nil {
 		return err
 	}
-	var links []rename
-	for linkRows.Next() {
-		var id, code, station string
-		if err := linkRows.Scan(&id, &code, &station); err != nil {
-			linkRows.Close()
-			return err
-		}
-		if want := StableID("section_station", code+"|"+station).String(); want != id {
-			links = append(links, rename{id, want})
-		}
-	}
-	linkRows.Close()
 	for _, r := range links {
 		if _, err := tx.Exec(`UPDATE section_stations SET id = ? WHERE id = ?`, r.new, r.old); err != nil {
 			return err
@@ -2541,7 +2609,7 @@ type letvaZaPrekodiranje struct{ old, new, sifra string }
 // digao, a povijest dviju letava bi se pomiješala. Tada vraća false, a letva
 // se prekodira kad oznaka bude slobodna.
 func prekodirajLetvu(tx *sql.Tx, r letvaZaPrekodiranje) (bool, error) {
-	zauzeta, err := oznakaLetveZauzeta(context.Background(), tx, r.new, r.sifra)
+	zauzeta, err := oznakaZapisaZauzeta(context.Background(), tx, "stations", upitPostojiLetva, r.new, r.sifra)
 	if err != nil || zauzeta {
 		return false, err
 	}
@@ -2771,18 +2839,19 @@ func preslozidnevnike(database *sql.DB) error {
 			dezurni_od DATETIME,
 			zakljucio_id TEXT NOT NULL DEFAULT '',
 			zakljucio TEXT NOT NULL DEFAULT '',
-			zakljuceno_at DATETIME
+			zakljuceno_at DATETIME,
+			ovjereni_zapisi TEXT NOT NULL DEFAULT ''
 		)`,
 		`INSERT INTO journals_novo (id, area_id, kind, title, year, contract, reconstruction,
 			section_code, structure_id, contractor, contractor_lead, contractor_lead_act,
 			supervisor, supervisor_act, supervisor_deputy, chief_supervisor, investor,
 			started_at, ended_at, latitude, longitude, gauges, notes, created_by,
-			created_at, updated_at, channel, zakljucio_id, zakljucio, zakljuceno_at)
+			created_at, updated_at, channel, zakljucio_id, zakljucio, zakljuceno_at, ovjereni_zapisi)
 		 SELECT id, area_id, kind, title, year, contract, reconstruction,
 			section_code, structure_id, contractor, contractor_lead, contractor_lead_act,
 			supervisor, supervisor_act, supervisor_deputy, chief_supervisor, investor,
 			started_at, ended_at, latitude, longitude, gauges, notes, created_by,
-			created_at, updated_at, channel, zakljucio_id, zakljucio, zakljuceno_at
+			created_at, updated_at, channel, zakljucio_id, zakljucio, zakljuceno_at, ovjereni_zapisi
 		 FROM journals`,
 		`DROP TABLE journals`,
 		`ALTER TABLE journals_novo RENAME TO journals`,

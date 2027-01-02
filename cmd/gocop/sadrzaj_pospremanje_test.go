@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -9,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"gocop/internal/models"
+	"gocop/internal/pretplate"
+	"gocop/internal/repository"
 	"gocop/internal/sadrzaj"
 )
 
@@ -78,5 +82,71 @@ func TestPospremiSadrzaj(t *testing.T) {
 	pospremajSadrzaj(func() bool { krugova++; return krugova < 2 }, pokvaren, sp)
 	if krugova != 2 {
 		t.Errorf("krugova %d, treba 2", krugova)
+	}
+}
+
+// Primljene fotografije neobjavljenog nacrta prijave ostaju na računalu i kad
+// prođe rok držanja iz pretplate, dok se fotografije objavljene prijave
+// otpuštaju kao i dosad
+func TestOtpustanjeNeBriseFotografijeNacrtaPrijave(t *testing.T) {
+	ctx := context.Background()
+	baza, _, mreza, _ := cvorPlocice(t)
+	sp := otvoriSpremiste(t)
+	spojiSpremisteRazmjene(mreza, sp, baza)
+
+	if _, err := pretplate.NovaTablica(baza, mreza.PretplatePromijenjene).AddSubscription(ctx, pretplate.Subscription{
+		Kind: "prijave", AreaID: 16, DrziDana: 30,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	sad := time.Now().UTC()
+	objavljeno := sad.AddDate(0, 0, -40)
+	if _, err := baza.Exec(`INSERT INTO prijave (id, user_id, ime, sektor, area_id, naslov, opis, datum, status, podaci, objavljeno_at, created_at, updated_at)
+		VALUES ('p-nacrt', 'u-1', 'Marko Marić', 'E', 16, 'Nacrt nasipa', 'Opis', '2026-01-10', ?, '{}', NULL, ?, ?),
+		       ('p-objavljena', 'u-1', 'Marko Marić', 'E', 16, 'Objavljena prijava', 'Opis', '2026-01-10', ?, '{}', ?, ?, ?)`,
+		models.PrijavaNacrt, sad, sad, models.PrijavaObjavljena, objavljeno, sad, sad); err != nil {
+		t.Fatal(err)
+	}
+
+	otNacrt, err := sp.Upisi(ctx, "image/jpeg", []byte("fotografija nacrta"), "cvor:teren-marko",
+		sadrzaj.Veza{Entitet: repository.EntityPrijave, EntitetID: "p-nacrt", Uloga: "slika:s1", Kanal: "prijave/16/2026"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otObjavljena, err := sp.Upisi(ctx, "image/jpeg", []byte("fotografija objavljene"), "cvor:teren-marko",
+		sadrzaj.Veza{Entitet: repository.EntityPrijave, EntitetID: "p-objavljena", Uloga: "slika:s2", Kanal: "prijave/16/2026"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	spDB, err := sql.Open("sqlite", sp.Put())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer spDB.Close()
+	if _, err := spDB.Exec(`UPDATE sadrzaj SET primljeno = ?`, sad.AddDate(0, 0, -100)); err != nil {
+		t.Fatal(err)
+	}
+
+	n, _, err := mreza.OtpustiStare(ctx)
+	if err != nil {
+		t.Fatalf("OtpustiStare: %v", err)
+	}
+	if n != 1 || !sp.Ima(ctx, otNacrt) || sp.Ima(ctx, otObjavljena) {
+		t.Errorf("otpušteno %d; nacrt ima=%v (treba true), objavljena ima=%v (treba false)",
+			n, sp.Ima(ctx, otNacrt), sp.Ima(ctx, otObjavljena))
+	}
+
+	// kad se nacrt napokon objavi, sljedeće otpuštanje smije otpustiti i njegovu staru fotografiju
+	if _, err := baza.Exec(`UPDATE prijave SET status = ?, objavljeno_at = ? WHERE id = 'p-nacrt'`, models.PrijavaObjavljena, sad); err != nil {
+		t.Fatal(err)
+	}
+	n, _, err = mreza.OtpustiStare(ctx)
+	if err != nil {
+		t.Fatalf("OtpustiStare nakon objave: %v", err)
+	}
+	if n != 1 || sp.Ima(ctx, otNacrt) {
+		t.Errorf("nakon objave otpušteno %d; nacrt ima=%v (treba false)", n, sp.Ima(ctx, otNacrt))
 	}
 }

@@ -129,7 +129,7 @@ func (h *AuthHandler) podaciPIN(st *service.StanjePrijave) PINPageData {
 		PINPoslan:    st.PINPoslan,
 		Adresa:       st.Adresa,
 		Preostalo:    st.Preostalo,
-		IstjeceTekst: st.Istjece.Local().Format("15:04"),
+		IstjeceTekst: st.Istjece.In(models.Zagreb).Format("15:04"),
 		MozePonovno:  st.PINPoslan,
 		Support:      h.supportNow(),
 	}

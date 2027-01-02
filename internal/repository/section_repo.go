@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
@@ -117,7 +118,7 @@ func (r *SectionRepository) ListSections(sectorID string, areaID int, search str
 		}
 		return models.ManjaSifraDionice(a.Code, b.Code)
 	})
-	return sections, nil
+	return sections, rows.Err()
 }
 
 // GetSectionByCode dohvaća pojedinačnu dionicu sa svim detaljima
@@ -202,7 +203,8 @@ func sektorPodrucja(ctx context.Context, db *sql.DB, areaID int) (string, error)
 // SaveSection upisuje novu ili izmijenjenu dionicu s poddionicama, obnavlja
 // kazala i bilježi verziju. Sektor slijedi iz područja.
 func (r *SectionRepository) SaveSection(ctx context.Context, s *models.Section) error {
-	return r.SaveSectionUzProvjeru(ctx, s, nil)
+	_, err := r.SaveSectionUzProvjeru(ctx, s, true, nil)
+	return err
 }
 
 // NoveVezeDionice su objekti i vodomjeri koje spremanje dionice tek veže na
@@ -232,21 +234,22 @@ type VodomjerUzDionice struct {
 
 // SaveSectionUzProvjeru sprema dionicu kao SaveSection, a prije upisa
 // pozove provjeri s novim vezama na objekte i vodomjere; kad ona vrati
-// grešku, ništa se ne upisuje
-func (r *SectionRepository) SaveSectionUzProvjeru(ctx context.Context, s *models.Section, provjeri func(NoveVezeDionice) error) error {
+// grešku, ništa se ne upisuje. Kad je smijeNoveVode false, nove vode iz
+// opisa poddionica ne upisuju se u registar nego se vraćaju njihovi nazivi.
+func (r *SectionRepository) SaveSectionUzProvjeru(ctx context.Context, s *models.Section, smijeNoveVode bool, provjeri func(NoveVezeDionice) error) ([]string, error) {
 	zateceno, err := getSectionTx(ctx, r.db, s.Code)
 	if err := smijeSePrepisati(zateceno.Necitljivo, err, "dionice"); err != nil {
-		return err
+		return nil, err
 	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback()
 
 	if s.SectorID == "" {
 		if err := tx.QueryRowContext(ctx, `SELECT sector_id FROM areas WHERE id = ?`, s.AreaID).Scan(&s.SectorID); err != nil {
-			return fmt.Errorf("branjeno područje %d ne postoji", s.AreaID)
+			return nil, fmt.Errorf("branjeno područje %d ne postoji", s.AreaID)
 		}
 	}
 	var dosad models.Section
@@ -254,42 +257,43 @@ func (r *SectionRepository) SaveSectionUzProvjeru(ctx context.Context, s *models
 		s.CreatedAt = cur.CreatedAt
 		dosad = cur
 	} else if err != sql.ErrNoRows {
-		return err
+		return nil, err
 	}
 	// objekti po nazivu na registar; nasip ili brana koje registar nema upisuje se u njega
 	linker, err := db.NewLinker(ctx, tx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	linker.Origin = "RUČNI_UNOS"
+	linker.BezNovihVoda = !smijeNoveVode
 	if err := linker.LinkRegistries(ctx, s); err != nil {
-		return err
+		return nil, err
 	}
 	linker.LinkNewGauges(s, &dosad)
 	if provjeri != nil {
 		nove, err := noveVezeDionice(ctx, tx, dosad, s, linker.Created)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if err := provjeri(nove); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if err := r.zabiljeziNastalo(ctx, tx, linker.Created, linker.NoveVode); err != nil {
-		return err
+		return nil, err
 	}
 	s.UpdatedAt = "" // vlastiti upis nosi sadašnje vrijeme
 	if err := db.WriteSection(ctx, tx, s); err != nil {
-		return err
+		return nil, err
 	}
 	saved, err := getSectionTx(ctx, tx, s.Code)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := zabiljeziSDjecom(ctx, tx, r.rec, EntitySections, s.Code, saved); err != nil {
-		return err
+		return nil, err
 	}
-	return tx.Commit()
+	return linker.PreskoceneVode, tx.Commit()
 }
 
 // zabiljeziNastalo zapisuje verzije objekata i voda koje je spremanje dionice
@@ -519,7 +523,7 @@ func (r *SectionRepository) GetSectionPersonnel(code string, areaID int, sectorI
 		}
 		return hr.CompareString(a.FullName, b.FullName) < 0
 	})
-	return spojiDuznosti(officers), nil
+	return spojiDuznosti(officers), rows.Err()
 }
 
 // spojiDuznosti sažima istu osobu s više dužnosti na istoj razini u jedan
@@ -542,4 +546,124 @@ func spojiDuznosti(officers []models.SectionOfficer) []models.SectionOfficer {
 		out = append(out, o)
 	}
 	return out
+}
+
+// uvjetPrvogUpisaDionice prepoznaje živu prvu verziju dionice bez prethodnice
+// s poznatim računalom; koristi se na jednom mjestu za oba upita sukoba.
+const uvjetPrvogUpisaDionice = `archived = 0 AND supersedes = '' AND node_id <> ''`
+
+// upitAktivnogSukobaDionica vraća SQL upit za šifre dionica koje imaju
+// nezavisne prve upise s najmanje dva računala, a nakon zadnjeg takvog upisa
+// nema nijedne novije verzije te dionice (ni izmjene ni brisanja).
+func upitAktivnogSukobaDionica(jednaDionica bool) string {
+	where := `WHERE entity = ?`
+	order := ` ORDER BY entity_id`
+	if jednaDionica {
+		where = `WHERE entity = ? AND entity_id = ?`
+		order = ``
+	}
+	return `
+		SELECT entity_id
+		FROM record_versions
+		` + where + ` AND ` + ledger.UvjetVremena("created_at") + `
+		GROUP BY entity_id
+		HAVING MIN(CASE WHEN ` + uvjetPrvogUpisaDionice + ` THEN node_id END)
+			<> MAX(CASE WHEN ` + uvjetPrvogUpisaDionice + ` THEN node_id END)
+		   AND MAX(version_id) = MAX(CASE WHEN ` + uvjetPrvogUpisaDionice + ` THEN version_id END)` + order
+}
+
+// SukobiNovihDionica vraća aktivne sukobe dionica čija je prva verzija nastala
+// nezavisno na dva ili više računala, bez novije verzije poslije zadnjeg prvog upisa.
+func (r *SectionRepository) SukobiNovihDionica(ctx context.Context) ([]models.SukobNoveDionice, error) {
+	rows, err := r.db.QueryContext(ctx, upitAktivnogSukobaDionica(false), EntitySections)
+	if err != nil {
+		return nil, err
+	}
+	kandidati, err := kandidatiSukobaDionica(rows)
+	if err != nil {
+		return nil, err
+	}
+	var out []models.SukobNoveDionice
+	for _, code := range kandidati {
+		s, err := r.SukobNoveDionice(ctx, code)
+		if err != nil {
+			return nil, err
+		}
+		if s != nil {
+			out = append(out, *s)
+		}
+	}
+	return out, nil
+}
+
+// kandidatiSukobaDionica čita šifre kandidata iz rezultata grupiranog upita.
+func kandidatiSukobaDionica(rows *sql.Rows) ([]string, error) {
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		out = append(out, code)
+	}
+	return out, rows.Err()
+}
+
+// SukobNoveDionice vraća nezavisne prve upise dionice zadane šifre kad
+// postoje s dva ili više različitih računala i poslije zadnjeg nema novije
+// verzije, ili nil kad takvog sukoba nema.
+func (r *SectionRepository) SukobNoveDionice(ctx context.Context, code string) (*models.SukobNoveDionice, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT node_id, payload, created_at
+		FROM record_versions
+		WHERE entity = ? AND entity_id = ? AND `+uvjetPrvogUpisaDionice+` AND `+ledger.UvjetVremena("created_at")+`
+		  AND entity_id IN (`+upitAktivnogSukobaDionica(true)+`)
+		ORDER BY version_id ASC
+	`, EntitySections, code, EntitySections, code)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	upisi, err := procitajPrveUpiseDionice(rows, code)
+	if err != nil || len(upisi) < 2 {
+		return nil, err
+	}
+	return &models.SukobNoveDionice{Code: code, PrviUpisi: upisi}, nil
+}
+
+// procitajPrveUpiseDionice skuplja po jedan valjani prvi upis dionice za
+// svako računalo, redom nastanka.
+func procitajPrveUpiseDionice(rows *sql.Rows, code string) ([]models.PrviUpisDionice, error) {
+	vidjeni := map[string]bool{}
+	var out []models.PrviUpisDionice
+	for rows.Next() {
+		var nodeID, payload string
+		var kad time.Time
+		if err := rows.Scan(&nodeID, &payload, &kad); err != nil {
+			return nil, err
+		}
+		if vidjeni[nodeID] {
+			continue
+		}
+		if u, ok := prviUpisIzSadrzaja(code, nodeID, payload, kad); ok {
+			vidjeni[nodeID] = true
+			out = append(out, u)
+		}
+	}
+	return out, rows.Err()
+}
+
+// prviUpisIzSadrzaja čita dionicu iz JSON-a prve verzije i odbacuje verziju
+// čiji sadržaj ne nosi istu šifru.
+func prviUpisIzSadrzaja(code, nodeID, payload string, kad time.Time) (models.PrviUpisDionice, bool) {
+	var sec models.Section
+	if json.Unmarshal([]byte(payload), &sec) != nil || sec.Code != code {
+		return models.PrviUpisDionice{}, false
+	}
+	return models.PrviUpisDionice{
+		NodeID:      nodeID,
+		Description: sec.EffectiveDescription(),
+		CreatedAt:   kad,
+	}, true
 }

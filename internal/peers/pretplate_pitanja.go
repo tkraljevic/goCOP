@@ -39,8 +39,9 @@ func (w *Wants) UnmarshalJSON(b []byte) error {
 type Pretplate interface {
 	// Pravila su vlastita pravila za granicu; nil kad ih nema
 	Pravila(ctx context.Context) (json.RawMessage, error)
-	// Prati javlja pokrivaju li pravila kanal. Greška znači neispravna
-	// pravila, pa razmjena odbije granicu koja ih nosi.
+	// Prati javlja pokrivaju li pravila kanal. Greška znači da se pravila
+	// ne daju protumačiti (neispravna su ili se ustroj ne čita), pa
+	// razmjena odbije granicu koja ih nosi.
 	Prati(ctx context.Context, pravila json.RawMessage) (func(kanal string) bool, error)
 	// ZeliSadrzaj javlja dohvaća li čvor s tim pravilima sadržaj te vrste
 	// u kanalu
@@ -80,20 +81,31 @@ func (s *Service) wantsFunc(ctx context.Context, w *Wants) func(string) bool {
 	if w == nil || w.All {
 		return nil
 	}
-	return s.pratiKanal(ctx, *w)
-}
-
-// pratiKanal javlja pokrivaju li pretplate w kanal; za razliku od
-// wantsFunc nikad nije nil, pa ga zove tko pita za jedan kanal
-func (s *Service) pratiKanal(ctx context.Context, w Wants) func(string) bool {
-	if w.All {
-		return func(string) bool { return true }
-	}
-	prati, err := s.pretplateCvora().Prati(ctx, w.Rules)
+	prati, err := s.pratiKanal(ctx, *w)
 	if err != nil {
 		return samoZajednicki
 	}
 	return prati
+}
+
+// pratiKanal javlja pokrivaju li pretplate w kanal; za razliku od
+// wantsFunc nikad nije nil. Greška znači da se ne zna što se prati: tko po
+// tome nudi ili radi brisanje, mora stati.
+func (s *Service) pratiKanal(ctx context.Context, w Wants) (func(string) bool, error) {
+	if w.All {
+		return func(string) bool { return true }, nil
+	}
+	return s.pretplateCvora().Prati(ctx, w.Rules)
+}
+
+// pratiOvdje javlja pokriva li kanal pretplata ovog računala. Uz grešku se ne
+// zna, pa se ništa ne nudi za brisanje i ne briše.
+func (s *Service) pratiOvdje(ctx context.Context) (func(string) bool, error) {
+	wants, err := s.CurrentWants(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.pratiKanal(ctx, wants)
 }
 
 // provjeriPravila odbije tuđu granicu s pravilima koja Pretplate ne znaju

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"gocop/internal/hydro"
 	"gocop/internal/models"
@@ -38,6 +39,7 @@ type SectionsHandler struct {
 	tmpl            *template.Template // popis
 	tmplDetail      *template.Template // jedna dionica
 	tmplForm        *template.Template // obrazac
+	greske          dnevnikGresaka
 }
 
 func NewSectionsHandler(
@@ -53,22 +55,24 @@ func NewSectionsHandler(
 }
 
 type SectionsPageData struct {
-	CurrentUser    *models.User
-	Permissions    *models.UserPermissions
-	Sections       []SectionItemView
-	Sectors        []models.Sector
-	Areas          []models.Area
-	SelectedSector string
-	SelectedArea   int
-	SearchQuery    string
-	CanCreateAny   bool
-	CipoviSektora  []CipPopisa
-	CipoviPodrucja []CipPopisa // samo uz izabran sektor
-	IzvozURL       string      // Excel po istim filtrima
-	SuccessMessage string
-	ErrorMessage   string
-	ActiveNav      string
-	Pager          Pager
+	CurrentUser      *models.User
+	Permissions      *models.UserPermissions
+	Sections         []SectionItemView
+	Sectors          []models.Sector
+	Areas            []models.Area
+	SelectedSector   string
+	SelectedArea     int
+	SearchQuery      string
+	CanCreateAny     bool
+	SukobiDionica    []models.SukobNoveDionice // prikazane dionice koje je prije razmjene upisalo ili mijenjalo više računala
+	SukobiNecitljivi bool
+	CipoviSektora    []CipPopisa
+	CipoviPodrucja   []CipPopisa // samo uz izabran sektor
+	IzvozURL         string      // Excel po istim filtrima
+	SuccessMessage   string
+	ErrorMessage     string
+	ActiveNav        string
+	Pager            Pager
 	ViewAsBanner
 }
 
@@ -104,11 +108,46 @@ func (h *SectionsHandler) ShowSections(w http.ResponseWriter, r *http.Request) {
 		ActiveNav: "sections", ViewAsBanner: viewBanner(r),
 	}
 	izgledPopisaDionica(&data, r.URL.Query())
+	h.ucitajSukobeDionica(ctx, perms, rawSections, &data)
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := h.tmpl.ExecuteTemplate(w, "sections.html", data); err != nil {
 		http.Error(w, "Greška pri renderiranju dionica: "+err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// ucitajSukobeDionica za upravu provjerava je li neka od prikazanih dionica
+// upisana nezavisno na više računala prije razmjene.
+func (h *SectionsHandler) ucitajSukobeDionica(ctx context.Context, perms *models.UserPermissions, dionice []models.Section, data *SectionsPageData) {
+	if !perms.MijenjaRegistarIgdje() {
+		return
+	}
+	sukobi, err := h.sectionService.SukobiNovihDionica(ctx)
+	if err != nil {
+		h.greske.zapisi(time.Now(), "dionice_sukobi", "dionice: provjera nezavisnih upisa: %v", err)
+		data.SukobiNecitljivi = true
+		return
+	}
+	data.SukobiDionica = h.filtrirajSukobeDionica(perms, dionice, sukobi)
+}
+
+// filtrirajSukobeDionica ostavlja samo prikazane dionice za čije područje
+// osoba ima pravo upravljanja registrom.
+func (h *SectionsHandler) filtrirajSukobeDionica(perms *models.UserPermissions, dionice []models.Section, sukobi []models.SukobNoveDionice) []models.SukobNoveDionice {
+	if len(sukobi) == 0 {
+		return nil
+	}
+	uSukobu := make(map[string]models.SukobNoveDionice, len(sukobi))
+	for _, s := range sukobi {
+		uSukobu[s.Code] = s
+	}
+	var out []models.SukobNoveDionice
+	for _, d := range dionice {
+		if s, ok := uSukobu[d.Code]; ok && h.sectionService.CanCreateSectionInArea(perms, d.SectorID, d.AreaID) {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // HandleGetSectionAPI vraća detaljne podatke pojedinačne dionice s osobljem kao JSON
@@ -233,6 +272,18 @@ func prazanNasip(e models.PartEmbankment) bool {
 		!slices.ContainsFunc([]*float64{e.WaterFrom, e.WaterTo, e.EmbFrom, e.EmbTo, e.LengthKm}, func(km *float64) bool { return km != nil })
 }
 
+// porukaPreskocenihVoda dopunjuje poruku spremanja kad opis poddionice
+// navodi vodu koje nema u registru, a osoba je ne smije dodati
+func porukaPreskocenihVoda(osnova string, vode []string) string {
+	if len(vode) == 0 {
+		return osnova
+	}
+	if len(vode) == 1 {
+		return osnova + " Voda " + vode[0] + " nije u registru i nije dodana, jer nove vode upisuje globalni administrator."
+	}
+	return osnova + " Vode " + strings.Join(vode, ", ") + " nisu u registru i nisu dodane, jer nove vode upisuje globalni administrator."
+}
+
 // HandleCreateSection kreira novu dionicu
 func (h *SectionsHandler) HandleCreateSection(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
@@ -249,7 +300,8 @@ func (h *SectionsHandler) HandleCreateSection(w http.ResponseWriter, r *http.Req
 		redirectWith(w, r, "/sections/new?area="+strconv.Itoa(sec.AreaID), "error", err.Error())
 		return
 	}
-	if err := h.sectionService.SaveSection(r.Context(), perms, sec, true); err != nil {
+	preskocene, err := h.sectionService.SaveSection(r.Context(), perms, sec, true)
+	if err != nil {
 		redirectWith(w, r, "/sections/new?area="+strconv.Itoa(sec.AreaID), "error", err.Error())
 		return
 	}
@@ -259,10 +311,10 @@ func (h *SectionsHandler) HandleCreateSection(w http.ResponseWriter, r *http.Req
 	// područja dalje nego što treba.
 	if r.FormValue("dalje") != "" {
 		redirectWith(w, r, "/sections/new?area="+strconv.Itoa(sec.AreaID), "success",
-			"Dionica "+sec.Code+" je upisana. Na redu je sljedeća.")
+			porukaPreskocenihVoda("Dionica "+sec.Code+" je upisana. Na redu je sljedeća.", preskocene))
 		return
 	}
-	redirectWith(w, r, "/sections/"+sec.Code, "success", "Dionica "+sec.Code+" je upisana.")
+	redirectWith(w, r, "/sections/"+sec.Code, "success", porukaPreskocenihVoda("Dionica "+sec.Code+" je upisana.", preskocene))
 }
 
 // HandleUpdateSection ažurira postojeću dionicu
@@ -281,9 +333,10 @@ func (h *SectionsHandler) HandleUpdateSection(w http.ResponseWriter, r *http.Req
 		redirectWith(w, r, "/sections/"+sec.Code+"/edit", "error", err.Error())
 		return
 	}
-	if err := h.sectionService.SaveSection(r.Context(), perms, sec, false); err != nil {
+	preskocene, err := h.sectionService.SaveSection(r.Context(), perms, sec, false)
+	if err != nil {
 		redirectWith(w, r, "/sections/"+sec.Code+"/edit", "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/sections/"+sec.Code, "success", "Izmjene su spremljene.")
+	redirectWith(w, r, "/sections/"+sec.Code, "success", porukaPreskocenihVoda("Izmjene su spremljene.", preskocene))
 }

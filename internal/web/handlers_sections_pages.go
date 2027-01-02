@@ -54,6 +54,8 @@ type SectionPageData struct {
 	Gauge              *models.Station // letva po kojoj se dionica vodi
 	LetveNecitljive    bool
 	UgrozenoNecitljivo bool
+	SukobNoveDionice   *models.SukobNoveDionice
+	SukobNecitljiv     bool
 	CanEdit            bool
 	// Sazetak kaže koji dijelovi trake na vrhu nose nešto što se ne vidi niže.
 	Sazetak SazetakDionice
@@ -84,6 +86,46 @@ type SectionPageData struct {
 	ErrorMessage   string
 	ActiveNav      string
 	ViewAsBanner
+}
+
+// OpisNasipa izvlači kratki prvi redak opisa nasipa ili brane, bez oznaka
+// oblikovanja, za razlikovanje istoimenih u izborniku obrasca dionice.
+func (d SectionPageData) OpisNasipa(notes string) string {
+	return kratkiOpisNasipa(notes)
+}
+
+// VodaNasipa vraća naziv vodotoka za šifru vode nasipa ili brane; ako voda
+// nije u popisu obrasca, vraća samu šifru.
+func (d SectionPageData) VodaNasipa(code string) string {
+	code = strings.TrimSpace(code)
+	if code == "" {
+		return ""
+	}
+	for _, w := range d.Watercourses {
+		if w.Code == code && strings.TrimSpace(w.OfficialName) != "" {
+			return strings.TrimSpace(w.OfficialName)
+		}
+	}
+	return code
+}
+
+// kratkiOpisNasipa vraća prvi neprazan redak opisa bez oznaka Markdowna,
+// skraćen na najviše 60 znakova.
+func kratkiOpisNasipa(notes string) string {
+	for _, red := range strings.Split(notes, "\n") {
+		s := strings.TrimLeft(strings.TrimSpace(red), "#-*+> ")
+		s = strings.NewReplacer("*", "", "_", "", "`", "").Replace(s)
+		s = strings.Join(strings.Fields(s), " ")
+		if s == "" {
+			continue
+		}
+		r := []rune(s)
+		if len(r) > 60 {
+			return strings.TrimSpace(string(r[:60])) + "…"
+		}
+		return s
+	}
+	return ""
 }
 
 // SetStructureService daje rukovatelju registar objekata
@@ -124,9 +166,25 @@ func (h *SectionsHandler) ShowSection(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	h.ucitajSukobDionice(r.Context(), &data)
 	if err := h.tmplDetail.ExecuteTemplate(w, "section_detail.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// ucitajSukobDionice za upravu provjerava je li dionica upisana nezavisno na
+// više računala prije razmjene.
+func (h *SectionsHandler) ucitajSukobDionice(ctx context.Context, data *SectionPageData) {
+	if !h.sectionService.CanCreateSectionInArea(data.Permissions, data.Section.SectorID, data.Section.AreaID) {
+		return
+	}
+	sukob, err := h.sectionService.SukobNoveDionice(ctx, data.Section.Code)
+	if err != nil {
+		h.greske.zapisi(time.Now(), "dionica_sukob", "dionica %s: provjera nezavisnih upisa: %v", data.Section.Code, err)
+		data.SukobNecitljiv = true
+		return
+	}
+	data.SukobNoveDionice = sukob
 }
 
 // napuniDionicu skuplja dionicu sa svime što se na nju veže — isto za

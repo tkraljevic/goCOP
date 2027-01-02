@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Sector je ustrojstvena jedinica sa svojim centrom obrane. Razina 1 je
@@ -110,6 +111,59 @@ type Section struct {
 	AreaName        string           `json:"area_name,omitempty"`
 	SectorName      string           `json:"sector_name,omitempty"`
 	Personnel       []SectionOfficer `json:"personnel,omitempty"`
+}
+
+// PrviUpisDionice je jedan od nezavisnih prvih upisa ili prvih izmjena iste
+// šifre dionice s različitih računala prije razmjene.
+type PrviUpisDionice struct {
+	NodeID      string
+	Description string
+	CreatedAt   time.Time
+}
+
+// SukobNoveDionice opisuje dionicu čija je prva verzija u knjizi nastala
+// nezavisno na dva ili više računala prije razmjene (nov upis ili prva
+// izmjena dionice iz početnih podataka).
+type SukobNoveDionice struct {
+	Code      string
+	PrviUpisi []PrviUpisDionice
+}
+
+// RanijiUpisi vraća ranije nezavisne upise iste šifre preko kojih je ostao
+// noviji upis.
+func (s SukobNoveDionice) RanijiUpisi() []PrviUpisDionice {
+	if len(s.PrviUpisi) <= 1 {
+		return nil
+	}
+	return s.PrviUpisi[:len(s.PrviUpisi)-1]
+}
+
+// UpisObjektaNaDrugom opisuje nezavisni upis objekta s istom šifrom na
+// računalu prije razmjene (pod istom ili drugom oznakom objekta).
+type UpisObjektaNaDrugom struct {
+	NodeID    string
+	Name      string
+	CreatedAt time.Time
+}
+
+// SukobNovogObjekta opisuje objekt koji je prije razmjene upisan na dva ili
+// više računala: bilo pod istom oznakom (nezavisne prve verzije istog objekta,
+// RazliciteOznake == false), bilo pod različitim oznakama s istom šifrom iz
+// ranijeg izdanja (RazliciteOznake == true).
+type SukobNovogObjekta struct {
+	StructureID     string
+	Code            string
+	RazliciteOznake bool
+	Upisi           []UpisObjektaNaDrugom
+}
+
+// RanijiUpisi vraća ranije nezavisne prve upise iste oznake objekta preko
+// kojih je ostao noviji upis.
+func (s SukobNovogObjekta) RanijiUpisi() []UpisObjektaNaDrugom {
+	if len(s.Upisi) <= 1 {
+		return nil
+	}
+	return s.Upisi[:len(s.Upisi)-1]
 }
 
 // SectionPart je poddionica: jedna voda s jednim obuhvatom, i sve što se na

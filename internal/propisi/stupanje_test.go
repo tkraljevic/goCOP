@@ -26,7 +26,13 @@ func TestStupanjeNaSnagu(t *testing.T) {
 		tekst, dan, izraz string
 	}{
 		{"Ovaj Zakon stupa na snagu prvoga dana od dana objave u »Narodnim novinama«.", "2023-05-04", "prvoga dana od dana objave"},
+		{"Ovaj Zakon stupa na snagu prvog dana od dana objave u »Narodnim novinama«.", "2023-05-04", "prvog dana od dana objave"},
 		{"Ovaj Zakon stupa na snagu osmoga dana od dana objave u »Narodnim novinama«.", "2023-05-11", "osmoga dana od dana objave"},
+		{"Ovaj Zakon stupa na snagu osmog dana od dana objave u »Narodnim novinama«.", "2023-05-11", "osmog dana od dana objave"},
+		{"Ovaj Pravilnik stupa na snagu petnaestoga dana od dana objave.", "2023-05-18", "petnaestoga dana od dana objave"},
+		{"Ovaj Pravilnik stupa na snagu petnaestog dana od dana objave.", "2023-05-18", "petnaestog dana od dana objave"},
+		{"Ovaj Pravilnik stupa na snagu tridesetoga dana od dana objave.", "2023-06-02", "tridesetoga dana od dana objave"},
+		{"Ovaj Pravilnik stupa na snagu tridesetog dana od dana objave.", "2023-06-02", "tridesetog dana od dana objave"},
 		{"Ovaj Plan stupa na snagu danom objave u »Narodnim novinama«.", "2023-05-03", "danom objave"},
 		{"Ovaj Zakon objavit će se u »Narodnim novinama«, a stupa na snagu 1. kolovoza 2021.", "2021-08-01", "1. kolovoza 2021."},
 		{"Ovaj Pravilnik stupa na snagu 15. studenog 2024.", "2024-11-15", "15. studenog 2024."},
@@ -42,6 +48,10 @@ func TestStupanjeNaSnagu(t *testing.T) {
 	dan, izraz, ok := StupaNaSnagu(dioSTekstom("Ovaj Zakon stupa na snagu osmoga dana od dana objave."), time.Time{})
 	if ok || !dan.IsZero() || izraz != "osmoga dana od dana objave" {
 		t.Errorf("bez datuma objave: %v %q %v", dan, izraz, ok)
+	}
+	u := PrepoznajUpute(dioSTekstom("Ovaj Pravilnik stupa na snagu osmog dana od dana objave u »Narodnim novinama«."))
+	if len(u) != 1 || u[0].Vrsta != models.UputaStupanje {
+		t.Errorf("uputa za kraći oblik stupanja: %+v", u)
 	}
 }
 

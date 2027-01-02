@@ -112,14 +112,15 @@ func (r *ReadingRepository) vratiPrepisana(ctx context.Context, stationID string
 	return len(prepisana), tx.Commit()
 }
 
-// vratiUpisano upisuje na očitanje vodostaj koji je upisao čovjek.
+// vratiUpisano upisuje na očitanje vodostaj koji je upisao čovjek (kao
+// automatski ispravak programa nad starijim izdanjem).
 func (r *ReadingRepository) vratiUpisano(ctx context.Context, tx *sql.Tx, o uzTragIzmjene) error {
 	rd, err := getReadingTx(ctx, tx, o.id)
 	if err != nil {
 		return err
 	}
 	rd.LevelCm, rd.SirovoCm = o.upisano.Cm, nil
-	return r.isprazniUTx(ctx, tx, rd.BezRacunatogProtoka(), time.Now())
+	return r.isprazniProgramUTx(ctx, tx, rd.BezRacunatogProtoka(), time.Now())
 }
 
 // uzTragIzmjene je preuzeto očitanje i ono što je na njega upisao čovjek;

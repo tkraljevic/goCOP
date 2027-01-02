@@ -117,6 +117,11 @@ func CekajIzlazak(pid int, rok time.Duration) bool {
 	return false
 }
 
+// cekajIzlazakCvora čeka da proces čvora završi nakon gašenja Postave
+func cekajIzlazakCvora(pid int, rok time.Duration) bool {
+	return CekajIzlazak(pid, rok)
+}
+
 // appleTekst priprema tekst za AppleScript niz
 func appleTekst(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s)

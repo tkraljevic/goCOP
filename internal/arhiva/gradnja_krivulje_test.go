@@ -68,7 +68,7 @@ func TestKrivuljeSeCitajuPoZaglavlju(t *testing.T) {
 			"2001-01-01;;0;100;polinom;1;1;1;;DHMZ;\n")
 
 	ispis := uhvatiIspis(t, &os.Stdout, func() {
-		if _, err := krivulje(db, koren, "vodograd"); err != nil {
+		if _, err := krivulje(db, koren, "vodograd", nil); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -129,7 +129,7 @@ func TestKrivuljaBezStupcaP4(t *testing.T) {
 		"vrijedi_od;vrijedi_do;od_cm;do_cm;oblik;p1;p2;p3;izvor;napomena\n"+
 			"2001-01-01;;0;300;potencija;10;1,5;0,2;DHMZ\n")
 	uhvatiIspis(t, &os.Stdout, func() {
-		if _, err := krivulje(db, koren, ""); err != nil {
+		if _, err := krivulje(db, koren, "", nil); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -158,7 +158,7 @@ func TestUklonjeniOdsjecakNeOstajePriPonovnojGradnji(t *testing.T) {
 		"2001-01-01;;150;600;polinom;4;5;6;;DHMZ;\n")
 	gradi := func() {
 		uhvatiIspis(t, &os.Stdout, func() {
-			if _, err := krivulje(db, koren, ""); err != nil {
+			if _, err := krivulje(db, koren, "", nil); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -203,7 +203,7 @@ func TestMaknutaKrivuljaNestajePriPonovnojGradnji(t *testing.T) {
 		uhvatiIspis(t, &os.Stdout, func() {
 			var err error
 			var kg krivuljeGradnje
-			if kg, err = krivulje(db, koren, ""); err != nil {
+			if kg, err = krivulje(db, koren, "", nil); err != nil {
 				t.Fatal(err)
 			}
 			m = kg.maknute
@@ -343,7 +343,7 @@ func TestKrivuljeKojeSeNeDajuMaknuti(t *testing.T) {
 	}
 	kvar(t, db, "DELETE", "hq_odsjecci", "OLD.p1 = 9")
 	uhvatiIspis(t, &os.Stdout, func() {
-		_, err = krivulje(db, koren, "")
+		_, err = krivulje(db, koren, "", nil)
 	})
 	greskaSadrzi(t, "gradnja koja miče krivulju", err, "namjerni kvar")
 
@@ -383,7 +383,7 @@ func TestKrivuljeKojeSeNeDajuProcitati(t *testing.T) {
 				t.Logf("chmod: %v", err)
 			}
 		})
-		if _, err := krivulje(db, necitljiva, ""); err == nil {
+		if _, err := krivulje(db, necitljiva, "", nil); err == nil {
 			t.Error("očekivana greška za nečitljivu mapu stabla")
 		}
 	})
@@ -397,7 +397,7 @@ func TestKrivuljeKojeSeNeDajuProcitati(t *testing.T) {
 		if err := os.Symlink(filepath.Join(koren, "nema.csv"), put); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := krivulje(db, koren, ""); !errors.Is(err, fs.ErrNotExist) {
+		if _, err := krivulje(db, koren, "", nil); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("greška %v, očekivano da datoteke nema", err)
 		}
 	})
@@ -405,7 +405,7 @@ func TestKrivuljeKojeSeNeDajuProcitati(t *testing.T) {
 		db := praznaArhiva(t)
 		koren := t.TempDir()
 		zapisiDatoteku(t, putKrivulja(koren, "dunav", "vodograd"), ispravna+"2011-01-01;;-100;600;\"polinom\"x;1;2;3;;DHMZ;\n")
-		if _, err := krivulje(db, koren, ""); !errors.Is(err, csv.ErrQuote) {
+		if _, err := krivulje(db, koren, "", nil); !errors.Is(err, csv.ErrQuote) {
 			t.Errorf("greška %v, očekivan navodnik usred polja", err)
 		}
 		if n := broj(t, db, `SELECT count(*) FROM hq_krivulje`); n != 0 {
@@ -418,7 +418,7 @@ func TestKrivuljeKojeSeNeDajuProcitati(t *testing.T) {
 		if err := os.MkdirAll(putKrivulja(koren, "dunav", "vodograd"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := krivulje(db, koren, ""); err == nil {
+		if _, err := krivulje(db, koren, "", nil); err == nil {
 			t.Error("mapa je pročitana kao datoteka krivulja")
 		}
 	})
@@ -436,12 +436,12 @@ func TestKrivuljeKojeSeNeDajuProcitati(t *testing.T) {
 			zapisiDatoteku(t, putKrivulja(koren, "dunav", "vodograd"), ispravna)
 			uhvatiIspis(t, &os.Stdout, func() {
 				if s.dvaput {
-					if _, err := krivulje(db, koren, ""); err != nil {
+					if _, err := krivulje(db, koren, "", nil); err != nil {
 						t.Fatal(err)
 					}
 				}
 				kvar(t, db, s.kada, s.tablica, "")
-				_, err := krivulje(db, koren, "")
+				_, err := krivulje(db, koren, "", nil)
 				greskaSadrzi(t, s.ime, err, "namjerni kvar")
 			})
 		})
@@ -466,7 +466,7 @@ func TestDvijeDatotekeKrivuljaIsteLetve(t *testing.T) {
 		var err error
 		uhvatiIspis(t, &os.Stdout, func() {
 			var kg krivuljeGradnje
-			kg, err = krivulje(db, koren, "")
+			kg, err = krivulje(db, koren, "", nil)
 			m = kg.maknute
 		})
 		if err != nil || len(m) != 0 {
@@ -521,7 +521,7 @@ func TestDatotekaKrivuljaBezIjednogRetkaNeOdneseKrivulje(t *testing.T) {
 		put := putKrivulja(koren, "dunav", "vodograd")
 		zapisiDatoteku(t, put, ispravna)
 		uhvatiIspis(t, &os.Stdout, func() {
-			if _, err := krivulje(db, koren, ""); err != nil {
+			if _, err := krivulje(db, koren, "", nil); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -530,7 +530,7 @@ func TestDatotekaKrivuljaBezIjednogRetkaNeOdneseKrivulje(t *testing.T) {
 		var err error
 		uhvatiIspis(t, &os.Stdout, func() {
 			var kg krivuljeGradnje
-			kg, err = krivulje(db, koren, "")
+			kg, err = krivulje(db, koren, "", nil)
 			m = kg.maknute
 		})
 		greskaSadrzi(t, s.ime, err, s.greska)
@@ -561,11 +561,11 @@ func TestSamoZaglavljeKrivuljaMakneKrivulje(t *testing.T) {
 		zapisiDatoteku(t, put, zaglavlje+"\n2011-01-01;;-100;600;polinom;4;5;6;;DHMZ;\n")
 		var m []MaknutaKrivulja
 		uhvatiIspis(t, &os.Stdout, func() {
-			if _, err := krivulje(db, koren, ""); err != nil {
+			if _, err := krivulje(db, koren, "", nil); err != nil {
 				t.Fatal(err)
 			}
 			zapisiDatoteku(t, put, s.sadrzaj)
-			kg, err := krivulje(db, koren, "")
+			kg, err := krivulje(db, koren, "", nil)
 			if err != nil {
 				t.Errorf("%s: %v", s.ime, err)
 			}

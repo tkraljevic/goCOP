@@ -112,7 +112,7 @@ func TestSazimanjePoKljucuCuvaZadnjuIspravnu(t *testing.T) {
 	ispravna := uVremenu(t, r, "laptop-b", "z", `{"kod":"K1","a":2}`, false, sada.Add(-3*time.Hour))
 	nacrt := uVremenu(t, r, "laptop-b", "z", `{"kod":""}`, false, sada.Add(-2*time.Hour))
 	buduca := uVremenu(t, r, "laptop-b", "z", `{"kod":"K1","a":3}`, false, sada.Add(48*time.Hour))
-	if _, err := r.Compact(t.Context(), sada, ZadrziPo{"proba", "$.kod"}); err != nil {
+	if _, err := r.Compact(t.Context(), sada, ZadrziPo{Entity: "proba", Kljuc: "$.kod"}); err != nil {
 		t.Fatal(err)
 	}
 	if h := povijestZapisa(t, r, "z"); !slices.Equal(h, []string{buduca, nacrt, ispravna}) {

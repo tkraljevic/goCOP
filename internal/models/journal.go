@@ -2,6 +2,7 @@ package models
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -67,6 +68,9 @@ type Journal struct {
 	ZakljucioID  string     `json:"zakljucio_id,omitempty"`
 	Zakljucio    string     `json:"zakljucio,omitempty"`
 	ZakljucenoAt *time.Time `json:"zakljuceno_at,omitempty"`
+	// OvjereniZapisi su oznake zapisa koji su ušli u potpisani PDF pri ovjeri;
+	// nil za neovjerene dnevnike i dnevnike ovjerene u ranijem izdanju bez popisa.
+	OvjereniZapisi *[]string `json:"ovjereni_zapisi,omitempty"`
 
 	// Tko sad dežura u dnevniku COP-a. Operater dolaskom preuzme dežurstvo,
 	// odlaskom ga preda; tko dođe za njim preuzme ga opet. Preuzimanje i
@@ -211,13 +215,38 @@ func (j Journal) DanaObrane(danas time.Time) int {
 	return BrojDanaObrane(*j.StartedAt, kraj)
 }
 
+// PostaviOvjereneZapise pamti oznake zapisa koji ulaze u potpisani PDF pri
+// ovjeri; prazan popis ostaje neprazan pokazivač, da se razlikuje od dnevnika
+// ovjerenog u ranijem izdanju bez popisa.
+func (j *Journal) PostaviOvjereneZapise(zapisi []JournalEntry) {
+	ids := make([]string, len(zapisi))
+	for i, z := range zapisi {
+		ids[i] = z.ID
+	}
+	j.OvjereniZapisi = &ids
+}
+
+// uOvjerenomPDF javlja je li oznaka zapisa u popisu zapisa potpisanog PDF-a;
+// bez popisa (dnevnik ovjeren u ranijem izdanju) vraća false.
+func (j Journal) uOvjerenomPDF(id string) bool {
+	return j.OvjereniZapisi != nil && slices.Contains(*j.OvjereniZapisi, id)
+}
+
 // ZapisNakonOvjere javlja je li zapis upisan nakon ovjere dnevnika. Ovjeren
 // dnevnik novi zapis ne prima, pa takav zapis najčešće stigne s računala koje
 // ovjeru još nije imalo. Ostaje u dnevniku i prikazuje se s oznakom, a ovjera
 // ostaje (Odluke (30. 10. 2026.)). Vrijeme upisa daje sat računala na kojem
-// je zapis nastao.
+// je zapis nastao; zapis koji je u popisu potpisanog PDF-a ovu oznaku nema.
 func (j Journal) ZapisNakonOvjere(e JournalEntry) bool {
-	return j.ZakljucenoAt != nil && e.CreatedAt.After(*j.ZakljucenoAt)
+	return j.ZakljucenoAt != nil && !j.uOvjerenomPDF(e.ID) && e.CreatedAt.After(*j.ZakljucenoAt)
+}
+
+// ZapisNijeUOvjerenomPDF javlja da dnevnik ima popis zapisa potpisanog PDF-a,
+// a ovaj zapis nije u njemu niti mu je vrijeme upisa poslije ovjere
+// (ZapisNakonOvjere). Za dnevnike ovjerene u ranijem izdanju bez popisa vraća
+// false.
+func (j Journal) ZapisNijeUOvjerenomPDF(e JournalEntry) bool {
+	return j.ZakljucenoAt != nil && j.OvjereniZapisi != nil && !j.uOvjerenomPDF(e.ID) && !j.ZapisNakonOvjere(e)
 }
 
 // ZapisIzmijenjenNakonOvjere javlja je li zapis koji je postojao prije ovjere
@@ -225,7 +254,8 @@ func (j Journal) ZapisNakonOvjere(e JournalEntry) bool {
 // takva izmjena stiže s računala koje ovjeru još nije imalo; prikazuje se s
 // oznakom, kao novi zapis.
 func (j Journal) ZapisIzmijenjenNakonOvjere(e JournalEntry) bool {
-	return j.ZakljucenoAt != nil && !j.ZapisNakonOvjere(e) && e.UpdatedAt.After(*j.ZakljucenoAt)
+	return j.ZakljucenoAt != nil && !j.ZapisNakonOvjere(e) && !j.ZapisNijeUOvjerenomPDF(e) &&
+		e.UpdatedAt.After(*j.ZakljucenoAt) && e.UpdatedAt.After(e.CreatedAt)
 }
 
 // IsDefense govori vodi li se dnevnik po dionici dok traju mjere obrane
@@ -441,6 +471,33 @@ var Ratings = []int{5, 4, 3, 2, 1}
 // IsConfirmed govori je li list potvrdio i izvođač i nadzor
 func (s JournalSheet) IsConfirmed() bool {
 	return s.ContractorConfirmedAt != nil && s.SupervisorConfirmedAt != nil
+}
+
+// PotvrdenoAt vraća vrijeme kad je list potvrđen s obje strane (kasniju
+// potvrdu izvođača i nadzora), ili nil dok list nije potvrđen.
+func (s JournalSheet) PotvrdenoAt() *time.Time {
+	if !s.IsConfirmed() {
+		return nil
+	}
+	if s.SupervisorConfirmedAt.After(*s.ContractorConfirmedAt) {
+		return s.SupervisorConfirmedAt
+	}
+	return s.ContractorConfirmedAt
+}
+
+// PromjenaStanjaNaloga vraća kratak natpis s vremenom zadnje izmjene naloga
+// poslije potvrde lista, ili prazno kad list nije potvrđen ili nalog nije
+// mijenjan poslije potvrde. Natpis ne kaže da je promijenjeno baš stanje:
+// isto vrijeme pomiče i odgovor davatelja na nalog.
+func (s JournalSheet) PromjenaStanjaNaloga(e JournalEntry) string {
+	if !e.IsTask() || e.Voided {
+		return ""
+	}
+	potvrda := s.PotvrdenoAt()
+	if potvrda == nil || !e.UpdatedAt.After(*potvrda) || !e.UpdatedAt.After(e.CreatedAt) {
+		return ""
+	}
+	return "zadnja izmjena naloga " + e.UpdatedAt.In(Zagreb).Format("2. 1. 2006. 15:04")
 }
 
 // Count je jedna stavka strukture osoblja ili strojeva

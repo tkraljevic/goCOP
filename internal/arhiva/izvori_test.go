@@ -184,6 +184,62 @@ func TestOdlukaOIzvoruPrezivljavaPonovnuGradnju(t *testing.T) {
 	}
 }
 
+// Četiri starija izvora HIS-2000 imaju čitljiv opis, a postojeća arhiva sa
+// starom napomenom dobije novu bez diranja ručno upisane napomene, reda,
+// točnosti ni uključenosti.
+func TestNapomenaIzvoraDonjegMiholjca(t *testing.T) {
+	db := praznaArhiva(t)
+	stari := "Donji Miholjac — odlučuje se kad dođe Drava"
+	novi := map[string]string{
+		"his2000-cs":           "Donji Miholjac, letva kod crpne stanice od 1993.",
+		"his2000-spojeno":      "Donji Miholjac, spojeni niz do 2016.",
+		"his2000-ukinuta-nizv": "Donji Miholjac, ukinuta letva nizvodno, 1970.–1992.",
+		"his2000-ukinuto":      "Donji Miholjac, ukinuta letva, do 1971.",
+	}
+	kodovi := []string{"his2000-cs", "his2000-spojeno", "his2000-ukinuta-nizv", "his2000-ukinuto"}
+	for _, kod := range kodovi {
+		var toc float64
+		var red int
+		var uklj bool
+		var nap string
+		if err := db.QueryRow(`SELECT tocnost, red, ukljucen, napomena FROM izvori WHERE naziv=?`, kod).
+			Scan(&toc, &red, &uklj, &nap); err != nil {
+			t.Fatalf("%s: %v", kod, err)
+		}
+		if toc != 0 || red != 10 || uklj || nap != novi[kod] {
+			t.Errorf("%s: tocnost=%v red=%d ukljucen=%v napomena=%q", kod, toc, red, uklj, nap)
+		}
+	}
+	// Simulacija postojeće arhive sa starom napomenom na tri izvora i ručnom na četvrtom.
+	for _, kod := range kodovi[:3] {
+		if _, err := db.Exec(`UPDATE izvori SET napomena=? WHERE naziv=?`, stari, kod); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`UPDATE izvori SET napomena='moja napomena' WHERE naziv=?`, kodovi[3]); err != nil {
+		t.Fatal(err)
+	}
+	if err := upisiZadaneIzvore(db); err != nil {
+		t.Fatal(err)
+	}
+	for _, kod := range kodovi[:3] {
+		var nap string
+		if err := db.QueryRow(`SELECT napomena FROM izvori WHERE naziv=?`, kod).Scan(&nap); err != nil {
+			t.Fatal(err)
+		}
+		if nap != novi[kod] {
+			t.Errorf("postojeća arhiva %s: napomena=%q, želim %q", kod, nap, novi[kod])
+		}
+	}
+	var rucna string
+	if err := db.QueryRow(`SELECT napomena FROM izvori WHERE naziv=?`, kodovi[3]).Scan(&rucna); err != nil {
+		t.Fatal(err)
+	}
+	if rucna != "moja napomena" {
+		t.Errorf("ručna napomena pregažena: %q", rucna)
+	}
+}
+
 // Izvor sa svojom mapom čita se iz nje, a ne iz zajedničkog stabla. Novi izvor
 // često stiže sa svoje strane i ne mora se preseliti da bi ušao u arhivu.
 func TestGradnjaCitaVlastituMapuIzvora(t *testing.T) {
@@ -339,5 +395,17 @@ func TestDopunaNePomiceZateceno(t *testing.T) {
 	}
 	if string(b) != izvorno {
 		t.Errorf("dopuna je promijenila zatečeno:\n%q\numjesto\n%q", string(b), izvorno)
+	}
+}
+
+// Kad se napomena izvora ne da zamijeniti, greška stiže do onoga tko je
+// tražio dopunu, i to s razlogom.
+func TestOsvjeziStareNapomeneGreska(t *testing.T) {
+	db := praznaArhiva(t)
+	for _, kvar := range []string{"SET napomena = ? WHERE napomena = ?", "WHERE naziv = ? AND napomena = ?"} {
+		err := upisiZadaneIzvore(upitSKvarom{db, kvar, nemaTablice})
+		if err == nil || !strings.HasPrefix(err.Error(), "napomena ") || !strings.Contains(err.Error(), "nema_tablice") {
+			t.Errorf("upis koji ne uspije na %q: %v", kvar, err)
+		}
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"math"
 	"net/http"
@@ -137,16 +138,25 @@ func (h *ReadingsHandler) HandleOcitanjaIzvoz(w http.ResponseWriter, r *http.Req
 	w.Header().Set("Content-Disposition", `attachment; filename="`+ime+`"`)
 	w.Write([]byte{0xEF, 0xBB, 0xBF}) // BOM, da Excel prepozna hrvatska slova
 
+	glava, imaKotu1, imaKotu2 := zaglavljeOcitanjaCSV(h.letveIspravaka(r, station, structure), sve)
+	if err := pisiOcitanjaCSV(w, glava, sve, oznake, imaKotu1, imaKotu2); err != nil {
+		log.Printf("izvoz očitanja %s: %v", sifra, err)
+	}
+}
+
+// pisiOcitanjaCSV upisuje zaglavlje i retke izvoza očitanja u CSV izlaz.
+func pisiOcitanjaCSV(w io.Writer, glava []string, sve []models.Reading, oznake []models.KvarUredjaja, imaKotu1, imaKotu2 bool) error {
 	cw := csv.NewWriter(w)
 	cw.Comma = ';'
-	defer cw.Flush()
-	_ = cw.Write(stupciOcitanja)
+	err := cw.Write(glava)
 	for _, rd := range sve {
-		if err := cw.Write(redakIzvoza(rd, oznake)); err != nil {
-			log.Printf("izvoz očitanja %s: %v", sifra, err)
-			return
+		if err != nil {
+			break
 		}
+		err = cw.Write(redakIzvozaSKotom(rd, oznake, imaKotu1, imaKotu2))
 	}
+	cw.Flush()
+	return cmp.Or(err, cw.Error())
 }
 
 // greskaIzvozaOcitanja: datoteka bez starijih očitanja izgledala bi kao da ih
@@ -265,13 +275,65 @@ func poljeTeksta(r []string, i int) string {
 	return strings.TrimSpace(r[i])
 }
 
-// redakIzvoza su stupci jednog očitanja, redom kao stupciOcitanja
+// jeKotaNizvodno javlja je li nizvodni vodostaj očitanja kota vode u m n. J. m.
+func jeKotaNizvodno(rd models.Reading) bool {
+	return rd.Level2Cm != nil && rd.Jedinica2 == models.JedinicaM && models.JeKota(*rd.Level2Cm)
+}
+
+// cmUDatoteku piše vodostaj u cm, a prazno kad vrijednost ide u stupac kote.
+func cmUDatoteku(cm *int, jeKota bool) string {
+	if jeKota {
+		return ""
+	}
+	return cijeliBroj(cm)
+}
+
+// kotaUDatoteku piše kotu iz cm kao metre s dvije decimale i zarezom
+// (21638 → „216,38”), a prazno kad vrijednost nije kota.
+func kotaUDatoteku(cm *int, jeKota bool) string {
+	if cm == nil || !jeKota {
+		return ""
+	}
+	return strings.TrimSuffix(models.KotaTekst(*cm), " "+models.JedinicaKote)
+}
+
+// zaglavljeOcitanjaCSV vraća zaglavlje CSV-a očitanja: uz osnovne stupce dodaje
+// kota_m kad letva vodi kotu bez nule ili neko očitanje nosi kotu, te
+// nizvodna_kota_m kad nizvodna letva ili očitanje nosi kotu.
+func zaglavljeOcitanjaCSV(letve service.LetveOcitanja, sve []models.Reading) (glava []string, imaKotu1, imaKotu2 bool) {
+	imaKotu1 = (letve[0] != nil && letve[0].VodiKotuBezNule()) || slices.ContainsFunc(sve, models.Reading.JeKota)
+	imaKotu2 = (letve[1] != nil && letve[1].VodiKotuBezNule()) || slices.ContainsFunc(sve, jeKotaNizvodno)
+	glava = slices.Clone(stupciOcitanja)
+	if imaKotu1 {
+		glava = append(glava, "kota_m")
+	}
+	if imaKotu2 {
+		glava = append(glava, "nizvodna_kota_m")
+	}
+	return glava, imaKotu1, imaKotu2
+}
+
+// redakIzvozaSKotom slaže redak CSV-a i dopisuje stupce kote kad su u zaglavlju.
+func redakIzvozaSKotom(rd models.Reading, oznake []models.KvarUredjaja, imaKotu1, imaKotu2 bool) []string {
+	red := redakIzvoza(rd, oznake)
+	if imaKotu1 {
+		red = append(red, kotaUDatoteku(rd.LevelCm, rd.JeKota()))
+	}
+	if imaKotu2 {
+		red = append(red, kotaUDatoteku(rd.Level2Cm, jeKotaNizvodno(rd)))
+	}
+	return red
+}
+
+// redakIzvoza su osnovni stupci jednog očitanja, redom kao stupciOcitanja;
+// kota vode ne ide u stupac za centimetre.
 func redakIzvoza(rd models.Reading, oznake []models.KvarUredjaja) []string {
+	kota1, kota2 := rd.JeKota(), jeKotaNizvodno(rd)
 	return []string{
 		rd.ID.String(),
 		rd.LocalTime().Format("2006-01-02 15:04"),
-		cijeliBroj(rd.LevelCm),
-		cijeliBroj(rd.Level2Cm),
+		cmUDatoteku(rd.LevelCm, kota1),
+		cmUDatoteku(rd.Level2Cm, kota2),
 		decimalaUDatoteku(rd.TempC),
 		decimalaUDatoteku(rd.FlowM3s),
 		csvSiguran(rd.Observer),
@@ -304,6 +366,8 @@ type RedakOcitanja struct {
 	ID      uuid.UUID
 	Staro   models.Reading
 	Novo    models.Reading
+	IzKote  bool // novi vodostaj je pročitan iz stupca kota_m
+	IzKote2 bool // novi nizvodni vodostaj je pročitan iz stupca nizvodna_kota_m
 	Brisati bool
 	Izmjene []Izmjena
 	Greska  string
@@ -387,11 +451,12 @@ func citajOcitanja(sadrzaj []byte, postojeca map[uuid.UUID]models.Reading) ([]Re
 	}
 	iID, iVrijeme := stupac("id"), stupac("vrijeme")
 	iVodostaj, iNizvodni := stupac("vodostaj_cm"), stupac("nizvodni_cm")
+	iKota, iNizvodnaKota := stupac("kota_m"), stupac("nizvodna_kota_m")
 	iOcitao, iNapomena, iObrisi := stupac("ocitao"), stupac("napomena"), stupac("obrisi")
 	// starija datoteka bez ovih stupaca ne dira temperaturu, protok, kišu ni led
 	iTemperatura, iProtok, iKisa := stupac("temperatura_c"), stupac("protok_m3s"), stupac("oborina_mm")
 	iLed, iLedPosto := stupac("led"), stupac("led_posto")
-	if iID < 0 || iVrijeme < 0 || iVodostaj < 0 {
+	if nemaOsnovnihStupaca(iID, iVrijeme, iVodostaj, iKota) {
 		return nil, fmt.Errorf("datoteci nedostaje stupac „id“, „vrijeme“ ili „vodostaj_cm“ — je li izvezena odavde?")
 	}
 	polje := func(r []string, i int) string {
@@ -449,19 +514,10 @@ func citajOcitanja(sadrzaj []byte, postojeca map[uuid.UUID]models.Reading) ([]Re
 			out = append(out, red)
 			continue
 		}
-		if v, err := neobavezanCm(polje(r, iVodostaj)); err != nil {
-			red.Greska = "vodostaj: " + err.Error()
+		if g := razineIzRetka(&novo, &red.IzKote, &red.IzKote2, staro, func(i int) string { return polje(r, i) }, iVodostaj, iKota, iNizvodni, iNizvodnaKota); g != "" {
+			red.Greska = g
 			out = append(out, red)
 			continue
-		} else {
-			novo.LevelCm = v
-		}
-		if v, err := neobavezanCm(polje(r, iNizvodni)); err != nil {
-			red.Greska = "nizvodni vodostaj: " + err.Error()
-			out = append(out, red)
-			continue
-		} else {
-			novo.Level2Cm = v
 		}
 		if g := dodatnaPoljaIzRetka(&novo, func(i int) string { return polje(r, i) }, iTemperatura, iProtok, iKisa, iLed, iLedPosto); g != "" {
 			red.Greska = g
@@ -484,6 +540,101 @@ func citajOcitanja(sadrzaj []byte, postojeca map[uuid.UUID]models.Reading) ([]Re
 		out = append(out, red)
 	}
 	return out, nil
+}
+
+// nemaOsnovnihStupaca javlja nedostaje li datoteci id, vrijeme ili oba
+// stupca glavnog vodostaja (vodostaj_cm i kota_m).
+func nemaOsnovnihStupaca(iID, iVrijeme, iVodostaj, iKota int) bool {
+	return iID < 0 || iVrijeme < 0 || (iVodostaj < 0 && iKota < 0)
+}
+
+// razineIzRetka čita glavni i nizvodni vodostaj iz stupaca u cm i/ili stupaca
+// kote u m n. J. m. te bilježi koja je razina došla iz stupca kote.
+func razineIzRetka(novo *models.Reading, izKote, izKote2 *bool, staro models.Reading, polje func(int) string, iCm, iKota, iNizCm, iNizKota int) string {
+	if g := primijeniRazinu(&novo.LevelCm, &novo.KotaCm, &novo.Jedinica, izKote, staro.LevelCm, staro.KotaCm, staro.Jedinica,
+		polje(iCm), polje(iKota), iKota >= 0, "vodostaj", "vodostaj_cm", "kota_m"); g != "" {
+		return g
+	}
+	return primijeniRazinu(&novo.Level2Cm, &novo.Kota2Cm, &novo.Jedinica2, izKote2, staro.Level2Cm, staro.Kota2Cm, staro.Jedinica2,
+		polje(iNizCm), polje(iNizKota), iNizKota >= 0, "nizvodni vodostaj", "nizvodni_cm", "nizvodna_kota_m")
+}
+
+// primijeniRazinu upisuje jednu razinu (vodostaj ili nizvodni) u novo očitanje;
+// nepromijenjen broj čuva zatečenu kotu i jedinicu.
+func primijeniRazinu(dstCm, dstKota **int, dstJed *string, izKote *bool, staroCm, staroKota *int, staraJed, sirovCm, sirovKota string,
+	imaStupacKota bool, opis, stupacCm, stupacKota string) string {
+	vCm, vKota, g := procitajCmIKotu(sirovCm, sirovKota, imaStupacKota, opis, stupacCm, stupacKota)
+	if g != "" {
+		return g
+	}
+	switch {
+	case vKota != nil:
+		*dstCm, *dstKota, *dstJed, *izKote = vKota, vKota, models.JedinicaM, true
+	case vCm == nil:
+		*dstCm, *dstKota, *dstJed, *izKote = nil, nil, "", false
+	case istiCm(staroCm, vCm):
+		*dstCm, *dstKota, *dstJed, *izKote = staroCm, staroKota, staraJed, false
+	default:
+		*dstCm, *dstKota, *dstJed, *izKote = vCm, nil, staraJed, false
+	}
+	return ""
+}
+
+// procitajCmIKotu čita ćeliju centimetara i ćeliju kote u metrima te odbija
+// redak u kojem su oba stupca popunjena odjednom.
+func procitajCmIKotu(sirovCm, sirovKota string, imaStupacKota bool, opis, stupacCm, stupacKota string) (vCm, vKota *int, greska string) {
+	var err error
+	if vCm, err = neobavezanCm(sirovCm); err != nil {
+		return nil, nil, opis + ": " + err.Error()
+	}
+	if imaStupacKota {
+		if vKota, err = neobavezanMetar(sirovKota); err != nil {
+			return nil, nil, opis + ": " + err.Error()
+		}
+	}
+	if vCm != nil && vKota != nil {
+		return nil, nil, fmt.Sprintf("%s: upiši samo %s ili %s, ne oba", opis, stupacCm, stupacKota)
+	}
+	return vCm, vKota, ""
+}
+
+// skiniOznakuKote uklanja opcijsku oznaku jedinice („m n. J. m.”, „m n. m.”,
+// „m”) s kraja unosa kote u metrima.
+func skiniOznakuKote(s string) string {
+	s = strings.TrimSpace(s)
+	m := strings.ToLower(s)
+	for _, kraj := range []string{"m n. j. m.", "m n. m.", "m"} {
+		if strings.HasSuffix(m, kraj) {
+			return strings.TrimSpace(s[:len(s)-len(kraj)])
+		}
+	}
+	return s
+}
+
+// previseDecimalaKote javlja ima li zapis kote više od dvije značajne decimale.
+func previseDecimalaKote(s string) bool {
+	t := strings.IndexByte(s, '.')
+	return t >= 0 && len(strings.TrimRight(s[t+1:], "0")) > 2
+}
+
+// neobavezanMetar čita kotu vode u metrima iz stupca kota_m (ili
+// nizvodna_kota_m) i vraća je u cm; prima zarez ili točku i cijeli metar bez
+// decimala kako ga Excel zna spremiti.
+func neobavezanMetar(s string) (*int, error) {
+	izvorno := strings.TrimSpace(s)
+	if izvorno == "" {
+		return nil, nil
+	}
+	cisto := strings.ReplaceAll(strings.ReplaceAll(skiniOznakuKote(izvorno), " ", ""), ",", ".")
+	if previseDecimalaKote(cisto) {
+		return nil, fmt.Errorf("kota vode upisuje se s najviše dvije decimale: %s", izvorno)
+	}
+	v, err := strconv.ParseFloat(cisto, 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return nil, fmt.Errorf("kota vode nije broj: %s", izvorno)
+	}
+	cm := int(math.Round(v * 100))
+	return &cm, nil
 }
 
 // greskaPraznogOcitanja javlja grešku kad je ispravak iz retka maknuo zadnju
@@ -881,7 +1032,7 @@ func (h *ReadingsHandler) HandleOcitanjaPotvrda(w http.ResponseWriter, r *http.R
 		}
 		if da(nth(r.Form["obrisi"], i)) {
 			if _, err := h.readingService.Delete(r.Context(), perms, id); err != nil {
-				greske = append(greske, err.Error())
+				greske = append(greske, porukaGreskeOcitanja("brisanje iz tablice", err, false))
 				continue
 			}
 			obrisano++
@@ -892,15 +1043,15 @@ func (h *ReadingsHandler) HandleOcitanjaPotvrda(w http.ResponseWriter, r *http.R
 			greske = append(greske, err.Error())
 			continue
 		}
+		if err := jedinicaIspravka(letve, staro, &novo, nth(r.Form["iz_kote"], i) == "1", nth(r.Form["iz_kote2"], i) == "1"); err != nil {
+			greske = append(greske, err.Error())
+			continue
+		}
 		if len(razlike(staro, novo)) == 0 {
 			continue
 		}
-		if err := jedinicaIspravka(letve, staro, &novo); err != nil {
-			greske = append(greske, err.Error())
-			continue
-		}
 		if err := h.readingService.Update(r.Context(), perms, &novo); err != nil {
-			greske = append(greske, err.Error())
+			greske = append(greske, porukaGreskeOcitanja("ispravak iz tablice", err, false))
 			continue
 		}
 		promijenjeno++
@@ -920,11 +1071,11 @@ var primjenaPoljaPotvrde = map[string]func(*models.Reading, url.Values, int) err
 		return nil
 	},
 	"vodostaj": func(novo *models.Reading, f url.Values, i int) error {
-		novo.LevelCm = cmIzObrasca(nth(f["vodostaj"], i))
+		primijeniVodostajPotvrde(&novo.LevelCm, &novo.KotaCm, &novo.Jedinica, nth(f["vodostaj"], i), nth(f["jedinica"], i))
 		return nil
 	},
 	"nizvodni": func(novo *models.Reading, f url.Values, i int) error {
-		novo.Level2Cm = cmIzObrasca(nth(f["nizvodni"], i))
+		primijeniVodostajPotvrde(&novo.Level2Cm, &novo.Kota2Cm, &novo.Jedinica2, nth(f["nizvodni"], i), nth(f["jedinica2"], i))
 		return nil
 	},
 	"temperatura": func(novo *models.Reading, f url.Values, i int) error {
@@ -967,6 +1118,17 @@ func postaviDecimalu(dst **float64, f url.Values, naziv string, i int) error {
 	}
 	*dst = v
 	return nil
+}
+
+// primijeniVodostajPotvrde upisuje potvrđeni vodostaj i njegovu jedinicu iz
+// skrivenih polja pregleda, brišući staru kotu kako bi je NaPovrsinu iznova
+// preračunao.
+func primijeniVodostajPotvrde(dstCm, dstKota **int, dstJed *string, sirovCm, sirovJed string) {
+	*dstCm = cmIzObrasca(sirovCm)
+	*dstKota = nil
+	if j := strings.TrimSpace(sirovJed); j != "" || *dstCm == nil {
+		*dstJed = j
+	}
 }
 
 func primijeniPoljaPotvrde(staro models.Reading, f url.Values, i int) (models.Reading, error) {

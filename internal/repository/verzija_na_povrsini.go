@@ -56,7 +56,7 @@ func VerzijaNaPovrsiniTx(ctx context.Context, tx *sql.Tx, v ledger.Version) (boo
 	case EntityJournalSheets:
 		return listVerzijaNaPovrsini(ctx, tx, v)
 	case EntityJournalEntries, EntityDezurstva:
-		return dijeteDnevnikaNaPovrsini(ctx, tx, v)
+		return dijeteDnevnikaIliUpis(ctx, tx, v)
 	case EntityPrijave:
 		return prijavaVerzijaNaPovrsini(ctx, tx, v)
 	case entitetOpozivi:
@@ -64,7 +64,31 @@ func VerzijaNaPovrsiniTx(ctx context.Context, tx *sql.Tx, v ledger.Version) (boo
 	case EntityVodocuvarski:
 		return vodocuvarskiVerzijaNaPovrsini(ctx, tx, v)
 	}
+	return ostalaVerzijaNaPovrsini(ctx, tx, v)
+}
+
+// ostalaVerzijaNaPovrsini provjerava prikazuju li se verzije izvornika prijave
+// po važećoj urudžbi, verzija očitanja prema povijesti, odnosno zadnja živa
+// verzija za ostale entitete.
+func ostalaVerzijaNaPovrsini(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
+	switch v.Entity {
+	case EntityPrijaveIzvornici:
+		return izvornikPrijaveVerzijaNaPovrsini(ctx, tx, v)
+	case EntityReadings:
+		return ocitanjeVerzijaNaPovrsini(ctx, tx, v)
+	}
 	return zadnjaVerzijaNaPovrsini(ctx, tx, v)
+}
+
+// izvornikPrijaveVerzijaNaPovrsini javlja prikazuje li se verzija izvornika
+// prijave na površini po istom pravilu kao izvornikPrijaveNaPovrsini.
+func izvornikPrijaveVerzijaNaPovrsini(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
+	izvornici, prijave, err := povijestIzvornikaPrijaveTx(ctx, tx, v.EntityID)
+	if err != nil || len(izvornici) == 0 {
+		return false, err
+	}
+	iz := izvornikPrijaveNaPovrsini(izvornici, prijave)
+	return !iz.Archived && iz.VersionID == v.VersionID, nil
 }
 
 func aktVerzijaNaPovrsini(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
@@ -114,10 +138,23 @@ func bezVerzije(povijest []ledger.Version, id string) []ledger.Version {
 
 func dnevnikVerzijaNaPovrsini(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
 	povijest, err := povijestTx(ctx, tx, v.Entity, v.EntityID)
-	if err != nil || len(povijest) == 0 {
+	if err != nil || !sadrziVerziju(povijest, v.VersionID) {
 		return false, err
 	}
-	return dnevnikNaPovrsini(povijest).VersionID == v.VersionID, nil
+	return dnevnikVerzijaVrijedi(povijest, v), nil
+}
+
+// dnevnikVerzijaVrijedi javlja stoji li verzija v dnevnika na površini ili
+// ulazi u sastav neovjerenog dnevnika složenog iz svih živih verzija
+func dnevnikVerzijaVrijedi(povijest []ledger.Version, v ledger.Version) bool {
+	izabrana := dnevnikNaPovrsini(povijest)
+	if izabrana.VersionID == v.VersionID {
+		return true
+	}
+	if verzijaOvjerenogDnevnika(izabrana) || izabrana.Archived || v.Archived {
+		return false
+	}
+	return mijenjaSlozeno(povijest, v.VersionID, nil, vrijemeDnevnika, dijeloviDnevnika)
 }
 
 func dijeteDnevnikaNaPovrsini(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
@@ -154,6 +191,42 @@ func listVerzijaNaPovrsini(ctx context.Context, tx *sql.Tx, v ledger.Version) (b
 	}
 	sve, bez := listoviVerzija(povijest), listoviVerzija(bezVerzije(povijest, v.VersionID))
 	return len(sve) > 0 && (len(bez) == 0 || !reflect.DeepEqual(sloziListDnevnika(sve), sloziListDnevnika(bez))), nil
+}
+
+// dijeteDnevnikaIliUpis provjerava prikazuje li se verzija upisa dnevnika
+// (složenog iz živih verzija) ili verzija dežurstva
+func dijeteDnevnikaIliUpis(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
+	if v.Entity == EntityJournalEntries {
+		return upisVerzijaNaPovrsini(ctx, tx, v)
+	}
+	return dijeteDnevnikaNaPovrsini(ctx, tx, v)
+}
+
+// upisVerzijaNaPovrsini: upis dnevnika slaže se iz svih svojih živih verzija
+// (apply_dnevnik_upis.go), pa uz zadnju ostaje i svaka bez koje bi izgledao
+// drukčije, npr. ona s poništenjem, stanjem naloga ili odgovorom davatelja.
+func upisVerzijaNaPovrsini(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
+	dijete, dnevnik, err := povijestDjetetaIDnevnika(ctx, tx, v)
+	if err != nil || len(dijete) == 0 || !sadrziVerziju(dijete, v.VersionID) {
+		return false, err
+	}
+	ziva, prikazana := aktivnoDijeteDnevnika(dijete, dnevnik)
+	if !prikazana || v.Archived {
+		return false, nil
+	}
+	if ziva.VersionID == v.VersionID {
+		return true, nil
+	}
+	return mijenjaSlozeno(dijete, v.VersionID, nil, vrijemeUpisa, dijeloviUpisa), nil
+}
+
+// aktivnoDijeteDnevnika vraća važeću živu verziju djeteta dnevnika kad ono
+// stoji na površini (nije obrisano, ili brisanje ne pogađa ovjeren dnevnik)
+func aktivnoDijeteDnevnika(dijete, dnevnik []ledger.Version) (ledger.Version, bool) {
+	if !dijete[0].Archived {
+		return dijete[0], true
+	}
+	return zivoDijeteOvjerenog(dijete, dnevnik)
 }
 
 // prijavaVerzijaNaPovrsini: objavljena prijava slaže se iz svih objavljenih

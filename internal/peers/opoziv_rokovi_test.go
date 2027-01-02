@@ -177,7 +177,7 @@ func TestOpozivClanaMiceSvakiRedOvlasti(t *testing.T) {
 				t.Fatal(err)
 			}
 			if err := a.uTransakciji(ctxRub, func(tx *sql.Tx) error {
-				return a.zapisiOpoziv(ctxRub, tx, a.network.Private(), OpozivOvlasti, b.node.ID, b.node.PublicKey(), time.Now())
+				return a.zapisiOpoziv(ctxRub, tx, a.network.Private(), OpozivOvlasti, b.node.ID, b.node.PublicKey(), time.Now(), time.Now())
 			}); err != nil {
 				t.Fatal(err)
 			}

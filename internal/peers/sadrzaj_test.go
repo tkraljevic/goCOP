@@ -361,3 +361,91 @@ func spremisteCvora(t *testing.T, ime string) *sadrzaj.Spremiste {
 	})
 	return sp
 }
+
+// Ista datoteka (isti bajtovi) priložena zapisu u BP 3 pa zapisu u BP 16
+// mora stići računalu koje prati samo BP 16, iako uz sam sadržaj stoji prvi
+// kanal (BP 3); računalo koje prati samo BP 17 ne smije je dobiti.
+func TestIstiSadrzajUDvaKanalaStizeCvoruSJednim(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	a := startNodeBezRegistra(t, ctx, "cop-primjer")
+	b := startNodeBezRegistra(t, ctx, "laptop-zapad")
+	c := startNodeBezRegistra(t, ctx, "laptop-istok")
+	founder(t, ctx, a, "Primjer d.o.o.")
+	pair(t, ctx, a, b)
+	pair(t, ctx, a, c)
+
+	spA, spB, spC := spremisteCvora(t, "a"), spremisteCvora(t, "b"), spremisteCvora(t, "c")
+	a.svc.SetSpremiste(spA)
+	b.svc.SetSpremiste(spB)
+	c.svc.SetSpremiste(spC)
+	a.svc.SetWantsAll(true)
+	b.svc.SetWantsAll(false)
+	c.svc.SetWantsAll(false)
+	defer repository.SetSpremiste(nil)
+
+	if _, err := pretplateNa(b).AddSubscription(ctx, pretplate.Subscription{Kind: "prijave", AreaID: 16, Razina: pretplate.RazinaSve}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pretplateNa(c).AddSubscription(ctx, pretplate.Subscription{Kind: "prijave", AreaID: 17, Razina: pretplate.RazinaSve}); err != nil {
+		t.Fatal(err)
+	}
+
+	pdf := []byte("%PDF-1.4\nzajednički dopis za dva područja")
+	kanal3, kanal16 := "prijave/3/2026", "prijave/16/2026"
+	o1, err := spA.Upisi(ctx, "application/pdf", pdf, "ovdje", sadrzaj.Veza{Entitet: repository.EntityPrijave, EntitetID: "p-3", Uloga: "izvornik", Kanal: kanal3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o2, err := spA.Upisi(ctx, "application/pdf", pdf, "ovdje", sadrzaj.Veza{Entitet: repository.EntityPrijave, EntitetID: "p-16", Uloga: "izvornik", Kanal: kanal16})
+	if err != nil || o1 != o2 {
+		t.Fatalf("drugi upis istih bajtova: %v %s %s", err, o1, o2)
+	}
+	if _, _, k, err := spA.CitajSKanalom(ctx, o1); err != nil || k != kanal3 {
+		t.Fatalf("uz datoteku stoji prvi kanal: %q %v", k, err)
+	}
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if _, err := a.rec.RecordIn(ctx, tx, kanal3, repository.EntityPrijaveIzvornici, "p-3",
+		models.IzvornikLista{ListID: "p-3", Otisak: o1, Bajtova: len(pdf), Vrsta: "application/pdf", UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.rec.RecordIn(ctx, tx, kanal16, repository.EntityPrijaveIzvornici, "p-16",
+		models.IzvornikLista{ListID: "p-16", Otisak: o1, Bajtova: len(pdf), Vrsta: "application/pdf", UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+
+	// B prati BP 16: dobije zapis p-16 i PDF iako uz sadržaj na A piše BP 3
+	repository.SetSpremiste(spB)
+	if _, _, err := b.svc.SyncWith(ctx, a.id); err != nil {
+		t.Fatalf("prva razmjena B: %v", err)
+	}
+	if !spB.Ima(ctx, o1) {
+		if _, _, err := b.svc.SyncWith(ctx, a.id); err != nil {
+			t.Fatalf("druga razmjena B: %v", err)
+		}
+	}
+	got, _, err := spB.Citaj(ctx, o1)
+	if err != nil || string(got) != string(pdf) {
+		t.Fatalf("B nije dobio PDF iz drugog kanala: %q %v", got, err)
+	}
+
+	// C prati samo BP 17: ni ako zatraži otisak, A mu ga ne smije poslati
+	if err := spC.Zeli(ctx, o1, "application/pdf", len(pdf), "pretplata", "prijave/17/2026"); err != nil {
+		t.Fatal(err)
+	}
+	repository.SetSpremiste(spC)
+	if _, _, err := c.svc.SyncWith(ctx, a.id); err != nil {
+		t.Fatalf("razmjena C: %v", err)
+	}
+	if spC.Ima(ctx, o1) {
+		t.Fatal("C je dobio datoteku zapisa koji ne prati")
+	}
+}

@@ -329,12 +329,12 @@ func naseljaPoNasipu(p models.SectionPart, naselja map[string]string, nasipi []N
 		if !ok {
 			continue
 		}
-		if i, ima := poNazivu[kljucNasipa(t.OnEmbankment)]; ima {
+		if i, ima := poNazivu[models.KljucNazivaNasipa(t.OnEmbankment)]; ima {
 			nasipi[i].Territory = dodajJednom(nasipi[i].Territory, n)
 			continue
 		}
 		poddionica = dodajJednom(poddionica, n)
-		if kljucNasipa(t.OnEmbankment) == "" {
+		if models.KljucNazivaNasipa(t.OnEmbankment) == "" {
 			bezOznake = dodajJednom(bezOznake, n)
 		}
 	}
@@ -346,7 +346,7 @@ func naseljaPoNasipu(p models.SectionPart, naselja map[string]string, nasipi []N
 func nasipiPoNazivu(nasipi []models.PartEmbankment, n int) map[string]int {
 	out := map[string]int{}
 	for i, e := range nasipi {
-		k := kljucNasipa(e.Name)
+		k := models.KljucNazivaNasipa(e.Name)
 		if _, ima := out[k]; k != "" && i < n && !ima {
 			out[k] = i
 		}
@@ -365,12 +365,6 @@ func dodajUgrozenimNasipima(e []models.PartEmbankment, nasipi []NasipJa, naselja
 			nasipi[i].Territory = dodajJednom(nasipi[i].Territory, n)
 		}
 	}
-}
-
-// kljucNasipa: naziv nasipa bez razlike u velikim slovima, crticama i
-// razmacima, kako ga uspoređuje kartica dionice
-func kljucNasipa(s string) string {
-	return strings.Join(strings.Fields(strings.ToLower(strings.NewReplacer("-", " ", "–", " ").Replace(s))), " ")
 }
 
 func dodajJednom(popis []string, n string) []string {

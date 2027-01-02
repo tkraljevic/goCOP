@@ -50,7 +50,7 @@ import (
 
 // verzijaPrograma je izdanje goCOP-a. Alfa traje dok se ne zaokruže
 // funkcionalnosti koje program treba imati; mijenja se pri izdavanju.
-const verzijaPrograma = "0.0.101-alfa"
+const verzijaPrograma = "0.0.102-alfa"
 
 // version se može zadati pri prevođenju (-ldflags "-X main.version=…");
 // prazno znači verzijaPrograma, s oznakom commita iz kojega je prevedeno.
@@ -154,7 +154,9 @@ type zastavice struct {
 	pripremi         bool
 	noviKljucCvora   bool
 	otisakLetvice    bool
+	pregledOpoziva   string
 	korisnik         string
+	usporedbaLanca   int
 	zadane           map[string]bool
 }
 
@@ -199,6 +201,8 @@ func procitajZastavice(args []string) (zastavice, error) {
 	fs.BoolVar(&z.pripremi, "pripremi", false, "Zapiši gocop.toml uz bazu s imenom računala (-node) prije prvog pokretanja i završi; postojeće ime se ne mijenja")
 	fs.BoolVar(&z.otisakLetvice, "otisak-letvice", false, "Za probe Letvice: ispiši uputu, alate i otisak ovog izdanja (JSON) i završi; uz -db i -korisnik ono što Letvica šalje tom korisniku (baza samo za čitanje). -db samo na izmišljenoj bazi ili probnoj kopiji s probnim računima, nikad na bazi instalacije ni na kućnom serveru")
 	fs.StringVar(&z.korisnik, "korisnik", "", "Uz -otisak-letvice: korisničko ime čije alate ispisati")
+	fs.StringVar(&z.pregledOpoziva, "pregled-opoziva", "", "Prije nadogradnje: na kopiji baze s te putanje ispiši dužnosti koje će prestati vrijediti jer su već opozvane, i završi; kopija se samo čita")
+	fs.IntVar(&z.usporedbaLanca, "usporedba-lanca", 0, "Ispiši koliko su stara prognoza i novi lanac na probi promašili i koliko je izmjerenog palo u njihov pojas u zadnjih toliko dana, zajedno i po letvama, i završi (uz -config i -db kao pri pokretanju; baza samo za čitanje)")
 	fs.BoolVar(&z.noviKljucCvora, peers.ZastavicaNovogKljuca, false, "Postojećoj bazi bez ključa računala (node-key) izričito dopusti novi ključ, dakle novi identitet u mreži; samo za jedno pokretanje")
 	if err := fs.Parse(args); err != nil {
 		return z, err
@@ -552,6 +556,11 @@ func samoIspis(z zastavice, izlaz io.Writer) (int, bool) {
 	case z.otisakLetvice:
 		// baza samo za čitanje
 		return otisakLetvice(z.db, z.korisnik, izlaz), true
+	case z.pregledOpoziva != "":
+		// kopija baze, samo za čitanje
+		return pregledOpoziva(z.pregledOpoziva, izlaz), true
+	case z.usporedbaLanca != 0 || z.zadane["usporedba-lanca"]:
+		return usporedbaLanca(z, time.Now(), izlaz), true
 	}
 	return 0, false
 }
@@ -633,6 +642,11 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	if err != nil {
 		log.Fatal(err)
 	}
+	// Zajednički znak za kraj za razmjenu i sve poslove u pozadini: otkazuje
+	// se pri gašenju (i kad gasi Postava ili administrator iz programa, ne
+	// samo na SIGINT/SIGTERM), prije zatvaranja baze.
+	syncCtx, stopSync := context.WithCancel(ctx)
+	defer stopSync()
 
 	// 4. Inicijalizacija repozitorija i servisa
 	// Knjiga verzija: svaki upis ostavlja verziju u ime ovog čvora
@@ -684,6 +698,9 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	if err != nil {
 		log.Fatalf("Kritična greška (mreža čvora): %v", err)
 	}
+	// prije prvog primanja: na računalu s ključem mreže primljena izmjena računa ne ide
+	// na površinu dok se ne usporedi s odlukama, i kad program prije toga stane
+	recorder.UzPrimljeno(repository.ZabiljeziZaPregled(peersService))
 	// odmah, prije svakog puta do osnivanja mreže i primanja u nju
 	postaviPrimanjeUMrezu(peersService)
 	// pretplate računala: bez njih razmjena traži samo zajednički kanal
@@ -736,17 +753,20 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		log.Printf("Uloge čvora nisu pročitane: %v", ulogeErr)
 	}
 	postaviRazmjenu(peersService, cfg)
-	peersService.SetSpremiste(spremiste)
-	var razmjenaArh *razmjenaArhive // arhiva razmjenom; postavlja se kad je poznato gdje arhiva stoji
+	spojiSpremisteRazmjene(peersService, spremiste, database)
+	var razmjenaArh *razmjenaArhive    // arhiva razmjenom; postavlja se kad je poznato gdje arhiva stoji
+	var uskladiPrivremene func() error // istek privremenih dužnosti; postavlja se kad su servisi spremni
 	peersService.OnApplied(func(ctx context.Context, versions []ledger.Version) error {
-		return primljeno(ctx, database, recorder, peersService, razmjenaArh, versions)
+		err := primljeno(ctx, database, recorder, peersService, razmjenaArh, versions)
+		istekNakonPrimjene(versions, uskladiPrivremene)
+		return err
 	})
 	// Površina se pri pokretanju obnovi iz knjige, da zapela primjena s
 	// prethodne razmjene ne ostavi čvor sa starim stanjem
 	mjerilo.korak("uloge i razmjena")
 	obnovaPriPokretanju(context.Background(), database, recorder, peersService)
 	mjerilo.korak("obnova površine iz knjige")
-	go javiNeispravneUKnjizi(ctx, recorder, ledger.Sada())
+	go javiNeispravneUKnjizi(syncCtx, recorder, ledger.Sada())
 
 	userRepo := repository.NewUserRepository(database, recorder)
 	// Na računalu s ključem mreže izmjena prava odmah dobiva potvrdu
@@ -863,7 +883,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	authService.SetZastitaPrijave(drugiKorak)
 
 	// Čišćenje starih sesija (i isteklog drugog koraka prijave) periodički
-	go cistiSesije(ctx, sessionRepo, drugiKorak, razmakCiscenjaSesija)
+	go cistiSesije(syncCtx, sessionRepo, drugiKorak, razmakCiscenjaSesija)
 
 	// 5. Inicijalizacija web poslužitelja s ugrađenim embed.FS resursima
 	server, err := web.NewServer(*addr, authService, userService, sectionService, territoryService, stationService, watercourseService, structureService, readingService, episodeService, moduleService, maintenanceService, journalService, orgService, supportContact(cfg),
@@ -884,8 +904,10 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	izvjescaService.SetStanjeObrane(aktService.StanjeObrane)
 	// privremeno imenovanje ističe s krajem redovne i izvanredne obrane
 	userService.SetPrestanakObrane(aktService.PrestanakObraneDuznosti)
-	go pratiPrivremeneDuznosti(ctx, userService, 10*time.Minute)
-	go pratiAkteNaSnazi(ctx, aktService, 10*time.Minute)
+	uskladiPrivremene = userService.UskladiPrivremene
+	preracunajIstek(uskladiPrivremene)
+	go pratiPrivremeneDuznosti(syncCtx, userService, 10*time.Minute)
+	go pratiAkteNaSnazi(syncCtx, aktService, 10*time.Minute)
 	models.SetTema(aktService.Tema(context.Background()))
 	models.SetPostavkeKarte(aktService.PostavkeKarte(context.Background()))
 	ucitajKartuBezInterneta(ctx, aktService.KartaBezInterneta)
@@ -943,7 +965,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// primljeni sadržaj kojem je istekao rok otpušta se, a višak datoteka miče
 	go pospremajSadrzaj(func() bool { time.Sleep(pospremanjeSadrzajaSvakih); return true }, peersService.OtpustiStare, spremiste)
 	// izvorne fotografije s terena brišu se nakon roka iz opcija; PDF ih nosi trajno
-	go brisiStareFotografije(ctx, aktService, prijavaService, razmakBrisanjaFotografija)
+	go brisiStareFotografije(syncCtx, aktService, prijavaService, razmakBrisanjaFotografija)
 	potpisService := service.NewPotpisService(repository.NewPotpisRepository(database, recorder), userService, node.ID, node.PrivateKey(), authService.CheckPassword)
 	if err := potpisService.Pokreni(context.Background()); err != nil {
 		log.Printf("izdavatelj potpisa nije spreman, novi potpisni ključevi se ne izdaju: %v", err)
@@ -1009,8 +1031,6 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 
 	// Sinkronizacija: prima razmjene, odgovara na probe s lokalne mreže,
 	// povremeno sam nazove poznate čvorove
-	syncCtx, stopSync := context.WithCancel(context.Background())
-	defer stopSync()
 	razmjenaArh = novaRazmjenaArhive(database, recorder, spremiste, server, peersService, arhivaPut, z.paketi)
 	server.SetKazaloArhive(razmjenaArh.uKazalu)
 	go razmjenaArh.vrti(syncCtx)
@@ -1020,7 +1040,9 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	nadzorDiska := pokreniNadzorDiska(syncCtx, *dbPath, arhivaPut, z.podaci, z.paketi,
 		func() string { return imeCvora(peersService.Node()) }, aktService.ObavijestiSanducima)
 	server.SetRazmjena(func(ctx context.Context) web.RazmjenaStanje {
-		return stanjeRazmjene(ctx, peersService, recorder, spremiste, razmjenaArh, pbRazmjena, nadzorDiska)
+		st := stanjeRazmjene(ctx, peersService, recorder, spremiste, razmjenaArh, pbRazmjena, nadzorDiska)
+		st.Upozorenja = append(st.Upozorenja, upozorenjeUprave(ctx, database, st.Cvorovi)...)
+		return st
 	})
 	if *syncPort > 0 {
 		go func() {
@@ -1064,8 +1086,10 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// vodostaja i najvišeg praga obrane letve ne upisuje se; ista granica
 	// vrijedi i u prognozi.
 	javniUvoznik.Granica = kvarovi.GornjaGranica
-	// Iz sati kvara ne izvodi se ispravak po ručnom očitanju.
+	// Iz sati kvara ne izvodi se ispravak po ručnom očitanju; računalo bez
+	// arhive ne mijenja već upisane sate.
 	javniUvoznik.Kvarovi = kvaroviZaIspravak(sitoIspravka(*dbPath, pragovi, kvarovi))
+	javniUvoznik.ImaArhivu = imaDatotekuArhive(arhivaPut)
 	// Što prognoza ne uzima kao mjerenje (lažni skok, vrijednost iznad
 	// granice letve, kvar koji potvrđuje susjedna letva), ne uzima ni
 	// stranica Prognoze kad sama čita očitanja.
@@ -1192,6 +1216,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// u roku i ne prati svoj kontekst može i dalje raditi; to se upiše u
 	// dnevnik.
 	ugasiWeb(server, web.RokGasenja)
+	stopSync()
 	time.Sleep(500 * time.Millisecond)
 	fmt.Println("goCOP poslužitelj ugašen.")
 	return kod

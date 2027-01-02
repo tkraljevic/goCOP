@@ -20,7 +20,7 @@ import (
 func (h *TerritoriesHandler) ExportCountiesCSV(w http.ResponseWriter, r *http.Request) {
 	counties, err := h.territoryService.ListCounties(r.Context())
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		posaljiGreskuIzvoza(w, "teritorij", "Popis županija sada se ne da izvesti", err)
 		return
 	}
 	rows := [][]string{csvZaglavlje(csvZupanije)}
@@ -36,7 +36,7 @@ func (h *TerritoriesHandler) ExportMunicipalitiesCSV(w http.ResponseWriter, r *h
 	ctx := r.Context()
 	muns, err := h.territoryService.ListMunicipalities(ctx, 0, "", "")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		posaljiGreskuIzvoza(w, "teritorij", "Popis gradova i općina sada se ne da izvesti", err)
 		return
 	}
 	names := h.countyNames(r)
@@ -54,7 +54,7 @@ func (h *TerritoriesHandler) ExportSettlementsCSV(w http.ResponseWriter, r *http
 	ctx := r.Context()
 	sets, err := h.territoryService.ListSettlements(ctx, 0, 0, "")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		posaljiGreskuIzvoza(w, "teritorij", "Popis naselja sada se ne da izvesti", err)
 		return
 	}
 	muns, _ := h.territoryService.ListMunicipalities(ctx, 0, "", "")

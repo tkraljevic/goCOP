@@ -21,6 +21,7 @@ import (
 	"sort"
 	"strconv"
 	"sync"
+	"time"
 
 	"gocop/internal/mletva"
 	"gocop/internal/models"
@@ -78,11 +79,12 @@ func (m *MLetva) Ocitanja(ctx context.Context, adresa string) ([]Redak, error) {
 	upit := "?sektorID=" + strconv.Itoa(max(SektorIzAdrese(adresa), 1)) +
 		"&bpID=0&postajaID=" + strconv.Itoa(id)
 
+	procitano := time.Now()
 	b, err := k.Stranica(ctx, "/Home/PregledVodostajaPostaje"+upit)
 	if err != nil {
 		return nil, err
 	}
-	vodostaji, err := CitajVodostajMob(string(b))
+	vodostaji, err := CitajVodostajMob(string(b), procitano)
 	if err != nil {
 		return nil, err
 	}
@@ -125,19 +127,20 @@ func najstarijePrvo(r []Redak) {
 
 // citajProtokPostaje dohvaća i razlaže tablicu protoka jedne postaje s mletve
 func citajProtokPostaje(ctx context.Context, k *mletva.Klijent, upit string) ([]Redak, error) {
+	procitano := time.Now()
 	b, err := k.Stranica(ctx, "/Home/PregledProtokaPostaje"+upit)
 	if err != nil {
 		return nil, err
 	}
-	return CitajProtokHV(string(b))
+	return CitajProtokHV(string(b), procitano)
 }
 
 // CitajVodostajMob razlaže tablicu vodostaja s mobilne stranice: datum s
 // dvoznamenkastom godinom, sat i vodostaj u centimetrima, bez jedinice. Kod
 // akumulacija je to kota u centimetrima nad morem. Postaja koja vodostaj ne
 // mjeri, kao elektrana, vraća prazno bez greške.
-func CitajVodostajMob(html string) ([]Redak, error) {
-	redci, err := CitajProtokHV(html)
+func CitajVodostajMob(html string, procitano ...time.Time) ([]Redak, error) {
+	redci, err := CitajProtokHV(html, procitano...)
 	if err != nil {
 		return nil, err
 	}

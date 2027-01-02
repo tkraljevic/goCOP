@@ -12,7 +12,7 @@ import (
 func TestVodaPrekoLetveNeUlazi(t *testing.T) {
 	iznad := ocit(6, 150, models.QualityMeasured, "voda preko letve", models.BiljeskaIznad)
 	iznad.Source = models.ReadingSourceManual
-	iz, nisu := razvrstaj([]models.Reading{iznad})
+	iz, nisu := razvrstaj([]models.Reading{iznad}, models.Umjerenje{})
 	if nisu.nepouzdanoRucno != 1 || len(iz.rucno)+len(iz.mjereno)+len(iz.preracunato) != 0 || len(iz.ulozeniID) != 0 || !izvanArhive(iznad) {
 		t.Errorf("voda preko letve: izvan računa %d, ručno %d, uloženo %v", nisu.nepouzdanoRucno, len(iz.rucno), iz.ulozeniID)
 	}

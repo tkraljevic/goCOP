@@ -360,52 +360,38 @@ func Izvezi(db *sql.DB, letva string, izdanje int, izdao string, w io.Writer) (M
 	m := Manifest{Inacica: PaketInacica, Letva: letva, Izdanje: izdanje,
 		Nastalo: time.Now().UTC(), Izdao: izdao}
 
-	nizovi, vrijeme, vrijednosti, err := ucitajNizove(db, letva)
+	p, err := citajZaPaket(db, letva)
 	if err != nil {
 		return m, err
 	}
-	if len(nizovi) == 0 {
-		return m, fmt.Errorf("letva %q nema nizova u arhivi", letva)
-	}
-	d, err := ucitajDodatke(db, letva, nizovi)
-	if err != nil {
-		return m, err
-	}
-	m.Maknuto = d.maknuto
+	m.Maknuto = p.dodaci.maknuto
 
 	sadrzaj := map[string][]byte{}
-	if sadrzaj["nizovi.json"], err = json.Marshal(nizovi); err != nil {
-		return m, err
-	}
-	var vrijednostiBuf bajtovi
-	for i := range nizovi {
-		if err := zapisiNiz(&vrijednostiBuf, vrijeme[i], vrijednosti[i], nizovi[i].Mjerilo); err != nil {
+	for _, dio := range []struct {
+		ime string
+		v   any
+	}{
+		{"nizovi.json", p.nizovi},
+		{"krivulje.json", p.dodaci.krivulje},
+		{"profili.json", p.dodaci.profili},
+		{"promjene.json", p.dodaci.promjene},
+		{"izvori.json", p.izvori},
+	} {
+		if sadrzaj[dio.ime], err = json.Marshal(dio.v); err != nil {
 			return m, err
 		}
-		m.Zapisa += nizovi[i].Zapisa
+	}
+	var vrijednostiBuf bajtovi
+	for i := range p.nizovi {
+		if err := zapisiNiz(&vrijednostiBuf, p.vrijeme[i], p.vrijednosti[i], p.nizovi[i].Mjerilo); err != nil {
+			return m, err
+		}
+		m.Zapisa += p.nizovi[i].Zapisa
 	}
 	sadrzaj["ocitanja.bin"] = vrijednostiBuf
-	if sadrzaj["krivulje.json"], err = json.Marshal(d.krivulje); err != nil {
-		return m, err
-	}
-	if sadrzaj["profili.json"], err = json.Marshal(d.profili); err != nil {
-		return m, err
-	}
-	if sadrzaj["promjene.json"], err = json.Marshal(d.promjene); err != nil {
-		return m, err
-	}
-	// Samo izvori koje ova letva doista koristi — postavke tuđih izvora nisu
-	// izjava o njoj i ne bi imale što raditi u njezinu paketu.
-	izvori, err := izvoriZaNizove(db, nizovi)
-	if err != nil {
-		return m, err
-	}
-	if sadrzaj["izvori.json"], err = json.Marshal(izvori); err != nil {
-		return m, err
-	}
 
-	m.Nizova = len(nizovi)
-	m.Od, m.Do = razdoblje(nizovi)
+	m.Nizova = len(p.nizovi)
+	m.Od, m.Do = razdoblje(p.nizovi)
 	h := sha256.New()
 	for _, ime := range dijeloviZa(m.Inacica) {
 		h.Write(sadrzaj[ime])
@@ -434,6 +420,47 @@ func Izvezi(db *sql.DB, letva string, izdanje int, izdao string, w io.Writer) (M
 	return m, z.Close()
 }
 
+// podaciZaPaket su svi podaci jedne letve pročitani u jednoj transakciji.
+type podaciZaPaket struct {
+	nizovi      []nizUPaketu
+	vrijeme     [][]int64
+	vrijednosti [][]float64
+	dodaci      dodaciPaketa
+	izvori      []izvorUPaketu
+}
+
+// citajZaPaket čita sve nizove, dodatke i izvore letve u jednoj transakciji,
+// da istodobni upis u arhivu ne sastavi paket iz dva različita stanja baze.
+func citajZaPaket(db *sql.DB, letva string) (podaciZaPaket, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return podaciZaPaket{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	nizovi, vrijeme, vrijednosti, err := ucitajNizove(tx, letva)
+	if err != nil {
+		return podaciZaPaket{}, err
+	}
+	if len(nizovi) == 0 {
+		return podaciZaPaket{}, fmt.Errorf("letva %q nema nizova u arhivi", letva)
+	}
+	dodaci, err := ucitajDodatke(tx, letva, nizovi)
+	if err != nil {
+		return podaciZaPaket{}, err
+	}
+	// Samo izvori koje ova letva doista koristi — postavke tuđih izvora nisu
+	// izjava o njoj i ne bi imale što raditi u njezinu paketu.
+	izvori, err := izvoriZaNizove(tx, nizovi)
+	if err != nil {
+		return podaciZaPaket{}, err
+	}
+	return podaciZaPaket{
+		nizovi: nizovi, vrijeme: vrijeme, vrijednosti: vrijednosti,
+		dodaci: dodaci, izvori: izvori,
+	}, nil
+}
+
 // dodaciPaketa je ono što paket letve nosi uz nizove.
 type dodaciPaketa struct {
 	krivulje []krivuljaUPaketu
@@ -444,7 +471,7 @@ type dodaciPaketa struct {
 
 // ucitajDodatke čita krivulje, profile, promjene kote i popis maknutih
 // skupina letve za paket.
-func ucitajDodatke(db *sql.DB, letva string, nizovi []nizUPaketu) (d dodaciPaketa, err error) {
+func ucitajDodatke(db Izvrsitelj, letva string, nizovi []nizUPaketu) (d dodaciPaketa, err error) {
 	if d.krivulje, err = ucitajKrivulje(db, letva); err != nil {
 		return d, err
 	}
@@ -469,12 +496,12 @@ func (b *bajtovi) Write(p []byte) (int, error) {
 
 // izvoriZaNizove vadi postavke izvora koje ova letva koristi, poredane po
 // nazivu da isti sadržaj uvijek da isti otisak.
-func izvoriZaNizove(db *sql.DB, nizovi []nizUPaketu) ([]izvorUPaketu, error) {
+func izvoriZaNizove(db Izvrsitelj, nizovi []nizUPaketu) ([]izvorUPaketu, error) {
 	treba := map[string]bool{}
 	for _, n := range nizovi {
 		treba[n.Izvor] = true
 	}
-	svi, err := Izvori(db)
+	svi, err := izvoriIz(db)
 	if err != nil {
 		return nil, err
 	}
@@ -571,7 +598,7 @@ func razdoblje(n []nizUPaketu) (od, do string) {
 	return od, do
 }
 
-func ucitajNizove(db *sql.DB, letva string) ([]nizUPaketu, [][]int64, [][]float64, error) {
+func ucitajNizove(db Izvrsitelj, letva string) ([]nizUPaketu, [][]int64, [][]float64, error) {
 	rows, err := db.Query(`SELECT id, zona, sliv, izvor, velicina, vrsta, po_danu, od, do_,
 		zapisa, otisak, datoteke, osvjezeno, napomena FROM nizovi WHERE letva = ? ORDER BY id`, letva)
 	if err != nil {
@@ -597,28 +624,39 @@ func ucitajNizove(db *sql.DB, letva string) ([]nizUPaketu, [][]int64, [][]float6
 	vremena := make([][]int64, len(ids))
 	vrijednosti := make([][]float64, len(ids))
 	for i, id := range ids {
-		v, err := db.Query(`SELECT vrijeme, vrijednost FROM ocitanja WHERE niz = ? ORDER BY vrijeme`, id)
+		vr, vj, err := ucitajOcitanjaNiza(db, id)
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		for v.Next() {
-			var t int64
-			var x float64
-			if err := v.Scan(&t, &x); err != nil {
-				v.Close()
-				return nil, nil, nil, err
-			}
-			vremena[i] = append(vremena[i], t)
-			vrijednosti[i] = append(vrijednosti[i], x)
-		}
-		v.Close()
+		vremena[i], vrijednosti[i] = vr, vj
 		nizovi[i].Mjerilo = mjeriloZa(vrijednosti[i])
 		nizovi[i].Zapisa = len(vremena[i])
 	}
 	return nizovi, vremena, vrijednosti, nil
 }
 
-func ucitajKrivulje(db *sql.DB, letva string) ([]krivuljaUPaketu, error) {
+// ucitajOcitanjaNiza čita vremena i vrijednosti jednog niza redom po vremenu.
+func ucitajOcitanjaNiza(db Izvrsitelj, id int64) ([]int64, []float64, error) {
+	v, err := db.Query(`SELECT vrijeme, vrijednost FROM ocitanja WHERE niz = ? ORDER BY vrijeme`, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer v.Close()
+	var vr []int64
+	var vj []float64
+	for v.Next() {
+		var t int64
+		var x float64
+		if err := v.Scan(&t, &x); err != nil {
+			return nil, nil, err
+		}
+		vr = append(vr, t)
+		vj = append(vj, x)
+	}
+	return vr, vj, v.Err()
+}
+
+func ucitajKrivulje(db Izvrsitelj, letva string) ([]krivuljaUPaketu, error) {
 	rows, err := db.Query(`SELECT id, vrijedi_od, vrijedi_do, izvor, napomena
 		FROM hq_krivulje WHERE letva = ? ORDER BY vrijedi_od`, letva)
 	if err != nil {
@@ -636,26 +674,39 @@ func ucitajKrivulje(db *sql.DB, letva string) ([]krivuljaUPaketu, error) {
 		out = append(out, k)
 		ids = append(ids, id)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	for i, id := range ids {
-		o, err := db.Query(`SELECT od_cm, do_cm, oblik, p1, p2, p3, p4 FROM hq_odsjecci
-			WHERE krivulja = ? ORDER BY od_cm`, id)
+		odsjecci, err := ucitajOdsjeckeKrivulje(db, id)
 		if err != nil {
 			return nil, err
 		}
-		for o.Next() {
-			var s odsjecakUPaketu
-			if err := o.Scan(&s.OdCm, &s.DoCm, &s.Oblik, &s.P1, &s.P2, &s.P3, &s.P4); err != nil {
-				o.Close()
-				return nil, err
-			}
-			out[i].Odsjecci = append(out[i].Odsjecci, s)
-		}
-		o.Close()
+		out[i].Odsjecci = odsjecci
 	}
 	return out, nil
 }
 
-func ucitajProfile(db *sql.DB, letva string) ([]profilUPaketu, error) {
+// ucitajOdsjeckeKrivulje čita odsječke jedne H-Q krivulje redom po vodostaju.
+func ucitajOdsjeckeKrivulje(db Izvrsitelj, id int64) ([]odsjecakUPaketu, error) {
+	o, err := db.Query(`SELECT od_cm, do_cm, oblik, p1, p2, p3, p4 FROM hq_odsjecci
+		WHERE krivulja = ? ORDER BY od_cm`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer o.Close()
+	var out []odsjecakUPaketu
+	for o.Next() {
+		var s odsjecakUPaketu
+		if err := o.Scan(&s.OdCm, &s.DoCm, &s.Oblik, &s.P1, &s.P2, &s.P3, &s.P4); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, o.Err()
+}
+
+func ucitajProfile(db Izvrsitelj, letva string) ([]profilUPaketu, error) {
 	rows, err := db.Query(`SELECT id, datum, vodostaj, kota_nule, pomak_m, crtaj FROM profili
 		WHERE letva = ? ORDER BY datum`, letva)
 	if err != nil {
@@ -675,25 +726,38 @@ func ucitajProfile(db *sql.DB, letva string) ([]profilUPaketu, error) {
 		out = append(out, p)
 		ids = append(ids, id)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	for i, id := range ids {
-		t, err := db.Query(`SELECT stacionaza, visina FROM profil_tocke WHERE profil = ? ORDER BY stacionaza`, id)
+		tocke, err := ucitajTockeProfila(db, id)
 		if err != nil {
 			return nil, err
 		}
-		for t.Next() {
-			var s, v float64
-			if err := t.Scan(&s, &v); err != nil {
-				t.Close()
-				return nil, err
-			}
-			out[i].Tocke = append(out[i].Tocke, [2]float64{s, v})
-		}
-		t.Close()
+		out[i].Tocke = tocke
 	}
 	return out, nil
 }
 
-func ucitajPromjene(db *sql.DB, letva string) ([]promjenaUPaketu, error) {
+// ucitajTockeProfila čita točke jednog poprečnog profila redom po stacionaži.
+func ucitajTockeProfila(db Izvrsitelj, id int64) ([][2]float64, error) {
+	t, err := db.Query(`SELECT stacionaza, visina FROM profil_tocke WHERE profil = ? ORDER BY stacionaza`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Close()
+	var out [][2]float64
+	for t.Next() {
+		var s, v float64
+		if err := t.Scan(&s, &v); err != nil {
+			return nil, err
+		}
+		out = append(out, [2]float64{s, v})
+	}
+	return out, t.Err()
+}
+
+func ucitajPromjene(db Izvrsitelj, letva string) ([]promjenaUPaketu, error) {
 	rows, err := db.Query(`SELECT datum, pomak_cm, izvor, napomena FROM promjene_kote
 		WHERE letva = ? ORDER BY datum`, letva)
 	if err != nil {
@@ -709,7 +773,7 @@ func ucitajPromjene(db *sql.DB, letva string) ([]promjenaUPaketu, error) {
 		out = append(out, p)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Datum < out[j].Datum })
-	return out, nil
+	return out, rows.Err()
 }
 
 // PripremiPraznu stvara shemu u praznoj arhivi. Čvor koji arhivu ne gradi
@@ -764,10 +828,31 @@ type Sadrzaj struct {
 	// se ondje ne zna s čime je spojeni niz nastao.
 	Izvori []izvorUPaketu
 
+	// BezGubitka traži od Ugradi da unutar transakcije ugradnje (pod bravom,
+	// neposredno prije brisanja) provjeri bi li paket odnio očitanja koja su
+	// u međuvremenu uložena u arhivu, i da u tom slučaju vrati GreskaGubitka.
+	BezGubitka bool
+
 	// unatrag je uključen samo na kopiji koju ugrađuje UgradiUnatrag: takav
 	// paket smije biti stariji od onoga što čvor već ima. Nije zajednička
 	// varijabla, pa istodobna obična ugradnja ne preskače tu provjeru.
 	unatrag bool
+}
+
+// GreskaGubitka javlja da bi ugradnja paketa ili gradnja iz starih datoteka
+// odnijela očitanja koja arhiva već ima, pa je zamjena zaustavljena prije
+// brisanja.
+type GreskaGubitka struct {
+	Gubitak Gubitak
+	Poruka  string // prazno: zadana poruka ugradnje paketa
+}
+
+// Error opisuje koliko bi očitanja zamjena odnijela.
+func (e GreskaGubitka) Error() string {
+	if e.Poruka != "" {
+		return e.Poruka
+	}
+	return fmt.Sprintf("ugradnja bi odnijela %d očitanja", e.Gubitak.Ocitanja)
 }
 
 // PostavkeIzvora vraća ono s čime je paket složen, za usporedbu s onim što
@@ -934,6 +1019,36 @@ func UgradiUnatrag(db *sql.DB, baza string, s *Sadrzaj, razlog string) error {
 		"vraćeno unatrag: "+strings.TrimSpace(razlog))
 }
 
+// pripremiZamjenu pod bravom i u transakciji ugradnje provjerava bi li paket
+// odnio očitanja (kad je zatražena zaštita BezGubitka), pa čisti skupine
+// prethodnog izdanja.
+func pripremiZamjenu(tx Izvrsitelj, s *Sadrzaj) (porijekla, error) {
+	if err := provjeriGubitakUgradnje(tx, s); err != nil {
+		return porijekla{}, err
+	}
+	porijeklo, err := ocistiZaPaket(tx, s)
+	if err != nil {
+		return porijekla{}, fmt.Errorf("čišćenje prethodnog izdanja: %w", err)
+	}
+	return porijeklo, nil
+}
+
+// provjeriGubitakUgradnje provjerava unutar transakcije ugradnje bi li paket
+// odnio očitanja iz arhive kad je na paketu uključeno BezGubitka.
+func provjeriGubitakUgradnje(tx Izvrsitelj, s *Sadrzaj) error {
+	if !s.BezGubitka {
+		return nil
+	}
+	g, err := GubitakUArhivi(tx, s)
+	if err != nil {
+		return fmt.Errorf("provjera gubitka očitanja: %w", err)
+	}
+	if g.Ima() {
+		return GreskaGubitka{Gubitak: g}
+	}
+	return nil
+}
+
 // Ugradi upisuje paket u arhivu i pregrađuje spojeni niz. Sve u jednoj
 // transakciji: arhiva ne smije ostati s pola letve.
 //
@@ -972,10 +1087,12 @@ func Ugradi(db *sql.DB, baza string, s *Sadrzaj) error {
 	defer tx.Rollback()
 
 	// Skupine koje paket ne nosi ostaju: primatelj ih je možda sam sagradio,
-	// ili ih je primio od drugog izdavatelja.
-	porijeklo, err := ocistiZaPaket(tx, s)
+	// ili ih je primio od drugog izdavatelja. Kad je zatražena zaštita
+	// BezGubitka, provjera gubitka se ponavlja ovdje, pod bravom i u istoj
+	// transakciji, neposredno prije brisanja.
+	porijeklo, err := pripremiZamjenu(tx, s)
 	if err != nil {
-		return fmt.Errorf("čišćenje prethodnog izdanja: %w", err)
+		return err
 	}
 	if err := pospremiSirotista(tx); err != nil {
 		return err

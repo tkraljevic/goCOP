@@ -1,6 +1,7 @@
 package javnivodostaji
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -74,5 +75,70 @@ func TestDopuniProtokom(t *testing.T) {
 	}
 	if out[1].FlowMetoda != "" {
 		t.Errorf("redak bez protoka dobio je oznaku načina: %q", out[1].FlowMetoda)
+	}
+}
+
+// Veliki protoci s razmakom (običnim, nelomljivim, uskim, HTML entitetom)
+// ili točkom između tisućica moraju se pročitati cijeli, a vrijednost se ne
+// smije spojiti s trendom iz iduće ćelije.
+func TestCitajProtokHVTisucice(t *testing.T) {
+	html := `<table><tr><th>Datum</th><th>Vrijeme</th><th>Protok</th><th>Trend</th></tr>
+<tr><td>14.05.26.</td><td>09:00</td><td>1 001,20</td><td>+10,00</td></tr>
+<tr><td>14.05.26.</td><td>08:00</td><td>1.001,20</td><td>0,00</td></tr>
+<tr><td>14.05.26.</td><td>07:00</td><td>1` + "\u00a0" + `234,50</td><td>0,00</td></tr>
+<tr><td>14.05.26.</td><td>06:00</td><td>1` + "\u202f" + `500,75</td><td>0,00</td></tr>
+<tr><td>14.05.26.</td><td>05:00</td><td>12&nbsp;345,67</td><td>100,00</td></tr>
+<tr><td>14.05.26.</td><td>04:00</td><td>2&#160;500,00</td><td>0,00</td></tr>
+<tr><td>14.05.26.</td><td>03:00</td><td>12.345,50</td><td>0,00</td></tr>
+<tr><td>14.05.26.</td><td>02:00</td><td>12</td><td>100</td></tr>
+<tr><td>14.05.26.</td><td>01:30</td><td>` + strings.Repeat("9", 310) + `</td><td>0,00</td></tr>
+<tr><td>14.05.26.</td><td>01:00</td><td>229,86</td><td>0,00</td></tr>
+<tr><td>14.05.26.</td><td>00:30</td><td>0.125</td><td>0,00</td></tr>
+<tr><td>14.05.26.</td><td>00:00</td><td>1234 100</td><td>0,00</td></tr></table>`
+
+	r, err := CitajProtokHV(html)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zelim := []float64{1001.20, 1001.20, 1234.50, 1500.75, 12345.67, 2500.00, 12345.50, 12, 229.86, 0, 1234}
+	if len(r) != len(zelim) {
+		t.Fatalf("redaka %d, očekivano %d", len(r), len(zelim))
+	}
+	for i, want := range zelim {
+		if r[i].FlowM3s == nil || *r[i].FlowM3s != want {
+			t.Errorf("redak %d: dobiveno %v, očekivano %v", i, *r[i].FlowM3s, want)
+		}
+	}
+}
+
+// Mobilna stranica vodostaja dijeli isti čitač: vodostaj ili kota akumulacije
+// s razmakom ili točkom između tisućica čita se cijeli, a normalna letva bez
+// razmaka daje isti ishod kao prije.
+func TestCitajVodostajMobTisucice(t *testing.T) {
+	html := tablica("Vodostaj",
+		[3]string{"14.05.26.", "09:00", "1 250"},
+		[3]string{"14.05.26.", "08:00", "1.250"},
+		[3]string{"14.05.26.", "07:00", "18 000"},
+		[3]string{"14.05.26.", "06:00", "18.000"},
+		[3]string{"14.05.26.", "05:00", "-1 050"},
+		[3]string{"14.05.26.", "04:00", "18000"},
+		[3]string{"14.05.26.", "03:00", "-50"},
+	)
+	r, err := CitajVodostajMob(html)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zelim := []int{1250, 1250, 18000, 18000, -1050, 18000, -50}
+	if len(r) != len(zelim) {
+		t.Fatalf("redaka %d, očekivano %d", len(r), len(zelim))
+	}
+	for i, want := range zelim {
+		if r[i].LevelCm == nil || *r[i].LevelCm != want {
+			t.Errorf("redak %d: dobiveno %v, očekivano %d", i, r[i].LevelCm, want)
+		}
+	}
+	// Stranica protoka s tisućicama i decimalama mora biti odbijena kao vodostaj.
+	if _, err := CitajVodostajMob(tablica("Protok", [3]string{"14.05.26.", "09:00", "1 001,20"})); err == nil {
+		t.Error("vodostaj s decimalnim protokom i tisućicama mora vratiti grešku")
 	}
 }

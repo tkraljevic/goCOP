@@ -263,6 +263,14 @@ func excelVrijeme(t time.Time) float64 {
 	return xlsxw.ExcelDatum(l.Year(), int(l.Month()), l.Day(), l.Hour(), l.Minute())
 }
 
+// Boje crta u izvozu iste su kao na grafu letve (--graf-prognoza u tokens.css):
+// izmjereno crno, prognoza plavo, a raspon svijetlo plavo.
+const (
+	bojaIzmjerenog = "1A1B1E"
+	bojaPrognoze   = "257DE0"
+	bojaRaspona    = "A8CBF3"
+)
+
 // grafLetve slaže graf jedne letve. Mjerilo obuhvaća izmjereno, prognozu i
 // raspon; prag obrane ulazi u graf kad je blizu vode (do pola visine vala,
 // a barem 50 cm iznad ili ispod), inače bi rijeka stala u tanku traku, pa
@@ -309,10 +317,10 @@ func grafLetve(g letvaGrafa, x []float64, stupac int, redaka int) xlsxw.Graf {
 	od, do := math.Ceil(x[0]), math.Ceil(x[len(x)-1])
 	sada := x[GrafUnatragSati]
 	nizovi := []xlsxw.NizGrafa{
-		{Naziv: "raspon 70 %", X: x, Y: g.dolje, XRef: xref, YRef: ref(2), Boja: "9CCC9C", Debljina: 0.75},
-		{Naziv: "raspon gore", X: x, Y: g.gore, XRef: xref, YRef: ref(3), Boja: "9CCC9C", Debljina: 0.75, BezLegende: true},
-		{Naziv: "izmjereno", X: x, Y: g.izmjereno, XRef: xref, YRef: ref(0), Boja: "1F4E9A", Debljina: 2, Tocke: usamljene(g.izmjereno)},
-		{Naziv: "prognoza", X: x, Y: g.prognoza, XRef: xref, YRef: ref(1), Boja: "2E7D32", Debljina: 2},
+		{Naziv: "raspon 70 %", X: x, Y: g.dolje, XRef: xref, YRef: ref(2), Boja: bojaRaspona, Debljina: 0.75},
+		{Naziv: "raspon gore", X: x, Y: g.gore, XRef: xref, YRef: ref(3), Boja: bojaRaspona, Debljina: 0.75, BezLegende: true},
+		{Naziv: "izmjereno", X: x, Y: g.izmjereno, XRef: xref, YRef: ref(0), Boja: bojaIzmjerenog, Debljina: 2, Tocke: usamljene(g.izmjereno)},
+		{Naziv: "prognoza", X: x, Y: g.prognoza, XRef: xref, YRef: ref(1), Boja: bojaPrognoze, Debljina: 2},
 		{Naziv: "izdano", X: []float64{sada, sada}, Y: []float64{ymin, ymax}, Boja: "9E9E9E", Debljina: 0.75, BezLegende: true},
 	}
 	for _, p := range uGrafu {
@@ -567,12 +575,22 @@ type Krajnost struct {
 	Prema        string // letva s koje je krajnost prenesena (izvorKrajnosti)
 }
 
-// Label je krajnost za pločicu s vremenom kada je izmjerena: „-211 cm ·
-// 21. 10. 2026.", „-160 cm · 2022.", „+862 cm · 1965. · s letve Ilok". Od
+// vodostajKrajnosti piše vodostaj za pločicu MIN i MAX s pravim znakom minus
+// (U+2212) za negativne vrijednosti, a s predznakom + za nenegativne.
+func vodostajKrajnosti(v float64) string {
+	s := cmS(v)
+	if !strings.HasPrefix(s, "−") {
+		s = "+" + s
+	}
+	return s + " cm"
+}
+
+// Label je krajnost za pločicu s vremenom kada je izmjerena: „−211 cm ·
+// 21. 10. 2026.", „−160 cm · 2022.", „+862 cm · 1965. · s letve Ilok". Od
 // kada ide kratka evidencija piše samo u opisu (Naslov): na pločici se čitao
 // kao datum krajnosti.
 func (k Krajnost) Label() string {
-	s := fmt.Sprintf("%+d cm", int(k.Cm))
+	s := vodostajKrajnosti(k.Cm)
 	switch {
 	case k.Datum != "":
 		s += " · " + k.Datum

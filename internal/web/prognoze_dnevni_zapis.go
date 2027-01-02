@@ -2,17 +2,24 @@ package web
 
 import (
 	"strings"
+	"time"
 
 	"gocop/internal/models"
 	"gocop/internal/prognoza"
 )
 
-// zapisiModela su zapisi modela po letvi; prazno kad baze prognoza nema.
+// zapisiModela su zapisi modela po letvi; prazno kad baze prognoza nema ili
+// se ne da pročitati (greška ide u dnevnik programa).
 func (h *PrognozeHandler) zapisiModela() map[string]prognoza.ZapisLetve {
 	if h.citac == nil {
 		return nil
 	}
-	return h.citac().ZapisiModela()
+	z, err := h.citac().ZapisiModela()
+	if err != nil {
+		h.greske.zapisi(time.Now(), "zapisi modela", "prognoze: čitanje zapisa modela: %v", err)
+		return nil
+	}
+	return z
 }
 
 // opisDnevnogZapisa kaže iz čega dnevni model iz zapisa računa letvu:

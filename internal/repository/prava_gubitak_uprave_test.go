@@ -102,7 +102,7 @@ func TestGubitakUpraveOdbijaStoCeka(t *testing.T) {
 		},
 		"istek dužnosti": func(t *testing.T, g gubitak) {
 			prosao := time.Now().Add(-time.Hour)
-			nuzno(t, g.m.racuni(g.k).PostaviIstek(g.d.ID, &prosao))
+			postaviKraj(t, g.m.racuni(g.k), g.d.ID, &prosao)
 		},
 		"potvrda opoziva s drugog računala": func(t *testing.T, g gubitak) {
 			nuzno(t, g.m.racuni(g.ured).RevokeDuty(g.d.ID))
@@ -111,11 +111,11 @@ func TestGubitakUpraveOdbijaStoCeka(t *testing.T) {
 		},
 		"zakašnjeli opoziv s popisa": func(t *testing.T, g gubitak) {
 			istek, dulje := time.Now().Add(time.Hour), time.Now().Add(2*time.Hour)
-			nuzno(t, g.m.racuni(g.k).PostaviIstek(g.d.ID, &istek))
+			postaviKraj(t, g.m.racuni(g.k), g.d.ID, &istek)
 			razmijeniKanalom(t, []*cvor{g.k, g.ured})
 			nuzno(t, g.m.racuni(g.ured).RevokeDuty(g.d.ID))
 			novaMilisekunda()
-			nuzno(t, g.m.racuni(g.k).PostaviIstek(g.d.ID, &dulje)) // produljenje se potpisuje
+			postaviKraj(t, g.m.racuni(g.k), g.d.ID, &dulje) // produljenje se potpisuje
 			razmijeniKanalom(t, []*cvor{g.k, g.ured})
 			g.potvrdi(t, EntityDuties, true)
 		},
@@ -246,7 +246,7 @@ func TestGubitakUpraveGreskeBaze(t *testing.T) {
 	}
 	var prije racuniPrije
 	nuzno(t, uTransakciji(t, g.k, func(tx *sql.Tx) error {
-		prije = procitajPrije(ctxRaz, tx, g.m.potpis, g.u.ID.String())
+		prije = procitajPrije(ctxRaz, tx, g.k.rec, g.m.potpis, g.u.ID.String())
 		return prije.err
 	}))
 	if len(prije.racuni) != 1 || !prije.racuni[0].uprava || len(prije.racuni[0].ceka) != 1 {
@@ -256,7 +256,7 @@ func TestGubitakUpraveGreskeBaze(t *testing.T) {
 		t.Error("greška pri odbijanju nije javljena")
 	}
 	if err := bezKnjige(func(tx *sql.Tx) error {
-		return racuniPrijeOdluke(ctxRaz, tx, g.m.potpis, ledger.Version{Entity: EntityDuties, EntityID: g.d.ID.String()}).err
+		return racuniPrijeOdluke(ctxRaz, tx, g.k.rec, g.m.potpis, ledger.Version{Entity: EntityDuties, EntityID: g.d.ID.String()}).err
 	}); err == nil {
 		t.Error("greška pri čitanju računa dužnosti nije javljena")
 	}

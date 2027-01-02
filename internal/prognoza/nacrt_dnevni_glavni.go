@@ -188,8 +188,8 @@ func natpisiProbeBloka(mjere []string, novi DnevniCilj) []string {
 }
 
 // PrimijeniDnevniGlavni upiše probani dnevni blok iz nacrta u redak letve i
-// odbaci nacrt. Letvi bez retka redak nastaje: s računom iz programa kad je u
-// glavnom lancu, inače samo s dnevnim blokom. Razlog je obavezan.
+// odbaci nacrt. Letvi bez retka redak nastaje samo s dnevnim blokom, pa
+// satni račun i dalje dolazi iz programa. Razlog je obavezan.
 func PrimijeniDnevniGlavni(baza *sql.DB, letva string, promjena PromjenaLetve) error {
 	if strings.TrimSpace(promjena.Razlog) == "" {
 		return errors.New("upiši razlog; ostaje uz model")
@@ -266,12 +266,9 @@ func upisiDnevniBlok(baza *sql.DB, letva string, blok json.RawMessage, promjena 
 }
 
 // redakZaDnevni je redak letve u koji ide dnevni blok: zatečeni, a kad ga nema,
-// račun iz programa za letvu glavnog lanca, inače redak samo s dnevnim blokom.
+// redak samo s dnevnim blokom, bez satnog računa.
 func redakZaDnevni(zapisi map[string]ZapisLetve, letva string) ZapisLetve {
 	if z, ima := zapisi[letva]; ima {
-		return z
-	}
-	if z, ima := ZapisIzLanca(letva); ima {
 		return z
 	}
 	return ZapisLetve{Oblik: OblikModelaLetve, Letva: letva, Metoda: MetodaDnevni, Velicina: "vodostaj"}

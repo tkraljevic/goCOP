@@ -153,14 +153,14 @@ func TestUpdateMunicipalityRollbackNaKvar(t *testing.T) {
 
 	for _, sc := range slucajevi {
 		t.Run(sc.ime, func(t *testing.T) {
-			baza, repo := teritorijProbe(t)
+			baza, repo, pt := teritorijProbe(t)
 			if sc.direkt {
-				vezaDionice(t, baza, "v-dir", "B.34.1", 1, 1, 1)
+				vezaDionice(t, baza, "v-dir", "B.34.1", pt.z1, pt.o1, pt.n1)
 			} else {
-				s1 := 1
+				s1 := pt.n1
 				sec := models.Section{
 					Code: "B.34.1", AreaID: 34, SectorID: "B", Description: "prva", DescriptionCustom: true,
-					Parts: []models.SectionPart{{Territories: []models.PartTerritory{{CountyID: 1, MunicipalityID: 1, SettlementID: &s1}}}},
+					Parts: []models.SectionPart{{Territories: []models.PartTerritory{{CountyID: pt.z1, MunicipalityID: pt.o1, SettlementID: &s1}}}},
 				}
 				nuzno(t, NewSectionRepository(baza, repo.rec).SaveSection(ctx, &sec))
 			}
@@ -174,27 +174,27 @@ func TestUpdateMunicipalityRollbackNaKvar(t *testing.T) {
 
 			zup := sc.zupID
 			if zup == 0 {
-				zup = 2
+				zup = pt.z2
 			}
-			m := &models.Municipality{ID: 1, CountyID: zup, Name: "Bilje", Type: "OPĆINA"}
+			m := &models.Municipality{ID: pt.o1, CountyID: zup, Name: "Bilje", Type: "OPĆINA"}
 			if err := repo.UpdateMunicipality(ctx, m); err == nil {
 				t.Fatalf("%s: očekivana greška, dobiven nil", sc.ime)
 			}
 
 			// Ništa se nije promijenilo
-			gotM, err := getMunicipalityTx(ctx, baza, 1)
+			gotM, err := getMunicipalityTx(ctx, baza, pt.o1)
 			nuzno(t, err)
-			if gotM.CountyID != 1 {
+			if gotM.CountyID != pt.z1 {
 				t.Errorf("općina promijenjena nakon kvara: county_id=%d", gotM.CountyID)
 			}
-			for _, sid := range []int{1, 2} {
+			for _, sid := range []int{pt.n1, pt.n2} {
 				gotS, err := getSettlementTx(ctx, baza, sid)
 				nuzno(t, err)
-				if gotS.CountyID != 1 {
+				if gotS.CountyID != pt.z1 {
 					t.Errorf("naselje %d promijenjeno nakon kvara: county_id=%d", sid, gotS.CountyID)
 				}
 			}
-			if n := brojRedaka(t, baza, `SELECT count(*) FROM section_territories WHERE municipality_id = 1 AND county_id != 1`); n != 0 {
+			if n := brojRedaka(t, baza, `SELECT count(*) FROM section_territories WHERE municipality_id = ? AND county_id != ?`, pt.o1, pt.z1); n != 0 {
 				t.Errorf("section_territories promijenjen nakon kvara: %d redaka", n)
 			}
 			if v := brojRedaka(t, baza, `SELECT count(*) FROM record_versions`); v != verzijaPrije {
@@ -208,12 +208,12 @@ func TestUpdateMunicipalityRollbackNaKvar(t *testing.T) {
 // ažurira kad se općini promijeni županija, a zatvorena baza vraća grešku.
 func TestUpdateMunicipalityIzravnaVezaIZatvorenaBaza(t *testing.T) {
 	ctx := context.Background()
-	baza, repo := teritorijProbe(t)
-	vezaDionice(t, baza, "v-dir", "B.34.1", 1, 1, 1)
+	baza, repo, pt := teritorijProbe(t)
+	vezaDionice(t, baza, "v-dir", "B.34.1", pt.z1, pt.o1, pt.n1)
 
-	m := &models.Municipality{ID: 1, CountyID: 2, Name: "Bilje", Type: "OPĆINA"}
+	m := &models.Municipality{ID: pt.o1, CountyID: pt.z2, Name: "Bilje", Type: "OPĆINA"}
 	nuzno(t, repo.UpdateMunicipality(ctx, m))
-	if n := brojRedaka(t, baza, `SELECT count(*) FROM section_territories WHERE municipality_id = 1 AND county_id = 2`); n != 1 {
+	if n := brojRedaka(t, baza, `SELECT count(*) FROM section_territories WHERE municipality_id = ? AND county_id = ?`, pt.o1, pt.z2); n != 1 {
 		t.Errorf("izravna veza nije prebačena u novu županiju: n=%d", n)
 	}
 
@@ -224,7 +224,7 @@ func TestUpdateMunicipalityIzravnaVezaIZatvorenaBaza(t *testing.T) {
 
 	// Kvar čitanja settlements i section_territories vraća grešku i poništava transakciju
 	for _, tablica := range []string{"section_territories", "settlements"} {
-		b2, r2 := teritorijProbe(t)
+		b2, r2, pt2 := teritorijProbe(t)
 		if tablica == "settlements" {
 			if _, err := b2.Exec(`DROP TABLE section_territories`); err != nil {
 				t.Fatal(err)
@@ -233,13 +233,13 @@ func TestUpdateMunicipalityIzravnaVezaIZatvorenaBaza(t *testing.T) {
 		if _, err := b2.Exec(`DROP TABLE ` + tablica); err != nil {
 			t.Fatal(err)
 		}
-		if err := r2.UpdateMunicipality(ctx, &models.Municipality{ID: 1, CountyID: 2, Name: "Bilje", Type: "OPĆINA"}); err == nil {
+		if err := r2.UpdateMunicipality(ctx, &models.Municipality{ID: pt2.o1, CountyID: pt2.z2, Name: "Bilje", Type: "OPĆINA"}); err == nil {
 			t.Errorf("bez tablice %s mora vratiti grešku", tablica)
 		}
-		gotM, err := getMunicipalityTx(ctx, b2, 1)
+		gotM, err := getMunicipalityTx(ctx, b2, pt2.o1)
 		nuzno(t, err)
-		if gotM.CountyID != 1 {
-			t.Errorf("nakon kvara na %s općina mora ostati u županiji 1, dobiveno %d", tablica, gotM.CountyID)
+		if gotM.CountyID != pt2.z1 {
+			t.Errorf("nakon kvara na %s općina mora ostati u županiji %d, dobiveno %d", tablica, pt2.z1, gotM.CountyID)
 		}
 	}
 }

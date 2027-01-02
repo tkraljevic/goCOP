@@ -187,8 +187,13 @@ func TestPosrednikNePostajeIzdavateljTudegNiza(t *testing.T) {
 		t.Errorf("cop koji je U sagradio ima izdavatelja %q", od)
 	}
 
+	// Obična gradnja odbila bi skraćeni primljeni niz; izričita zamjena daje
+	// kraći his u paketu p3 (kao stariji program ili svjesna zamjena na U-u),
+	// pa provjerava da R i dalje odbija taj paket jer mu je izdavatelj V.
 	u.upisi("his", 0, 5)
-	u.gradi()
+	if _, err := Izgradi(u.koren, u.baza, "vodograd", nil, ZamjenaNiza{"vodograd", "his", "vodostaj", "satni"}); err != nil {
+		t.Fatal(err)
+	}
 	p3 := u.paket()
 	if g, err := GubitakUArhivi(r.db, p3); err != nil || g.Ocitanja != 25 {
 		t.Errorf("his iz zastarjelog U-ova stabla: gubitak %+v (%v), a treba 25 očitanja", g, err)

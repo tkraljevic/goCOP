@@ -153,7 +153,7 @@ func TestZadnjeNaKarti(t *testing.T) {
 	if item := sh.stationMapItem(ctx, *o.st); item.LatestLevel != "+101 cm" {
 		t.Errorf("karta: zadnji vodostaj %q", item.LatestLevel)
 	}
-	if v, err := zadnjeOcitanje(ctx, sh, *o.st); err != nil || v == nil || v.Cm != 101 {
+	if v, _, err := zadnjeOcitanje(ctx, sh, *o.st); err != nil || v == nil || v.Cm != 101 {
 		t.Errorf("sadašnji vodostaj za pomoćnika %+v", v)
 	}
 	samo := &models.Station{ID: uuid.New(), Code: "samo-nepouzdano", Name: "Samo nepouzdano"}
@@ -207,7 +207,7 @@ func TestVodaPrekoLetveNaStraniciIPopisu(t *testing.T) {
 	if item := sh.stationMapItem(ctx, *st); item.LatestLevel != "+820 cm" {
 		t.Errorf("karta: zadnji vodostaj %q", item.LatestLevel)
 	}
-	if v, err := zadnjeOcitanje(ctx, sh, *st); err != nil || v == nil || v.Cm != 820 {
+	if v, _, err := zadnjeOcitanje(ctx, sh, *st); err != nil || v == nil || v.Cm != 820 {
 		t.Errorf("sadašnji vodostaj za pomoćnika %+v", v)
 	}
 	znacka := `data-vrsta-zadnjeg>voda preko letve</span>`

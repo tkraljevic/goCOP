@@ -314,7 +314,7 @@ func nacrtajList(d *pdfw.Doc, l *models.VodocuvarskiList, t models.OrgTerms, are
 	// objema rubrikama se poklapaju, kao na papirnatom obrascu.
 	var naredbe, ucinjeno []string
 	for _, z := range l.Zadaci {
-		naredbe = append(naredbe, z.Tekst+" (zadao "+z.Zadao+", "+z.ZadanoAt.In(models.Zagreb).Format("02.01.")+")")
+		naredbe = append(naredbe, z.Tekst+" (od: "+z.Zadao+", "+z.ZadanoAt.In(models.Zagreb).Format("2. 1.")+")")
 		red := z.Tekst + ": " + z.Oznaka()
 		if uz := z.UzObilazak(); uz != "" {
 			red += ", " + uz

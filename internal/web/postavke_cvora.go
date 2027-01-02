@@ -30,6 +30,7 @@ import (
 
 	"gocop/internal/config"
 	"gocop/internal/models"
+	"gocop/internal/peers"
 )
 
 // nacinPostavke kaže što se s postavkom smije u programu
@@ -293,6 +294,10 @@ func procitajGocopToml(p PostavkeCvora) stanjeDatoteke {
 		st.greska = err
 		return st
 	}
+	if err := peers.ProvjeriProtokolMreze(putanjaBazeZaProvjeru(p, cfg), cfg.Sync.Protokol); err != nil {
+		st.greska = err
+		return st
+	}
 	// ime koje program pri pokretanju sam upiše nije razlika
 	if cfg.Node.ID == "" {
 		cfg.Node.ID = p.Vrijedi.Node.ID
@@ -302,6 +307,31 @@ func procitajGocopToml(p PostavkeCvora) stanjeDatoteke {
 	st.cfg, st.nakon = cfg, cfg
 	st.nakon.ZamijeniZatvoreneIzvore()
 	return st
+}
+
+// putanjaBazeZaProvjeru vraća stazu baze koju bi program otvorio nakon
+// ponovnog pokretanja s datotekom cfg i zastavicama iz p.
+func putanjaBazeZaProvjeru(p PostavkeCvora, cfg config.Config) string {
+	zadana := config.Default().DB
+	if p.Zastavice["db"] == "" && cfg.DB != "" && cfg.DB != zadana {
+		return cfg.DB
+	}
+	return cmp.Or(p.Putanje["db"], p.Vrijedi.DB)
+}
+
+// porukaGreskeDatoteke pretvara grešku čitanja ili provjere gocop.toml u
+// kratku poruku za korisnika.
+func porukaGreskeDatoteke(err error) string {
+	var drugi *peers.ProtokolDrugeMreze
+	var krivo *peers.NeispravnoImeProtokola
+	switch {
+	case errors.As(err, &drugi):
+		return fmt.Sprintf("S takvom datotekom gocop.toml program se ne bi pokrenuo: ovi podaci pripadaju mreži s imenom protokola „%s”, a u datoteci piše [sync] protokol = „%s”. Ispravi postavku u uređivaču teksta.", drugi.Upisan, drugi.Postavka)
+	case errors.As(err, &krivo):
+		return "S takvom datotekom gocop.toml program se ne bi pokrenuo: [sync] protokol smije imati najviše 32 znaka, samo mala slova, brojke i crtice između njih. Ispravi postavku u uređivaču teksta."
+	default:
+		return "gocop.toml se ne da pročitati (" + err.Error() + "). S takvom datotekom program se ne bi pokrenuo; popravi je u uređivaču teksta."
+	}
 }
 
 func otisakTeksta(b []byte) string {
@@ -569,14 +599,14 @@ func (s *Server) postavkeStranice(r *http.Request, stranica string) *PostavkeStr
 	sl := slagacBlokova{p: p, st: procitajGocopToml(p), zabrana: smijeMijenjatiCvor(r)}
 	sl.pokusaj, _ = r.Context().Value(kljucPokusaja{}).(*pokusajPostavki)
 	out := &PostavkeStranice{blokovi: map[string]*BlokPostavki{}, CekaPonovno: sl.cekaPonovno(),
-		MozePonovno: sl.zabrana == nil && s.moguPonovno()}
+		MozePonovno: sl.zabrana == nil && sl.st.greska == nil && s.moguPonovno()}
 	for _, d := range dijeloviPostavki {
 		if d.stranica == stranica {
 			out.blokovi[d.ime] = sl.blok(d)
 		}
 	}
 	if stranica == "/settings" {
-		out.Ponovno = s.prikazPonovnog(sl.zabrana)
+		out.Ponovno = s.prikazPonovnog(sl.zabrana, sl.st.greska)
 		out.WebSync = s.prikazWebSynca(sl.zabrana)
 		out.Starije = s.prikazStarijeg(sl.zabrana)
 	}
@@ -612,7 +642,7 @@ func (sl slagacBlokova) porukeBloka(d dioPostavki) (zabrana, greska string) {
 		zabrana = sl.zabrana.postavke
 	}
 	if sl.st.greska != nil {
-		greska = "gocop.toml se ne da pročitati (" + sl.st.greska.Error() + "). S takvom datotekom program se ne bi pokrenuo; popravi je u uređivaču teksta."
+		greska = porukaGreskeDatoteke(sl.st.greska)
 	}
 	if sl.pokusaj != nil && sl.pokusaj.dio == d.ime && sl.pokusaj.greska != "" {
 		greska = sl.pokusaj.greska
@@ -709,7 +739,7 @@ func (sl slagacBlokova) usporedi(st *StavkaPostavke, k config.Kljuc) {
 		st.NaDisku = put
 	}
 	st.Polje, st.Ukljuceno = poljeVrijednosti(nakon)
-	if config.IstaVrijednost(vrijedi, uDatoteci) {
+	if sl.st.greska != nil || config.IstaVrijednost(vrijedi, uDatoteci) {
 		return
 	}
 	st.UDatoteci = prikaziVrijednost(uDatoteci)
@@ -923,7 +953,7 @@ func (s *Server) spremiBlok(r *http.Request, d dioPostavki) (*pokusajPostavki, s
 	pokusaj := &pokusajPostavki{dio: d.ime, upisano: map[string]string{}, greske: map[string]string{}}
 	switch {
 	case st.greska != nil:
-		pokusaj.greska = "Postavke nisu spremljene: gocop.toml se ne da pročitati (" + st.greska.Error() + "). Popravi datoteku u uređivaču teksta."
+		pokusaj.greska = "Postavke nisu spremljene: " + porukaGreskeDatoteke(st.greska)
 		return pokusaj, ""
 	case r.PostFormValue("otisak") != st.otisak:
 		pokusaj.greska = "Postavke nisu spremljene: gocop.toml je u međuvremenu promijenjen. Pogledaj vrijednosti koje sad vrijede i spremi ponovno."

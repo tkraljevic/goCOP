@@ -230,7 +230,7 @@ func TestVerzijaNaPovrsiniOstaliIKvarovi(t *testing.T) {
 	// Prazna povijest za sve grane i kvar čitanja knjige
 	tx, err := c.db.BeginTx(ctxRaz, nil)
 	nuzno(t, err)
-	for _, ent := range []string{EntityAkti, EntityJournals, EntityJournalSheets, EntityJournalEntries, EntityPrijave, entitetOpozivi, EntityVodocuvarski, EntityReadings} {
+	for _, ent := range []string{EntityAkti, EntityJournals, EntityJournalSheets, EntityJournalEntries, EntityPrijave, entitetOpozivi, EntityVodocuvarski, EntityReadings, EntityOdbacena} {
 		if ima, err := VerzijaNaPovrsiniTx(ctxRaz, tx, ledger.Version{Entity: ent, EntityID: "nema", VersionID: "v0"}); err != nil || ima {
 			t.Errorf("%s prazna povijest: ima=%v err=%v", ent, ima, err)
 		}
@@ -242,7 +242,7 @@ func TestVerzijaNaPovrsiniOstaliIKvarovi(t *testing.T) {
 	prekini()
 	txK, err := c.db.BeginTx(ctxRaz, nil)
 	nuzno(t, err)
-	for _, ent := range []string{EntityAkti, EntityJournals, EntityJournalSheets, EntityJournalEntries, EntityPrijave, entitetOpozivi, EntityVodocuvarski, EntityReadings} {
+	for _, ent := range []string{EntityAkti, EntityJournals, EntityJournalSheets, EntityJournalEntries, EntityPrijave, entitetOpozivi, EntityVodocuvarski, EntityReadings, EntityOdbacena} {
 		if err := ProvjeriBrisanjeVerzije(prekinuto, txK, ledger.Version{Entity: ent, EntityID: "x", VersionID: "v0"}); err == nil || errors.Is(err, ErrVerzijaNaPovrsini) {
 			t.Errorf("%s prekinut kontekst: %v", ent, err)
 		}
@@ -262,4 +262,33 @@ func TestVerzijaNaPovrsiniOstaliIKvarovi(t *testing.T) {
 	if zadnjaDrugeOvjere(nil, ledger.Version{Payload: []byte(`{"status":"OVJEREN","ovjera_kod":"K1"}`)}) {
 		t.Error("prazna povijest ne smije dati zadnjaDrugeOvjere=true")
 	}
+}
+
+// Zapis bez posebnog pravila: na površini je zadnja verzija dok je živa, a
+// kad je zadnja brisanje, nije nijedna.
+func TestVerzijaNaPovrsiniZapisBezPravila(t *testing.T) {
+	c := noviCvor(t, "ured")
+	zapis := models.OdbacenaVrijednost{ID: uuid.NewString()}
+	vStara, err := c.rec.Record(ctxRaz, c.db, EntityOdbacena, zapis.ID, zapis)
+	nuzno(t, err)
+	vZadnja, err := c.rec.Record(ctxRaz, c.db, EntityOdbacena, zapis.ID, zapis)
+	nuzno(t, err)
+
+	prikazuje := func(ime, verzija string, zelim bool) {
+		t.Helper()
+		tx, err := c.db.BeginTx(ctxRaz, nil)
+		nuzno(t, err)
+		ima, err := VerzijaNaPovrsiniTx(ctxRaz, tx, ledger.Version{Entity: EntityOdbacena, EntityID: zapis.ID, VersionID: verzija})
+		nuzno(t, err)
+		nuzno(t, tx.Rollback())
+		if ima != zelim {
+			t.Errorf("%s: prikazuje se %v, očekivano %v", ime, ima, zelim)
+		}
+	}
+	prikazuje("starija verzija", vStara, false)
+	prikazuje("zadnja verzija", vZadnja, true)
+	vBrisanje, err := c.rec.Archive(ctxRaz, c.db, EntityOdbacena, zapis.ID, zapis)
+	nuzno(t, err)
+	prikazuje("zadnja prije brisanja", vZadnja, false)
+	prikazuje("brisanje", vBrisanje, false)
 }

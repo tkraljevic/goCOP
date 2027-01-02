@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"gocop/internal/models"
 	"gocop/internal/poslovi"
@@ -189,11 +190,16 @@ func (h *PrognozeHandler) imaDnevniBlok(kod string) bool {
 	if h.citac == nil {
 		return false
 	}
-	z, ima := h.citac().ZapisiModela()[kod]
+	zapisi, err := h.citac().ZapisiModela()
+	if err != nil {
+		h.greske.zapisi(time.Now(), "zapisi modela", "prognoze, račun: čitanje zapisa modela: %v", err)
+		return false
+	}
+	z, ima := zapisi[kod]
 	if !ima {
 		return false
 	}
-	_, err := z.DnevniBlok()
+	_, err = z.DnevniBlok()
 	return err == nil
 }
 
@@ -202,7 +208,12 @@ func (h *PrognozeHandler) dnevniNacrt(kod string) (prognoza.NacrtDnevnog, bool) 
 	if h.citac == nil {
 		return prognoza.NacrtDnevnog{}, false
 	}
-	n, ima := h.citac().DnevniNacrti()[kod]
+	nacrti, err := h.citac().DnevniNacrti()
+	if err != nil {
+		h.greske.zapisi(time.Now(), "dnevni nacrti", "prognoze, račun: čitanje dnevnih nacrta: %v", err)
+		return prognoza.NacrtDnevnog{}, false
+	}
+	n, ima := nacrti[kod]
 	return n, ima
 }
 

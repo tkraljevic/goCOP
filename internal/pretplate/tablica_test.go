@@ -160,24 +160,46 @@ func TestPretplataSeUpisujeSvedena(t *testing.T) {
 	}
 }
 
-// Kad se područja ne mogu pročitati, sektor nije poznat ni za jedno
-// područje: pravilo po sektoru tada ne pokriva ništa.
+// Kad se ustroj ne da pročitati, ili se čitanje prekine na pola, ne zna se što
+// pravilo za cijeli sektor pokriva: svako pitanje javlja grešku. Pravilo za
+// jedno područje ustroj ne treba.
 func TestSektorBezUstroja(t *testing.T) {
 	s := probnaTablica(t)
-	if _, err := s.db.Exec(`INSERT INTO sectors (id, name, vgo_name, center_cop) VALUES ('P', 'Primjer', 'VGO Primjer', 'COP Primjer')`); err != nil {
+	if _, err := s.db.Exec(`INSERT INTO sectors (id, name, vgo_name, center_cop) VALUES ('P', 'Primjer', 'VGO Primjer', 'COP Primjer');
+		INSERT INTO areas (id, sector_id, name, vgi_name) VALUES (16, 'P', 'Primjerovo', 'VGI Primjer'), (17, 'P', 'Primjerak', 'VGI Primjer')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec(`INSERT INTO areas (id, sector_id, name, vgi_name) VALUES (16, 'P', 'Primjerovo', 'VGI Primjer')`); err != nil {
+	poSektoru := json.RawMessage(`[{"kind":"prijave","sector_id":"P"}]`)
+	poPodrucju := json.RawMessage(`[{"kind":"prijave","area_id":16}]`)
+	if prati, err := s.Prati(ctxRub, poSektoru); err != nil || !prati("prijave/16/2026") || prati("prijave/3/2026") {
+		t.Fatalf("pravilo za cijeli sektor: %v", err)
+	}
+	greske := func(kad string) {
+		t.Helper()
+		_, prati := s.Prati(ctxRub, poSektoru)
+		_, zeli := s.ZeliSadrzaj(ctxRub, poSektoru)
+		_, _, drzi := s.DrziDana(ctxRub, poSektoru)
+		if prati == nil || zeli == nil || drzi == nil {
+			t.Errorf("%s: Prati %v, ZeliSadrzaj %v, DrziDana %v", kad, prati, zeli, drzi)
+		}
+		if prati, err := s.Prati(ctxRub, poPodrucju); err != nil || !prati("prijave/16/2026") {
+			t.Errorf("%s: pravilo za jedno područje: %v", kad, err)
+		}
+	}
+	// drugi redak pukne pri čitanju
+	if _, err := s.db.Exec(`PRAGMA foreign_keys = OFF; ALTER TABLE areas RENAME TO areas_pod;
+		CREATE VIEW areas AS SELECT id, CASE WHEN id = 17 THEN json('x') ELSE sector_id END AS sector_id FROM areas_pod`); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.sectorLookup(ctxRub)(16); got != "P" {
-		t.Fatalf("sektor područja 16: %q", got)
+	greske("prekinuto čitanje")
+	if _, err := s.db.Exec(`DROP VIEW areas; CREATE VIEW areas AS SELECT NULL AS id, 'P' AS sector_id`); err != nil {
+		t.Fatal(err)
 	}
-	ctx, otkazi := context.WithCancel(ctxRub)
-	otkazi()
-	if got := s.sectorLookup(ctx)(16); got != "" {
-		t.Errorf("sektor bez čitljivog ustroja: %q", got)
+	greske("područje bez broja")
+	if _, err := s.db.Exec(`DROP VIEW areas`); err != nil {
+		t.Fatal(err)
 	}
+	greske("bez ustroja")
 }
 
 // Razmjena pita tablicu što računalo prati: vlastita pravila idu u granicu

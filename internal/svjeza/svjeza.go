@@ -151,13 +151,14 @@ type Ishod struct {
 	// stablu, najviše NajviseNovihMapa; letve su prve, a točaka je na kraju
 	// NoveMapeTocaka. CekajuMapu su one koje mapu nemaju, a čekaju iduće
 	// ulaganje jer je novih mapa već dosta.
-	NoveMape       []string
-	NoveMapeTocaka int
-	CekajuMapu     []string
+	NoveMape           []string
+	NoveMapeTocaka     int
+	NoveMapeSPovijescu []string // nove mape otvorene uz postojeći lokalni niz u arhivi
+	CekajuMapu         []string
 	// BezMape su letve i točke bez mape u stablu kojima se mapa ne pravi,
-	// jer već imaju povijest u arhivi ovog računala ili paket u mreži:
-	// gradnja iz nove mape potisnula bi je. Ne ulažu se. Letve su prve, a
-	// točaka je na kraju BezMapeTocaka.
+	// jer već imaju primljen paket u arhivi ovog računala ili paket u mreži:
+	// gradnja iz nove mape potisnula bi tu povijest. Ne ulažu se. Letve su
+	// prve, a točaka je na kraju BezMapeTocaka.
 	BezMape       []string
 	BezMapeTocaka int
 	// Zateceni su nizovi („letva izvor/veličina”) koji nisu uloženi jer u
@@ -204,7 +205,7 @@ func (iz Ishod) PreskoceneUkratko() string {
 // BezMapeUkratko su letve i točke bez mape u stablu u jednom retku: koliko
 // je kojih, prve tri šifre, pa koliko ih je još.
 func (iz Ishod) BezMapeUkratko() string {
-	return fmt.Sprintf("%d letvi i %d točaka nema mapu u stablu, a nova se ne pravi jer već imaju podatke u arhivi ili paket s drugog računala, pa se ne ulažu: %s",
+	return fmt.Sprintf("%d letvi i %d točaka nema mapu u stablu, a nova se ne pravi jer su im podaci stigli s drugog računala, pa se ne ulažu: %s",
 		len(iz.BezMape)-iz.BezMapeTocaka, iz.BezMapeTocaka, ukratko(len(iz.BezMape), func(i int) string { return iz.BezMape[i] }))
 }
 
@@ -215,6 +216,9 @@ func (iz Ishod) NoveMapeUkratko() string {
 		len(iz.NoveMape)-iz.NoveMapeTocaka, iz.NoveMapeTocaka, ukratko(len(iz.NoveMape), func(i int) string { return iz.NoveMape[i] }))
 	if len(iz.CekajuMapu) > 0 {
 		s += fmt.Sprintf("; još %d čeka iduće ulaganje, jer jedno ulaganje pravi najviše %d novih mapa", len(iz.CekajuMapu), NajviseNovihMapa)
+	}
+	if len(iz.NoveMapeSPovijescu) > 0 {
+		s += fmt.Sprintf("; upozorenje: u arhivi već imaju lokalni niz: %s", ukratko(len(iz.NoveMapeSPovijescu), func(i int) string { return iz.NoveMapeSPovijescu[i] }))
 	}
 	return s
 }
@@ -347,6 +351,8 @@ func (o ocitanje) vrijednost(velicina string) *float64 {
 		return o.vodostaj
 	case "protok":
 		return o.protok
+	case "ispravljeno":
+		return o.ispravljeno
 	}
 	return o.temperatura
 }
@@ -554,9 +560,28 @@ const stupciOcitanja = "r.measured_at, r.origin, r.level_cm, r.sirovo_cm, r.flow
 // ocitanja čita očitanja letve iz živih izvora od–do (do isključivo). Ne
 // uzima već uloženo (ručnim ulaganjem, pod izvorom cop), ni ono čija
 // kvaliteta nije izmjerena (models.PouzdaneKvalitete): sumnjivo,
-// rekonstruirano.
+// rekonstruirano. Svako očitanje s vrijednošću uređaja preračunava
+// umjerenjem koje je za letvu vrijedilo u trenutku mjerenja.
 func (u *Ulagac) ocitanja(letva string, od, do time.Time) ([]ocitanje, error) {
-	upit := `SELECT r.id, ` + stupciOcitanja + `,
+	redci, err := u.citajOcitanja(letva, od, do)
+	if err != nil {
+		return nil, err
+	}
+	umj, err := u.umjerenjaRedaka(redci)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ocitanje, len(redci))
+	for i, o := range redci {
+		out[i] = o.ocitanje(letva, umj[o.letvaID].za(o.kad))
+	}
+	return out, nil
+}
+
+// citajOcitanja dohvaća retke očitanja jedne letve iz baze prije čitanja
+// povijesti umjerenja, da upit nad bazom ne ostane otvoren.
+func (u *Ulagac) citajOcitanja(letva string, od, do time.Time) ([]redakOcitanja, error) {
+	upit := `SELECT r.id, s.id, ` + stupciOcitanja + `,
 			s.umjerenje_odsjecak, s.umjerenje_nagib
 		FROM readings r JOIN stations s ON s.id = r.station_id
 		WHERE s.code = ? AND r.source = ? AND r.izdanje = '' AND r.quality IN (` + mjesta(len(models.PouzdaneKvalitete)) + `)
@@ -567,36 +592,37 @@ func (u *Ulagac) ocitanja(letva string, od, do time.Time) ([]ocitanje, error) {
 		args = append(args, k)
 	}
 	args = append(append(args, od.UTC(), do.UTC()), podrijetla()...)
-	r, err := u.Baza.Query(upit, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer r.Close()
-	var out []ocitanje
-	for r.Next() {
+	var out []redakOcitanja
+	err := zaRetke(u.Baza, upit, args, func(r *sql.Rows) error {
 		var o redakOcitanja
-		if err := r.Scan(&o.id, &o.kad, &o.podrijetlo, &o.razina, &o.sirovo, &o.protok, &o.metoda, &o.biljeska, &o.temp,
+		if err := r.Scan(&o.id, &o.letvaID, &o.kad, &o.podrijetlo, &o.razina, &o.sirovo, &o.protok, &o.metoda, &o.biljeska, &o.temp,
 			&o.odsjecak, &o.nagib); err != nil {
-			return nil, err
+			return err
 		}
-		out = append(out, o.ocitanje(letva))
-	}
-	return out, r.Err()
+		out = append(out, o)
+		return nil
+	})
+	return out, err
 }
 
 // redakOcitanja je redak upita očitanja.
 type redakOcitanja struct {
 	kad                          time.Time
-	id                           string
+	id, letvaID                  string
 	podrijetlo, metoda, biljeska string
 	razina, sirovo               sql.NullInt64
 	protok, temp                 sql.NullFloat64
-	odsjecak, nagib              sql.NullFloat64 // umjerenje mjernog uređaja letve
+	odsjecak, nagib              sql.NullFloat64 // sadašnje umjerenje mjernog uređaja letve
+}
+
+// sadasnjeUmjerenje vraća sadašnje umjerenje letve pročitano iz tablice stations.
+func (r redakOcitanja) sadasnjeUmjerenje() models.Umjerenje {
+	return models.Station{UmjerenjeOdsjecak: nullBroj(r.odsjecak), UmjerenjeNagib: nullBroj(r.nagib)}.Umjerenje()
 }
 
 // ocitanje je redak kako se ulaže. Vodostaj je onaj s mjernog uređaja
-// preračunat umjerenjem letve (Station.Umjeri, isto kao pri preuzimanju), a
-// prije ispravka po ručnom očitanju: arhiva drži što je izvor rekao, a
+// preračunat umjerenjem letve umj (Station.Umjeri, isto kao pri preuzimanju),
+// a prije ispravka po ručnom očitanju: arhiva drži što je izvor rekao, a
 // ručno očitanje ima svoj izvor ispred dojava. SirovoCm je vrijednost
 // uređaja prije umjerenja i ispravka; bez njega očitanje nije ni umjereno
 // ni ispravljeno, pa vrijedi upisani vodostaj. Očitanje kojem je vodostaj
@@ -605,13 +631,12 @@ type redakOcitanja struct {
 // izračunao našom krivuljom nije podatak izvora, pa se ne ulaže; uz
 // ispravljeni vodostaj ulaže se protok koji je izvor dao uz vrijednost
 // uređaja (models.ProtokIzvora).
-func (r redakOcitanja) ocitanje(letva string) ocitanje {
+func (r redakOcitanja) ocitanje(letva string, umj models.Umjerenje) ocitanje {
 	o := ocitanje{id: r.id, letva: letva, izvor: IzvoriUzivo[r.podrijetlo], kad: r.kad}
 	switch {
 	case !r.razina.Valid:
 	case r.sirovo.Valid:
-		st := models.Station{UmjerenjeOdsjecak: nullBroj(r.odsjecak), UmjerenjeNagib: nullBroj(r.nagib)}
-		o.vodostaj = broj(float64(st.Umjeri(int(r.sirovo.Int64))))
+		o.vodostaj = broj(float64(umj.Umjeri(int(r.sirovo.Int64))))
 		if float64(r.razina.Int64) != *o.vodostaj {
 			o.ispravljeno = broj(float64(r.razina.Int64))
 		}

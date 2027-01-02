@@ -172,6 +172,105 @@ func TestPratiStajeKadKontekstZavrsi(t *testing.T) {
 	<-gotovo // test bi visio da Prati ne izađe
 }
 
+// Kad prva provjera izdanja ne uspije (nema mreže pri pokretanju), Postava
+// pokušava ponovno za nekoliko minuta, a tek nakon uspješne provjere čeka
+// puni razmak od šest sati.
+func TestPratiPonavljaProvjeruNakonGreske(t *testing.T) {
+	var mu sync.Mutex
+	var poziva int
+	stigao := make(chan int, 10)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		poziva++
+		n := poziva
+		mu.Unlock()
+		stigao <- n
+		if n < 3 {
+			http.Error(w, "nema mreže", http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if _, err := w.Write([]byte(`[]`)); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer srv.Close()
+
+	p := novaPostava(t, false)
+	p.Cvor = &lazniUpravljac{instaliran: true, radi: true, izdanje: "0.0.95-alfa"}
+	p.Ugradnja.Izdanja.API = srv.URL
+	p.Ugradnja.Izdanja.Klijent = srv.Client()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	gotovo := make(chan struct{})
+	go func() {
+		p.prati(ctx, razmaciPracenja{
+			zdravlje: 5 * time.Millisecond,
+			prva:     5 * time.Millisecond,
+			uspjeh:   time.Hour,
+			ponovno:  10 * time.Millisecond,
+			najduze:  25 * time.Millisecond,
+		})
+		close(gotovo)
+	}()
+
+	for ocekivani := 1; ocekivani <= 3; ocekivani++ {
+		select {
+		case n := <-stigao:
+			if n != ocekivani {
+				t.Fatalf("poziv %d, želim %d", n, ocekivani)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatalf("istekao rok čekanja na provjeru #%d nakon greške", ocekivani)
+		}
+	}
+
+	// Nakon uspješne treće provjere ne smije odmah doći četvrta.
+	select {
+	case n := <-stigao:
+		t.Fatalf("nakon uspješne provjere prerano stigao poziv #%d", n)
+	case <-time.After(60 * time.Millisecond):
+	}
+
+	cancel()
+	<-gotovo
+	if g := p.Stanje().GreskaProvjere; g != "" {
+		t.Errorf("nakon uspješne provjere ostala greška: %q", g)
+	}
+}
+
+// Redovni raspored ponovnih pokušaja: 5 min, 10 min, 20 min, 40 min, 1 h,
+// a nakon uspjeha ponovno 6 sati i idući neuspjeh kreće od 5 min.
+func TestSljedeciRazmakProvjere(t *testing.T) {
+	r := razmaciPracenja{
+		uspjeh:  razmakProvjereIzdanja,
+		ponovno: pocetniPonovniPokusaj,
+		najduze: najduziPonovniPokusaj,
+	}
+	var neuspjeh time.Duration
+	koraci := []struct {
+		uspjelo bool
+		zelim   time.Duration
+	}{
+		{false, 5 * time.Minute},
+		{false, 10 * time.Minute},
+		{false, 20 * time.Minute},
+		{false, 40 * time.Minute},
+		{false, time.Hour},
+		{false, time.Hour},
+		{true, 6 * time.Hour},
+		{false, 5 * time.Minute},
+	}
+	for i, k := range koraci {
+		var cekaj time.Duration
+		cekaj, neuspjeh = r.sljedeciRazmak(k.uspjelo, neuspjeh)
+		if cekaj != k.zelim {
+			t.Errorf("korak %d (uspjelo=%v): čekaj=%v, želim %v", i+1, k.uspjelo, cekaj, k.zelim)
+		}
+	}
+}
+
 func TestStanjeCvoraPoProcesu(t *testing.T) {
 	staro := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	slucajevi := []struct {

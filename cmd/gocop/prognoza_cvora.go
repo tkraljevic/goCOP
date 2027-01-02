@@ -23,6 +23,7 @@ import (
 	"gocop/internal/led"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/novilanac"
 	"gocop/internal/oborine"
 	"gocop/internal/peers"
 	"gocop/internal/plato"
@@ -111,11 +112,16 @@ func ocitanjaZaStranice(dbPath string) *sql.DB {
 func kvaroviMjerila(dbPath, arhivaPut string, pragovi *skok.Pragovi) *plato.Procjenitelj {
 	arhiva, _ := sql.Open("sqlite", db.SamoZaCitanje(arhivaPut)) // upravljač postoji, pa ne pada; bez arhive zadane vrijednosti
 	p := plato.Novi(ocitanjaZaStranice(dbPath), arhiva, pragovi, prognoza.SusjediKvara())
-	p.PostaviArhivu(func() bool {
+	p.PostaviArhivu(imaDatotekuArhive(arhivaPut))
+	return p
+}
+
+// imaDatotekuArhive javlja postoji li datoteka arhive vodostaja na disku.
+func imaDatotekuArhive(arhivaPut string) func() bool {
+	return func() bool {
 		_, err := os.Stat(arhivaPut)
 		return !errors.Is(err, fs.ErrNotExist)
-	})
-	return p
+	}
 }
 
 // sitoPrognoze daje stranici Prognoze ista pravila kojima lanac izbacuje
@@ -360,9 +366,9 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 		uvoznik: javniUvoznik, mreza: peersService, baza: database, prognoze: pb,
 		osvjezivac: osvjezivac, oborine: oborineUvoznik, kisomjeri: kisUvoznik, led: ledUvoznik,
 		posluzitelj: arhivaURedu, razmjenaArh: razmjenaArh, podaci: o.podaci, objavi: objaviIzdanje,
-		svjeza: svjezaArh,
+		svjeza: svjezaArh, proba: probaNovogLanca(syncCtx, osvjezivac, arhivaRO, pb, o.prognozePut),
 	}
-	server.SetSvjezaArhiva(stanjeSvjezeZa(database, o.arhivaPut, o.podaci, uloge))
+	server.SetSvjezaArhiva(stanjeSvjezeZa(database, o.arhivaPut, o.podaci, uloge, svjezaArh))
 	javniUvoznik.NakonPreuzimanja = krug.vrti
 	javniUvoznik.Nedovrseno = krug.bezIzdanja
 	tjednaCvora(syncCtx, server, uloge, pb, arhivaRO, database, o.obrana, javniUvoznik.UTijeku, osvjezivac, objaviIzdanje)
@@ -370,6 +376,14 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 		&urednikModela{pb: pb, arhiva: arhivaRO, ocitanja: ocitanjaRO, mreza: peersService, krug: javniUvoznik,
 			izdaj: izdajPrimijenjenim(osvjezivac, objaviIzdanje)})
 	return pb
+}
+
+// probaNovogLanca računa novi lanac uz svako naše izdanje i sprema ga u zasebnu
+// bazu. Datoteke parametara traži u mapi uz bazu prognoza; dok ih nema, ne radi
+// ništa. Ni stranice ni razmjena tu bazu ne čitaju.
+func probaNovogLanca(program context.Context, osvjezivac *prognoza.Osvjezivac, arhivaRO, prognoze *sql.DB, prognozePut string) *novilanac.Proba {
+	mapa := filepath.Dir(prognozePut)
+	return novilanac.NovaProba(program, novilanac.Novi(filepath.Join(mapa, novilanac.ImeMape), osvjezivac, arhivaRO), filepath.Join(mapa, novilanac.ImeBaze), prognoze)
 }
 
 // objavljivacIzdanja vraća funkciju koja izdanje prognoze upisuje u knjigu za

@@ -38,6 +38,7 @@
 {{if .VodiDnevnik}}
 <section class="detail-section knjige-odjeljak">
   <h2>Moj dnevnik {{.Godina}}{{if .Arhivirana}} <span class="oznaka-stanja">arhiva</span>{{end}}</h2>
+  {{template "isti-brojevi-upozorenje" .MojiIstiBrojevi}}
   <div class="knjiga-mjeseci">{{template "moji-mjeseci" .}}</div>
 </section>
 {{end}}
@@ -84,14 +85,15 @@
   <h2>Knjige vodočuvara{{if .Filtar.AreaID}} · BP {{.Filtar.AreaID}}{{else if .Filtar.Sektor}} · {{terml "sektor"}} {{.Filtar.Sektor}}{{end}}</h2>
   {{if .Knjige}}
   {{range .Knjige}}
-  <details class="knjiga" {{if or .Cekaju .Zadaci (and $.Ceka .Listovi)}}open{{end}}>
+  <details class="knjiga" {{if or .Cekaju .Zadaci .IstiBrojevi (and $.Ceka .Listovi)}}open{{end}}>
     <summary>
       <span class="knjiga-ime"><strong>{{.Ime}}</strong> <span class="knjiga-broj">BP {{.AreaID}} · {{len .Listovi}} {{uzBroj (len .Listovi) "list" "lista" "listova"}}{{if .Preneseni}}, od toga {{.Preneseni}} {{uzBroj .Preneseni "prenesen" "prenesena" "prenesenih"}}{{end}}</span></span>
-      {{if or .Cekaju .Zadaci}}<span class="knjiga-oznake">{{if .Cekaju}}<span class="oznaka-stanja pozor">{{.Cekaju}} {{uzBroj .Cekaju "čeka" "čekaju" "čeka"}} ovjeru</span>{{end}}{{if .Zadaci}}<span class="oznaka-stanja">{{len .Zadaci}} {{uzBroj (len .Zadaci) "otvoren zadatak" "otvorena zadatka" "otvorenih zadataka"}}</span>{{end}}</span>{{end}}
+      {{if or .Cekaju .Zadaci .IstiBrojevi}}<span class="knjiga-oznake">{{if .IstiBrojevi}}<span class="oznaka-stanja pozor">isti broj lista</span>{{end}}{{if .Cekaju}}<span class="oznaka-stanja pozor">{{.Cekaju}} {{uzBroj .Cekaju "čeka" "čekaju" "čeka"}} ovjeru</span>{{end}}{{if .Zadaci}}<span class="oznaka-stanja">{{len .Zadaci}} {{uzBroj (len .Zadaci) "otvoren zadatak" "otvorena zadatka" "otvorenih zadataka"}}</span>{{end}}</span>{{end}}
       <span class="knjiga-gumbi"><a href="/vodocuvar/kalendar?vodocuvar={{.UserID}}" class="btn btn-sm btn-secondary">Kalendar</a><a href="/vodocuvar/knjiga.pdf?vodocuvar={{.UserID}}&amp;godina={{$.Godina}}" target="_blank" class="btn btn-sm btn-secondary">Cijela knjiga{{if $.SveGodine}} {{$.Godina}}.{{end}} (PDF)</a></span>
       {{icon "chevron-right"}}
     </summary>
-    {{if .Zadaci}}<div class="knjiga-zadaci">Otvoreni zadaci, pojavit će se na sljedećem listu: <ol class="stavke">{{range .Zadaci}}<li>{{.Tekst}} (zadao {{.Zadao}}, {{(localTime .ZadanoAt).Format "2. 1. 2006."}})</li>{{end}}</ol></div>{{end}}
+    {{template "isti-brojevi-upozorenje" .IstiBrojevi}}
+    {{if .Zadaci}}<div class="knjiga-zadaci">Otvoreni zadaci, pojavit će se na sljedećem listu: <ol class="stavke">{{range .Zadaci}}<li>{{.Tekst}} (od: {{.Zadao}}, {{(localTime .ZadanoAt).Format "2. 1. 2006."}})</li>{{end}}</ol></div>{{end}}
     {{if not .Listovi}}<p class="form-help">{{if $.TudjiNisuProcitani}}Dnevni listovi vodočuvara nisu pročitani, pa se ne zna ima li ih.{{else}}Još nema listova: list nastaje kad vodočuvar na Terenu otvori „Današnji list”, ili kad ti upišeš bilješku.{{end}}</p>{{end}}
     {{if .SmijeUpisati}}
     <form method="POST" action="/vodocuvar/upis" class="knjiga-upis" data-zadrzi-upisano data-naziv="Upis u dnevnik: {{.Ime}}">
@@ -160,8 +162,16 @@
   {{end}}
   {{if .Arhivirana}}<div class="alert alert-info">{{icon "lock"}} Knjiga za {{.Godina}}. je zaključena: u nju se više ne upisuje, a predane listove rukovoditelji i dalje mogu parafirati i ovjeriti.</div>{{end}}
   {{if .UPredaji}}<div class="alert alert-info">{{icon "info"}} Nepredane listove iz {{.Godina}}. možeš dopuniti i predati do {{.RokKnjige}} Novi list za {{.Godina}}. više se ne otvara.</div>{{end}}
+  {{template "isti-brojevi-upozorenje" .MojiIstiBrojevi}}
   {{template "moji-mjeseci" .}}
 </div>
+{{end}}
+
+{{/* Upozorenje za dva ili više listova iste knjige s istim rednim brojem (vidi tko knjigu vodi ili ovjerava). */}}
+{{define "isti-brojevi-upozorenje"}}
+{{if .}}
+<div class="alert alert-warning" role="alert">{{icon "triangle-alert"}} <span><strong>U knjizi su listovi s istim brojem:</strong> {{range $i, $g := .}}{{if $i}}; {{end}}broj {{$g.Broj}} ({{range $j, $l := $g.Listovi}}{{if $j}}, {{end}}<a href="/vodocuvar/{{$l.ID}}">{{$l.Datum.Format "2. 1. 2006."}}</a>{{end}}){{end}}. Brojevi se ne mijenjaju i listovi se i dalje mogu ovjeriti.</span></div>
+{{end}}
 {{end}}
 
 {{/* Vlastiti listovi po mjesecima: u Mojoj knjizi i u odjeljku Moj dnevnik uz Knjige. */}}

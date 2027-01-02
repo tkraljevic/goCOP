@@ -147,3 +147,150 @@ func TestSrpskaNaNaseIzPricuvnog(t *testing.T) {
 		t.Error("dan izvan niza mora biti nil, a prvi dan vrijednost")
 	}
 }
+
+// Kad tuđa prognoza seže jedan ili dva dana tablice usporedbe nema; kad seže
+// tri dana piše se samo treći dan (četiri stupca i dva spojena zaglavlja),
+// bez ponavljanja istog dana; za četiri dana idu 3. i 4. dan, a mađarska
+// prognoza od 5 ili 6 dana ostaje nepromijenjena. Brojevi i imena su izmišljeni.
+func TestUsporedbaBezPonavljanjaDana(t *testing.T) {
+	v := func(x float64) *float64 { return &x }
+	nasloviDana := []string{"pet 25. 9.", "sub 26. 9.", "ned 27. 9.", "pon 28. 9.", "uto 29. 9.", "sri 30. 9."}
+	nase := []*float64{v(200), v(201), v(202), v(203), v(204), v(205)}
+	tudaDo := func(dana int) []*float64 {
+		out := make([]*float64, 6)
+		for i := 0; i < dana; i++ {
+			out[i] = v(float64(197 + i))
+		}
+		return out
+	}
+
+	// 1 i 2 dana: tablice nema.
+	for _, dana := range []int{1, 2} {
+		rs := []usporedbaPostaje{{Ime: "Izmišljeno Polje", Nasa: nase, Tuda: tudaDo(dana), Naslovi: nasloviDana}}
+		z := zadnjiTude(rs, 5)
+		if z != dana-1 {
+			t.Fatalf("%d dana: zadnjiTude=%d, želim %d", dana, z, dana-1)
+		}
+		k := &xlsxw.Knjiga{}
+		l := k.NoviList("Sažetak")
+		var naslovi []string
+		naslov := func(s string) { naslovi = append(naslovi, s); l.Dodaj(xlsxw.T(s, xlsxw.Podnaslov)) }
+		odlomak := func(s string, stil int) { l.Dodaj(xlsxw.T(s, stil)) }
+		dodajUsporedbu(l, naslov, odlomak, "RS", "Usporedba sa srpskom prognozom", "napomena", rs, z, 0)
+		if len(naslovi) != 0 || len(l.Redci) != 0 {
+			t.Errorf("%d dana: ne smije biti tablice, dobio naslove=%v redaka=%d", dana, naslovi, len(l.Redci))
+		}
+	}
+
+	// 3 dana: jedan stupac dana (Za 3 dana), 4 stupca ukupno, 2 spojena zaglavlja.
+	t.Run("tri dana", func(t *testing.T) {
+		rs := []usporedbaPostaje{{Ime: "Izmišljeno Polje", Nasa: nase, Tuda: tudaDo(3), Naslovi: nasloviDana}}
+		z := zadnjiTude(rs, 5)
+		if z != 2 {
+			t.Fatalf("3 dana: zadnjiTude=%d, želim 2", z)
+		}
+		k := &xlsxw.Knjiga{}
+		l := k.NoviList("Sažetak")
+		naslov := func(s string) { l.Dodaj(xlsxw.T(s, xlsxw.Podnaslov)) }
+		odlomak := func(s string, stil int) { l.Dodaj(xlsxw.T(s, stil)) }
+		dodajUsporedbu(l, naslov, odlomak, "RS", "Usporedba sa srpskom prognozom", "napomena", rs, z, 0)
+		txt := tekstKnjige(t, k)
+		if got := strings.Count(txt, "Za 3 dana (27. 9.)"); got != 1 {
+			t.Errorf("Za 3 dana (27. 9.) javlja se %d puta, smije samo jednom", got)
+		}
+		// Redci: 0=naslov, 1=zaglavlje1, 2=zaglavlje2, 3=postaja, 4=napomena
+		if len(l.Redci) != 5 {
+			t.Fatalf("redaka=%d, želim 5", len(l.Redci))
+		}
+		for _, r := range []int{1, 2, 3} {
+			if len(l.Redci[r]) != 4 {
+				t.Errorf("redak %d ima %d stupaca, želim 4", r, len(l.Redci[r]))
+			}
+		}
+		for _, want := range []string{`ref="A2:A3"`, `ref="B2:D2"`, ">202<", ">199<"} {
+			if !strings.Contains(txt, want) {
+				t.Errorf("nedostaje %q u Excelu", want)
+			}
+		}
+		if strings.Contains(txt, `ref="E2:G2"`) {
+			t.Errorf("ne smije biti drugog spojenog zaglavlja E2:G2")
+		}
+	})
+
+	// 4 dana: dva različita dana (Za 3 dana i Za 4 dana), 7 stupaca, 3 spojena zaglavlja.
+	// Druga postaja ima tuđu prognozu samo za 3. dan, pa za 4. dan piše crtica.
+	t.Run("cetiri dana", func(t *testing.T) {
+		rs := []usporedbaPostaje{
+			{Ime: "Izmišljeno Polje", Nasa: nase, Tuda: tudaDo(4), Naslovi: nasloviDana},
+			{Ime: "Izmišljeni Sprud", Nasa: nase, Tuda: tudaDo(3), Naslovi: nasloviDana},
+		}
+		z := zadnjiTude(rs, 5)
+		if z != 3 {
+			t.Fatalf("4 dana: zadnjiTude=%d, želim 3", z)
+		}
+		k := &xlsxw.Knjiga{}
+		l := k.NoviList("Sažetak")
+		naslov := func(s string) { l.Dodaj(xlsxw.T(s, xlsxw.Podnaslov)) }
+		odlomak := func(s string, stil int) { l.Dodaj(xlsxw.T(s, stil)) }
+		dodajUsporedbu(l, naslov, odlomak, "RS", "Usporedba sa srpskom prognozom", "napomena", rs, z, 0)
+		txt := tekstKnjige(t, k)
+		if strings.Count(txt, "Za 3 dana (27. 9.)") != 1 || strings.Count(txt, "Za 4 dana (28. 9.)") != 1 {
+			t.Errorf("trebaju po jednom Za 3 dana i Za 4 dana")
+		}
+		for _, r := range []int{1, 2, 3, 4} {
+			if len(l.Redci[r]) != 7 {
+				t.Errorf("redak %d ima %d stupaca, želim 7", r, len(l.Redci[r]))
+			}
+		}
+		for _, want := range []string{`ref="A2:A3"`, `ref="B2:D2"`, `ref="E2:G2"`, ">202<", ">199<", ">203<", ">200<", ">Izmišljeni Sprud<", ">—<"} {
+			if !strings.Contains(txt, want) {
+				t.Errorf("nedostaje %q u Excelu", want)
+			}
+		}
+	})
+
+	// Kad nijedna postaja nema tuđu prognozu u traženim danima (npr. HU bez vrijednosti), tablice nema.
+	t.Run("bez tude u trazenim danima", func(t *testing.T) {
+		hu := []usporedbaPostaje{{Ime: "Izmišljena Skela", Nasa: nase, Tuda: make([]*float64, 6), Naslovi: nasloviDana}}
+		k := &xlsxw.Knjiga{}
+		l := k.NoviList("Sažetak")
+		var naslovi []string
+		naslov := func(s string) { naslovi = append(naslovi, s); l.Dodaj(xlsxw.T(s, xlsxw.Podnaslov)) }
+		odlomak := func(s string, stil int) { l.Dodaj(xlsxw.T(s, stil)) }
+		dodajUsporedbu(l, naslov, odlomak, "HU", "Usporedba s mađarskom prognozom", "napomena", hu, 4, 0)
+		if len(naslovi) != 0 || len(l.Redci) != 0 {
+			t.Errorf("bez tuđe vrijednosti ne smije biti tablice: naslovi=%v", naslovi)
+		}
+	})
+
+	// Mađarska prognoza (5 i 6 dana) ostaje nepromijenjena: 3. dan i zadnji dan, 7 stupaca, 3 spojena zaglavlja.
+	for _, sc := range []struct {
+		zadnji int
+		oznaka string
+		huZad  string
+	}{
+		{4, "Za 5 dana (29. 9.)", ">201<"},
+		{5, "Za 6 dana (30. 9.)", ">202<"},
+	} {
+		hu := []usporedbaPostaje{{Ime: "Izmišljena Skela", Nasa: nase, Tuda: tudaDo(6), Naslovi: nasloviDana}}
+		k := &xlsxw.Knjiga{}
+		l := k.NoviList("Sažetak")
+		naslov := func(s string) { l.Dodaj(xlsxw.T(s, xlsxw.Podnaslov)) }
+		odlomak := func(s string, stil int) { l.Dodaj(xlsxw.T(s, stil)) }
+		dodajUsporedbu(l, naslov, odlomak, "HU", "Usporedba s mađarskom prognozom", "napomena", hu, sc.zadnji, 0)
+		txt := tekstKnjige(t, k)
+		if strings.Count(txt, "Za 3 dana (27. 9.)") != 1 || strings.Count(txt, sc.oznaka) != 1 {
+			t.Errorf("HU zadnji=%d: trebaju Za 3 dana i %s", sc.zadnji, sc.oznaka)
+		}
+		for _, r := range []int{1, 2, 3} {
+			if len(l.Redci[r]) != 7 {
+				t.Errorf("HU zadnji=%d redak %d ima %d stupaca, želim 7", sc.zadnji, r, len(l.Redci[r]))
+			}
+		}
+		for _, want := range []string{`ref="A2:A3"`, `ref="B2:D2"`, `ref="E2:G2"`, ">HU<", ">199<", sc.huZad} {
+			if !strings.Contains(txt, want) {
+				t.Errorf("HU zadnji=%d: nedostaje %q", sc.zadnji, want)
+			}
+		}
+	}
+}

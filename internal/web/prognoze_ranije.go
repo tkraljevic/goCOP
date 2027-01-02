@@ -123,7 +123,8 @@ func granicaSata(c *CitacPrognoza, sada time.Time) time.Time {
 // tada izvezlo kao „najbliže ranije” i izgledalo zastarjelo.
 // Proljetni sat koji zbog ljetnog vremena ne postoji ne pretvara se tiho u
 // sljedeći. Jesenski sat koji dođe dvaput zadano je kasniji, po zimskom
-// vremenu, jer najbliže ranije tada pokriva oba; ljetno=1 bira raniji.
+// vremenu, jer najbliže ranije tada pokriva oba; ljetno=1 bira raniji, a
+// dok kasniji još nije došao, zadano je raniji.
 func trazeniSat(q url.Values, granica time.Time) (time.Time, error) {
 	dan, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(q.Get("dan")), models.Zagreb)
 	if err != nil {
@@ -138,16 +139,25 @@ func trazeniSat(q url.Values, granica time.Time) (time.Time, error) {
 		return time.Time{}, fmt.Errorf("%s u %02d:00 ne postoji — toga se dana sat pomiče unaprijed na ljetno vrijeme",
 			dan.Format("2.1.2006."), sat)
 	}
-	if prvi, drugi, dvaput := dvaPuta(t); dvaput {
-		t = drugi
-		if q.Get("ljetno") == "1" {
-			t = prvi
-		}
-	}
+	t = odaberiPonovljeniSat(t, granica, q.Get("ljetno") == "1")
 	if t.After(granica) {
 		return time.Time{}, fmt.Errorf("sat %s još nije došao — zadnja prognoza izvozi se na stranici Prognoze", satRanijeg(t))
 	}
 	return t, nil
+}
+
+// odaberiPonovljeniSat za jesenski sat koji dođe dvaput bira kasniji
+// (zimski), a raniji (ljetni) kad je tražen s ljetno=1 ili dok kasniji
+// još nije došao.
+func odaberiPonovljeniSat(t, granica time.Time, ljetno bool) time.Time {
+	prvi, drugi, dvaput := dvaPuta(t)
+	if !dvaput {
+		return t
+	}
+	if ljetno || (drugi.After(granica) && !prvi.After(granica)) {
+		return prvi
+	}
+	return drugi
 }
 
 // nadjiRanije traži izdanje za traženi sat; ok je false bez greške kad do
@@ -218,8 +228,8 @@ type DrugiSat struct {
 }
 
 // drugiSat vodi s jednog jesenskog sata koji dođe dvaput na drugi; prazan
-// za sve ostale sate.
-func drugiSat(t time.Time) DrugiSat {
+// za sve ostale sate i dok taj drugi sat još nije došao.
+func drugiSat(t, granica time.Time) DrugiSat {
 	prvi, drugi, dvaput := dvaPuta(t)
 	if !dvaput {
 		return DrugiSat{}
@@ -227,6 +237,9 @@ func drugiSat(t time.Time) DrugiSat {
 	o, vrijeme := prvi, "ljetnom"
 	if t.Equal(prvi) {
 		o, vrijeme = drugi, "zimskom"
+	}
+	if o.After(granica) {
+		return DrugiSat{}
 	}
 	sat := t.In(models.Zagreb).Format("15:04")
 	return DrugiSat{Tekst: "Toga je dana " + sat + " bilo dvaput (prelazak na zimsko vrijeme).",
@@ -481,7 +494,7 @@ func (out *RanijiIzvoz) nadji(c *CitacPrognoza, q url.Values, sada time.Time) {
 		out.Poruka = "Ranije izdanje: " + err.Error() + "."
 		return
 	}
-	out.Dan, out.Sat, out.Drugi = trazeno.Format("2006-01-02"), trazeno.Hour(), drugiSat(trazeno)
+	out.Dan, out.Sat, out.Drugi = trazeno.Format("2006-01-02"), trazeno.Hour(), drugiSat(trazeno, sada)
 	iz, ok, err := nadjiRanije(c, trazeno)
 	if err != nil {
 		log.Printf("prognoze: ranije izdanje: %v", err)

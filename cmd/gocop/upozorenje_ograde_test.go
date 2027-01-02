@@ -2,30 +2,65 @@ package main
 
 import (
 	"context"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"gocop/internal/db"
+	"gocop/internal/ledger"
 	"gocop/internal/peers"
 	"gocop/internal/razmjena"
 	"gocop/internal/repository"
 )
 
+// primiClanaPlocice stvara drugi čvor, upisuje ga u popis računala mreže i
+// izdaje mu važeće članstvo
+func primiClanaPlocice(t *testing.T, ctx context.Context, mreza *peers.Service, id, ime string) {
+	t.Helper()
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "gocop.db")
+	b, err := db.BazaIzPredloska(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { b.Close() })
+	rec := ledger.New(b, id)
+	cvor, err := peers.LoadNode(dbPath, id, ime, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	drugi, err := peers.NewService(b, rec, cvor, peers.Ports{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	zahtjev, kod, err := drugi.NapraviZahtjev()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mreza.PrimiZahtjev(ctx, zahtjev, kod, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := mreza.SavePeer(ctx, peers.Peer{NodeID: id, Name: ime, PublicKey: cvor.PublicKey()}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Upozorenje ograde (Odluke (17. 10. 2026.), 1A): samo uz uključenu ogradu i
 // samo za računala bez oznake rupe/1 ili s još nepoznatim mogućnostima,
 // imenom kad ga ima
 func TestUpozorenjeOgrade(t *testing.T) {
-	novo := peers.PeerStatus{Peer: peers.Peer{NodeID: "cop-osijek", Name: "Server"}, State: peers.SyncState{Mogucnosti: razmjena.NaseMogucnosti(), MogucnostiPoznate: true}}
-	staro := peers.PeerStatus{Peer: peers.Peer{NodeID: "windows-ured", Name: "Kućni Windows"}, State: peers.SyncState{Mogucnosti: []string{"razmjena/1"}, MogucnostiPoznate: true}}
-	nepoznato := peers.PeerStatus{Peer: peers.Peer{NodeID: "laptop-ana"}}
+	novo := peers.PeerStatus{Peer: peers.Peer{NodeID: "cop-osijek", Name: "Server"}, Member: true, State: peers.SyncState{Mogucnosti: razmjena.NaseMogucnosti(), MogucnostiPoznate: true}}
+	staro := peers.PeerStatus{Peer: peers.Peer{NodeID: "windows-ured", Name: "Kućni Windows"}, Member: true, State: peers.SyncState{Mogucnosti: []string{"razmjena/1"}, MogucnostiPoznate: true}}
+	nepoznato := peers.PeerStatus{Peer: peers.Peer{NodeID: "laptop-ana"}, Member: true}
 	if got := upozorenjeOgrade(0, []peers.PeerStatus{staro}); got != nil {
 		t.Errorf("bez ograde: %q", got)
 	}
 	if got := upozorenjeOgrade(12, []peers.PeerStatus{novo}); got != nil {
 		t.Errorf("svi novi: %q", got)
 	}
-	clan := peers.PeerStatus{Peer: peers.Peer{NodeID: "laptop-iva"}, SamoClanstvo: true}
+	clan := peers.PeerStatus{Peer: peers.Peer{NodeID: "laptop-iva"}, Member: true, SamoClanstvo: true}
 	if got := upozorenjeOgrade(12, []peers.PeerStatus{novo, clan}); got != nil {
 		t.Errorf("član s kojim razgovora nije bilo: %q", got)
 	}
@@ -40,10 +75,75 @@ func TestUpozorenjeOgrade(t *testing.T) {
 		"u postavkama ovog računala." {
 		t.Errorf("jedno računalo: %q", jedno)
 	}
-	tri := upozorenjeOgrade(12, []peers.PeerStatus{staro, novo, nepoznato, {Peer: peers.Peer{NodeID: "laptop-ivo"}}})
+	tri := upozorenjeOgrade(12, []peers.PeerStatus{staro, novo, nepoznato, {Peer: peers.Peer{NodeID: "laptop-ivo"}, Member: true}})
 	if len(tri) != 1 || !strings.HasPrefix(tri[0], "Ovo računalo ne čuva tuđa očitanja starija od 12 mjeseci, a računala Kućni Windows, laptop-ana i laptop-ivo imaju stariji program koji to ne zna, pa bi stara očitanja mogla izgubiti.") ||
 		!strings.HasSuffix(tri[0], "Dok se ne nadograde, isključi ograničenje povijesti (povijest_mjeseci) u postavkama ovog računala.") {
 		t.Errorf("više računala: %q", tri)
+	}
+}
+
+// Računalo bez važećeg članstva (opozvano, isteklo ili bez potvrde) ne ulazi
+// u upozorenje ograde, jer se s njim podaci ionako ne razmjenjuju; računalo
+// čije se članstvo nije dalo pročitati ostaje na popisu
+func TestUpozorenjeOgradePreskaceNeclanove(t *testing.T) {
+	opozvan := peers.PeerStatus{
+		Peer:     peers.Peer{NodeID: "teren-marko", Name: "Teren Marko"},
+		Clanstvo: peers.Nevazenje{ZastoNevazi: peers.NevaziProvjera},
+		State:    peers.SyncState{Mogucnosti: []string{"razmjena/1"}, MogucnostiPoznate: true},
+	}
+	istekao := peers.PeerStatus{
+		Peer:     peers.Peer{NodeID: "teren-petra", Name: "Teren Petra"},
+		Clanstvo: peers.Nevazenje{ZastoNevazi: peers.NevaziIsteklo},
+		State:    peers.SyncState{Mogucnosti: []string{"razmjena/1"}, MogucnostiPoznate: true},
+	}
+	bezPotvrde := peers.PeerStatus{
+		Peer:     peers.Peer{NodeID: "teren-luka", Name: "Teren Luka"},
+		Clanstvo: peers.Nevazenje{ZastoNevazi: peers.NevaziBezPotvrde},
+	}
+	if got := upozorenjeOgrade(12, []peers.PeerStatus{opozvan, istekao, bezPotvrde}); got != nil {
+		t.Errorf("nečlanovi u upozorenju ograde: %q", got)
+	}
+	nepoznato := peers.PeerStatus{
+		Peer:              peers.Peer{NodeID: "teren-maja", Name: "Teren Maja"},
+		ClanstvoNepoznato: true,
+		State:             peers.SyncState{Mogucnosti: []string{"razmjena/1"}, MogucnostiPoznate: true},
+	}
+	got := upozorenjeOgrade(12, []peers.PeerStatus{opozvan, nepoznato})
+	if len(got) != 1 || !strings.Contains(got[0], "a računalo Teren Maja ima stariji program") {
+		t.Errorf("nečitljivo članstvo nije ostalo na popisu: %q", got)
+	}
+}
+
+// Pločica razmjene iz upozorenja ograde izostavlja opozvano računalo, a kad
+// se tablica članstava ne da pročitati, starije računalo ostaje na popisu
+func TestStanjeRazmjeneOgradaClanstvo(t *testing.T) {
+	ctx := context.Background()
+	baza, rec, mreza, _ := cvorPlocice(t)
+	if err := mreza.CreateNetwork(ctx, "Proba"); err != nil {
+		t.Fatal(err)
+	}
+	mreza.SetWantsAll(true)
+	repository.SetReadingHistoryPolicy(repository.ReadingHistoryPolicy{Months: 12})
+	t.Cleanup(func() { repository.SetReadingHistoryPolicy(repository.ReadingHistoryPolicy{}) })
+	primiClanaPlocice(t, ctx, mreza, "teren-zoran", "Teren Zoran")
+
+	st := stanjeRazmjene(ctx, mreza, rec, nil, nil, nil, nil)
+	if !slices.ContainsFunc(st.Upozorenja, func(u string) bool { return strings.Contains(u, "a računalo Teren Zoran ima stariji program") }) {
+		t.Fatalf("član nije u upozorenju ograde: %q", st.Upozorenja)
+	}
+	if _, err := mreza.RevokeMembership(ctx, "teren-zoran"); err != nil {
+		t.Fatal(err)
+	}
+	st = stanjeRazmjene(ctx, mreza, rec, nil, nil, nil, nil)
+	if slices.ContainsFunc(st.Upozorenja, func(u string) bool { return strings.Contains(u, "Teren Zoran ima stariji program") }) {
+		t.Errorf("opozvani član ostao u upozorenju ograde: %q", st.Upozorenja)
+	}
+	if _, err := baza.Exec(`DROP TABLE memberships`); err != nil {
+		t.Fatal(err)
+	}
+	st = stanjeRazmjene(ctx, mreza, rec, nil, nil, nil, nil)
+	if !slices.ContainsFunc(st.Upozorenja, func(u string) bool { return strings.Contains(u, "a računalo Teren Zoran ima stariji program") }) {
+		t.Errorf("uz nečitljiva članstva računalo nije ostalo na popisu: %q", st.Upozorenja)
 	}
 }
 
@@ -58,9 +158,7 @@ func TestStanjeRazmjeneRupe(t *testing.T) {
 	repository.SetReadingHistoryPolicy(repository.ReadingHistoryPolicy{Months: 12})
 	t.Cleanup(func() { repository.SetReadingHistoryPolicy(repository.ReadingHistoryPolicy{}) })
 	sad := time.Now().UTC()
-	if _, err := baza.Exec(`INSERT INTO peers (node_id, name, public_key, created_at) VALUES ('laptop-ana', '', 'k1', ?)`, sad); err != nil {
-		t.Fatal(err)
-	}
+	primiClanaPlocice(t, ctx, mreza, "laptop-ana", "")
 	if _, err := baza.Exec(`INSERT INTO rupe_knjige (node_id, channel, trazi_od, trazi_do, trazi_nastalo) VALUES ('laptop-ana', 'ocitanja/16/2024', '', 'v-1', ?)`,
 		sad.Add(-48*time.Hour).Truncate(time.Second)); err != nil {
 		t.Fatal(err)
@@ -117,7 +215,8 @@ func TestStanjeRazmjeneKvarovi(t *testing.T) {
 		t.Fatal(err)
 	}
 	st = stanjeRazmjene(ctx, mreza, rec, nil, nil, nil, nil)
-	if !slices.ContainsFunc(st.Upozorenja, func(u string) bool { return strings.HasPrefix(u, "Zapis odbijenih razmjena se ne da pročitati: ") }) {
+	if !slices.Contains(st.Upozorenja, "Zapis odbijenih razmjena se ne da pročitati. Osvježi stranicu. Ako se ponovi, razlog je u dnevniku programa.") ||
+		strings.Contains(strings.Join(st.Upozorenja, "\n"), "no such table") {
 		t.Errorf("bez tablice odbijenog:\n%s", strings.Join(st.Upozorenja, "\n"))
 	}
 }

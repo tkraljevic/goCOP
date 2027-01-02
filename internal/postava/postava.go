@@ -205,13 +205,57 @@ func (p *Postava) izdanjeDatotekeZakljucano() string {
 	return p.izdDatoteke
 }
 
-// Prati osvježava stanje čvora svakih nekoliko sekundi i traži izdanja
-// pri pokretanju i svakih šest sati, dok ctx traje
+const (
+	razmakZdravlja        = 3 * time.Second
+	prvaProvjeraIzdanja   = 10 * time.Second
+	razmakProvjereIzdanja = 6 * time.Hour
+	pocetniPonovniPokusaj = 5 * time.Minute
+	najduziPonovniPokusaj = time.Hour
+)
+
+// razmaciPracenja zadaju ritam osvježavanja zdravlja i provjera novog izdanja.
+type razmaciPracenja struct {
+	zdravlje time.Duration
+	prva     time.Duration
+	uspjeh   time.Duration
+	ponovno  time.Duration
+	najduze  time.Duration
+}
+
+// sljedeciRazmak određuje koliko čekati do iduće provjere izdanja: nakon
+// uspjeha puni razmak, a nakon greške kraći razmak koji pri uzastopnim
+// greškama raste do najdužeg dopuštenog.
+func (r razmaciPracenja) sljedeciRazmak(uspjelo bool, prosliNeuspjeh time.Duration) (cekaj, noviNeuspjeh time.Duration) {
+	if uspjelo {
+		return r.uspjeh, 0
+	}
+	if prosliNeuspjeh <= 0 {
+		return r.ponovno, r.ponovno
+	}
+	sljedeci := min(prosliNeuspjeh*2, r.najduze)
+	return sljedeci, sljedeci
+}
+
+// Prati osvježava stanje čvora svakih nekoliko sekundi i traži izdanja pri
+// pokretanju, nakon greške ponovno za nekoliko minuta, a nakon uspjeha
+// svakih šest sati, dok ctx traje.
 func (p *Postava) Prati(ctx context.Context) {
-	zdravlje := time.NewTicker(3 * time.Second)
+	p.prati(ctx, razmaciPracenja{
+		zdravlje: razmakZdravlja,
+		prva:     prvaProvjeraIzdanja,
+		uspjeh:   razmakProvjereIzdanja,
+		ponovno:  pocetniPonovniPokusaj,
+		najduze:  najduziPonovniPokusaj,
+	})
+}
+
+// prati izvršava petlju praćenja čvora i provjere izdanja prema zadanim razmacima.
+func (p *Postava) prati(ctx context.Context, r razmaciPracenja) {
+	zdravlje := time.NewTicker(r.zdravlje)
 	defer zdravlje.Stop()
-	izdanja := time.NewTimer(10 * time.Second)
+	izdanja := time.NewTimer(r.prva)
 	defer izdanja.Stop()
+	var neuspjeh time.Duration
 	for {
 		select {
 		case <-ctx.Done():
@@ -219,10 +263,13 @@ func (p *Postava) Prati(ctx context.Context) {
 		case <-zdravlje.C:
 			p.osvjeziZdravlje(ctx)
 		case <-izdanja.C:
-			if err := p.Provjeri(ctx); err != nil {
+			err := p.Provjeri(ctx)
+			if err != nil {
 				p.Pisi("Provjera izdanja: %v", err)
 			}
-			izdanja.Reset(6 * time.Hour)
+			var cekaj time.Duration
+			cekaj, neuspjeh = r.sljedeciRazmak(err == nil, neuspjeh)
+			izdanja.Reset(cekaj)
 		}
 	}
 }
@@ -560,12 +607,43 @@ func Zaustavi(m Mjesta) error {
 	if err := ZaustaviPostavu(m, 40*time.Second); err != nil {
 		return err
 	}
-	if pid, err := citajPID(m.PIDCvora()); err == nil {
-		if !CekajIzlazak(pid, 40*time.Second) {
-			return fmt.Errorf("čvor (pid %d) se nije ugasio", pid)
-		}
+	return cekajCvorZaustavljanja(m.PIDCvora(), 40*time.Second, cekajIzlazakCvora)
+}
+
+// cekajCvorZaustavljanja čita cvor.pid i čeka da čvor završi; kad proces više
+// ne radi ili nije goCOP, briše zaostalu datoteku i nastavlja bez greške
+func cekajCvorZaustavljanja(pidDatoteka string, rok time.Duration, cekaj func(int, time.Duration) bool) error {
+	pid, err := citajPID(pidDatoteka)
+	if err != nil {
+		return nil
+	}
+	if !cekaj(pid, rok) {
+		return fmt.Errorf("čvor (pid %d) se nije ugasio", pid)
+	}
+	if err := os.Remove(pidDatoteka); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
 	return nil
+}
+
+// jeProgramPutanje javlja završava li putanja izvršne datoteke zadanim imenom
+// programa, bez obzira na velika slova i znak razdvajanja mape
+func jeProgramPutanje(putanja, ime string) bool {
+	p := strings.TrimSpace(putanja)
+	if i := strings.LastIndexAny(p, `\/`); i >= 0 {
+		p = p[i+1:]
+	}
+	return p != "" && strings.EqualFold(p, ime)
+}
+
+// cekajIzlazakPrograma čeka izlazak procesa koji pripada programu ime. Kad
+// putanja pripada drugom programu, ne čeka nego odmah javlja da traženi
+// program ne radi. Kad se putanja ne da pročitati, čeka: možda je to on.
+func cekajIzlazakPrograma(ime, putanja string, err error, cekaj func() bool) bool {
+	if err == nil && !jeProgramPutanje(putanja, ime) {
+		return true
+	}
+	return cekaj()
 }
 
 func citajPID(put string) (int, error) {

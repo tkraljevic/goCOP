@@ -4,11 +4,46 @@ import (
 	"bytes"
 	"errors"
 	"log"
-	"os"
 	"strings"
 	"sync"
 	"testing"
 )
+
+// uhvacenDnevnik čuva zapise dnevnika programa uz zaključavanje, jer u njega
+// mogu pisati i pozadinski poslovi dok test čita.
+type uhvacenDnevnik struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (d *uhvacenDnevnik) Write(p []byte) (int, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.b.Write(p)
+}
+
+func (d *uhvacenDnevnik) String() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.b.String()
+}
+
+func (d *uhvacenDnevnik) Reset() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.b.Reset()
+}
+
+// hvatajDnevnik preusmjerava log.Printf u zaključani spremnik i na kraju testa
+// vraća prijašnji izlaz zapisnika.
+func hvatajDnevnik(t *testing.T) *uhvacenDnevnik {
+	t.Helper()
+	d := &uhvacenDnevnik{}
+	stari := log.Writer()
+	log.SetOutput(d)
+	t.Cleanup(func() { log.SetOutput(stari) })
+	return d
+}
 
 // Ishod razmjene koja je krenula sama ide u zapis koji je postavila
 // aplikacija; bez njega u zadani redak dnevnika, s brojevima i greškom
@@ -16,9 +51,7 @@ func TestZapisIshodaRazmjene(t *testing.T) {
 	s := rubniCvor(t, "cop-osijek")
 	ishodi := map[string]IshodRazmjene{"ured-vukovar": {Primljeno: 3, Krugova: 1}}
 
-	var buf bytes.Buffer
-	log.SetOutput(&buf)
-	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	buf := hvatajDnevnik(t)
 	s.zapisiIshode(PovodKrug, map[string]IshodRazmjene{"los-kljuc": {Greska: errors.New("veza odbijena")}})
 	if got := buf.String(); !strings.Contains(got, "razmjena s los-kljuc (povod 0): primljeno=0 poslano=0 razgovora=0 greska=veza odbijena") {
 		t.Errorf("zadani zapis: %q", got)

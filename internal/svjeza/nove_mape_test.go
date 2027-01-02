@@ -392,3 +392,39 @@ func TestNovaMapaSKvarom(t *testing.T) {
 		t.Errorf("u kvaru %v, u živom nizu %v; želim [900] i [120 122]", k, z)
 	}
 }
+
+// Na računalu koje gradi arhivu letva bez mape u stablu koja u lokalnoj
+// arhivi ima stari lokalno građen zapis (nije primljen paketom s drugog
+// računala) dobije novu mapu i uloži svoja živa očitanja, uz upozorenje u
+// poruci novih mapa. Letva bez ikakve povijesti prolazi jednako kao prije, bez
+// upozorenja.
+func TestNovaMapaUzLokalniStariNiz(t *testing.T) {
+	u, koren := cvor(t)
+	_, u.Arhiva = probnaArhiva(t, map[string]string{
+		"dunav/stari-zapis/stari-zapis_cop_vodostaj_jutarnji_2020.csv": "datum;vodostaj_cm\n2020-05-01;100\n",
+	})
+	upisiVodotok(t, u, "proba-pritok", "Proba Pritok", "Drava")
+	letvaNaVodi(t, u, "stari-zapis", "proba-pritok", "Proba Pritok")
+	letvaNaVodi(t, u, "nova-bez-icega", "proba-pritok", "Proba Pritok")
+
+	iz, err := u.Ulozi(zg(2026, 11, 25, 1), true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(iz.NoveMape, []string{"nova-bez-icega", "stari-zapis"}) || len(iz.BezMape) != 0 || len(iz.Preskocene) != 0 {
+		t.Fatalf("nove mape %v, bez mape %v, preskočene %v", iz.NoveMape, iz.BezMape, iz.Preskocene)
+	}
+	if r := redci(t, koren, "drava", "stari-zapis", "hv-uzivo", "vodostaj"); len(r) != 1 || r[0].Vrijednost != 120 {
+		t.Errorf("uloženo za stari-zapis: %+v", r)
+	}
+	if r := redci(t, koren, "drava", "nova-bez-icega", "hv-uzivo", "vodostaj"); len(r) != 1 || r[0].Vrijednost != 120 {
+		t.Errorf("uloženo za nova-bez-icega: %+v", r)
+	}
+	if !slices.Equal(iz.NoveMapeSPovijescu, []string{"stari-zapis"}) {
+		t.Errorf("nove mape s poviješću %v, želim [stari-zapis]", iz.NoveMapeSPovijescu)
+	}
+	poruka := iz.NoveMapeUkratko()
+	if !strings.Contains(poruka, "upozorenje") || !strings.Contains(poruka, "stari-zapis") {
+		t.Errorf("poruka bez upozorenja za lokalni stari niz: %q", poruka)
+	}
+}

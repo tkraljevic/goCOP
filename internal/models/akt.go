@@ -725,6 +725,9 @@ type StornoAkta struct {
 	Potpis      string    `json:"potpis,omitempty"`
 }
 
+// RazlogRecenica vraća razlog poništenja završen točkom kad već nema završni znak.
+func (s StornoAkta) RazlogRecenica() string { return ZavrsenaRecenica(s.Razlog) }
+
 // Storniran javlja je li ovjeren akt poništen
 func (a Akt) Storniran() bool { return a.Storno != nil }
 
