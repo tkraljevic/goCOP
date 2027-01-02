@@ -593,7 +593,12 @@ func (h *PrognozeHandler) ucitajPregledZaLetvu(c *CitacPrognoza, letva string) (
 // izdanja: isti niz koji pokazuje tablica na stranici prognoza, od sata
 // izdanja do kraja šestog dana.
 func (h *PrognozeHandler) PrikazZaLetvu(ctx context.Context, letva, velicina string) *PrognozaNiza {
-	c := h.citacBaze()
+	return h.prikazLetve(ctx, h.citacBaze(), letva, velicina)
+}
+
+// prikazLetve je prognoza letve iz izdanja koje čitač služi, zadnjeg ili
+// ranijeg, s mađarskom i srpskom koje su uz to izdanje tada bile poznate.
+func (h *PrognozeHandler) prikazLetve(ctx context.Context, c *CitacPrognoza, letva, velicina string) *PrognozaNiza {
 	if c == nil || letva == "" {
 		return nil
 	}
@@ -617,6 +622,9 @@ func (h *PrognozeHandler) PrikazZaLetvu(ctx context.Context, letva, velicina str
 	p.Upitno = c.upozorenjaLetve(izdano, letva)
 	if n.bezDnevnih && ocekujeDnevnu(letva) {
 		p.Upitno = strings.Join(neprazno(p.Upitno, "Dnevna prognoza trenutačno se ne da pročitati, pa je pokazana samo satna"), ". ")
+	}
+	if velicina == "vodostaj" {
+		p.Tude, p.TudeNeProcitane = h.tudeNaGrafu(c, izdano, letva)
 	}
 	return p
 }

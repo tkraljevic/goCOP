@@ -532,7 +532,7 @@ func TestPrikazZaLetvuGreskaCitanjaIzdanja(t *testing.T) {
 	if !strings.Contains(html, "<svg") || !strings.Contains(html, "Prognoza se trenutačno ne da pročitati.") {
 		t.Errorf("stranica letve nema graf ili poruku nepročitane prognoze")
 	}
-	if strings.Contains(html, "s prognozom") || strings.Contains(html, "graf-legenda") {
+	if strings.Contains(html, "s prognozom") || strings.Contains(html, "graf-odabir") {
 		t.Errorf("stranica letve pokazuje legendu prognoze iako prognoza nije pročitana")
 	}
 

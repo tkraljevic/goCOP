@@ -84,10 +84,11 @@ func TestPojasObuhvacaCrtuPrognoze(t *testing.T) {
 func TestUzGrafPiseKadJeIzdanaIKolikoDrzi(t *testing.T) {
 	izdano := time.Date(2026, 9, 23, 5, 0, 0, 0, time.UTC)
 	c := crtajNizSPrognozom(nizOcitanja(izdano, 24), "vodostaj", nil, nil, nizPrognoze(izdano, 24))
-	for _, want := range []string{"23.9.2026.", "68 %"} {
-		if !strings.Contains(c.PrognozaNatpis, want) {
-			t.Errorf("natpis %q nema %q", c.PrognozaNatpis, want)
-		}
+	if !strings.Contains(c.PrognozaNatpis, "68\u00a0%") {
+		t.Errorf("natpis %q nema udio", c.PrognozaNatpis)
+	}
+	if got := c.Odabir.Prognoze[0].Izdana; got != "izdana 23. 9. u 7 h" {
+		t.Errorf("na gumbu prognoze piše %q", got)
 	}
 }
 
@@ -115,7 +116,7 @@ func TestStranicaOcitanjaPokazujePrognozu(t *testing.T) {
 		Chart: c,
 	})
 	for _, want := range []string{"prognoza-crta", "prognoza-pojas", "prognoza-polje",
-		"s prognozom", "68 %"} {
+		"s prognozom", "68\u00a0%"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("stranica očitanja nema %q", want)
 		}

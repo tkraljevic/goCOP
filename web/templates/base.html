@@ -449,7 +449,7 @@
   {{end}}
   {{if .PragoviGrafa}}
   {{range .PragoviGrafa}}
-  <line class="thr {{.Class}} thr-puna" x1="{{printf "%.1f" $.LijevoX}}" x2="{{printf "%.1f" $.DesnoX}}" y1="{{printf "%.1f" .Y}}" y2="{{printf "%.1f" .Y}}"/>
+  <line class="thr {{.Class}}" x1="{{printf "%.1f" $.LijevoX}}" x2="{{printf "%.1f" $.DesnoX}}" y1="{{printf "%.1f" .Y}}" y2="{{printf "%.1f" .Y}}"/>
   <text class="thr-label {{.Class}}" x="{{printf "%.1f" .X}}" y="{{printf "%.1f" .Y}}" dy="{{.Dy}}" text-anchor="{{.Anchor}}">{{.Label}}</text>
   {{end}}
   {{else}}
@@ -460,6 +460,15 @@
   {{end}}
   {{if .ImaPrognozu}}
   <path class="prognoza-pojas" d="{{.PrognozaPojas}}"/>
+  {{end}}
+  {{range .Tude}}
+  <g class="tuda-prognoza tuda-{{.Klasa}}">
+    <path class="tuda-crta" d="{{.Put}}"/>
+    {{range .Oznake}}{{if .Romb}}<path class="tuda-tocka" d="{{.Romb}}"/>{{else}}<circle class="tuda-tocka" cx="{{printf "%.1f" .X}}" cy="{{printf "%.1f" .Y}}" r="{{.R}}"/>{{end}}{{end}}
+  </g>
+  {{end}}
+  {{with .Odabir}}
+  <line class="odabrani-sat" x1="{{printf "%.1f" .X}}" x2="{{printf "%.1f" .X}}" y1="{{printf "%.1f" $.Vrh}}" y2="{{printf "%.1f" $.DnoY}}"/>
   {{end}}
   <path class="line" d="{{.Path}}"/>
   {{range .Osamljene}}
@@ -487,10 +496,14 @@
   <text class="tick" x="{{printf "%.1f" .Pos}}" y="{{printf "%.1f" $.OsX}}" text-anchor="{{.Anchor}}">{{.Label}}</text>
   {{end}}
   {{end}}
+  {{if .Odabir}}
+  <circle class="odabrana-tocka{{if .Odabir.Izmjereno}} izmjerena{{end}}" cx="{{printf "%.1f" .Odabir.X}}" cy="{{printf "%.1f" .Odabir.Y}}" r="{{if $.Uzak}}7.5{{else}}6.5{{end}}"{{if not .Odabir.ImaTocku}} hidden{{end}}/>
+  {{else}}
   <g class="pokazivac" hidden>
     <line class="vodilja" y1="{{printf "%.1f" .Vrh}}" y2="{{printf "%.1f" .DnoY}}"/>
     <circle class="biljeg" r="6"/>
   </g>
+  {{end}}
 </svg>
 {{end}}
 

@@ -552,12 +552,15 @@ type Chart struct {
 	PrognozaTocke  string           // točke prognoze kao JSON, za pokazivač uz miša
 	PrognozaIzdano string           // vrijeme izdanja prognoze na grafu (Zagreb)
 	PrognozaNatpis string           // što piše ispod grafa
-	PrognozaUdio   int              // postotak ostanka u rasponu, za legendu
+	Odabir         *OdabirGrafa     // redak s odabranim satom i gumbima prognoza ispod grafa
 	Zadnje         *ZadnjeMjerenje  // okomita crta i oznaka zadnjeg izmjerenog uz prognozu
 	Prognoza7h     []OznakaPrognoze // točke i vrijednosti prognoze u 7 h iznad raspona
 	DnevneOznake   []DnevnaOznaka   // dnevne oznake u 7 h (dan i dan u tjednu) na grafu s prognozom
 	PragoviGrafa   []OznakaPraga    // pragovi s punim nazivom i slobodnim smještajem na grafu s prognozom
 	MozePribliziti bool             // prag je dodan pravilom sljedećeg praga, pa „Približi” mijenja sliku
+	Tude           []CrtaTude       // mađarska i srpska prognoza, tanko iza naše
+	// TudeNeProcitane je poruka ispod grafa kad se tuđa prognoza ne da pročitati
+	TudeNeProcitane string
 
 	// Koliko je puta crta prekinuta zbog praznine u nizu, i očitanja koja
 	// zbog toga stoje sama, bez crte
