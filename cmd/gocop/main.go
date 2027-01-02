@@ -156,6 +156,7 @@ type zastavice struct {
 	otisakLetvice    bool
 	pregledOpoziva   string
 	korisnik         string
+	usporedbaLanca   int
 	zadane           map[string]bool
 }
 
@@ -201,6 +202,7 @@ func procitajZastavice(args []string) (zastavice, error) {
 	fs.BoolVar(&z.otisakLetvice, "otisak-letvice", false, "Za probe Letvice: ispiši uputu, alate i otisak ovog izdanja (JSON) i završi; uz -db i -korisnik ono što Letvica šalje tom korisniku (baza samo za čitanje). -db samo na izmišljenoj bazi ili probnoj kopiji s probnim računima, nikad na bazi instalacije ni na kućnom serveru")
 	fs.StringVar(&z.korisnik, "korisnik", "", "Uz -otisak-letvice: korisničko ime čije alate ispisati")
 	fs.StringVar(&z.pregledOpoziva, "pregled-opoziva", "", "Prije nadogradnje: na kopiji baze s te putanje ispiši dužnosti koje će prestati vrijediti jer su već opozvane, i završi; kopija se samo čita")
+	fs.IntVar(&z.usporedbaLanca, "usporedba-lanca", 0, "Ispiši koliko su stara prognoza i novi lanac na probi promašili i koliko je izmjerenog palo u njihov pojas u zadnjih toliko dana, zajedno i po letvama, i završi (uz -config i -db kao pri pokretanju; baza samo za čitanje)")
 	fs.BoolVar(&z.noviKljucCvora, peers.ZastavicaNovogKljuca, false, "Postojećoj bazi bez ključa računala (node-key) izričito dopusti novi ključ, dakle novi identitet u mreži; samo za jedno pokretanje")
 	if err := fs.Parse(args); err != nil {
 		return z, err
@@ -557,6 +559,8 @@ func samoIspis(z zastavice, izlaz io.Writer) (int, bool) {
 	case z.pregledOpoziva != "":
 		// kopija baze, samo za čitanje
 		return pregledOpoziva(z.pregledOpoziva, izlaz), true
+	case z.usporedbaLanca > 0:
+		return usporedbaLanca(z, time.Now(), izlaz), true
 	}
 	return 0, false
 }
