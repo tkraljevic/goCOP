@@ -143,9 +143,9 @@ func upozorenjeKrivPotpis(u peers.Upozorenje) string {
 }
 
 // OdbijenoSeNeCita je rečenica pločice kad se zapis odbijenih razmjena ne
-// da pročitati (greška iz KvaroviRazmjene)
-func OdbijenoSeNeCita(err error) string {
-	return "Zapis odbijenih razmjena se ne da pročitati: " + err.Error()
+// da pročitati (greška iz KvaroviRazmjene). Sama greška ide u dnevnik programa.
+func OdbijenoSeNeCita() string {
+	return "Zapis odbijenih razmjena se ne da pročitati. Osvježi stranicu. Ako se ponovi, razlog je u dnevniku programa."
 }
 
 // upozorenjeNeOdgovara je rečenica o računalu koje ne odgovara

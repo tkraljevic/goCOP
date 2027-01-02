@@ -4,8 +4,11 @@ package web
 // razmjene. Ondje piše što nije uspjelo, a razlog je u dnevniku programa.
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 	"log"
+	"net/http"
 	"regexp"
 
 	"modernc.org/sqlite"
@@ -22,10 +25,47 @@ const razmjenaZbogBaze = "Razmjena nije uspjela zbog greške u bazi. Razlog je u
 var tekstBaze = regexp.MustCompile(`sql: |SQLITE_|SQL logic error|constraint failed|database is locked|database table is locked|` +
 	`database disk image|database or disk is full|disk I/O error|readonly database|unable to open database`)
 
-// greskaIzBaze: u lancu err je greška baze
+// greskaBazeSentinel su standardne greške baze i otkazanog upita koje se
+// prepoznaju preko errors.Is umjesto po tekstu poruke.
+var greskaBazeSentinel = []error{sql.ErrConnDone, sql.ErrTxDone, context.DeadlineExceeded, context.Canceled}
+
+// greskaIzBaze: u lancu err je greška baze ili otkazanog upita
 func greskaIzBaze(err error) bool {
+	if err == nil {
+		return false
+	}
 	var s *sqlite.Error
-	return errors.As(err, &s) || tekstBaze.MatchString(err.Error())
+	if errors.As(err, &s) {
+		return true
+	}
+	for _, cilj := range greskaBazeSentinel {
+		if errors.Is(err, cilj) {
+			return true
+		}
+	}
+	return tekstBaze.MatchString(err.Error())
+}
+
+// greskaUDnevnik zapisuje puni razlog greške u dnevnik programa i slaže kratku
+// poruku korisniku: što nije uspjelo, što može učiniti i gdje je razlog.
+func greskaUDnevnik(mjesto, sto, uputa string, err error) string {
+	log.Printf("%s: %s: %v", mjesto, sto, err)
+	return sto + ". " + uputa + " Ako se ponovi, razlog je u dnevniku programa."
+}
+
+// porukaBaze upisuje punu grešku baze u dnevnik programa i vraća kratku poruku
+// korisniku; za poslovnu grešku koja nije iz baze vraća njezin tekst.
+func porukaBaze(mjesto, sto, uputa string, err error) string {
+	if !greskaIzBaze(err) {
+		return err.Error()
+	}
+	return greskaUDnevnik(mjesto, sto, uputa, err)
+}
+
+// posaljiGreskuIzvoza zapisuje grešku izvoza u dnevnik programa i šalje
+// korisniku kratku poruku bez teksta iz baze.
+func posaljiGreskuIzvoza(w http.ResponseWriter, mjesto, sto string, err error) {
+	http.Error(w, greskaUDnevnik(mjesto, sto, "Pokušaj ponovno.", err), http.StatusInternalServerError)
 }
 
 // ishodiBezTekstaBaze su ishodi razmjene po računalu, a grešku baze upiše u dnevnik

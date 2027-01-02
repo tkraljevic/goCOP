@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"log"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -214,7 +215,7 @@ func TestStanjeRazmjeneKojeSeNeCita(t *testing.T) {
 	baza, rec, mreza, _ := cvorPlocice(t)
 	baza.Close()
 	st := stanjeRazmjene(context.Background(), mreza, rec, nil, nil, nil, nadzorMaloMjesta(t))
-	if len(st.Upozorenja) != 1 || !strings.HasPrefix(st.Upozorenja[0], "Stanje razmjene se ne da pročitati: ") {
+	if len(st.Upozorenja) != 1 || st.Upozorenja[0] != "Stanje razmjene se ne da pročitati. Osvježi stranicu. Ako se ponovi, razlog je u dnevniku programa." {
 		t.Errorf("upozorenja: %q", st.Upozorenja)
 	}
 	if len(st.Disk) != 1 || st.Disk[0] != upozorenjeDiska {
@@ -247,3 +248,62 @@ func TestUpozorenjaDiska(t *testing.T) {
 type mjeracPoMapi map[string]disk.Mjera
 
 func (m mjeracPoMapi) Izmjeri(put string) (disk.Mjera, error) { return m[put], nil }
+
+// hvatajDnevnikCvora preusmjerava log.Printf u zaključani spremnik dok test traje.
+func hvatajDnevnikCvora(t *testing.T) *zakljucaniDnevnik {
+	t.Helper()
+	d := &zakljucaniDnevnik{}
+	stari := log.Writer()
+	log.SetOutput(d)
+	t.Cleanup(func() { log.SetOutput(stari) })
+	return d
+}
+
+// Kad čitanje stanja razmjene ili zapisa odbijenih razmjena padne na bazi,
+// pločica Naslovne ne smije pokazati sirov tekst baze; puni razlog ide u
+// dnevnik programa.
+func TestStanjeRazmjeneBezTekstaBaze(t *testing.T) {
+	// 1. Zapis odbijenih razmjena se ne da pročitati (tablica nedostaje)
+	dnevnik := hvatajDnevnikCvora(t)
+	baza, rec, mreza, _ := cvorPlocice(t)
+	if _, err := baza.Exec(`ALTER TABLE razmjena_odbijeno RENAME TO razmjena_odbijeno_nema`); err != nil {
+		t.Fatal(err)
+	}
+	st := stanjeRazmjene(context.Background(), mreza, rec, nil, nil, nil, nil)
+	tekst := strings.Join(st.Upozorenja, "\n")
+	if !strings.Contains(tekst, "Zapis odbijenih razmjena se ne da pročitati.") ||
+		!strings.Contains(tekst, "dnevniku programa") {
+		t.Errorf("upozorenja bez poruke za korisnika: %q", st.Upozorenja)
+	}
+	for _, zabranjeno := range []string{"no such table", "razmjena_odbijeno", "SQL logic error", "sql:"} {
+		if strings.Contains(tekst, zabranjeno) {
+			t.Errorf("pločica sadrži sirov tekst baze %q: %q", zabranjeno, tekst)
+		}
+	}
+	if d := dnevnik.String(); !strings.Contains(d, "no such table") {
+		t.Errorf("dnevnik programa nema puni razlog: %q", d)
+	}
+
+	// 2. Stanje razmjene se ne da pročitati (zatvorena baza)
+	dnevnik2 := hvatajDnevnikCvora(t)
+	baza2, rec2, mreza2, _ := cvorPlocice(t)
+	if err := baza2.Close(); err != nil {
+		t.Fatal(err)
+	}
+	st2 := stanjeRazmjene(context.Background(), mreza2, rec2, nil, nil, nil, nadzorMaloMjesta(t))
+	if !st2.Neprocitano || len(st2.Upozorenja) != 1 {
+		t.Fatalf("zatvorena baza: Neprocitano=%v upozorenja=%q", st2.Neprocitano, st2.Upozorenja)
+	}
+	if !strings.Contains(st2.Upozorenja[0], "Stanje razmjene se ne da pročitati.") ||
+		!strings.Contains(st2.Upozorenja[0], "dnevniku programa") {
+		t.Errorf("poruka pločice: %q", st2.Upozorenja[0])
+	}
+	for _, zabranjeno := range []string{"sql:", "database is closed"} {
+		if strings.Contains(st2.Upozorenja[0], zabranjeno) {
+			t.Errorf("pločica sadrži sirov tekst baze %q: %q", zabranjeno, st2.Upozorenja[0])
+		}
+	}
+	if d := dnevnik2.String(); !strings.Contains(d, "sql: database is closed") {
+		t.Errorf("dnevnik programa nema puni razlog: %q", d)
+	}
+}

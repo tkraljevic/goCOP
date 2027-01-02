@@ -215,7 +215,8 @@ func TestStanjeRazmjeneKvarovi(t *testing.T) {
 		t.Fatal(err)
 	}
 	st = stanjeRazmjene(ctx, mreza, rec, nil, nil, nil, nil)
-	if !slices.ContainsFunc(st.Upozorenja, func(u string) bool { return strings.HasPrefix(u, "Zapis odbijenih razmjena se ne da pročitati: ") }) {
+	if !slices.Contains(st.Upozorenja, "Zapis odbijenih razmjena se ne da pročitati. Osvježi stranicu. Ako se ponovi, razlog je u dnevniku programa.") ||
+		strings.Contains(strings.Join(st.Upozorenja, "\n"), "no such table") {
 		t.Errorf("bez tablice odbijenog:\n%s", strings.Join(st.Upozorenja, "\n"))
 	}
 }

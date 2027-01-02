@@ -137,7 +137,8 @@ func TestIzvozPopisaDionicaKrozRukovatelja(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := o.zovi(o.h.IzvoziPopisDionica, o.markOvl, dohvati("/sections/dionice.xlsx"), nil)
-	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "Greška pri dohvatu dionica: ") {
+	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "Popis dionica sada se ne da izvesti.") ||
+		strings.Contains(w.Body.String(), "no such table") {
 		t.Errorf("baza bez dionica: %d %s", w.Code, w.Body.String())
 	}
 }

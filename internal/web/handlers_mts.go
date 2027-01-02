@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"log"
 	"maps"
 	"net/http"
 	"slices"
@@ -319,9 +320,20 @@ func (h *MtsHandler) ShowPregled(w http.ResponseWriter, r *http.Request) {
 // ---- skladišta
 
 func (h *MtsHandler) ucitajSkladiste(w http.ResponseWriter, r *http.Request, data *MtsPageData) (*models.Skladiste, bool) {
+	return h.ucitajSkladisteSPorukom(w, r, data, "")
+}
+
+// ucitajSkladisteSPorukom čita skladište iz adrese; kad baza zakaže, zapisuje
+// puni razlog u dnevnik programa i šalje zadanu poruku (ili poruku čitanja).
+func (h *MtsHandler) ucitajSkladisteSPorukom(w http.ResponseWriter, r *http.Request, data *MtsPageData, poruka string) (*models.Skladiste, bool) {
 	sk, err := h.svc().Skladiste(r.Context(), r.PathValue("id"))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		if poruka == "" {
+			http.Error(w, greskaUDnevnik("sredstva", "Skladište sada se ne da pročitati", "Osvježi stranicu.", err), http.StatusInternalServerError)
+		} else {
+			log.Printf("sredstva: skladište %s: %v", r.PathValue("id"), err)
+			http.Error(w, poruka, http.StatusInternalServerError)
+		}
 		return nil, false
 	}
 	if sk == nil {
@@ -512,7 +524,7 @@ func (h *MtsHandler) HandleSavePromet(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, service.ErrObrazacVecUpisan) {
 			data.OznakaObrasca = novaOznakaObrasca(r)
 		}
-		h.ponoviObrazacZahvata(w, r, data, z, u, err.Error())
+		h.ponoviObrazacZahvata(w, r, data, z, u, porukaBaze("sredstva", "Zahvat nije upisan", "Pokušaj ponovno.", err))
 		return
 	}
 	poruka := models.PrometNaziv(z.Vrsta) + ": " + kolicinaHR(z.Kolicina)
@@ -602,7 +614,7 @@ func (h *MtsHandler) jedinicaVrste(ctx context.Context, vrstaID string) string {
 // ponoviObrazacZahvata vraća obrazac zahvata s upisanim i porukom; tko u
 // skladište ne smije pisati, vraća se na prazan obrazac s porukom
 func (h *MtsHandler) ponoviObrazacZahvata(w http.ResponseWriter, r *http.Request, data MtsPageData, z service.Zahvat, u *upisaniBrojevi, poruka string) {
-	sk, ok := h.ucitajSkladiste(w, r, &data)
+	sk, ok := h.ucitajSkladisteSPorukom(w, r, &data, poruka)
 	if !ok {
 		return
 	}
@@ -640,7 +652,7 @@ func (h *MtsHandler) ShowPromet(w http.ResponseWriter, r *http.Request) {
 		data.UkupnoZahvata, err = h.svc().BrojZahvata(r.Context(), fl)
 	}
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, greskaUDnevnik("sredstva", "Knjiga prometa sada se ne da pročitati", "Osvježi stranicu.", err), http.StatusInternalServerError)
 		return
 	}
 	data.Knjiga = spojiZahvate(promet)

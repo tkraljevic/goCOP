@@ -1,7 +1,6 @@
 package razmjenarijecima
 
 import (
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -92,10 +91,10 @@ func TestRecenicePloce(t *testing.T) {
 	}
 }
 
-// Kad se zapis odbijenih razmjena ne da pročitati, pločica kaže to i
-// grešku, kao prije u KvaroviRazmjene; vrsta koju paket ne zna nema rečenice
+// Kad se zapis odbijenih razmjena ne da pročitati, pločica javlja kratku
+// poruku bez sirovog teksta baze; vrsta koju paket ne zna nema rečenice.
 func TestRecenicaNecitljivogOdbijenog(t *testing.T) {
-	if got := OdbijenoSeNeCita(errors.New("no such table: razmjena_odbijeno")); got != "Zapis odbijenih razmjena se ne da pročitati: no such table: razmjena_odbijeno" {
+	if got := OdbijenoSeNeCita(); got != "Zapis odbijenih razmjena se ne da pročitati. Osvježi stranicu. Ako se ponovi, razlog je u dnevniku programa." {
 		t.Errorf("rečenica %q", got)
 	}
 	if got := Upozorenje(peers.Upozorenje{Vrsta: "nepoznato"}); got != "" {
