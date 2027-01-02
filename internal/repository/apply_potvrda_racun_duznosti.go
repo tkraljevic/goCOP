@@ -136,14 +136,19 @@ type racuniPrije struct {
 }
 
 // procitajPrije čita račune prije izmjene, na računalu s ključem mreže; drugdje
-// ih nema
-func procitajPrije(ctx context.Context, tx *sql.Tx, potpis PotpisMreze, racuni ...string) racuniPrije {
+// ih nema. Račun kojem primljene izmjene nisu uspoređene s odlukama najprije usporedi
+// (pregledajPrijeIzmjene).
+func procitajPrije(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, racuni ...string) racuniPrije {
 	var out racuniPrije
 	if !drziKljuc(potpis) {
 		return out
 	}
 	for _, id := range racuni {
-		p, err := procitajRacunPrije(ctx, tx, id)
+		err := pregledajPrijeIzmjene(ctx, tx, rec, potpis, id)
+		var p racunPrije
+		if err == nil {
+			p, err = procitajRacunPrije(ctx, tx, id)
+		}
 		out.err = errors.Join(out.err, err)
 		if p.id != "" {
 			out.racuni = append(out.racuni, p)
@@ -180,23 +185,23 @@ func globalni(ctx context.Context, tx *sql.Tx, id string, s stanjePrava) (bool, 
 
 // racuniPrijeOdluke je procitajPrije uz odluku o verziji v: sam račun, ili računi
 // kojima dužnost pripada, je pripadala ili im je odluka daje
-func racuniPrijeOdluke(ctx context.Context, tx *sql.Tx, potpis PotpisMreze, v ledger.Version) racuniPrije {
+func racuniPrijeOdluke(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, v ledger.Version) racuniPrije {
 	if v.Entity == EntityUsers {
-		return procitajPrije(ctx, tx, potpis, v.EntityID)
+		return procitajPrije(ctx, tx, rec, potpis, v.EntityID)
 	}
 	racuni, _, err := racuniDuznosti(ctx, tx, v.EntityID)
-	prije := procitajPrije(ctx, tx, potpis, racuni...)
+	prije := procitajPrije(ctx, tx, rec, potpis, racuni...)
 	prije.err = errors.Join(err, prije.err)
 	return prije
 }
 
 // procitajPrijeDuznosti je procitajPrije za račun dužnosti id s površine
-func procitajPrijeDuznosti(ctx context.Context, tx *sql.Tx, potpis PotpisMreze, id string) racuniPrije {
+func procitajPrijeDuznosti(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, id string) racuniPrije {
 	d, err := getDutyTx(ctx, tx, id)
 	if err != nil {
 		return racuniPrije{err: bezRetka(err)}
 	}
-	return procitajPrije(ctx, tx, potpis, d.UserID.String())
+	return procitajPrije(ctx, tx, rec, potpis, d.UserID.String())
 }
 
 // uskladiRacune poslije izmjene ili odluke o zapisu id na ovom računalu odbija

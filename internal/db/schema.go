@@ -1251,6 +1251,15 @@ func InitSchema(database *sql.DB) error {
 			version_id TEXT PRIMARY KEY,
 			kljucem INTEGER NOT NULL DEFAULT 0
 		);`,
+		// Primljene verzije računa koje računalo s ključem mreže još nije
+		// usporedilo s odlukama (repository/apply_za_pregled.go). Dok je verzija
+		// ovdje, njezin račun (racun) ne mijenja se na površini. Lokalno: ne
+		// ide u knjigu ni u razmjenu.
+		`CREATE TABLE IF NOT EXISTS racuni_za_pregled (
+			version_id TEXT PRIMARY KEY,
+			racun TEXT NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_racuni_za_pregled_racun ON racuni_za_pregled(racun);`,
 		// Računi kojima je prvo pokretanje novog programa vratilo izmjenu koju
 		// je prije pregazila prijava s drugog računala
 		// (repository/vracene_izmjene.go), za Održavanje baze: ime i što se

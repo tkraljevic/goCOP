@@ -24,13 +24,14 @@ import (
 // UskladiIstekleUprave na računalu s ključem mreže odbija ono što je čekalo na
 // računima kojima je uprava istekla, a ne bi smjelo proći bez odluke. Zove se
 // prije nego što se stanje računa ponovno računa iz knjige: pri pokretanju, prije
-// primjene primljenog i u redovnom krugu privremenih dužnosti. Drugdje, i kad
-// ništa ne čeka, ne radi ništa. Račun koji se ne da uskladiti ostalima ne smeta: javlja se
+// primjene primljenog i u redovnom krugu privremenih dužnosti. Uz to dovrši i usporedbu
+// primljenih izmjena s odlukama koja je ranije zapela (apply_za_pregled.go). Drugdje, i
+// kad ništa ne čeka, ne radi ništa. Račun koji se ne da uskladiti ostalima ne smeta: javlja se
 // uz NeuskladjeniRacuni, a obnova i primjena poslije toga moraju ga preskočiti
 // (BezNeuskladjenih).
 func UskladiIstekleUprave(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis PotpisMreze) error {
 	if !drziKljuc(potpis) {
-		return nil
+		return zaboraviZaPregled(ctx, baza)
 	}
 	racuni, err := racuniKojiCekaju(ctx, baza)
 	if err != nil || len(racuni) == 0 {
@@ -62,10 +63,11 @@ func (r *UserRepository) UskladiIstekle(ctx context.Context) error {
 	return UskladiIstekleUprave(ctx, r.db, r.rec, r.potpis)
 }
 
-// racuniKojiCekaju su oznake računa na kojima po popisu nešto čeka odluku
+// racuniKojiCekaju su oznake računa na kojima po popisu nešto čeka odluku, ili im
+// primljene izmjene čekaju usporedbu s odlukama
 func racuniKojiCekaju(ctx context.Context, q db.Execer) ([]string, error) {
-	return idsOf(ctx, q, `SELECT DISTINCT entity_id FROM prava_na_potvrdi WHERE entity = ? AND stanje = ? ORDER BY entity_id`,
-		EntityUsers, PravaCeka)
+	return idsOf(ctx, q, `SELECT entity_id FROM prava_na_potvrdi WHERE entity = ? AND stanje = ?
+		UNION SELECT racun FROM racuni_za_pregled ORDER BY 1`, EntityUsers, PravaCeka)
 }
 
 // uskladiIstekle je UskladiIstekleUprave u transakciji pozivatelja, svaki račun odvojeno
@@ -92,8 +94,11 @@ func uskladiIstekle(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpi
 // uskladiIstekao je uskladiIstekle za račun id
 func uskladiIstekao(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, id string) error {
 	p, err := procitajRacunPrije(ctx, tx, id)
-	if err != nil || !p.istekla {
+	if err != nil {
 		return err
+	}
+	if !p.istekla {
+		return pregledajZaostale(ctx, tx, rec, potpis, id)
 	}
 	// potpis počinje novo razdoblje, kao u uskladiBezUprave, pa se odbija i poslije njega
 	for _, korak := range []func(context.Context, *sql.Tx, *ledger.Recorder, PotpisMreze) error{

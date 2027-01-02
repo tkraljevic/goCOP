@@ -94,9 +94,10 @@ func (c *cvor) istekle(t *testing.T) context.Context {
 // (cmd/gocop, primljeno)
 func (c *cvor) prijePrimjene(t *testing.T, paket []ledger.Version) context.Context {
 	t.Helper()
-	ctx := c.istekle(t)
-	nuzno(t, OdbijZastarjele(ctx, c.db, c.rec, c.potpis, paket))
-	return ctx
+	if err := OdbijZastarjele(ctxRaz, c.db, c.rec, c.potpis, paket); !c.neuskladjeni {
+		nuzno(t, err)
+	}
+	return c.istekle(t)
 }
 
 var (
@@ -145,7 +146,11 @@ func noviCvor(t *testing.T, ime string) *cvor {
 			t.Fatalf("oslonac: %v\n%s", err, q)
 		}
 	}
-	return &cvor{ime: ime, db: baza, rec: ledger.New(baza, ime)}
+	c := &cvor{ime: ime, db: baza, rec: ledger.New(baza, ime)}
+	c.rec.UzPrimljeno(func(ctx context.Context, tx *sql.Tx, nove []ledger.Version) error { // kao cmd/gocop
+		return ZabiljeziZaPregled(c.potpis)(ctx, tx, nove)
+	})
+	return c
 }
 
 var ctxRaz = context.Background()

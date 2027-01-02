@@ -27,40 +27,50 @@ import (
 // OdbijZastarjele na računalu s ključem mreže odbija primljene izmjene računa koje bi
 // bez ičije odluke vratile odbijenu ili zamijenjenu lozinku ili opet uključile račun.
 // Zove se kad je paket u knjizi, a prije primjene (ApplyVersions). Drugdje ne radi
-// ništa. Račun na kojem ne uspije ostalima ne smeta. Račun kojem je uprava istekla, a
-// nije usklađen, čeka: što na njega u međuvremenu stigne gleda se uz usklađivanje
-// (racunPrije.odbijZastarjele).
+// ništa. Račun na kojem ne uspije ostalima ne smeta, a njegove izmjene i dalje čekaju
+// usporedbu i ne idu na površinu (apply_za_pregled.go). Kad zapne sama baza, staje i
+// čekaju svi. Račun kojem je uprava istekla, a nije usklađen, čeka: što na njega u
+// međuvremenu stigne gleda se uz usklađivanje (racunPrije.odbijZastarjele).
 func OdbijZastarjele(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis PotpisMreze, paket []ledger.Version) error {
 	if !drziKljuc(potpis) {
 		return nil
 	}
-	stiglo := map[string]bool{}
-	var racuni []string
-	for _, v := range paket {
-		if v.Entity == EntityUsers {
-			stiglo[v.VersionID] = true
-			racuni = append(racuni, v.EntityID)
-		}
-	}
-	slices.Sort(racuni)
+	racuni, stiglo := racuniPaketa(paket)
 	var greske error
-	for _, id := range slices.Compact(racuni) {
-		if err := odbijZastarjeleRacuna(ctx, baza, rec, potpis, id, stiglo); err != nil {
-			greske = errors.Join(greske, uZapisu([2]string{EntityUsers, id}, err))
+	for _, id := range racuni {
+		err := odbijZastarjeleRacuna(ctx, baza, rec, potpis, id, stiglo)
+		greske = errors.Join(greske, uZapisu([2]string{EntityUsers, id}, err))
+		if err != nil && greskaBaze(ctx, err) {
+			break
 		}
 	}
 	return greske
 }
 
+// racuniPaketa su računi čije su verzije u paketu, i oznake tih verzija
+func racuniPaketa(paket []ledger.Version) (racuni, verzije []string) {
+	for _, v := range paket {
+		if v.Entity == EntityUsers {
+			racuni, verzije = append(racuni, v.EntityID), append(verzije, v.VersionID)
+		}
+	}
+	slices.Sort(racuni)
+	return slices.Compact(racuni), verzije
+}
+
 // odbijZastarjeleRacuna je OdbijZastarjele za jedan račun; stiglo su oznake
-// primljenih verzija
-func odbijZastarjeleRacuna(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis PotpisMreze, id string, stiglo map[string]bool) error {
+// primljenih verzija. Uz njih se gledaju i one koje od prije čekaju usporedbu.
+func odbijZastarjeleRacuna(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis PotpisMreze, id string, stiglo []string) error {
 	return uJednojTransakciji(ctx, baza, func(tx *sql.Tx) error {
 		p, err := procitajRacunPrije(ctx, tx, id)
 		if err != nil || p.istekla {
 			return err
 		}
-		odbijene, err := odbijVracene(ctx, tx, rec, potpis, id, func(v string) bool { return stiglo[v] })
+		cekaju, err := zaPregled(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		odbijene, err := pregledaj(ctx, tx, rec, potpis, id, uSkupu(slices.Concat(stiglo, cekaju)))
 		if err == nil && odbijene {
 			err = obnoviUSavepointu(ctx, tx, EntityUsers, id)
 		}
@@ -71,7 +81,7 @@ func odbijZastarjeleRacuna(ctx context.Context, baza *sql.DB, rec *ledger.Record
 // odbijZastarjele je odbijVracene poslije usklađivanja računa, za sve njegove verzije:
 // dok se račun nije dao uskladiti, one koje su stizale nitko nije pogledao
 func (p racunPrije) odbijZastarjele(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) error {
-	_, err := odbijVracene(ctx, tx, rec, potpis, p.id, func(string) bool { return true })
+	_, err := pregledaj(ctx, tx, rec, potpis, p.id, func(string) bool { return true })
 	return err
 }
 

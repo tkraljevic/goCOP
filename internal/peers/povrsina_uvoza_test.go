@@ -36,11 +36,12 @@ import (
 
 // uProgramu: primljeno na površinu ide kao u programu
 func uProgramu(s *Service) {
+	s.rec.UzPrimljeno(repository.ZabiljeziZaPregled(s))
 	s.OnApplied(func(ctx context.Context, vv []ledger.Version) error {
-		if err := repository.UskladiIstekleUprave(ctx, s.db, s.rec, s); err != nil {
+		if err := repository.OdbijZastarjele(ctx, s.db, s.rec, s, vv); err != nil {
 			return err
 		}
-		if err := repository.OdbijZastarjele(ctx, s.db, s.rec, s, vv); err != nil {
+		if err := repository.UskladiIstekleUprave(ctx, s.db, s.rec, s); err != nil {
 			return err
 		}
 		return repository.ApplyVersions(ctx, s.db, s.rec, vv)

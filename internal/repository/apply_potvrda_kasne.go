@@ -348,13 +348,8 @@ func provediOduzimanje(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, po
 	if !p.Potvrdiva {
 		return ErrNemaPromjenePrava
 	}
-	for _, o := range p.racun.sva {
-		if err := cekaOsimOpoziva(ctx, tx, o.entitet, o.zapis); err != nil {
-			return err
-		}
-	}
+	err := oduzimanjeMozeProci(ctx, tx, rec, potpis, p.racun)
 	r := &UserRepository{rec: rec, potpis: potpis, potvrdio: tko, cekaDuznost: cekaOsimOpoziva}
-	var err error
 	for _, o := range p.racun.sva {
 		if err == nil {
 			err = r.oduzmiDuznost(ctx, tx, o)
@@ -362,6 +357,18 @@ func provediOduzimanje(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, po
 	}
 	if err == nil {
 		err = r.oduzmiSveRacunu(ctx, tx, p.racun)
+	}
+	return err
+}
+
+// oduzimanjeMozeProci: primljene izmjene računa uspoređene su s odlukama
+// (pregledajPrijeIzmjene), a na zapisima oduzimanja z ne čeka ništa osim opoziva
+func oduzimanjeMozeProci(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, z *oduzimanjaRacuna) error {
+	err := pregledajPrijeIzmjene(ctx, tx, rec, potpis, z.id)
+	for _, o := range z.sva {
+		if err == nil {
+			err = cekaOsimOpoziva(ctx, tx, o.entitet, o.zapis)
+		}
 	}
 	return err
 }

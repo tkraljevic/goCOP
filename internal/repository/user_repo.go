@@ -812,7 +812,7 @@ func (r *UserRepository) AddDuty(d *models.Duty) error {
 	defer tx.Rollback()
 
 	ctx := context.Background()
-	prije := procitajPrije(ctx, tx, r.potpis, d.UserID.String())
+	prije := procitajPrije(ctx, tx, r.rec, r.potpis, d.UserID.String())
 	demoted, err := skiniPrimarne(ctx, tx, d)
 	if err == nil {
 		err = upisiNovuDuznost(ctx, tx, d)
@@ -881,7 +881,7 @@ func (r *UserRepository) UpdateDuty(d *models.Duty) error {
 
 // izmijeniDuznost je UpdateDuty u transakciji pozivatelja
 func (r *UserRepository) izmijeniDuznost(ctx context.Context, tx *sql.Tx, d *models.Duty) error {
-	prije := procitajPrijeDuznosti(ctx, tx, r.potpis, d.ID.String())
+	prije := procitajPrijeDuznosti(ctx, tx, r.rec, r.potpis, d.ID.String())
 	demoted, err := skiniPrimarne(ctx, tx, d)
 	if err != nil {
 		return err
@@ -914,7 +914,7 @@ func (r *UserRepository) RevokeDuty(id uuid.UUID) error {
 
 // opozoviDuznost je RevokeDuty u transakciji pozivatelja
 func (r *UserRepository) opozoviDuznost(ctx context.Context, tx *sql.Tx, id uuid.UUID) error {
-	prije := procitajPrijeDuznosti(ctx, tx, r.potpis, id.String())
+	prije := procitajPrijeDuznosti(ctx, tx, r.rec, r.potpis, id.String())
 	_, err := tx.ExecContext(ctx, "UPDATE duties SET is_active = 0 WHERE id = ?", id.String())
 	if err == nil {
 		err = r.zapisiDuznost(ctx, tx, id.String(), nil, prije)
@@ -1212,22 +1212,30 @@ func (r *UserRepository) MarkLogin(userID uuid.UUID, at time.Time) error {
 	return tx.Commit()
 }
 
-// bezCekanja: zapis za koji čeka potvrda prava se preskače bez greške
+// bezCekanja: zapis za koji čeka potvrda prava, ili mu primljene izmjene još nisu
+// uspoređene s odlukama, preskače se bez greške
 func bezCekanja(err error) error {
-	if errors.Is(err, ErrRacunCekaPotvrdu) {
+	if errors.Is(err, ErrRacunCekaPotvrdu) || errors.Is(err, ErrRacunNijePregledan) {
 		err = nil
 	}
 	return err
 }
 
 // pocniIzmjenu otvara transakciju lokalne izmjene zapisa. Zapis za koji na
-// ovom računalu čeka potvrda promjene prava ne mijenja se (cekaPotvrdu).
+// ovom računalu čeka potvrda promjene prava ne mijenja se (cekaPotvrdu), kao
+// ni račun kojem se primljene izmjene ne daju usporediti s odlukama
+// (pregledajPrijeIzmjene).
 func (r *UserRepository) pocniIzmjenu(ctx context.Context, entitet, id string) (*sql.Tx, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return tx, err
+	}
+	err = pregledajPrijeIzmjene(ctx, tx, r.rec, r.potpis, id)
 	if err == nil {
-		if err = cekaPotvrdu(ctx, tx, entitet, id); err != nil {
-			_ = tx.Rollback() // ništa još nije upisano
-		}
+		err = cekaPotvrdu(ctx, tx, entitet, id)
+	}
+	if err != nil {
+		_ = tx.Rollback() // ništa još nije spremljeno
 	}
 	return tx, err
 }

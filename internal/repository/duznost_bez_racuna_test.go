@@ -107,7 +107,7 @@ func TestPrijelazUzDuznostiBezRacuna(t *testing.T) {
 	for _, c := range []*cvor{k, laptop} {
 		_, err := c.rec.Apply(ctxRaz, stiglo)
 		nuzno(t, err)
-		_ = ApplyVersions(ctxRaz, c.db, c.rec, stiglo) // dužnosti bez računa ostaju među nedovršenima
+		_ = ApplyVersions(c.prijePrimjene(t, stiglo), c.db, c.rec, stiglo) // dužnosti bez računa ostaju među nedovršenima
 	}
 
 	_, err := PotpisiStanjePrava(ctxRaz, k.db, k.rec, m.potpis)

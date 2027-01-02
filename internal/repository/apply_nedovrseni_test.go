@@ -37,7 +37,7 @@ func primiPaket(t *testing.T, c *cvor, verzije ...ledger.Version) error {
 	if _, err := c.rec.Apply(ctxRaz, verzije); err != nil {
 		t.Fatalf("knjiga: %v", err)
 	}
-	return ApplyVersions(ctxRaz, c.db, c.rec, verzije)
+	return ApplyVersions(c.prijePrimjene(t, verzije), c.db, c.rec, verzije)
 }
 
 // sNedovrsenima izdvaja popis nedovršenih za trajanje testa i vraća ga poslije

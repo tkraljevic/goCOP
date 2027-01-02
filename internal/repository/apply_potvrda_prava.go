@@ -346,11 +346,10 @@ func stanjeZaStranicu(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, i
 // poOdlukama je verzija zapisa koja ide na površinu po stanju iz knjige, i
 // ide li (spomenik kad zapis treba maknuti); treći ishod javlja odlučuju li
 // o zapisu potpisane odluke. Izračun se upisuje i za stranicu. Račun koji se
-// preskače (BezNeuskladjenih) ostaje na površini i na popisu kakav jest.
+// preskače (preskociRacun) ostaje na površini i na popisu kakav jest.
 func poOdlukama(ctx context.Context, tx *sql.Tx, entitet, id string) (ledger.Version, bool, bool, error) {
-	if preskoceno(ctx, entitet, id) {
-		cekaOslonac(ledger.Version{Entity: entitet, EntityID: id})
-		return ledger.Version{}, false, true, nil
+	if preskoci, err := preskociRacun(ctx, tx, entitet, id); err != nil || preskoci {
+		return ledger.Version{}, false, true, err
 	}
 	o := ogradePrava[entitet]
 	s, mjerodavno, err := stanjeZaStranicu(ctx, tx, o, entitet, id)
@@ -509,7 +508,7 @@ func potpisiOdlukuOPromjeni(ctx context.Context, tx *sql.Tx, rec *ledger.Recorde
 	if err == nil {
 		v, err = verzijaTx(ctx, tx, p.VersionID)
 	}
-	prije := racuniPrijeOdluke(ctx, tx, potpis, v)
+	prije := racuniPrijeOdluke(ctx, tx, rec, potpis, v)
 	if err == nil {
 		err = potpisiOdluku(ctx, tx, rec, potpis, v, stanje, razmjena.NacinOdluka, tko)
 	}

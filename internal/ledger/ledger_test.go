@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -297,6 +298,49 @@ func TestApplyGreskaBazeVracaCijeliPaket(t *testing.T) {
 	}
 	if n := brojVerzija(t, db); n != 0 {
 		t.Errorf("u knjizi je ostalo %d verzija iz paketa koji nije primljen", n)
+	}
+}
+
+// Ono što ide uz primljene verzije (UzPrimljeno) upiše se zajedno s njima: dobije samo
+// one kojih u knjizi nije bilo, a kad ne uspije, ni knjiga ne ostane promijenjena
+func TestApplyUzPrimljeno(t *testing.T) {
+	db := openTestDB(t)
+	rec := New(db, "laptop-baranja")
+	ctx := context.Background()
+	prva := primljena("0190a000-0000-7000-8000-000000000001", "stations", "st-1")
+	druga := primljena("0190a000-0000-7000-8000-000000000002", "stations", "st-2")
+	if _, err := db.Exec(`CREATE TABLE uz (version_id TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	var greska error
+	rec.UzPrimljeno(func(ctx context.Context, tx *sql.Tx, nove []Version) error {
+		for _, v := range nove {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO uz VALUES (?)`, v.VersionID); err != nil {
+				return err
+			}
+		}
+		return greska
+	})
+	upisano := func() string {
+		t.Helper()
+		var out sql.NullString
+		if err := db.QueryRow(`SELECT group_concat(version_id) FROM uz`).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out.String
+	}
+	for range 2 { // drugi put ništa nije novo
+		if _, err := rec.Apply(ctx, []Version{prva}); err != nil || upisano() != prva.VersionID {
+			t.Errorf("prva verzija: uz nju %q, %v", upisano(), err)
+		}
+	}
+	greska = errors.New("proba")
+	if n, err := rec.Apply(ctx, []Version{prva, druga}); n != 0 || !errors.Is(err, greska) || brojVerzija(t, db) != 1 || upisano() != prva.VersionID {
+		t.Errorf("uz grešku: primljeno %d, %v, u knjizi %d, uz to %q", n, err, brojVerzija(t, db), upisano())
+	}
+	greska = nil
+	if n, err := rec.Apply(ctx, []Version{prva, druga}); n != 1 || err != nil || upisano() != prva.VersionID+","+druga.VersionID {
+		t.Errorf("ponovno: primljeno %d, %v, uz to %q", n, err, upisano())
 	}
 }
 

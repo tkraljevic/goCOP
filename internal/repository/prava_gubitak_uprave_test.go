@@ -246,7 +246,7 @@ func TestGubitakUpraveGreskeBaze(t *testing.T) {
 	}
 	var prije racuniPrije
 	nuzno(t, uTransakciji(t, g.k, func(tx *sql.Tx) error {
-		prije = procitajPrije(ctxRaz, tx, g.m.potpis, g.u.ID.String())
+		prije = procitajPrije(ctxRaz, tx, g.k.rec, g.m.potpis, g.u.ID.String())
 		return prije.err
 	}))
 	if len(prije.racuni) != 1 || !prije.racuni[0].uprava || len(prije.racuni[0].ceka) != 1 {
@@ -256,7 +256,7 @@ func TestGubitakUpraveGreskeBaze(t *testing.T) {
 		t.Error("greška pri odbijanju nije javljena")
 	}
 	if err := bezKnjige(func(tx *sql.Tx) error {
-		return racuniPrijeOdluke(ctxRaz, tx, g.m.potpis, ledger.Version{Entity: EntityDuties, EntityID: g.d.ID.String()}).err
+		return racuniPrijeOdluke(ctxRaz, tx, g.k.rec, g.m.potpis, ledger.Version{Entity: EntityDuties, EntityID: g.d.ID.String()}).err
 	}); err == nil {
 		t.Error("greška pri čitanju računa dužnosti nije javljena")
 	}
