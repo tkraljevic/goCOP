@@ -154,7 +154,7 @@ func oznaciZadnjeMjerenje(c *Chart, velicina string, dec int, prog *PrognozaNiza
 	anchor := poravnanjeOznake(zad.X, c.Lijevo, c.DesnoX())
 	vrijednost := brojHRf(zad.Vrijednost, dec)
 	font := fontZadnjeg(c.Uzak)
-	m := polozajZadnjeg(c, zad, sirinaBroja(vrijednost, font), font, tockeCrte(c, prog, xOf, yOf), pragY)
+	m := polozajZadnjeg(c, zad, sirinaBroja(vrijednost, font), font, crteGrafa(c, prog, xOf, yOf), pragY)
 	vx, strana := m.x1, "end"
 	if m.x0 > zad.X {
 		vx, strana = m.x0, "start"
@@ -414,11 +414,11 @@ func smjestiPragove(c *Chart, pragovi []pragNiza, velicina string, prog *Prognoz
 		font = 19.0
 	}
 	zauzeto := zauzetiOkviri(c, font)
-	tocke := tockeCrte(c, prog, xOf, yOf)
+	crte := crteGrafa(c, prog, xOf, yOf)
 	for _, p := range pragovi {
 		y := yOf(float64(p.cm))
 		natpis := p.punoIme + " " + brojHR(p.cm) + " cm"
-		linija, okvir := najboljiPolozajPraga(c, y, natpis, p.class, font, zauzeto, tocke)
+		linija, okvir := najboljiPolozajPraga(c, y, natpis, p.class, font, zauzeto, crte)
 		c.PragoviGrafa = append(c.PragoviGrafa, linija)
 		zauzeto = append(zauzeto, okvir)
 	}
@@ -435,12 +435,14 @@ func zauzetiOkviri(c *Chart, font float64) []okvirSVG {
 		pola := sirinaBroja(oz.Tekst, f7) / 2
 		out = append(out, okvirSVG{oz.TekstX - pola, oz.TekstY - f7, oz.TekstX + pola, oz.TekstY + 4})
 	}
-	return out
+	return append(out, okviriTudih(c)...)
 }
 
 type parXY struct{ x, y float64 }
 
-func tockeCrte(c *Chart, prog *PrognozaNiza, xOf func(time.Time) float64, yOf func(float64) float64) []parXY {
+// crteGrafa su crte koje natpisi trebaju izbjeći: izmjereno s našom prognozom,
+// pa svaka tuđa za sebe.
+func crteGrafa(c *Chart, prog *PrognozaNiza, xOf func(time.Time) float64, yOf func(float64) float64) [][]parXY {
 	out := make([]parXY, 0, len(c.Points)+len(prog.Tocke))
 	for _, p := range c.Points {
 		out = append(out, parXY{p.X, p.Y})
@@ -448,7 +450,11 @@ func tockeCrte(c *Chart, prog *PrognozaNiza, xOf func(time.Time) float64, yOf fu
 	for _, q := range prog.Tocke {
 		out = append(out, parXY{xOf(q.Kad), yOf(q.Vrijednost)})
 	}
-	return out
+	crte := [][]parXY{out}
+	for _, t := range c.Tude {
+		crte = append(crte, t.tocke())
+	}
+	return crte
 }
 
 func sijeceOkvir(a, b parXY, ok okvirSVG) bool {
@@ -467,23 +473,25 @@ func sijeceOkvir(a, b parXY, ok okvirSVG) bool {
 	return math.Min(y0, y1) <= ok.y1+4 && math.Max(y0, y1) >= ok.y0-4
 }
 
-func brojSudara(ok okvirSVG, zauzeto []okvirSVG, tocke []parXY) int {
+func brojSudara(ok okvirSVG, zauzeto []okvirSVG, crte [][]parXY) int {
 	n := 0
 	for _, z := range zauzeto {
 		if preklapaOkvir(ok, z) {
 			n += 10
 		}
 	}
-	for i := 1; i < len(tocke); i++ {
-		if sijeceOkvir(tocke[i-1], tocke[i], ok) {
-			n++
+	for _, tocke := range crte {
+		for i := 1; i < len(tocke); i++ {
+			if sijeceOkvir(tocke[i-1], tocke[i], ok) {
+				n++
+			}
 		}
 	}
 	return n
 }
 
 func najboljiPolozajPraga(c *Chart, y float64, natpis, klasa string, font float64,
-	zauzeto []okvirSVG, tocke []parXY) (OznakaPraga, okvirSVG) {
+	zauzeto []okvirSVG, crte [][]parXY) (OznakaPraga, okvirSVG) {
 	w := float64(len([]rune(natpis)))*font*0.5 + 4
 	lijevo, desno := c.Lijevo+8, c.DesnoX()-8
 	kandidati := []struct {
@@ -500,7 +508,7 @@ func najboljiPolozajPraga(c *Chart, y float64, natpis, klasa string, font float6
 	naj := kandidati[0]
 	najKazna := math.MaxInt
 	for _, k := range kandidati {
-		kazna := brojSudara(k.ok, zauzeto, tocke)
+		kazna := brojSudara(k.ok, zauzeto, crte)
 		if k.ok.y0 < c.Vrh || k.ok.y1 > c.DnoY() {
 			kazna += 100
 		}

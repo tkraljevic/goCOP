@@ -66,12 +66,12 @@ func uzTocku(c *Chart, x, y, sirina, font float64, pragY []float64) []mjestoBroj
 	return out
 }
 
-// najmanjeSudara bira mjesto koje crta vodostaja najmanje siječe, a od jednakih
-// prvo.
-func najmanjeSudara(mjesta []mjestoBroja, font float64, tocke []parXY) mjestoBroja {
+// najmanjeSudara bira mjesto koje crte i oznake tuđih prognoza najmanje
+// pokrivaju, a od jednakih prvo.
+func najmanjeSudara(c *Chart, mjesta []mjestoBroja, font float64, crte [][]parXY) mjestoBroja {
 	naj, najSudara := mjesta[0], math.MaxInt
 	for _, m := range mjesta {
-		if n := brojSudara(okvirSVG{m.x0, m.y - font, m.x1, m.y + 2}, nil, tocke); n < najSudara {
+		if n := brojSudara(okvirSVG{m.x0, m.y - font, m.x1, m.y + 2}, okviriTudih(c), crte); n < najSudara {
 			naj, najSudara = m, n
 		}
 	}
@@ -81,7 +81,7 @@ func najmanjeSudara(mjesta []mjestoBroja, font float64, tocke []parXY) mjestoBro
 // polozajZadnjeg je mjesto vrijednosti uz zadnje izmjereno: iznad ili ispod
 // točke, lijevo od crte „sada” dok ondje ima mjesta. Kad bi oba bila s krive
 // strane praga, stoji u visini točke. Ta se vrijednost nikad ne izostavlja.
-func polozajZadnjeg(c *Chart, zad ChartPoint, sirina, font float64, tocke []parXY, pragY []float64) mjestoBroja {
+func polozajZadnjeg(c *Chart, zad ChartPoint, sirina, font float64, crte [][]parXY, pragY []float64) mjestoBroja {
 	x0 := zad.X - 8 - sirina
 	if zad.X-c.Lijevo < sirina+12 {
 		x0 = zad.X + 8
@@ -99,13 +99,22 @@ func polozajZadnjeg(c *Chart, zad ChartPoint, sirina, font float64, tocke []parX
 	if len(mjesta) == 0 {
 		return mjestoBroja{x0, x0 + sirina, zad.Y + visinaBroja*font/2}
 	}
-	return najmanjeSudara(mjesta, font, tocke)
+	return najmanjeSudara(c, mjesta, font, crte)
 }
 
-// polozajVrijednosti7h vraća visinu vrijednosti uz točku: iznad raspona, a kad bi
-// se ondje našla s druge strane praga, ispod raspona ili tik iznad ili ispod
-// točke. Kad nijedno ne valja, vraća false.
+// polozajVrijednosti7h vraća visinu vrijednosti uz točku, prvu od mogućih. Kad
+// nijedna ne valja, vraća false.
 func polozajVrijednosti7h(c *Chart, tockaY, vrhY, dnoY, font float64, pragY []float64) (float64, bool) {
+	if visine := visineVrijednosti7h(c, tockaY, vrhY, dnoY, font, pragY); len(visine) > 0 {
+		return visine[0], true
+	}
+	return 0, false
+}
+
+// visineVrijednosti7h su visine na kojima vrijednost uz točku smije stajati:
+// iznad raspona, a kad bi se ondje našla s druge strane praga, ispod raspona ili
+// tik iznad ili ispod točke, pa na dodatnim visinama.
+func visineVrijednosti7h(c *Chart, tockaY, vrhY, dnoY, font float64, pragY []float64, dodatne ...float64) []float64 {
 	odmak := 10.0
 	if c.Uzak {
 		odmak = 12
@@ -113,12 +122,13 @@ func polozajVrijednosti7h(c *Chart, tockaY, vrhY, dnoY, font float64, pragY []fl
 	ispod := odmak + visinaBroja*font
 	najvise, najnize := c.Vrh+font, c.DnoY()-6
 	iznad := math.Max(najvise, math.Min(najnize, vrhY-odmak))
-	for _, y := range []float64{iznad, dnoY + ispod, tockaY - odmak, tockaY + ispod} {
+	var out []float64
+	for _, y := range append([]float64{iznad, dnoY + ispod, tockaY - odmak, tockaY + ispod}, dodatne...) {
 		if y >= najvise && y <= najnize && sIsteStranePraga(tockaY, y, font, odmakOdPraga, pragY) {
-			return y, true
+			out = append(out, y)
 		}
 	}
-	return 0, false
+	return out
 }
 
 // jutraPrognoze su točke prognoze točno u 7 h po našem vremenu, iza zadnjeg
@@ -147,7 +157,7 @@ func oznaciPrognozu7h(c *Chart, velicina string, prog *PrognozaNiza, pragY []flo
 		return
 	}
 	font := fontOznakePrognoze(c.Uzak)
-	zauzeto := okviriZadnjeg(c)
+	zauzeto, crte := okviriZadnjeg(c), crteGrafa(c, prog, xOf, yOf)
 	var sve []OznakaPrognoze
 	for _, q := range jutraPrognoze(c, prog) {
 		o := OznakaPrognoze{X: xOf(q.Kad), Y: yOf(q.Vrijednost), Vrijednost: q.Vrijednost, Tekst: cmPrognoze(q.Vrijednost)}
@@ -155,12 +165,15 @@ func oznaciPrognozu7h(c *Chart, velicina string, prog *PrognozaNiza, pragY []flo
 		y, ima := polozajVrijednosti7h(c, o.Y, vrh, dno, font, pragY)
 		pola := sirinaBroja(o.Tekst, font) / 2
 		o.TekstX, o.TekstY, o.uz = math.Max(c.Lijevo+pola, math.Min(float64(c.Width)-4-pola, o.X)), y, !ima
+		if ima && len(c.Tude) > 0 {
+			o.TekstY = odmakniOdTudih(c, o, visineVrijednosti7h(c, o.Y, vrh, dno, font, pragY, visineUzTude(c, o, font)...), font, crte)
+		}
 		if ima && preklapaIjedan(o.mjesto(font).okvir(font), zauzeto) {
 			continue
 		}
 		sve = append(sve, o)
 	}
-	sve = smjestiUzTocku(c, sve, font, pragY, zauzeto, tockeCrte(c, prog, xOf, yOf))
+	sve = smjestiUzTocku(c, sve, font, pragY, zauzeto, crte)
 	c.Prognoza7h = odaberiOznakePrognoze(sve, font)
 }
 
@@ -168,7 +181,7 @@ func oznaciPrognozu7h(c *Chart, velicina string, prog *PrognozaNiza, pragY []flo
 // slobodno mjesto lijevo ili desno od točke. Lijevo ne smije preko crte „sada”,
 // jer bi se prognoza za sutra čitala kao današnji vodostaj. Vrijednost bez
 // slobodnog mjesta izostaje.
-func smjestiUzTocku(c *Chart, sve []OznakaPrognoze, font float64, pragY []float64, zauzeto []okvirSVG, tocke []parXY) []OznakaPrognoze {
+func smjestiUzTocku(c *Chart, sve []OznakaPrognoze, font float64, pragY []float64, zauzeto []okvirSVG, crte [][]parXY) []OznakaPrognoze {
 	for _, o := range sve {
 		zauzeto = append(zauzeto, okvirTocke(o.X, o.Y))
 		if !o.uz {
@@ -185,7 +198,7 @@ func smjestiUzTocku(c *Chart, sve []OznakaPrognoze, font float64, pragY []float6
 			if len(slobodna) == 0 {
 				continue
 			}
-			m := najmanjeSudara(slobodna, font, tocke)
+			m := najmanjeSudara(c, slobodna, font, crte)
 			o.TekstX, o.TekstY = (m.x0+m.x1)/2, m.y
 			zauzeto = append(zauzeto, m.okvir(font))
 		}

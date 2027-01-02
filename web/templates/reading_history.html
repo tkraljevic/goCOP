@@ -627,6 +627,7 @@
     <span><i class="graf-uzorak-raspon"></i>raspon {{.Chart.PrognozaUdio}} %</span>
   </div>
   <p class="graf-natpis">{{.Chart.PrognozaNatpis}}</p>
+  {{with .Chart.TudeNeProcitane}}<p class="graf-natpis" role="status">{{.}}</p>{{end}}
   </div>
   {{else if .Chart.PrognozaNatpis}}
   <p class="graf-natpis">{{.Chart.PrognozaNatpis}}</p>

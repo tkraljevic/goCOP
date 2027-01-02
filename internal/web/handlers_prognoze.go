@@ -375,11 +375,15 @@ type TudaCelija struct {
 	Cm, Raspon            string
 }
 
+// tudiIzvor je služba čija se prognoza stavlja uz našu. Na graf letve ide samo
+// ona koja ima naziv crte (naGrafu); ostale su samo u tablici.
+type tudiIzvor struct{ izvor, oznaka, klasa, naslov, naGrafu string }
+
 // tudiIzvori su tuđe prognoze koje se na pregledu stavljaju uz naše.
-var tudiIzvori = []struct{ izvor, oznaka, klasa, naslov string }{
-	{prognoza.Podrijetlo, "HU", "hu", "Mađarska prognoza (hydroinfo.hu) za isti termin"},
-	{prognoza.PodrijetloHidmet, "RS", "rs", "Srpska prognoza (hidmet.gov.rs) za isti termin"},
-	{prognoza.PodrijetloNOEL, "AT", "at", "Austrijska prognoza (noel.gv.at, Donja Austrija) za isti termin"},
+var tudiIzvori = []tudiIzvor{
+	{prognoza.Podrijetlo, "HU", "hu", "Mađarska prognoza (hydroinfo.hu) za isti termin", "mađarska"},
+	{prognoza.PodrijetloHidmet, "RS", "rs", "Srpska prognoza (hidmet.gov.rs) za isti termin", "srpska"},
+	{prognoza.PodrijetloNOEL, "AT", "at", "Austrijska prognoza (noel.gv.at, Donja Austrija) za isti termin", ""},
 }
 
 // CelijaDana je jedan dan pregleda, za 07 h — termin u kojem prognozu daju i
@@ -1007,21 +1011,32 @@ func (h *PrognozeHandler) ucitajIzborZaPrikaz(c *CitacPrognoza, izdano time.Time
 	return izbor
 }
 
-// ucitajTudeZaPrikaz čita tuđe prognoze za sve izvore; pri grešci čitanja
-// bilježi uzrok u dnevnik i dodaje kratku poruku na stranicu bez skrivanja
-// ostalih prognoza.
-func (h *PrognozeHandler) ucitajTudeZaPrikaz(c *CitacPrognoza, izdano time.Time, r *http.Request, data *PrognozePageData) map[string]map[string]map[int64]TudaVrijednost {
-	tude := map[string]map[string]map[int64]TudaVrijednost{}
-	greska := false
-	for _, t := range tudiIzvori {
+// tudeIzdanja su tuđe prognoze uz jedno naše izdanje: izvor → letva → ciljni
+// sat → vrijednost.
+type tudeIzdanja map[string]map[string]map[int64]TudaVrijednost
+
+// citajTude čita tuđe prognoze uz izdanje iz zadanih izvora. Isti put koriste
+// tablica i graf letve, pa za isti sat pokazuju isti broj. Uzrok greške bilježi
+// u dnevnik i vraća izvore koji se nisu dali pročitati.
+func (h *PrognozeHandler) citajTude(c *CitacPrognoza, izdano time.Time, izvori []tudiIzvor) (tudeIzdanja, []tudiIzvor) {
+	tude := tudeIzdanja{}
+	var necitljivi []tudiIzvor
+	for _, t := range izvori {
 		m, err := c.Tude(t.izvor, izdano)
 		if err != nil {
 			h.greske.zapisi(time.Now(), "tuđe prognoze", "prognoze: čitanje tuđih prognoza (%s): %v", t.oznaka, err)
-			greska = true
+			necitljivi = append(necitljivi, t)
 		}
 		tude[t.izvor] = m
 	}
-	if greska {
+	return tude, necitljivi
+}
+
+// ucitajTudeZaPrikaz čita tuđe prognoze za sve izvore; pri grešci čitanja
+// dodaje kratku poruku na stranicu bez skrivanja ostalih prognoza.
+func (h *PrognozeHandler) ucitajTudeZaPrikaz(c *CitacPrognoza, izdano time.Time, r *http.Request, data *PrognozePageData) tudeIzdanja {
+	tude, necitljivi := h.citajTude(c, izdano, tudiIzvori)
+	if len(necitljivi) > 0 {
 		dodajNeprocitaniDio(data, r, "tuđe prognoze")
 	}
 	return tude

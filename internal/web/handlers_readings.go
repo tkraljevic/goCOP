@@ -558,6 +558,9 @@ type Chart struct {
 	DnevneOznake   []DnevnaOznaka   // dnevne oznake u 7 h (dan i dan u tjednu) na grafu s prognozom
 	PragoviGrafa   []OznakaPraga    // pragovi s punim nazivom i slobodnim smještajem na grafu s prognozom
 	MozePribliziti bool             // prag je dodan pravilom sljedećeg praga, pa „Približi” mijenja sliku
+	Tude           []CrtaTude       // mađarska i srpska prognoza, tanko iza naše
+	// TudeNeProcitane je poruka ispod grafa kad se tuđa prognoza ne da pročitati
+	TudeNeProcitane string
 
 	// Koliko je puta crta prekinuta zbog praznine u nizu, i očitanja koja
 	// zbog toga stoje sama, bez crte

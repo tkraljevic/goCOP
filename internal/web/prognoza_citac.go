@@ -236,6 +236,7 @@ func (c *CitacPrognoza) Upozorenja(izdano time.Time) ([]prognoza.Upozorenje, boo
 // TudaVrijednost je jedna vrijednost tuđe prognoze.
 type TudaVrijednost struct {
 	Cm, PlusMin float64
+	Izdano      int64 // sat izdanja od epohe
 }
 
 // Tude čita najnovije izdanje tuđe prognoze za svaku letvu, ako nije starije
@@ -248,7 +249,7 @@ func (c *CitacPrognoza) Tude(izvor string, sada time.Time) (map[string]map[int64
 		return out, nil
 	}
 	od := sada.Add(-48*time.Hour).Unix() / 3600
-	r, err := c.db.Query(`SELECT t.letva, t.ciljni, t.vrijednost, t.raspon FROM tude t
+	r, err := c.db.Query(`SELECT t.letva, t.izdano, t.ciljni, t.vrijednost, t.raspon FROM tude t
 		JOIN (SELECT letva, max(izdano) AS izdano FROM tude WHERE izvor = ? AND izdano >= ? AND izdano <= ?
 			GROUP BY letva) z ON z.letva = t.letva AND z.izdano = t.izdano
 		WHERE t.izvor = ? AND t.ciljni > t.izdano`, izvor, od, c.doTudih(izvor), izvor)
@@ -260,7 +261,7 @@ func (c *CitacPrognoza) Tude(izvor string, sada time.Time) (map[string]map[int64
 		var l string
 		var t int64
 		var v TudaVrijednost
-		if r.Scan(&l, &t, &v.Cm, &v.PlusMin) != nil {
+		if r.Scan(&l, &v.Izdano, &t, &v.Cm, &v.PlusMin) != nil {
 			continue
 		}
 		if out[l] == nil {
@@ -291,6 +292,7 @@ func (c *CitacPrognoza) TudaLetve(izvor, letva string, od, do int64) (int64, map
 		var t int64
 		var v TudaVrijednost
 		if r.Scan(&izdano, &t, &v.Cm, &v.PlusMin) == nil {
+			v.Izdano = izdano
 			out[t] = v
 		}
 	}

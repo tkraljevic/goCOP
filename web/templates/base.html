@@ -461,6 +461,12 @@
   {{if .ImaPrognozu}}
   <path class="prognoza-pojas" d="{{.PrognozaPojas}}"/>
   {{end}}
+  {{range .Tude}}
+  <g class="tuda-prognoza tuda-{{.Klasa}}">
+    <path class="tuda-crta" d="{{.Put}}"/>
+    {{range .Oznake}}{{if .Romb}}<path class="tuda-tocka" d="{{.Romb}}"/>{{else}}<circle class="tuda-tocka" cx="{{printf "%.1f" .X}}" cy="{{printf "%.1f" .Y}}" r="{{.R}}"/>{{end}}{{end}}
+  </g>
+  {{end}}
   <path class="line" d="{{.Path}}"/>
   {{range .Osamljene}}
   <circle class="osamljena" cx="{{printf "%.1f" .X}}" cy="{{printf "%.1f" .Y}}" r="{{if $.Uzak}}4{{else}}3{{end}}"/>
