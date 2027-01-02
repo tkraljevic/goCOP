@@ -2,15 +2,19 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"gocop/internal/models"
 	"gocop/internal/novilanac"
+	"gocop/internal/prognoza"
 )
 
-// Naredba ispiše zadnje dane iz baze probe koja stoji uz bazu programa.
+// Naredba ispiše zadnje dane iz baze probe koja stoji uz bazu programa i izdanja
+// koja je dala samo stara prognoza.
 func TestNaredbaUsporedbaLanca(t *testing.T) {
 	mapa := t.TempDir()
 	baza, err := novilanac.OtvoriBazu(filepath.Join(mapa, novilanac.ImeBaze))
@@ -27,12 +31,28 @@ func TestNaredbaUsporedbaLanca(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := baza.Close(); err != nil {
+	sat := danas.Unix()/3600 - 5
+	if _, err := baza.Exec(`INSERT INTO izdanja VALUES (?, 0, '', '', '', '', 0, '')`, sat); err != nil {
 		t.Fatal(err)
 	}
+	prognoze, err := prognoza.Otvori(filepath.Join(mapa, "prognoze.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []int64{sat - 1, sat, sat + 1} {
+		if _, err := prognoze.Exec(`INSERT INTO izdanja (izdano, verzija, nastalo) VALUES (?, 1, 0)`, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(baza.Close(), prognoze.Close()); err != nil {
+		t.Fatal(err)
+	}
+	preskocen := time.Unix((sat+1)*3600, 0).In(models.Zagreb).Format("2. 1. u 15:04")
 	var izlaz bytes.Buffer
 	kod, ok := samoIspis(zastavice{db: filepath.Join(mapa, "gocop.db"), usporedbaLanca: 7}, &izlaz)
 	treba := `dana 1; izdanja nove prognoze 24, stare 20; nepotpunih prognoza letve 3; u pojas treba pasti oko 70 % izmjerenog
+preskočenih izdanja nove prognoze: 1
+preskočeno 1 sat (` + preskocen + `): razlog nije zapisan, vidi dnevnik programa
 satna prognoza, 1. dan: promašaj stare 5,0 cm, nove 2,5 cm; do 10 cm stara 90 %, nova 100 %; u pojasu stara 50 %, nova 75 % (usporedbi 10, s pojasom 8)
 donja, satna prognoza, 1. dan: promašaj stare 5,0 cm, nove 2,5 cm; do 10 cm stara 90 %, nova 100 %; u pojasu stara 50 %, nova 75 % (usporedbi 10, s pojasom 8)
 `
@@ -48,7 +68,7 @@ func TestNaredbaUsporedbaLancaBezBaze(t *testing.T) {
 	if kod := usporedbaLanca(zastavice{db: filepath.Join(mapa, "gocop.db"), usporedbaLanca: 7}, time.Now(), &izlaz); kod != 1 || izlaz.Len() != 0 {
 		t.Errorf("izlaz %d: %s", kod, izlaz.String())
 	}
-	if !strings.Contains(dnevnik.String(), "još nema nijedno izdanje") {
+	if !strings.Contains(dnevnik.String(), "još nije računat") {
 		t.Errorf("dnevnik: %s", dnevnik)
 	}
 	if kod := usporedbaLanca(zastavice{configPath: mapa, usporedbaLanca: 7}, time.Now(), &izlaz); kod != 1 {

@@ -117,8 +117,8 @@ func TestUcitajCijeliOblik(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Inacica() != "izmišljena" || m.Doseg() != 48 || m.Proslost() != 3+5 {
-		t.Errorf("inačica %q, doseg %d, prošlost %d", m.Inacica(), m.Doseg(), m.Proslost())
+	if m.Inacica() != "izmišljena" || m.UcenoDo() != primjer().UcenoDo || m.Doseg() != 48 || m.Proslost() != 3+5 {
+		t.Errorf("inačica %q, učeno do %q, doseg %d, prošlost %d", m.Inacica(), m.UcenoDo(), m.Doseg(), m.Proslost())
 	}
 	if l := strings.Join(m.Letve(), " "); l != "srednja donja" {
 		t.Errorf("letve se računaju redom %q, a donja čita srednju", l)

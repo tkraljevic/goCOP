@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -61,17 +63,31 @@ type datoteka[T any] struct {
 	sadrzaj             T
 }
 
-// ima javlja stoji li u mapi ijedna datoteka parametara.
+// ima javlja stoji li u mapi ijedna datoteka parametara. I mapa koja se ne da
+// pročitati znači da treba računati, da se greška javi, a ne prešuti.
 func (d *Datoteke) ima() bool {
 	for _, vrsta := range []string{"lanac", "zamjena"} {
-		if putovi, err := filepath.Glob(uzorak(d.Mapa, vrsta)); err != nil || len(putovi) > 0 {
+		if putovi, err := popis(d.Mapa, vrsta); err != nil || len(putovi) > 0 {
 			return true
 		}
 	}
 	return false
 }
 
-func uzorak(mapa, vrsta string) string { return filepath.Join(mapa, vrsta+"-*.json.gz") }
+// popis su datoteke te vrste u mapi. Mape ne mora biti.
+func popis(mapa, vrsta string) ([]string, error) {
+	zapisi, err := os.ReadDir(mapa)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	var o []string
+	for _, z := range zapisi {
+		if strings.HasPrefix(z.Name(), vrsta+"-") && strings.HasSuffix(z.Name(), ".json.gz") {
+			o = append(o, filepath.Join(mapa, z.Name()))
+		}
+	}
+	return o, err
+}
 
 // Ucitaj vraća parametre, a nil kad u mapi nema nijedne datoteke: tada se novi
 // lanac ne računa.
@@ -104,14 +120,15 @@ func (d *Datoteke) spoji() (*Parametri, error) {
 	if err := p.razvrstaj(p.Lanac.Nizovi(), p.Zamjena.Nizovi()); err != nil {
 		return nil, err
 	}
+	log.Printf("novi lanac (proba): učitani su parametri %s i %s", filepath.Base(d.lanac.put), filepath.Base(d.zamjena.put))
 	return p, nil
 }
 
 // osvjezi pročita datoteku te vrste ako je nova ili promijenjena.
 func osvjezi[T any](d *datoteka[T], mapa, vrsta string, procitaj func(io.Reader) (T, error)) (novo bool, err error) {
-	putovi, err := filepath.Glob(uzorak(mapa, vrsta))
+	putovi, err := popis(mapa, vrsta)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("mapa parametara: %w", err)
 	}
 	switch len(putovi) {
 	case 0:

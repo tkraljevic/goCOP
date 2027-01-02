@@ -126,7 +126,7 @@ type arhivaKisomjera interface {
 
 // probaLanca u pozadini računa novi lanac za zadani sat i krug ne čeka
 type probaLanca interface {
-	Pokreni(ctx context.Context, sat int64, oborine *prognoza.OborinskiIzvor)
+	Pokreni(sat int64, oborine *prognoza.OborinskiIzvor)
 }
 
 // satniKrug drži ono o čemu krug ovisi i dan zadnjeg ulaganja kišomjera
@@ -477,7 +477,7 @@ func (k *satniKrug) izracunajIIzdaj(ctx context.Context) {
 	err = objaviIzdanje(ctx, ishod)
 	javiIzdanje(javniUvoznik, ishod, err)
 	if err == nil && k.proba != nil {
-		k.proba.Pokreni(ctx, ishod.Sada, osvjezivac.Oborine)
+		k.proba.Pokreni(ishod.Sada, osvjezivac.Oborine)
 	}
 }
 

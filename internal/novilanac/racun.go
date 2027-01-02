@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"gocop/internal/models"
 	"gocop/internal/odziv"
 	"gocop/internal/prognoza"
 	"gocop/internal/zamjena"
@@ -54,11 +55,31 @@ func (r *Racun) Izracunaj(ctx context.Context, sada int64, oborine *prognoza.Obo
 	if err != nil {
 		return nil, err
 	}
-	o := &Izdanje{Sat: sada, Parametri: p, Ishodi: ishodi, Kisa: kisa.dani, Trajanje: time.Since(pocetak)}
+	napomene := p.napomenaGodine(sada)
 	if len(kisa.bezT) > 0 {
-		o.Napomena = "nema temperature za sliv " + strings.Join(kisa.bezT, ", ") + ": snijeg je uzet kao kiša, a vlaga tla kao prosječna"
+		napomene = append(napomene, "nema temperature za sliv "+strings.Join(kisa.bezT, ", ")+": snijeg je uzet kao kiša, a vlaga tla kao prosječna")
 	}
-	return o, nil
+	return &Izdanje{Sat: sada, Parametri: p, Ishodi: ishodi, Kisa: kisa.dani, Napomena: strings.Join(napomene, "; "), Trajanje: time.Since(pocetak)}, nil
+}
+
+// napomenaGodine upozori kad parametri nisu učeni točno do kraja prošle godine.
+// Računa se i s takvima: stari griješe nešto više, ali prognoza postoji.
+func (p *Parametri) napomenaGodine(sada int64) []string {
+	treba := fmt.Sprintf("%d-12-31", time.Unix(sada*3600, 0).In(models.Zagreb).Year()-1)
+	lanac, zamjene := p.Lanac.UcenoDo(), p.Zamjena.UcenoDo()
+	if lanac == treba && zamjene == treba {
+		return nil
+	}
+	return []string{fmt.Sprintf("parametri nisu za ovu godinu: lanac je učen do %s, zamjene do %s, a treba do %s", nasDan(lanac), nasDan(zamjene), nasDan(treba))}
+}
+
+// nasDan je dan iz zapisa godina-mjesec-dan; što nije tako zapisano ostaje kakvo jest.
+func nasDan(dan string) string {
+	d, err := time.Parse(time.DateOnly, dan)
+	if err != nil {
+		return fmt.Sprintf("%q", dan)
+	}
+	return d.Format("2. 1. 2006.")
 }
 
 // ulaz skupi mjerenja i kišu do sata sada i popuni letve koje šute.

@@ -25,8 +25,8 @@ func TestUcitaj(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.Inacica() != "proba" || !slices.Equal(a.Letve(), []string{"srednja"}) || !slices.Contains(a.Nizovi(), "dotok") {
-		t.Errorf("inačica %q, letve %v, nizovi %v", a.Inacica(), a.Letve(), a.Nizovi())
+	if a.Inacica() != "proba" || a.UcenoDo() != sPadom().UcenoDo || !slices.Equal(a.Letve(), []string{"srednja"}) || !slices.Contains(a.Nizovi(), "dotok") {
+		t.Errorf("inačica %q, učeno do %q, letve %v, nizovi %v", a.Inacica(), a.UcenoDo(), a.Letve(), a.Nizovi())
 	}
 	for sadrzaj, poruka := range map[string]string{`{"oblik":1,"boja":2}`: "boja", `{"oblik":7}`: "oblik datoteke je 7"} {
 		if _, err := Ucitaj(strings.NewReader(sadrzaj)); err == nil || !strings.Contains(err.Error(), poruka) {

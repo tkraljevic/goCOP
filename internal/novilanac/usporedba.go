@@ -136,7 +136,7 @@ func usporediProtekle(ctx context.Context, proba, prognoze *sql.DB, citac Citac,
 			return err
 		}
 		if ima {
-			if err := uDnevnik(ctx, proba, oznaka); err != nil {
+			if err := uDnevnik(ctx, proba, prognoze, oznaka); err != nil {
 				return err
 			}
 		}
@@ -144,8 +144,8 @@ func usporediProtekle(ctx context.Context, proba, prognoze *sql.DB, citac Citac,
 	return nil
 }
 
-func uDnevnik(ctx context.Context, proba *sql.DB, dan string) error {
-	p, err := ProcitajPregled(ctx, proba, dan, dan, false)
+func uDnevnik(ctx context.Context, proba, prognoze *sql.DB, dan string) error {
+	p, err := ProcitajPregled(ctx, proba, prognoze, dan, dan, false)
 	for _, redak := range p.Tekst() {
 		log.Printf("novi lanac (proba), usporedba za %s: %s", dan, redak)
 	}
@@ -343,6 +343,7 @@ func (u *usporednik) spremi(ctx context.Context, dan string) error {
 type Pregled struct {
 	Dana, Izdanja, Starih, Nepotpunih int
 	Redci                             []RedPregleda
+	Propusti                          Propusti
 }
 
 // RedPregleda su promašaji jedne vrste i jednog dana prognoze. Letva je prazna u
@@ -354,10 +355,22 @@ type RedPregleda struct {
 }
 
 // ProcitajPregled zbraja usporedbe od prvog do zadnjeg dana (godina-mjesec-dan), za
-// sve letve zajedno i, kad se traži, za svaku posebno.
-func ProcitajPregled(ctx context.Context, proba *sql.DB, prvi, zadnji string, poLetvama bool) (Pregled, error) {
+// sve letve zajedno i, kad se traži, za svaku posebno. Baza prognoza služi da se
+// nađu izdanja kojih u probi nema; kad je nije, poznata su samo ona s razlogom.
+func ProcitajPregled(ctx context.Context, proba, prognoze *sql.DB, prvi, zadnji string, poLetvama bool) (Pregled, error) {
 	var p Pregled
-	err := proba.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(izdanja), 0), coalesce(sum(starih), 0), coalesce(sum(nepotpunih), 0)
+	od, err := time.ParseInLocation(time.DateOnly, prvi, models.Zagreb)
+	if err != nil {
+		return p, err
+	}
+	do, err := time.ParseInLocation(time.DateOnly, zadnji, models.Zagreb)
+	if err != nil {
+		return p, err
+	}
+	if p.Propusti, err = citajPropuste(ctx, proba, prognoze, od.Unix()/3600, do.AddDate(0, 0, 1).Unix()/3600); err != nil {
+		return p, err
+	}
+	err = proba.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(izdanja), 0), coalesce(sum(starih), 0), coalesce(sum(nepotpunih), 0)
 		FROM usporedeni_dani WHERE dan BETWEEN ? AND ?`, prvi, zadnji).Scan(&p.Dana, &p.Izdanja, &p.Starih, &p.Nepotpunih)
 	if err != nil {
 		return p, err
@@ -385,9 +398,10 @@ func ProcitajPregled(ctx context.Context, proba *sql.DB, prvi, zadnji string, po
 // Tekst je pregled za dnevnik programa i naredbu, redak po redak.
 func (p Pregled) Tekst() []string {
 	if p.Dana == 0 {
-		return []string{"nema usporedbe ni za jedan dan"}
+		return append([]string{"nema usporedbe ni za jedan dan"}, p.Propusti.Tekst()...)
 	}
 	o := []string{fmt.Sprintf("dana %d; izdanja nove prognoze %d, stare %d; nepotpunih prognoza letve %d; u pojas treba pasti oko 70 %% izmjerenog", p.Dana, p.Izdanja, p.Starih, p.Nepotpunih)}
+	o = append(o, p.Propusti.Tekst()...)
 	for _, x := range p.Redci {
 		letva := ""
 		if x.Letva != "" {

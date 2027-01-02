@@ -88,6 +88,19 @@ func TestIzdanjeBezTemperature(t *testing.T) {
 	blizu(t, "Gornja za 5 h", iz.Ishodi[0].Vrijednosti[5], 230, 1e-6)
 }
 
+// Parametri za drugu godinu daju izdanje, ali uz njega to piše.
+func TestIzdanjeSParametrimaZaDruguGodinu(t *testing.T) {
+	mapa := t.TempDir()
+	lanac, zamjene := lanacProbe(), zamjeneProbe()
+	lanac.UcenoDo, zamjene.UcenoDo = "2000-12-31", "ne zna se"
+	zapisiParametre(t, mapa, "lanac", lanac)
+	zapisiParametre(t, mapa, "zamjena", zamjene)
+	iz, _ := izracunaj(t, Novi(mapa, mirnaRijeka(), probnaArhiva(t)), satProbe)
+	if treba := `parametri nisu za ovu godinu: lanac je učen do 31. 12. 2000., zamjene do "ne zna se", a treba do 31. 12. 2001.`; iz.Napomena != treba {
+		t.Errorf("napomena je %q, a treba %q", iz.Napomena, treba)
+	}
+}
+
 func TestIzdanjeNeUspije(t *testing.T) {
 	greska := errors.New("baza je zauzeta")
 	arhiva := probnaArhiva(t)

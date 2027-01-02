@@ -45,6 +45,9 @@ type Popunjeno struct {
 // Inacica je ime inačice iz datoteke parametara.
 func (a *Adapter) Inacica() string { return a.p.Inacica }
 
+// UcenoDo je zadnji dan podataka u učenju (godina-mjesec-dan).
+func (a *Adapter) UcenoDo() string { return a.p.UcenoDo }
+
 // Letve su letve koje adapter zamjenjuje.
 func (a *Adapter) Letve() []string {
 	o := make([]string, len(a.p.Letve))

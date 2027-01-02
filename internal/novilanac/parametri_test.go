@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -58,6 +59,22 @@ func TestDatotekeKojeSeNeSmijuUzeti(t *testing.T) {
 		if _, err := (&Datoteke{Mapa: mapa}).Ucitaj(); err == nil || !strings.Contains(err.Error(), x.poruka) {
 			t.Errorf("%s: greška %v, a treba spomenuti %q", ime, err, x.poruka)
 		}
+	}
+}
+
+// Mapa koju program ne smije čitati nije isto što i mapa bez datoteka: greška se
+// mora vidjeti, a ne da novi lanac šuti.
+func TestMapaParametaraKojaSeNeDaProcitati(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows za datoteku umjesto mape javlja da mape nema")
+	}
+	mapa := filepath.Join(t.TempDir(), "datoteka")
+	if err := os.WriteFile(mapa, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := Datoteke{Mapa: mapa}
+	if _, err := d.Ucitaj(); err == nil || !strings.Contains(err.Error(), "mapa parametara") || !d.ima() {
+		t.Errorf("greška %v, ima datoteka: %v", err, d.ima())
 	}
 }
 
