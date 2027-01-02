@@ -267,8 +267,9 @@ type CiljUpute struct {
 }
 
 // MijenjaPropis kaže mijenja li uputa tekst osnovnog propisa. Ne mijenja ga
-// odredba same izmjene ni stupanje na snagu, a ni neprepoznata odredba dok
-// je administrator ne poveže s člankom.
+// odredba same izmjene ni stupanje na snagu, neprepoznata odredba dok je
+// administrator ne poveže s člankom, ni odredba kojoj je administrator
+// izabrao „Ne mijenja članke” (Rucno bez članaka u cilju).
 func (u UputaIzmjene) MijenjaPropis() bool {
 	switch u.Vrsta {
 	case UputaVlastita, UputaStupanje:
@@ -276,5 +277,5 @@ func (u UputaIzmjene) MijenjaPropis() bool {
 	case UputaNeprepoznata:
 		return len(u.Cilj.Clanci) > 0
 	}
-	return true
+	return !u.Rucno || len(u.Cilj.Clanci) > 0
 }

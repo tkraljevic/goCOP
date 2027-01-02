@@ -406,3 +406,109 @@ func TestUsporedbaPodstavkaSCrticom(t *testing.T) {
 		t.Errorf("tekst za usporedbu: %q", got)
 	}
 }
+
+// Napomena uz odredbu koju je program već primijenio (npr. tablica uz stavak
+// ili djelomična zamjena u cijelom tekstu) označena je za provjeru, a
+// neprimijenjena odredba (ili nepromijenjen članak kod cijelog teksta) nije.
+func TestJeProvjeraRazlikujePrimijenjenuOdNeprimijenjene(t *testing.T) {
+	tab := &models.TablicaPropisa{Retci: [][]models.CelijaTablice{{{Tekst: "UPRAVA"}, {Tekst: "mjera"}}}}
+	p := models.Propis{
+		ID: "p-provjera", NN: models.IzdanjeNN{Godina: 2026, Broj: 12, Akt: 201}, DatumObjave: "2026-01-01",
+		Dijelovi: []models.DioPropisa{
+			{Oznaka: "clanak-1", Vrsta: models.DioClanak, Broj: "1.", Stavci: []models.StavakPropisa{
+				{Oznaka: "(1)", Tekst: "Uprava vodi popis."},
+				{Tablica: tab},
+				{Oznaka: "(2)", Tekst: "Prva rečenica. Druga rečenica."},
+			}},
+			{Oznaka: "clanak-2", Vrsta: models.DioClanak, Broj: "2.", Stavci: []models.StavakPropisa{
+				{Tablica: tab},
+			}},
+		},
+	}
+	// 1. Isti članak ima jednu primijenjenu (s tablicom) i jednu neprimijenjenu uputu.
+	iz1 := models.IzmjenaPropisa{
+		ID: "iz-1", PropisID: p.ID, NN: nnStanjaA, DatumObjave: "2026-06-01",
+		Upute: []models.UputaIzmjene{
+			{Redni: 1, Vrsta: models.UputaNoviTekst, Cilj: models.CiljUpute{Clanci: []string{"clanak-1"}, Stavci: []string{"1"}},
+				Tekst: "U članku 1. stavak 1. mijenja se i glasi:", Blok: []string{"»(1) Novi popis.«."}},
+			{Redni: 2, Vrsta: models.UputaBrisanjeRijeci, Cilj: models.CiljUpute{Clanci: []string{"clanak-1"}, Stavci: []string{"2"}},
+				Tekst: "U članku 1. stavku 2. druga rečenica briše se.", Stari: "druga rečenica"},
+		},
+	}
+	s := SloziStanje(p, []models.IzmjenaPropisa{iz1}, nil, 1)
+	if len(s.Cekaju) != 1 || len(s.Cekaju[0].Napomene) != 2 {
+		t.Fatalf("čekaju %+v", s.Cekaju)
+	}
+	c := s.Cekaju[0]
+	if !c.JeProvjera(napomenaTablicaUzStavak) || c.JeProvjera(napomenaRecenica) {
+		t.Errorf("JeProvjera: napomene=%v provjere=%v", c.Napomene, c.Provjere)
+	}
+
+	// 2. Zamjena u cijelom tekstu: članak 1. je promijenjen (provjera), a
+	// članak 2. ima samo velika slova u tablici pa nije promijenjen.
+	iz2 := models.IzmjenaPropisa{
+		ID: "iz-2", PropisID: p.ID, NN: nnStanjaB, DatumObjave: "2026-07-01",
+		Upute: []models.UputaIzmjene{
+			{Redni: 1, Vrsta: models.UputaCijeliTekst, Tekst: "U cijelom tekstu riječ »Uprava« zamjenjuje se riječju »Ministarstvo«.",
+				Stari: "Uprava", Novi: "Ministarstvo"},
+		},
+	}
+	s2 := SloziStanje(p, []models.IzmjenaPropisa{iz2}, nil, 1)
+	if len(s2.Cekaju) != 2 {
+		t.Fatalf("cijeli tekst čekaju %+v", s2.Cekaju)
+	}
+	c1, c2 := s2.Cekaju[0], s2.Cekaju[1]
+	if len(c1.Napomene) != 1 || !c1.JeProvjera(c1.Napomene[0]) {
+		t.Errorf("promijenjeni članak 1: napomene=%v provjere=%v", c1.Napomene, c1.Provjere)
+	}
+	if len(c2.Napomene) != 1 || c2.JeProvjera(c2.Napomene[0]) {
+		t.Errorf("nepromijenjeni članak 2: napomene=%v provjere=%v", c2.Napomene, c2.Provjere)
+	}
+}
+
+// Kad se propis ponovno učita pa dio za koji je postojala potvrda više nema
+// istu oznaku (npr. prilog-1 postane prilog-i) ili nestane, a izmjena ga ne
+// dira, stara potvrda za nestali dio ne vraća stanje na čekanje i čitatelji
+// i dalje vide pročišćeni tekst.
+func TestZastarjelaPotvrdaNestalogDijelaNeBlokiraStanje(t *testing.T) {
+	p := propisZaStanje(t)
+	p.Dijelovi = append(p.Dijelovi, models.DioPropisa{
+		Oznaka: "prilog-1", Vrsta: models.DioPrilog, Broj: "1.", Naslov: "POPIS",
+		Stavci: []models.StavakPropisa{{Tekst: "Oprema bez traženih riječi."}},
+	})
+	a := izmjenaZaStanje(t, p, nnStanjaA, "2026-06-01", "2026-06-09",
+		[]string{"U članku 3. stavku 1. riječi: »i noću« brišu se."})
+	izmjene := []models.IzmjenaPropisa{a}
+
+	// Potvrđen je članak 3. i prilog-1 iz ranijeg učitavanja.
+	s0 := SloziStanje(p, izmjene, nil, 1)
+	potvrde := prihvati(s0.Cekaju, p.ID)
+	oi, op, ok := OtisciPotvrde(p, izmjene, nil, a.ID, "prilog-1")
+	if !ok {
+		t.Fatal("OtisciPotvrde nisu našli izmjenu")
+	}
+	potvrde = append(potvrde, models.PotvrdaClanka{
+		ID: models.IDPotvrde(a.ID, "prilog-1"), PropisID: p.ID, IzmjenaID: a.ID, Oznaka: "prilog-1",
+		Dio: p.Dijelovi[len(p.Dijelovi)-1], Potvrdio: "Pero Perić", PotvrdioID: "pperic",
+		OtisakIzmjene: oi, OtisakPrije: op,
+	})
+
+	// Ponovno učitani propis ima prilog s novom oznakom „prilog-i” umjesto „prilog-1”.
+	ponovno := p
+	ponovno.Dijelovi = append([]models.DioPropisa(nil), p.Dijelovi...)
+	ponovno.Dijelovi[len(ponovno.Dijelovi)-1] = models.DioPropisa{
+		Oznaka: "prilog-i", Vrsta: models.DioPrilog, Broj: "I.", Naslov: "POPIS",
+		Stavci: []models.StavakPropisa{{Tekst: "Oprema bez traženih riječi."}},
+	}
+
+	s := SloziStanje(ponovno, izmjene, potvrde, 1)
+	if !s.Potvrdeno || len(s.Cekaju) != 0 {
+		t.Fatalf("nestali dio blokira stanje: potvrđeno=%v, čekaju=%s", s.Potvrdeno, oznakeCekanja(s.Cekaju))
+	}
+	if got := ZadanoStanje(ponovno, izmjene, potvrde, "2026-12-04"); got != 1 {
+		t.Errorf("ZadanoStanje = %d, želi 1 (pročišćeni tekst)", got)
+	}
+	if d := dioStanja(t, s, "clanak-3"); strings.Contains(ispisDijela(d.Dio), "i noću") || d.Izmjena != nnStanjaA {
+		t.Errorf("članak 3. mora zadržati potvrđenu izmjenu:\n%s", ispisDijela(d.Dio))
+	}
+}

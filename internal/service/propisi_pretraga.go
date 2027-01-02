@@ -70,7 +70,7 @@ type RezultatPretrage struct {
 func (s *PropisiService) Trazi(ctx context.Context, upit, adresa string) (*RezultatPretrage, error) {
 	rez := &RezultatPretrage{Upit: strings.TrimSpace(upit)}
 	u := propisi.RastaviUpit(rez.Upit)
-	if u.Tocka == "" && u.Clanak == "" && len(u.Korijeni) == 0 {
+	if u.Oznaka() == "" && len(u.Korijeni) == 0 {
 		rez.Prekratko = true
 		return rez, nil
 	}
@@ -131,7 +131,7 @@ func (s *PropisiService) odabraniPropis(ctx context.Context, adresa string) (str
 // točki XXX. piše „dužnosti”, a „obveze” samo u naslovu glave), a dijelovi
 // čiji naslov ili naslov nad njima ima riječi upita idu prvi.
 func (s *PropisiService) redciPretrage(ctx context.Context, u propisi.Upit) ([]repository.RedakKazala, bool, error) {
-	if oznaka := u.Tocka + u.Clanak; oznaka != "" {
+	if oznaka := u.Oznaka(); oznaka != "" {
 		redci, err := s.repo.DioPoOznaci(ctx, oznaka, "")
 		return redci, false, err
 	}

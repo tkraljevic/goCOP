@@ -81,3 +81,56 @@ func TestIspravakCuvaNabrajanjeNaViseRazina(t *testing.T) {
 		t.Errorf("spremljeno se razlikuje od prijedloga\nspremljeno: %+v\nprijedlog:  %+v", got, prijedlog.Stavci)
 	}
 }
+
+// Stavak s prijelomom retka u izvorniku prolazi kroz obrazac „Ispravi” bez
+// izmjena s istim brojem stavaka i istim prijelomom retka.
+func TestIspravakCuvaPrijelomRetkaUnutarStavka(t *testing.T) {
+	o := novaOkolinaPropisa(t)
+	defer o.zatvori()
+	ctx := context.Background()
+	nn := models.IzdanjeNN{Godina: 2026, Broj: 91, Akt: 9991}
+	nnIz := models.IzdanjeNN{Godina: 2026, Broj: 98, Akt: 9998}
+	p := &models.Propis{
+		ID: nn.ID(), Adresa: "pravilnik-prijelom", Naziv: "Pravilnik s prijelomom", Skupina: "Ostali",
+		NN: nn, DatumObjave: "2026-01-10", Izvor: models.IzvorPropisaNN,
+		Dijelovi: []models.DioPropisa{{Oznaka: "prilog-1", Vrsta: models.DioPrilog, Broj: "1.",
+			Stavci: []models.StavakPropisa{{Tekst: "Predsjednica\nIva Ivić, v. r."}}}},
+	}
+	iz := &models.IzmjenaPropisa{
+		ID: p.ID + "-izmjena-" + nnIz.ID(), PropisID: p.ID, Naziv: "Izmjena", NN: nnIz, StupaNaSnagu: "2026-04-01",
+		Upute: []models.UputaIzmjene{{Redni: 1, Vrsta: models.UputaBrisanjeRijeci,
+			Cilj: models.CiljUpute{Clanci: []string{"prilog-1"}}, Tekst: "U Prilogu 1. prva rečenica briše se.", Stari: "prva rečenica"}},
+	}
+	if err := o.repo.Spremi(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.repo.SpremiIzmjenu(ctx, iz); err != nil {
+		t.Fatal(err)
+	}
+	sl, err := o.svc.Slaganje(ctx, p.Adresa, "", "prilog-1")
+	if err != nil || sl.Odabran == nil {
+		t.Fatalf("slaganje: %v %+v", err, sl)
+	}
+	c := sl.Odabran
+	put := "/propisi/" + p.Adresa + "/slaganje/" + nnIz.ID() + "/ispravi"
+	w := o.get(put+"?clanak=prilog-1", o.admin)
+	m := poljeTekstaClanka.FindStringSubmatch(w.Body.String())
+	if w.Code != http.StatusOK || m == nil {
+		t.Fatalf("obrazac: %d", w.Code)
+	}
+	if !strings.Contains(w.Body.String(), "Oznaka „[novi red]” je prijelom retka unutar istog stavka.") {
+		t.Error("nema upute za oznaku [novi red]")
+	}
+	tekst := strings.TrimPrefix(html.UnescapeString(m[1]), "\n")
+	forma := url.Values{"clanak": {"prilog-1"}, "tekst": {tekst}, "razlog": {"Proba prijeloma."}, "radnja": {"spremi"},
+		"otisak_izmjene": {c.OtisakIzmjene}, "otisak_prije": {c.OtisakPrije}}
+	if w = o.posalji(put, o.admin, forma); w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "success=") {
+		t.Fatalf("spremanje: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	if sl, err = o.svc.Slaganje(ctx, p.Adresa, "", "prilog-1"); err != nil || sl.Odabran == nil || sl.Odabran.Potvrda == nil {
+		t.Fatalf("potvrda: %v %+v", err, sl)
+	}
+	if got := sl.Odabran.Potvrda.Dio.Stavci; !reflect.DeepEqual(got, p.Dijelovi[0].Stavci) {
+		t.Errorf("spremljeno %+v, želi %+v", got, p.Dijelovi[0].Stavci)
+	}
+}

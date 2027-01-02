@@ -2,6 +2,7 @@ package propisi
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"gocop/internal/models"
@@ -64,11 +65,12 @@ var pravilaOdlomaka = []pravilo{
 // dio na svom mjestu, uz upozorenje. Čitanje ide i iza potpisa, jer su
 // prilozi iza njega.
 func Podijeli(o []Odlomak) Podjela {
-	if bezKlasa(o) {
+	zalijepljen := bezKlasa(o)
+	if zalijepljen {
 		o = razvrstajTekst(o)
 	}
 	o, proglasenje := bezProglasenja(o)
-	p := &podjela{zauzeto: map[string]bool{}, brojac: map[string]int{}}
+	p := &podjela{zalijepljen: zalijepljen, zauzeto: map[string]bool{}, brojac: map[string]int{}}
 	for i := 0; i < len(o); i++ {
 		if kraj := blokUNavodnicima(o, i); kraj > i {
 			p.blok(o[i:kraj])
@@ -134,7 +136,9 @@ type podjela struct {
 	cekaNaslov []Odlomak // naslov iznad članka koji čeka članak
 	// oznake tekuće glave, odjeljka i dijela Plana
 	glava, odjeljak, dio string
-	prilog               bool // otvoren je prvi prilog; sve iza njega su prilozi
+	prilog               bool               // otvoren je prvi prilog; sve iza njega su prilozi
+	zalijepljen          bool               // tekst je zalijepljen (bez klasa NN)
+	otvoreniPrilog       *models.DioPropisa // zadnji prilog za koji još nismo upozorili na članak iza njega
 	zauzeto              map[string]bool
 	brojac               map[string]int
 }
@@ -269,9 +273,61 @@ func (p *podjela) naslov(o Odlomak) {
 		p.novi(models.DioPropisa{Vrsta: vrsta, Naslov: tekst}, "")
 		p.dio, p.glava, p.odjeljak = p.tekuci().Oznaka, "", ""
 	case models.DioPrilog:
-		p.novi(models.DioPropisa{Vrsta: vrsta, Broj: broj}, "")
-		p.dio, p.glava, p.odjeljak, p.prilog = "", "", "", true
+		p.otvoriPrilog(broj)
 	}
+}
+
+// dioPrijePriloga su vrste dijelova čija nezavršena rečenica ispred priloga
+// upućuje da je redak priloga dio teksta, a ne novi prilog.
+var dioPrijePriloga = map[string]bool{
+	models.DioClanak: true, models.DioTocka: true, models.DioUvod: true,
+}
+
+// krajRecenicePrijePriloga je kraj rečenice koji može stajati ispred priloga.
+var krajRecenicePrijePriloga = regexp.MustCompile(`[.;!?»”"')]$`)
+
+// otvoriPrilog otvara prilog i u zalijepljenom tekstu upozorava kad prilog
+// počinje usred nezavršene rečenice članka, točke ili uvoda.
+func (p *podjela) otvoriPrilog(broj string) {
+	prethodni := p.nedovrsenPrijePriloga()
+	p.novi(models.DioPropisa{Vrsta: models.DioPrilog, Broj: broj}, "")
+	p.dio, p.glava, p.odjeljak, p.prilog = "", "", "", true
+	prilog := *p.tekuci()
+	if prethodni != nil {
+		p.upozorenja = append(p.upozorenja, Upozorenje{Vrsta: UpozorenjePrilog, Dio: prilog.Oznaka,
+			Sto: fmt.Sprintf("%s počinje usred rečenice iza %s. Provjeri počinje li tu stvarno prilog ili je taj redak dio teksta ispred njega.",
+				nazivDijela(prilog, nominativ), nazivDijela(*prethodni, genitiv))})
+		p.otvoreniPrilog = nil
+		return
+	}
+	p.otvoreniPrilog = &prilog
+}
+
+// nedovrsenPrijePriloga vraća prethodni članak, točku ili uvod kad prilog u
+// zalijepljenom tekstu počinje iza nezavršene rečenice.
+func (p *podjela) nedovrsenPrijePriloga() *models.DioPropisa {
+	d := p.tekuci()
+	if !p.zalijepljen || d == nil || !dioPrijePriloga[d.Vrsta] {
+		return nil
+	}
+	tijelo := p.tijela[len(p.tijela)-1]
+	if len(tijelo) == 0 || krajRecenicePrijePriloga.MatchString(tijelo[len(tijelo)-1].Tekst) {
+		return nil
+	}
+	return d
+}
+
+// upozoriClanakIzaPriloga upozorava kad iza priloga ponovno dođe članak ili
+// točka Plana, jer je redak priloga tada vjerojatno bio dio članka.
+func (p *podjela) upozoriClanakIzaPriloga() {
+	if p.otvoreniPrilog == nil {
+		return
+	}
+	clanak := *p.tekuci()
+	p.upozorenja = append(p.upozorenja, Upozorenje{Vrsta: UpozorenjePrilog, Dio: p.otvoreniPrilog.Oznaka,
+		Sto: fmt.Sprintf("%s dolazi iza %s. Provjeri je li to stvarno prilog ili dio teksta ispred njega.",
+			nazivDijela(clanak, nominativ), nazivDijela(*p.otvoreniPrilog, genitiv))})
+	p.otvoreniPrilog = nil
 }
 
 // glavaIliNaslovPriloga: naslov bez broja odmah ispod „PRILOG 1.” naslov je
@@ -293,6 +349,7 @@ func (p *podjela) clanak(vrsta, broj string) {
 	}
 	p.cekaNaslov = nil
 	p.novi(models.DioPropisa{Vrsta: vrsta, Broj: broj, Naslov: strings.Join(naslov, " "), Roditelj: p.roditelj()}, "")
+	p.upozoriClanakIzaPriloga()
 }
 
 // primaTekst su dijelovi koji imaju svoj tekst; iza naslova glave, odjeljka

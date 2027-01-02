@@ -423,7 +423,12 @@ func TestOznakaPrilogaPoImenu(t *testing.T) {
 		{Oznaka: "prilog-i", Vrsta: models.DioPrilog, Broj: "I."},
 		{Oznaka: "prilog-iiia", Vrsta: models.DioPrilog, Broj: "III.a"},
 	}
-	for upit, zeli := range map[string]string{"Prilog 3": "prilog-3", "prilog I": "prilog-i", "PRILOG III.a": "prilog-iiia", "Prilog III.a.": "prilog-iiia", "prilog-iiia": "prilog-iiia"} {
+	for upit, zeli := range map[string]string{
+		"Prilog 3": "prilog-3", "pril. 3.": "prilog-3", "prilog I": "prilog-i",
+		"PRILOG III.a": "prilog-iiia", "Prilog III.a.": "prilog-iiia", "Prilog III. a": "prilog-iiia",
+		"Prilog III a": "prilog-iiia", "Prilog IIIa": "prilog-iiia", "Priloga III.a": "prilog-iiia",
+		"prilog-iiia": "prilog-iiia",
+	} {
 		if got, err := oznakaDijela(dijelovi, upit); err != nil || got != zeli {
 			t.Errorf("%q: %q (%v), želi %q", upit, got, err, zeli)
 		}

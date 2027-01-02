@@ -56,3 +56,33 @@ func TestPrekratakUpit(t *testing.T) {
 		}
 	}
 }
+
+// Prilog se traži po arapskoj ili rimskoj oznaci i uobičajenim oblicima
+// pisanja (sa i bez točke, s razmakom ispred slova, u padežima, s „pril.”).
+func TestUpitPrilog(t *testing.T) {
+	for upit, zeli := range map[string]Upit{
+		"Prilog 1.":      {Prilog: "prilog-1"},
+		"prilog 1":       {Prilog: "prilog-1"},
+		"Prilog 1.a":     {Prilog: "prilog-1a"},
+		"Prilog 1. a":    {Prilog: "prilog-1a"},
+		"Prilog 1a":      {Prilog: "prilog-1a"},
+		"Priloga 2.":     {Prilog: "prilog-2"},
+		"Prilogu III.a":  {Prilog: "prilog-iiia"},
+		"Prilog I.":      {Prilog: "prilog-i"},
+		"Prilog III.a":   {Prilog: "prilog-iiia"},
+		"Prilog III. a":  {Prilog: "prilog-iiia"},
+		"Prilog III a":   {Prilog: "prilog-iiia"},
+		"Prilog IIIa":    {Prilog: "prilog-iiia"},
+		"Prilog III.a.":  {Prilog: "prilog-iiia"},
+		"pril. iii. a":   {Prilog: "prilog-iiia"},
+		"Prilog IIII.":   {Korijeni: []string{"pril", "iiii"}},
+		"Prilog obrasca": {Korijeni: []string{"pril", "obrasc"}},
+	} {
+		if got := RastaviUpit(upit); !reflect.DeepEqual(got, zeli) {
+			t.Errorf("RastaviUpit(%q) = %+v, želi %+v", upit, got, zeli)
+		}
+	}
+	if o := (Upit{Prilog: "prilog-iiia"}).Oznaka(); o != "prilog-iiia" {
+		t.Errorf("Oznaka = %q", o)
+	}
+}

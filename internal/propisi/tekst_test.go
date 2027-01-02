@@ -130,3 +130,75 @@ func TestTekstIHTMLDajuIsteOznake(t *testing.T) {
 		t.Errorf("završetak %+v", z.Stavci)
 	}
 }
+
+// Redak „Prilog I.” usred članka u zalijepljenom tekstu daje upozorenje kad
+// iza priloga ponovno dolazi članak ili kad prilog počinje usred rečenice.
+// Pravi prilozi iza zadnjeg članka ili potpisa ostaju bez upozorenja.
+func TestTekstPrilogUsredClankaUpozorenje(t *testing.T) {
+	// Iza priloga ponovno dolazi članak (samo jedno upozorenje, ne za svaki).
+	p := podijeliTekst("Članak 1.\n(1) Prvi stavak.\nPrilog I.\n(2) Drugi stavak.\nČlanak 2.\nTekst.\nČlanak 3.\nKraj.")
+	if len(p.Upozorenja) != 1 || p.Upozorenja[0].Vrsta != UpozorenjePrilog || p.Upozorenja[0].Dio != "prilog-i" ||
+		!strings.Contains(p.Upozorenja[0].Sto, "Članak 2.") {
+		t.Errorf("članak iza priloga: upozorenja %+v", p.Upozorenja)
+	}
+
+	// Prilog počinje usred rečenice u zadnjem članku (i s dvotočkom).
+	for _, tekst := range []string{
+		"Članak 1.\n(1) Obrazac je dan u\nPrilog I.\novoga Pravilnika.",
+		"Članak 1.\n(1) Sastavni dio je:\nPrilog 1.\nObrazac.",
+	} {
+		p = podijeliTekst(tekst)
+		if len(p.Upozorenja) != 1 || p.Upozorenja[0].Vrsta != UpozorenjePrilog ||
+			!strings.Contains(p.Upozorenja[0].Sto, "usred rečenice") {
+			t.Errorf("prilog usred rečenice (%q): upozorenja %+v", tekst, p.Upozorenja)
+		}
+	}
+
+	// Prilog usred rečenice iza kojeg dolazi i članak daje jedno upozorenje.
+	p = podijeliTekst("Članak 1.\nObrazac čini\nPrilog I.\nČlanak 2.\nTekst.")
+	if len(p.Upozorenja) != 1 || p.Upozorenja[0].Vrsta != UpozorenjePrilog {
+		t.Errorf("usred rečenice pa članak: upozorenja %+v", p.Upozorenja)
+	}
+
+	// Pravi prilozi (iza završene rečenice, iza praznog članka ili iza
+	// drugog priloga bez točke na kraju) ostaju bez upozorenja.
+	for _, tekst := range []string{
+		"Članak 1.\nTekst.\nPRILOG 1.\nObrazac bez točke\nPRILOG II.\nDrugi prilog.",
+		"Članak 1.\nPRILOG 1.\nTekst.",
+	} {
+		p = podijeliTekst(tekst)
+		if len(p.Upozorenja) != 0 {
+			t.Errorf("pravi prilog (%q): upozorenja %+v", tekst, p.Upozorenja)
+		}
+	}
+}
+
+// Naslov priloga u dva retka velikim slovima u zalijepljenom tekstu ostaje
+// cijeli u naslovu priloga, a ne gubi prvi redak kao naslov akta.
+func TestTekstNaslovPrilogaUDvaRetka(t *testing.T) {
+	for _, c := range []struct {
+		ime, tekst, zeli string
+	}{
+		{
+			"iza članka",
+			"PRAVILNIK\nO ČUVANJU NASIPA\nČlanak 1.\nTekst.\nPRILOG 1.\nPOPIS MJERNIH POSTAJA\nNA SLIVU PRIMJERA\nTekst priloga.",
+			"POPIS MJERNIH POSTAJA NA SLIVU PRIMJERA",
+		},
+		{
+			"drugi redak počinje s O",
+			"Članak 1.\nTekst.\nPRILOG 1.\nOBRAZAC IZVJEŠĆA\nO STANJU NASIPA\nTekst priloga.",
+			"OBRAZAC IZVJEŠĆA O STANJU NASIPA",
+		},
+		{
+			"samo prilog bez članaka ispred",
+			"PRILOG 1.\nPOPIS MJERNIH POSTAJA\nNA SLIVU PRIMJERA\nTekst priloga.",
+			"POPIS MJERNIH POSTAJA NA SLIVU PRIMJERA",
+		},
+	} {
+		p := podijeliTekst(c.tekst)
+		pr := dio(t, p, "prilog-1")
+		if pr.Naslov != c.zeli || len(p.Upozorenja) != 0 {
+			t.Errorf("%s: naslov %q (želi %q), upozorenja %+v", c.ime, pr.Naslov, c.zeli, p.Upozorenja)
+		}
+	}
+}

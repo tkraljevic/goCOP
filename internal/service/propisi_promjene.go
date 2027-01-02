@@ -59,49 +59,40 @@ type PromjeneDijela struct {
 
 // promjeneDijela uspoređuje stanja dijela i slaže retke za prikaz
 func promjeneDijela(stanja []propisi.StanjeDijela, boje map[models.IzdanjeNN]int) PromjeneDijela {
-	ods := propisi.UsporediDio(stanja)
-	if len(ods) == 1 && ods[0].Vrsta == propisi.OdsjecakBrisan {
+	u := propisi.UsporediDio(stanja)
+	if len(u.Tekst) == 1 && u.Tekst[0].Vrsta == propisi.OdsjecakBrisan {
 		// brisan dio: oznaka „brisan NN …” i prijašnji tekst prekrižen u boji te izmjene
-		out := PromjeneDijela{Brisan: ods[0].Tekst, Boja: boje[ods[0].Izmjena], Ima: true}
+		out := PromjeneDijela{Brisan: u.Tekst[0].Tekst, Boja: boje[u.Tekst[0].Izmjena], Ima: true}
 		for j := len(stanja) - 1; j >= 0; j-- {
 			if stanja[j].Dio != nil {
-				pd := promjeneDijela([]propisi.StanjeDijela{{Dio: stanja[j].Dio}, {Izmjena: ods[0].Izmjena, Dio: &models.DioPropisa{}}}, boje)
+				pd := promjeneDijela([]propisi.StanjeDijela{{Dio: stanja[j].Dio}, {Izmjena: u.Tekst[0].Izmjena, Dio: &models.DioPropisa{}}}, boje)
 				out.Naslov, out.Retci = pd.Naslov, pd.Retci
 				break
 			}
 		}
 		return out
 	}
-	out := PromjeneDijela{}
-	retci := redciPromjena(ods, boje)
-	if imaNaslov(stanja) && len(retci) > 0 {
-		out.Naslov, retci = &retci[0], retci[1:]
-	}
-	out.Retci = retci
-	for _, o := range ods {
-		if o.Vrsta != propisi.OdsjecakIsti {
-			out.Ima = true
-		}
+	out := PromjeneDijela{Retci: redciPromjena(u.Tekst, u.Razine, boje), Ima: imaPromjene(u.Naslov) || imaPromjene(u.Tekst)}
+	if rn := redciPromjena(u.Naslov, nil, boje); len(rn) > 0 {
+		out.Naslov = &rn[0]
 	}
 	return out
 }
 
-// imaNaslov: dio ima naslov iznad članka u barem jednom stanju, pa je prvi
-// redak usporedbe naslov
-func imaNaslov(stanja []propisi.StanjeDijela) bool {
-	for _, s := range stanja {
-		if s.Dio != nil && strings.TrimSpace(s.Dio.Naslov) != "" {
+// imaPromjene javlja ima li među odsječcima barem jedan dodan ili izbrisan
+func imaPromjene(ods []propisi.Odsjecak) bool {
+	for _, o := range ods {
+		if o.Vrsta != propisi.OdsjecakIsti {
 			return true
 		}
 	}
 	return false
 }
 
-// redciPromjena dijeli odsječke usporedbe na retke i iza svake promjene
-// stavlja oznaku izmjene
-func redciPromjena(ods []propisi.Odsjecak, boje map[models.IzdanjeNN]int) []RedakPromjena {
+// redciPromjena dijeli odsječke usporedbe na retke, daje im razine iz
+// podjele i iza svake promjene stavlja oznaku izmjene
+func redciPromjena(ods []propisi.Odsjecak, razine []int, boje map[models.IzdanjeNN]int) []RedakPromjena {
 	var retci []RedakPromjena
-	var tekstovi []string
 	tekuci := RedakPromjena{}
 	zavrsi := func() {
 		oznaciPromjene(tekuci.Komadi)
@@ -110,8 +101,10 @@ func redciPromjena(ods []propisi.Odsjecak, boje map[models.IzdanjeNN]int) []Reda
 			tekst.WriteString(k.Tekst)
 		}
 		if strings.TrimSpace(tekst.String()) != "" {
+			if len(retci) < len(razine) {
+				tekuci.Razina = razine[len(retci)]
+			}
 			retci = append(retci, tekuci)
-			tekstovi = append(tekstovi, tekst.String())
 		}
 		tekuci = RedakPromjena{}
 	}
@@ -130,9 +123,6 @@ func redciPromjena(ods []propisi.Odsjecak, boje map[models.IzdanjeNN]int) []Reda
 		}
 	}
 	zavrsi()
-	for i, r := range propisi.RazineRedaka(tekstovi) {
-		retci[i].Razina = r
-	}
 	return retci
 }
 

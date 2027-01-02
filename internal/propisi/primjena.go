@@ -18,7 +18,8 @@ type IshodUpute struct {
 	Redni        int      // UputaIzmjene.Redni
 	Dijelovi     []string // oznake dijelova na koje se uputa odnosi; prazno za cijeli tekst
 	Primijenjena bool
-	Napomena     string // zašto uputa nije primijenjena
+	Provjera     bool   // uputa je primijenjena u cijelosti ili djelomice; napomena traži provjeru
+	Napomena     string // zašto uputa nije primijenjena ili što treba provjeriti
 }
 
 // Primjena je tekst propisa nakon jedne izmjene, kako ga predlaže program,
@@ -56,9 +57,9 @@ func Primijeni(dijelovi []models.DioPropisa, upute []models.UputaIzmjene) Primje
 		if !u.MijenjaPropis() {
 			continue
 		}
-		napomena := t.primijeni(u)
+		napomena, provjera := t.primijeni(u)
 		ishodi = append(ishodi, IshodUpute{Redni: u.Redni, Dijelovi: append([]string(nil), u.Cilj.Clanci...),
-			Primijenjena: napomena == "", Napomena: napomena})
+			Primijenjena: napomena == "", Provjera: provjera, Napomena: napomena})
 	}
 	slices.SortStableFunc(ishodi, func(a, b IshodUpute) int { return a.Redni - b.Redni })
 	return Primjena{Dijelovi: t.izRada(), Ishodi: ishodi}
@@ -108,17 +109,19 @@ var radnjeUputa = map[string]func(t *tekstURadu, u models.UputaIzmjene) string{
 }
 
 // primijeni primjenjuje jednu uputu. Rečenica „U dosadašnjem stavku 3.,
-// koji postaje stavak 4., …” uz svoju radnju preoznačuje i stavak.
-func (t *tekstURadu) primijeni(u models.UputaIzmjene) string {
+// koji postaje stavak 4., …” uz svoju radnju preoznačuje i stavak. Druga
+// povratna vrijednost kaže je li uputa promijenila tekst uz napomenu.
+func (t *tekstURadu) primijeni(u models.UputaIzmjene) (string, bool) {
 	radnja, ok := radnjeUputa[u.Vrsta]
 	if !ok {
-		return napomenaNeprepoznata
+		return napomenaNeprepoznata, false
 	}
+	t.promijenjeno = false
 	if napomena := radnja(t, u); napomena != "" {
-		return napomena
+		return napomena, t.promijenjeno
 	}
 	t.preoznakaIzRecenice(u)
-	return ""
+	return "", false
 }
 
 // uClancima radi radnju na svakom članku iz cilja upute i staje na prvoj
@@ -142,10 +145,11 @@ func (t *tekstURadu) uClancima(u models.UputaIzmjene, radi func(d *radniDio) str
 // uClancimaSUpozorenjem je uClancima za radnju koja uz napomenu daje i
 // upozorenje: radnja je napravljena, ali tekst treba provjeriti. Upozorenje
 // ne zaustavlja radnju u ostalim člancima, a ide iza napomene.
-func (t *tekstURadu) uClancimaSUpozorenjem(u models.UputaIzmjene, radi func(d *radniDio) (string, string)) string {
+func (t *tekstURadu) uClancimaSUpozorenjem(u models.UputaIzmjene, radi func(d *radniDio) (string, string, bool)) string {
 	var upozorenja []string
 	napomena := t.uClancima(u, func(d *radniDio) string {
-		n, upozorenje := radi(d)
+		n, upozorenje, promijenjeno := radi(d)
+		t.promijenjeno = t.promijenjeno || promijenjeno
 		if upozorenje != "" && !slices.Contains(upozorenja, upozorenje) {
 			upozorenja = append(upozorenja, upozorenje)
 		}

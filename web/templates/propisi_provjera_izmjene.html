@@ -71,6 +71,13 @@
     {{range .Upozorenja}}<p class="propis-upozorenje">{{icon "triangle-alert"}} {{.Sto}}</p>{{end}}
     <p class="form-help">Izvorni tekst propisa „{{$p.Naziv}}” ostaje kako je objavljen. Uz svaki članak s popisa program doda oznaku „mijenjan {{$iz.NN.Kratko}}” s poveznicom na izmjenu.</p>
   </section>
+  {{if not .Stupa}}
+  <section class="reg-card">
+    <div class="list-blok"><div class="form-group list-polje"><label class="form-label" for="stupa_na_snagu">Stupa na snagu (neobavezno)</label>
+      <input type="date" class="form-control" id="stupa_na_snagu" name="stupa_na_snagu"></div>
+      <p class="form-help">Program nije našao dan stupanja na snagu. Upiši ga ako ga znaš, inače će izmjena vrijediti od dana objave.</p></div>
+  </section>
+  {{end}}
   <div class="propisi-gumbi">
     <a href="/propisi/{{$p.Adresa}}" class="btn btn-link">Odustani</a>
     <button type="submit" class="btn btn-primary">Spremi izmjenu</button>

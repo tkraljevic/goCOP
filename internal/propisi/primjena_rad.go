@@ -12,7 +12,8 @@ import (
 // izmjene: dijelovi redom, a stavci i točke kao stablo čvorova koji pamte
 // svoj broj iz teksta prije izmjene.
 type tekstURadu struct {
-	dijelovi []*radniDio
+	dijelovi     []*radniDio
+	promijenjeno bool // tekuća uputa je promijenila tekst
 }
 
 // radniDio je dio propisa sa stavcima u obliku stabla.
@@ -217,9 +218,9 @@ func (r *radniDio) mjesta(c models.CiljUpute) ([]mjesto, string) {
 			popisi = djecaPopisa(popisi)
 			continue
 		}
-		var nema string
-		if nadjena, nema = nadji(popisi, raz); nema != "" {
-			return nil, "U tekstu nema " + raz.naziv + " " + nema + "."
+		var napomena string
+		if nadjena, napomena = nadji(popisi, raz); napomena != "" {
+			return nil, napomena
 		}
 		popisi = djecaMjesta(nadjena)
 	}
@@ -228,20 +229,56 @@ func (r *radniDio) mjesta(c models.CiljUpute) ([]mjesto, string) {
 
 // nadji traži čvorove sa starim brojevima razine u popisima. Čvor koji je
 // izmjena dodala se ne pogađa, a uz oznacene ni točka bez oznake
-// (podstavak). Vraća i prvi broj koji nije našao.
+// (podstavak). Kad samo dio stavaka ima broj, za stavak bez broja vraća
+// napomenu umjesto pogađanja.
 func nadji(popisi []*[]*cvor, raz razinaCilja) ([]mjesto, string) {
 	var out []mjesto
 	for _, b := range raz.brojevi {
-		m, ok := nadjiJedan(popisi, b, raz.oznacene || raz.prvoOznaceni)
-		if !ok && !raz.oznacene && raz.prvoOznaceni {
-			m, ok = nadjiJedan(popisi, b, false)
-		}
+		m, ok, napomena := nadjiBroj(popisi, raz, b)
 		if !ok {
-			return nil, b
+			return nil, napomena
 		}
 		out = append(out, m)
 	}
 	return out, ""
+}
+
+// nadjiBroj nalazi jedan broj razine ili vraća napomenu zašto ga nije našao.
+func nadjiBroj(popisi []*[]*cvor, raz razinaCilja, b string) (mjesto, bool, string) {
+	if m, ok := nadjiJedan(popisi, b, raz.oznacene || raz.prvoOznaceni); ok {
+		return m, true, ""
+	}
+	if raz.prvoOznaceni {
+		return nadjiNeoznaceniStavak(popisi, b)
+	}
+	return mjesto{}, false, "U tekstu nema " + raz.naziv + " " + b + "."
+}
+
+// nadjiNeoznaceniStavak traži stavak bez oznake kad nijedan stavak u članku
+// nema broj; ako samo dio stavaka ima broj, vraća napomenu umjesto pogađanja.
+func nadjiNeoznaceniStavak(popisi []*[]*cvor, b string) (mjesto, bool, string) {
+	if imaCvor(popisi, func(c *cvor) bool { return c.oznaka != "" }) {
+		if imaCvor(popisi, func(c *cvor) bool { return c.oznaka == "" && c.staro != "" }) {
+			return mjesto{}, false, "Samo dio stavaka ima broj, pa program nije siguran koji je stavak " + b + "."
+		}
+		return mjesto{}, false, "U tekstu nema stavka " + b + "."
+	}
+	if m, ok := nadjiJedan(popisi, b, false); ok {
+		return m, true, ""
+	}
+	return mjesto{}, false, "U tekstu nema stavka " + b + "."
+}
+
+// imaCvor javlja ima li u popisima stari čvor za koji vrijedi uvjet.
+func imaCvor(popisi []*[]*cvor, uvjet func(*cvor) bool) bool {
+	for _, p := range popisi {
+		for _, c := range *p {
+			if (!c.novi || c.umjesto) && uvjet(c) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func nadjiJedan(popisi []*[]*cvor, broj string, oznacene bool) (mjesto, bool) {
@@ -268,10 +305,14 @@ func djecaPopisa(popisi []*[]*cvor) []*[]*cvor {
 	return out
 }
 
+// djecaMjesta su popisi djece svih mjesta, uključujući točke u pomoćnim
+// stavcima iza tablice (prateci) koji pripadaju stavku iznad.
 func djecaMjesta(m []mjesto) []*[]*cvor {
 	out := make([]*[]*cvor, 0, len(m))
 	for _, x := range m {
-		out = append(out, &x.c.djeca)
+		for _, c := range x.sviCvorovi() {
+			out = append(out, &c.djeca)
+		}
 	}
 	return out
 }
@@ -313,6 +354,17 @@ func (m mjesto) prateci() int {
 		n++
 	}
 	return n
+}
+
+// sviCvorovi je čvor mjesta i svi prateći čvorovi iza njega koji su po
+// uzStavakIznad dio istog stavka.
+func (m mjesto) sviCvorovi() []*cvor {
+	n := m.prateci()
+	if n == 0 {
+		return []*cvor{m.c}
+	}
+	i := m.polozaj()
+	return (*m.popis)[i : i+1+n]
 }
 
 // uzTablicu javlja ima li stavak tablicu, svoju ili iza sebe.

@@ -70,20 +70,34 @@ var opisiUputa = map[string]string{
 var dodaniDijelovi = map[string][2]string{
 	"članka": {"članak", "članci"}, "stavka": {"stavak", "stavci"},
 	"točke": {"točka", "točke"}, "podtočke": {"podtočka", "podtočke"},
-	"podstavka": {"podstavak", "podstavci"},
+	"podstavka": {"podstavak", "podstavci"}, "priloga": {"prilog", "prilozi"},
 }
 
 // OpisVrste kaže što uputa radi, kako stoji u stupcu „Što se mijenja”:
 // „Riječi se zamjenjuju drugima.” ili „Dodaje se članak 97.a iza članka
 // 97.”. Neprepoznata i nepoznata uputa imaju istu rečenicu.
 func (u UputaIzmjene) OpisVrste() string {
-	if u.Vrsta == UputaDodavanjeDijela {
+	switch u.Vrsta {
+	case UputaDodavanjeDijela:
 		return u.opisDodavanja()
+	case UputaCijeliTekst:
+		return u.opisCijelogTeksta()
 	}
 	if opis, ok := opisiUputa[u.Vrsta]; ok {
 		return opis
 	}
 	return "Program nije prepoznao odredbu."
+}
+
+// opisCijelogTeksta razlikuje dodavanje, brisanje i zamjenu riječi u cijelom tekstu.
+func (u UputaIzmjene) opisCijelogTeksta() string {
+	switch {
+	case u.Iza == "iza riječi" || u.Iza == "ispred riječi":
+		return "Dodaju se riječi u cijelom tekstu."
+	case u.Novi == "" && u.Stari != "":
+		return "Brišu se riječi u cijelom tekstu."
+	}
+	return opisiUputa[UputaCijeliTekst]
 }
 
 // opisDodavanja: „Dodaje se članak 97.a iza članka 97.”, „Dodaju se
