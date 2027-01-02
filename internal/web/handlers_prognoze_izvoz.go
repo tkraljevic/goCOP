@@ -229,7 +229,7 @@ func listPrognoze(k *xlsxw.Knjiga, z ZaglavljeIzvoza, data PrognozePageData, t T
 		l.SakrijRedak(l.Redak() - 1) // tko želi vidjeti model, otkrije ga
 		for _, iz := range tudiIzvori {
 			// u izvoz ide samo prognoza koju je služba izdala za tu letvu, a ne
-			// preračunata s druge obale
+			// preračunata s obližnje letve
 			tuda := func(x LetvaPrognoze) *TudaCelija {
 				for _, tc := range dan(x).Tude {
 					if tc.Oznaka == iz.oznaka && tc.Za == "" {

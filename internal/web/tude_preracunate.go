@@ -11,11 +11,11 @@ import (
 	"gocop/internal/prognoza"
 )
 
-// Tuđa prognoza s druge obale. Kad služba ne izdaje prognozu za našu letvu, a
-// izdaje je za letvu točno nasuprot (prognoza.ParoviObala), ta se prognoza
-// pokazuje i na našoj, cijela pomaknuta za isti iznos: naš izmjereni vodostaj
-// manje vodostaj koji služba uz to izdanje navodi za isti sat. Kad izravna
-// prognoza postoji, ostaje samo ona.
+// Tuđa prognoza za obližnju letvu. Kad služba ne izdaje prognozu za našu letvu, a
+// izdaje je za letvu točno nasuprot (prognoza.ParoviObala) ili malo uzvodno
+// (uzvodneZaPrikaz), ta se prognoza pokazuje i na našoj, cijela pomaknuta za isti
+// iznos: naš izmjereni vodostaj manje vodostaj koji služba uz to izdanje navodi
+// za isti sat. Kad izravna prognoza postoji, ostaje samo ona.
 //
 // Preračun postoji samo na kartici i na grafu, uz ime letve za koju je prognoza
 // izdana. U bazu se ne zapisuje, pa ne ulazi ni u naš račun, ni u arhivu, ni u
@@ -26,14 +26,34 @@ import (
 // preračuna nema.
 const PreracunNajdalje = 3 * time.Hour
 
+// uzvodneZaPrikaz su naše letve bez letve nasuprot i strana letva malo uzvodno
+// čija se prognoza preračunava na njih. Popis služi samo prikazu. U
+// prognoza.ParoviObala ove letve ne idu, jer se iz tog popisa popunjavaju i sati
+// u računu naše prognoze, a ondje uzvodna letva ne zamjenjuje našu.
+var uzvodneZaPrikaz = map[string]string{
+	"dalj":    "bogojevo",    // Srbija
+	"vrbovka": "szentborbas", // Mađarska
+}
+
+// letvaZaPreracun je letva čija se prognoza preračunava na zadanu: ona s druge
+// obale, a kad je nema, obližnja uzvodna.
+func letvaZaPreracun(letva string) (string, bool) {
+	if druga, ima := prognoza.DrugaObala(letva); ima {
+		return druga, true
+	}
+	uzvodna, ima := uzvodneZaPrikaz[letva]
+	return uzvodna, ima
+}
+
 // dodajPreracunate dopunjuje prognoze jednog izvora (tude) našim letvama za koje
-// ih on ne izdaje, a izdaje ih za letvu nasuprot. Zadana letva ograničava posao
-// na nju; prazna znači sve. Grešku vraća samo kad se tuđa baza ne da pročitati.
+// ih on ne izdaje, a izdaje ih za obližnju (letvaZaPreracun). Zadana letva
+// ograničava posao na nju; prazna znači sve. Grešku vraća samo kad se tuđa baza
+// ne da pročitati.
 func (h *PrognozeHandler) dodajPreracunate(ctx context.Context, c *CitacPrognoza, izdano time.Time, izvor string,
 	tude map[string]map[int64]TudaVrijednost, postaje map[string]models.Station, letva string) error {
 	var treba []string
-	for _, nasa := range naseSDrugomObalom(postaje, letva) {
-		if druga, _ := prognoza.DrugaObala(nasa); len(tude[nasa]) == 0 && len(tude[druga]) > 0 {
+	for _, nasa := range naseZaPreracun(postaje, letva) {
+		if druga, _ := letvaZaPreracun(nasa); len(tude[nasa]) == 0 && len(tude[druga]) > 0 {
 			treba = append(treba, nasa)
 		}
 	}
@@ -45,7 +65,7 @@ func (h *PrognozeHandler) dodajPreracunate(ctx context.Context, c *CitacPrognoza
 		return err
 	}
 	for _, nasa := range treba {
-		druga, _ := prognoza.DrugaObala(nasa)
+		druga, _ := letvaZaPreracun(nasa)
 		sidro, ima := sidra[druga]
 		if !ima {
 			continue
@@ -57,21 +77,20 @@ func (h *PrognozeHandler) dodajPreracunate(ctx context.Context, c *CitacPrognoza
 	return nil
 }
 
-// naseSDrugomObalom su naše letve koje imaju letvu nasuprot; samo jedna kad je
-// zadana. Strane letve nose državu u imenu i preračun ne dobivaju.
-func naseSDrugomObalom(postaje map[string]models.Station, samo string) []string {
+// naseZaPreracun su naše letve koje imaju letvu za preračun, po šifri; samo jedna
+// kad je zadana. Strane letve nose državu u imenu i preračun ne dobivaju.
+func naseZaPreracun(postaje map[string]models.Station, samo string) []string {
 	var out []string
-	for _, par := range prognoza.ParoviObala {
-		for _, kod := range par {
-			st, ima := postaje[kod]
-			if !ima || samo != "" && samo != kod {
-				continue
-			}
-			if _, drzava := imeIDrzava(st.Name); drzava == "" {
-				out = append(out, kod)
-			}
+	for kod, st := range postaje {
+		if samo != "" && samo != kod {
+			continue
+		}
+		_, drzava := imeIDrzava(st.Name)
+		if _, ima := letvaZaPreracun(kod); ima && drzava == "" {
+			out = append(out, kod)
 		}
 	}
+	slices.Sort(out)
 	return out
 }
 
@@ -130,7 +149,7 @@ func zaLetvu(naziv string) string {
 	return strings.Join(rijeci, " ")
 }
 
-// preracunato je oznaka uz prognozu izdanu za letvu nasuprot; prazna kad je
+// preracunato je oznaka uz prognozu izdanu za obližnju letvu; prazna kad je
 // prognoza izdana baš za ovu letvu.
 func preracunato(za string) string {
 	if za == "" {
@@ -142,7 +161,7 @@ func preracunato(za string) string {
 // NapomenaPreracunate je napomena kartice: „RS: za Bezdan, preračunato”.
 type NapomenaPreracunate struct{ Oznaka, Klasa, Opis string }
 
-// Preracunate su napomene kartice o tuđim prognozama preračunatim s druge obale,
+// Preracunate su napomene kartice o preračunatim tuđim prognozama,
 // po jedna za svaku službu. Na mobitelu se naslov uz vrijednost ne vidi, pa isto
 // piše i ispod termina.
 func (l LetvaPrognoze) Preracunate() []NapomenaPreracunate {

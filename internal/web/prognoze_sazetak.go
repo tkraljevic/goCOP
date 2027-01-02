@@ -289,7 +289,7 @@ func postajaIzLetve(x LetvaPrognoze) postajaSazetka {
 }
 
 // tudaVrijednost je tuđa prognoza dana s tom oznakom (HU, RS), ili nil.
-// Preračunata s druge obale nije prognoza za tu letvu, pa se ne uspoređuje.
+// Preračunata s obližnje letve nije prognoza za tu letvu, pa se ne uspoređuje.
 func tudaVrijednost(d CelijaDana, oznaka string) *float64 {
 	var out *float64
 	for _, t := range d.Tude {

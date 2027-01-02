@@ -373,7 +373,7 @@ type TudaCelija struct {
 	CmV                   float64
 	Oznaka, Klasa, Naslov string
 	Cm, Raspon            string
-	// Za je letva s druge obale za koju je prognoza izdana, kad je ova
+	// Za je obližnja letva za koju je prognoza izdana, kad je ova
 	// preračunata; u izvoz i u usporedbe takva ne ide.
 	Za string
 }
@@ -1019,7 +1019,7 @@ func (h *PrognozeHandler) ucitajIzborZaPrikaz(c *CitacPrognoza, izdano time.Time
 type tudeIzdanja map[string]map[string]map[int64]TudaVrijednost
 
 // citajTude čita tuđe prognoze uz izdanje iz zadanih izvora, a našim letvama za
-// koje ih služba ne izdaje dodaje one preračunate s druge obale
+// koje ih služba ne izdaje dodaje one preračunate s obližnje letve
 // (dodajPreracunate), samo zadanoj letvi ili svima kad je prazna. Isti put
 // koriste tablica i graf letve, pa za isti sat pokazuju isti broj. Uzrok greške
 // bilježi u dnevnik i vraća izvore koji se nisu dali pročitati.

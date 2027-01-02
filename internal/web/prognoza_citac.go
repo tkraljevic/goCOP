@@ -237,7 +237,7 @@ func (c *CitacPrognoza) Upozorenja(izdano time.Time) ([]prognoza.Upozorenje, boo
 type TudaVrijednost struct {
 	Cm, PlusMin float64
 	Izdano      int64 // sat izdanja od epohe
-	// Za je letva s druge obale za koju je prognoza izdana, u akuzativu, kad je
+	// Za je obližnja letva za koju je prognoza izdana, u akuzativu, kad je
 	// vrijednost preračunata na našu letvu (dodajPreracunate); inače prazno.
 	Za string
 }

@@ -245,9 +245,9 @@ func TestPreracunataUzRanijeIzdanje(t *testing.T) {
 	}
 }
 
-// Preračun dobivaju samo naše letve s letvom točno nasuprot. Dalj i Vrbovka je
-// nemaju: Bogojevo i Szentborbás su kilometrima uzvodno.
-func TestPreracunSamoZaNaseLetveNasuprot(t *testing.T) {
+// Preračun dobivaju samo naše letve s letvom točno nasuprot, a Dalj i Vrbovka s
+// one malo uzvodno. Moslavina nema nijednu dovoljno blizu.
+func TestKojeLetveDobivajuPreracun(t *testing.T) {
 	postaje := map[string]models.Station{}
 	for kod, ime := range map[string]string{"batina": "Batina", "bezdan": "Bezdan (Srbija)", "ilok": "Ilok", "backa-palanka": "Bačka Palanka (Srbija)",
 		"gorican": "Goričan", "letenye": "Letenye (Mađarska)", "terezino-polje": "Terezino Polje", "barcs": "Barcs (Mađarska)",
@@ -256,16 +256,78 @@ func TestPreracunSamoZaNaseLetveNasuprot(t *testing.T) {
 		postaje[kod] = models.Station{Code: kod, Name: ime}
 	}
 	imena := map[string]string{}
-	for _, kod := range naseSDrugomObalom(postaje, "") {
-		druga, _ := prognoza.DrugaObala(kod)
+	for _, kod := range naseZaPreracun(postaje, "") {
+		druga, _ := letvaZaPreracun(kod)
 		imena[kod] = preracunato(zaLetvu(imeLetve(postaje, druga)))
 	}
 	if zeli := map[string]string{"batina": "za Bezdan, preračunato", "ilok": "za Bačku Palanku, preračunato", "gorican": "za Letenye, preračunato",
-		"terezino-polje": "za Barcs, preračunato", "donji-miholjac": "za Drávaszabolcs, preračunato"}; !maps.Equal(imena, zeli) {
+		"terezino-polje": "za Barcs, preračunato", "donji-miholjac": "za Drávaszabolcs, preračunato",
+		"dalj": "za Bogojevo, preračunato", "vrbovka": "za Szentborbás, preračunato"}; !maps.Equal(imena, zeli) {
 		t.Errorf("preračun imaju %v\nželim %v", imena, zeli)
 	}
-	if jedna := naseSDrugomObalom(postaje, "ilok"); !slices.Equal(jedna, []string{"ilok"}) {
+	if jedna := naseZaPreracun(postaje, "ilok"); !slices.Equal(jedna, []string{"ilok"}) {
 		t.Errorf("samo za Ilok: %v", jedna)
+	}
+}
+
+// Dalj i Vrbovka uzimaju prognozu za letvu malo uzvodno. U račun naše prognoze
+// te letve ne ulaze, pa ih među parovima obala nema.
+func TestUzvodneLetveSamoZaPrikaz(t *testing.T) {
+	if zeli := map[string]string{"dalj": "bogojevo", "vrbovka": "szentborbas"}; !maps.Equal(uzvodneZaPrikaz, zeli) {
+		t.Errorf("uzvodne letve za prikaz: %v", uzvodneZaPrikaz)
+	}
+	for nasa, uzvodna := range uzvodneZaPrikaz {
+		for _, kod := range []string{nasa, uzvodna} {
+			if druga, ima := prognoza.DrugaObala(kod); ima {
+				t.Errorf("%s ima par %s u računu naše prognoze", kod, druga)
+			}
+		}
+	}
+}
+
+// Prognoza za uzvodnu letvu, mađarska i srpska, preračunava se po istim
+// pravilima kao ona s druge obale i nosi istu oznaku, na grafu i na kartici.
+// Izravna ima prednost, a bez našeg mjerenja preračuna nema.
+func TestPreracunataSUzvodneLetve(t *testing.T) {
+	uzvodne := uzvodneZaPrikaz
+	t.Cleanup(func() { uzvodneZaPrikaz = uzvodne })
+	for ime, k := range map[string]struct {
+		izvor, oznaka    string
+		mjereno, izravna bool
+		cm               []float64
+	}{
+		"srpska":               {prognoza.PodrijetloHidmet, "RS", true, false, []float64{125, 130}},
+		"mađarska":             {prognoza.Podrijetlo, "HU", true, false, []float64{125, 130}},
+		"bez mjerenja":         {prognoza.PodrijetloHidmet, "RS", false, false, nil},
+		"izravna ima prednost": {prognoza.Podrijetlo, "HU", true, true, []float64{131, 140}},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			o := novaObala(t)
+			prognoza.ParoviObala, uzvodneZaPrikaz = nil, map[string]string{"s-donja": "s-preko"}
+			if k.mjereno {
+				o.upisi("s-donja", satOdEpohe(jutroNovog), 120, models.ReadingSourceImport)
+			}
+			o.tuda(k.izvor, "s-preko", satNovog-7, 50, 55, 60)
+			if k.izravna {
+				_, ciljevi := daniPregleda(satOdEpohe(satNovog))
+				upisiTudu(t, o.put, k.izvor, "s-donja", satNovog-7, ciljevi, 131, 140)
+			}
+			var cm []float64
+			za := ""
+			for _, p := range o.naGrafu() {
+				cm, za = append(cm, vrijednosti(p)...), p.Za
+			}
+			preracunata := k.cm != nil && !k.izravna
+			if !slices.Equal(cm, k.cm) || (za == "Primjerovu Palanku") != preracunata {
+				t.Errorf("na grafu %v za %q, želim %v", cm, za, k.cm)
+			}
+			napomena := k.oznaka + ": za Primjerovu Palanku, preračunato</p>"
+			data := podaciRanijeg(o.h, 0)
+			data.CurrentUser = &models.User{FullName: "Iva Ivić"}
+			if strings.Contains(iscrtaj(t, "prognoze.html", data), napomena) != preracunata {
+				t.Errorf("napomena na kartici treba: %v", preracunata)
+			}
+		})
 	}
 }
 

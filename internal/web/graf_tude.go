@@ -21,7 +21,7 @@ import (
 type TudaPrognoza struct {
 	Klasa  string // "hu" ili "rs"
 	Naziv  string // "mađarska", "srpska"
-	Za     string // letva s druge obale kad je preračunata (TudaVrijednost.Za)
+	Za     string // letva za koju je izdana, kad je preračunata (TudaVrijednost.Za)
 	Izdano time.Time
 	Tocke  []TockaPrognoze
 }
