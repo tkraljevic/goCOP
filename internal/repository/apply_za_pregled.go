@@ -21,14 +21,19 @@ package repository
 // postoji odluka (nadoknadiPregled): zastarjelu je moglo primiti dok ključa nije imalo, a
 // računalo koje ga je tada držalo ne mora za nju ni znati.
 //
+// I odluka može stići tek poslije izmjene: računalo vraćeno iz starije kopije svoje
+// odluke opet dobije od drugih, a laptop mu se može javiti prije njih. Uz odluku s drugog
+// računala zato se opet pregledaju sve izmjene tog računa (zabiljeziUzOdluke).
+//
 // Izmjena koju je računalo s ključem primilo prije nego što je ova tablica postojala u
-// njoj nije i ne gleda se.
+// njoj nije, pa se ne gleda dok o računu ne stigne nova odluka.
 
 import (
 	"context"
 	"database/sql"
 	"errors"
 	"log"
+	"slices"
 
 	"gocop/internal/ledger"
 )
@@ -54,20 +59,64 @@ var errCekaUskladjivanje = errors.New("račun kojem je istekla uprava još nije 
 var errUsporedbaMijenja = errors.New("usporedba s odlukama mijenja račun, pa se najprije mora dovršiti sama")
 
 // ZabiljeziZaPregled vraća upis za ledger.Recorder.UzPrimljeno: na računalu s ključem
-// mreže primljene izmjene računa čekaju usporedbu s odlukama
+// mreže primljene izmjene računa, i sve izmjene računa o kojem je stigla odluka, čekaju
+// usporedbu s odlukama
 func ZabiljeziZaPregled(potpis PotpisMreze) func(ctx context.Context, tx *sql.Tx, nove []ledger.Version) error {
 	return func(ctx context.Context, tx *sql.Tx, nove []ledger.Version) error {
 		if !drziKljuc(potpis) {
 			return nil
 		}
-		var err error
-		for _, v := range nove {
-			if err == nil && v.Entity == EntityUsers {
-				_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO racuni_za_pregled (version_id, racun) VALUES (?, ?)`, v.VersionID, v.EntityID)
-			}
+		if err := zabiljeziIzmjene(ctx, tx, nove); err != nil {
+			return err
 		}
-		return err
+		return zabiljeziUzOdluke(ctx, tx, racuniOdluka(nove))
 	}
+}
+
+// zabiljeziIzmjene upisuje u tablicu izmjene računa među primljenim verzijama
+func zabiljeziIzmjene(ctx context.Context, tx *sql.Tx, nove []ledger.Version) error {
+	var err error
+	for _, v := range nove {
+		if err == nil && v.Entity == EntityUsers {
+			_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO racuni_za_pregled (version_id, racun) VALUES (?, ?)`, v.VersionID, v.EntityID)
+		}
+	}
+	return err
+}
+
+// racuniOdluka su računi o kojima su odluke među verzijama, svaki jednom
+func racuniOdluka(verzije []ledger.Version) (racuni []string) {
+	for _, v := range verzije {
+		if p, ok := potvrdaZapisa(v); ok && p.Entitet == EntityUsers && !slices.Contains(racuni, p.Zapis) {
+			racuni = append(racuni, p.Zapis)
+		}
+	}
+	return racuni
+}
+
+// zabiljeziUzOdluke upisuje u tablicu sve verzije računa, i one koje su već pregledane:
+// prema odluci koja je sad stigla neka od njih može biti zastarjela
+func zabiljeziUzOdluke(ctx context.Context, tx *sql.Tx, racuni []string) error {
+	var err error
+	for _, id := range racuni {
+		if err == nil {
+			_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO racuni_za_pregled (version_id, racun)
+				SELECT version_id, entity_id FROM record_versions WHERE entity = ? AND entity_id = ?`, EntityUsers, id)
+		}
+	}
+	if err == nil && len(racuni) > 0 {
+		err = vlastiteKaoDrugdje(ctx, tx)
+	}
+	return err
+}
+
+// vlastiteKaoDrugdje: vlastite verzije iz tablice, napisane prije nego što je računalo
+// dobilo ključ, dok se ne pregledaju vrijede samo koliko i na drugim računalima
+// (prava_vlastite.kljucem = 1), a ne kao potvrđene
+func vlastiteKaoDrugdje(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `UPDATE prava_vlastite SET kljucem = 1
+		WHERE kljucem = 0 AND version_id IN (SELECT version_id FROM racuni_za_pregled)`)
+	return err
 }
 
 // zaboraviZaPregled na računalu bez ključa mreže prazni tablicu: ono o računima ne
@@ -92,9 +141,9 @@ func zaboraviZaPregled(ctx context.Context, baza *sql.DB) error {
 // nadoknadiPregled na računalu koje je radilo bez ključa mreže, a sad ga drži, upisuje u
 // tablicu verzije svih računa o kojima postoji odluka. Koje su novije od zadnje odluke,
 // gleda se pri usporedbi (zastarjela). Vlastite su među njima: i ovo je računalo račun
-// moglo izmijeniti prije nego što mu je odluka stigla ili poslije zastarjele izmjene. Zato
-// dotad vrijede samo koliko i drugdje (kljucem = 1). Zove se prije svega što gleda tablicu
-// ili potpisuje odluke, pa se ništa ne izgubi ni kad program stane čim je dobio ključ.
+// moglo izmijeniti prije nego što mu je odluka stigla ili poslije zastarjele izmjene
+// (vlastiteKaoDrugdje). Zove se prije svega što gleda tablicu ili potpisuje odluke, pa se
+// ništa ne izgubi ni kad program stane čim je dobio ključ.
 func nadoknadiPregled(ctx context.Context, tx *sql.Tx) error {
 	var treba bool
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM racuni_bez_usporedbe)`).Scan(&treba)
@@ -106,8 +155,7 @@ func nadoknadiPregled(ctx context.Context, tx *sql.Tx) error {
 			WHERE entity = ?2 AND entity_id >= ?1 || ':' || v.entity_id || ':' AND entity_id < ?1 || ':' || v.entity_id || ';')`,
 		EntityUsers, EntityPotvrdePrava) // oznaka potvrde: razmjena.PrefiksPotvrda
 	if err == nil {
-		_, err = tx.ExecContext(ctx, `UPDATE prava_vlastite SET kljucem = 1
-			WHERE kljucem = 0 AND version_id IN (SELECT version_id FROM racuni_za_pregled)`)
+		err = vlastiteKaoDrugdje(ctx, tx)
 	}
 	if err == nil {
 		_, err = tx.ExecContext(ctx, `DELETE FROM racuni_bez_usporedbe`)

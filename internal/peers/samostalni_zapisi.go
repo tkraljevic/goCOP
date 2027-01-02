@@ -167,16 +167,20 @@ func istiZapis(a, b ledger.Version) bool {
 }
 
 // upisiSamostalne upiše zapise kao verzije ovog računala i vraća njihove
-// oznake; i iza verzije novije sheme (ledger.RecordPotpisan)
+// oznake; i iza verzije novije sheme (ledger.RecordPotpisan). Zapisi su
+// stigli s drugog računala, pa uz njih ide i ono što ide uz primljene
+// verzije (ledger.UpisiUzPrimljeno).
 func (s *Service) upisiSamostalne(ctx context.Context, tx *sql.Tx, zapisi []ledger.Version) (oznake []string, err error) {
-	for _, z := range zapisi {
+	upisani := slices.Clone(zapisi)
+	for i, z := range zapisi {
 		id, err := s.rec.RecordPotpisan(ctx, tx, z.Entity, z.EntityID, z.Payload)
 		if err != nil {
 			return nil, err
 		}
+		upisani[i].VersionID = id
 		oznake = append(oznake, id)
 	}
-	return oznake, nil
+	return oznake, s.rec.UpisiUzPrimljeno(ctx, tx, upisani)
 }
 
 // samostalneNaPovrsinu preda upisane verzije aplikaciji. Greška ide samo u
