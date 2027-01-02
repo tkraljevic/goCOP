@@ -144,7 +144,7 @@ func TestRedakIspodGrafaCrteIOkomitaMreza(t *testing.T) {
 		Station:     &st, GaugeName: "Primjerovo", LetvaStranica: "ocitanja",
 		Pogled: "7", PogledOpis: "zadnjih 7 dana", Chart: c,
 	})
-	for _, zeli := range []string{`class="grid grid-v"`, `class="zadnje-crta"`, `class="odabrani-sat"`, `class="graf-odabir"`, `data-niz="nasa"`, "u 68\u00a0% slučajeva"} {
+	for _, zeli := range []string{`class="grid grid-v"`, `class="zadnje-crta"`, `class="odabrani-sat"`, `class="graf-odabir"`, `data-niz="nasa"`, c.PrognozaNatpis} {
 		if !strings.Contains(sPrognozom, zeli) {
 			t.Errorf("graf s prognozom nema %q", zeli)
 		}

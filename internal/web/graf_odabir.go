@@ -33,7 +33,8 @@ type OdabirGrafa struct {
 	ZaUsporedbu           string // rečenica o tuđim prognozama; prazna bez njih
 }
 
-// PrognozaOdabira je gumb jedne prognoze: naziv, kad je izdana, vrijednost u
+// PrognozaOdabira je gumb jedne prognoze: naziv, kad je izdana (a preračunatoj i
+// za koju letvu), vrijednost u
 // odabranom satu i, sitno uz nju, raspon ili sat na koji se vrijednost odnosi.
 type PrognozaOdabira struct {
 	Klasa, Naziv, Izdana, Vrijednost, Uz string
@@ -78,15 +79,15 @@ func postaviOdabir(c *Chart, velicina string, prog *PrognozaNiza, xOf func(time.
 		izdano = prog.Tocke[0].Kad
 	}
 	sve := map[string]vrijednostiDana{}
-	dodaj := func(klasa, naziv string, izdano time.Time, tocke []TockaPrognoze) {
+	dodaj := func(klasa, naziv, za string, izdano time.Time, tocke []TockaPrognoze) {
 		sve[klasa] = vrijednostiPoDanu(tocke)
 		v, uz := sve[klasa].u(z.Format(danUKljucu), z.Format(satUKljucu), klasa)
-		o.Prognoze = append(o.Prognoze, PrognozaOdabira{klasa, naziv, "izdana " + danISatNaGrafu(izdano), v, uz})
+		o.Prognoze = append(o.Prognoze, PrognozaOdabira{klasa, naziv, kadIzdana(za, izdano), v, uz})
 	}
-	dodaj(klasaNase, "naša", izdano, prog.Tocke)
+	dodaj(klasaNase, "naša", "", izdano, prog.Tocke)
 	var tude []string
 	for _, t := range prog.Tude {
-		dodaj(t.Klasa, t.Naziv, t.Izdano, t.Tocke)
+		dodaj(t.Klasa, t.Naziv, t.Za, t.Izdano, t.Tocke)
 		tude = append(tude, t.Naziv)
 	}
 	o.ZaUsporedbu = zaUsporedbu(tude)
@@ -94,6 +95,17 @@ func postaviOdabir(c *Chart, velicina string, prog *PrognozaNiza, xOf func(time.
 		o.Vrijednosti = string(b)
 	}
 	c.Odabir = o
+}
+
+// kadIzdana je redak ispod naziva prognoze na gumbu: „izdana 1. 1. u 12 h”, a kad
+// je preračunata, ispred toga i za koju je letvu izdana. Tada na uskom zaslonu ide
+// u više redaka, pa se datum i sat ne lome.
+func kadIzdana(za string, izdano time.Time) string {
+	kad := "izdana " + danISatNaGrafu(izdano)
+	if za == "" {
+		return kad
+	}
+	return preracunato(za) + " · " + strings.ReplaceAll(kad, " ", "\u00a0")
 }
 
 // zadaniSat je sljedećih 7 h po našem vremenu, a kad prognoza dotle ne seže,

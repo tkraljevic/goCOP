@@ -43,6 +43,30 @@ func TestBojePrognozaUTokenima(t *testing.T) {
 	}
 }
 
+// HU i RS na kartici prognoze imaju nijansu boje s grafa koja se sitnim slovima
+// može čitati na svakoj podlozi termina, u obje teme. AT ima svoju boju.
+func TestBojeTudihNaKartici(t *testing.T) {
+	tokeni, stil := citajStil(t)
+	svijetla, tamna := citajVarijableTeme(t, tokeni, stil)
+	for razred, boja := range map[string]string{"hu": "--graf-madjarska-tekst", "rs": "--graf-srpska-tekst", "at": "--tuđa-prognoza"} {
+		m := regexp.MustCompile(`(?m)^(?:\.prog-tuda, )?\.prog-tuda-` + razred + `\s*\{([^}]*)\}`).FindStringSubmatch(stil)
+		if m == nil || !strings.Contains(m[1], "var("+boja+")") {
+			t.Errorf("%s nema boju %s: %v", razred, boja, m)
+		}
+		if razred == "at" {
+			continue
+		}
+		for tema, slojevi := range map[string][]map[string]string{"svijetla": {svijetla}, "tamna": {tamna, svijetla}} {
+			tekst := razrijesiBoju(t, boja, slojevi...)
+			for _, podloga := range []string{"--bg", "--surface", "--faza-p-bg", "--faza-r-bg", "--faza-i-bg"} {
+				if k := models.Kontrast(tekst, razrijesiBoju(t, podloga, slojevi...)); k < 4.5 {
+					t.Errorf("%s tema, %s na %s: kontrast %.2f, treba barem 4,5", tema, boja, podloga, k)
+				}
+			}
+		}
+	}
+}
+
 // Naša prognoza svugdje gdje se crta uzima istu boju, a narančasta izvanredne
 // obrane ostaje samo na pragovima.
 func TestPrognozaSvugdjeIstaBoja(t *testing.T) {

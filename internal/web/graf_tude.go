@@ -1,12 +1,15 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"math"
 	"slices"
 	"strings"
 	"time"
+
+	"gocop/internal/models"
 )
 
 // Mađarska i srpska prognoza na grafu letve: tanke crte iza naše, samo za
@@ -18,6 +21,7 @@ import (
 type TudaPrognoza struct {
 	Klasa  string // "hu" ili "rs"
 	Naziv  string // "mađarska", "srpska"
+	Za     string // letva za koju je izdana, kad je preračunata (TudaVrijednost.Za)
 	Izdano time.Time
 	Tocke  []TockaPrognoze
 }
@@ -29,9 +33,10 @@ func izvoriGrafa() []tudiIzvor {
 
 // tudeNaGrafu su tuđe prognoze letve uz izdanje i poruka kad se koja ne da
 // pročitati. Čita ih isti put kao za tablicu (citajTude).
-func (h *PrognozeHandler) tudeNaGrafu(c *CitacPrognoza, izdano time.Time, letva string) ([]TudaPrognoza, string) {
+func (h *PrognozeHandler) tudeNaGrafu(ctx context.Context, c *CitacPrognoza, izdano time.Time, letva string,
+	postaje map[string]models.Station) ([]TudaPrognoza, string) {
 	izvori := izvoriGrafa()
-	tude, necitljivi := h.citajTude(c, izdano, izvori)
+	tude, necitljivi := h.citajTude(ctx, c, izdano, izvori, postaje, letva)
 	var out []TudaPrognoza
 	for _, iz := range izvori {
 		if t, ima := tudaLetve(iz, tude[iz.izvor][letva]); ima {
@@ -46,7 +51,7 @@ func tudaLetve(iz tudiIzvor, poSatu map[int64]TudaVrijednost) (TudaPrognoza, boo
 	t := TudaPrognoza{Klasa: iz.klasa, Naziv: iz.naGrafu}
 	for _, sat := range slices.Sorted(maps.Keys(poSatu)) {
 		v := poSatu[sat]
-		t.Izdano = satOdEpohe(v.Izdano)
+		t.Izdano, t.Za = satOdEpohe(v.Izdano), v.Za
 		t.Tocke = append(t.Tocke, TockaPrognoze{Kad: satOdEpohe(sat), Vrijednost: v.Cm, Dolje: v.Cm, Gore: v.Cm})
 	}
 	return t, len(t.Tocke) > 0
@@ -92,8 +97,8 @@ func tudeOd(tude []TudaPrognoza, od time.Time) []TudaPrognoza {
 // je služba izdala. Mađarska ima kružiće, a srpska rombove, da se razlikuju i
 // bez boje.
 type CrtaTude struct {
-	Klasa, Put string
-	Oznake     []OznakaTude
+	Klasa, Naziv, Put string // naziv („mađarska”) stoji u legendi
+	Oznake            []OznakaTude
 }
 
 // OznakaTude je oznaka jedne vrijednosti: kružić polumjera R ili, kad je Romb
@@ -123,7 +128,7 @@ func nacrtajTude(c *Chart, prog *PrognozaNiza, xOf func(time.Time) float64, yOf 
 		r = 5.5
 	}
 	for _, t := range prog.Tude {
-		crta := CrtaTude{Klasa: t.Klasa}
+		crta := CrtaTude{Klasa: t.Klasa, Naziv: t.Naziv}
 		var put strings.Builder
 		for i, q := range t.Tocke {
 			o := OznakaTude{X: xOf(q.Kad), Y: yOf(q.Vrijednost), R: r}
