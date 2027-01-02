@@ -43,8 +43,14 @@ func (g gubitak) prodjeRok(t *testing.T) {
 	if n := len(cekaju(t, g.k)); n == 0 {
 		t.Fatal("prije isteka ništa ne čeka")
 	}
+	pomakniSat(t, 2)
+}
+
+// pomakniSat: istek se do kraja testa gleda po satu koji ide toliko sati naprijed
+func pomakniSat(t *testing.T, sati int) {
+	t.Helper()
 	t.Cleanup(func() { satIsteka = time.Now })
-	satIsteka = func() time.Time { return time.Now().Add(2 * time.Hour) }
+	satIsteka = func() time.Time { return time.Now().Add(time.Duration(sati) * time.Hour) }
 }
 
 // Što god računalo s ključem poslije isteka prvo napravi, promjena koja je čekala ne

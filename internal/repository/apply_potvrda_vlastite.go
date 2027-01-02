@@ -61,7 +61,7 @@ func vlastitaBezPotpisa(ctx context.Context, tx *sql.Tx, entitet, id string) (vl
 // opoziv na računalu koje je ključ dobilo tek poslije), račun se uskladi kao uz
 // svaki opoziv (odbijBezUprave).
 func (z vlastitaPrava) potpisi(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) error {
-	prije := racuniPrijeOdluke(ctx, tx, potpis, *z.v)
+	prije := racuniPrijeOdluke(ctx, tx, rec, potpis, *z.v)
 	err := potpisiSPravima(ctx, tx, rec, potpis, *z.v, z.prava, razmjena.OdlukaPotvrdeno, razmjena.NacinIzmjena, "")
 	if err == nil {
 		err = odbijBezUprave(ctx, tx, rec, potpis, prije)

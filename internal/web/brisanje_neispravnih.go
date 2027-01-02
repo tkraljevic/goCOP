@@ -15,7 +15,7 @@ import (
 func porukaNakonBrisanja(obrisano int, o repository.ObnovaNakonBrisanja, err error) (vrsta, poruka string) {
 	verzija := obrisaneNeispravneVerzije(obrisano)
 	if err != nil {
-		return "error", fmt.Sprintf("%s, ali zapisi nisu obnovljeni iz povijesti izmjena: %v. Pokreni Obnovi zapise iz povijesti.", velikimSlovom(verzija), err)
+		return "error", uDnevnik(velikimSlovom(verzija)+", ali zapisi nisu obnovljeni iz povijesti izmjena", err) + " Pokreni Obnovi zapise iz povijesti."
 	}
 	vrsta, dijelovi := "success", []string{"Iz povijesti izmjena " + verzija + "."}
 	if o.Obnovljeno > 0 {

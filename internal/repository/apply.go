@@ -185,7 +185,7 @@ func ReplaySurface(ctx context.Context, db *sql.DB, rec *ledger.Recorder) (int, 
 	if err == nil && len(versions) > 0 {
 		err = ApplyVersions(ctx, db, rec, versions)
 	}
-	return obnovljenoPriPrimjeni(len(versions), err), errors.Join(ostaci, err)
+	return obnovljenoPriPrimjeni(len(versions)-brojPreskocenih(ctx, versions), err), errors.Join(ostaci, err)
 }
 
 // obnovljenoPriPrimjeni vraća koliko je zapisa stvarno obnovljeno na površini:

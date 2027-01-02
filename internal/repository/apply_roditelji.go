@@ -270,13 +270,13 @@ func imaSpomenik(ctx context.Context, tx *sql.Tx, entitet, id string) (bool, err
 	return ima, err
 }
 
-// vratiDjecu vraća na površinu djecu zapisa koja su u knjizi živa, a na
-// površini ih nema, i njihovu djecu. Ovjeren dnevnik vraća i djecu čije
+// vratiDjecu vraća na površinu djecu zapisa koja po knjizi ondje trebaju biti
+// (djecaZaPovratak), a nema ih, i njihovu djecu. Ovjeren dnevnik vraća i djecu čije
 // brisanje ovjeru ne pogađa (uskladiDjecuOvjerenog), a račun i dužnosti koje je
 // dodijelio (vratiDodjele).
 func vratiDjecu(ctx context.Context, tx *sql.Tx, entitet, id string) error {
 	for _, r := range vezeRoditelja[entitet] {
-		djeca, err := ziveDjeceIzKnjige(ctx, tx, r, id)
+		djeca, err := djecaZaPovratak(ctx, tx, r, id)
 		for _, d := range djeca {
 			if err == nil {
 				err = vratiDijete(ctx, tx, d)
@@ -293,6 +293,44 @@ func vratiDjecu(ctx context.Context, tx *sql.Tx, entitet, id string) error {
 		return vratiDodjele(ctx, tx, id)
 	}
 	return nil
+}
+
+// djecaZaPovratak su djeca živa u knjizi (ziveDjeceIzKnjige) i dužnosti kojima je
+// zadnja verzija brisanje, a ključ mreže ga je odbio. Brisanje računa bilježi i brisanje
+// njegovih dužnosti, a odluka o dužnosti zna stići prije nego što se račun vrati. Bez
+// računa dužnost tada ne može na površinu, pa se vraća s njim.
+func djecaZaPovratak(ctx context.Context, tx *sql.Tx, r vezaNaRoditelja, id string) ([]ledger.Version, error) {
+	djeca, err := ziveDjeceIzKnjige(ctx, tx, r, id)
+	if err != nil || !nosiPrava(r.dijete) {
+		return djeca, err
+	}
+	obrisan, err := imaSpomenik(ctx, tx, r.roditelj, id)
+	if err != nil || !obrisan {
+		return djeca, err
+	}
+	odbijene, err := odbijenaBrisanja(ctx, tx, r, id)
+	return append(djeca, odbijene...), err
+}
+
+// odbijenaBrisanja su djeca zapisa id po vezi r kojih na površini nema jer im je zadnja
+// verzija brisanje, a po odlukama (poOdlukama) ga nema i dalje vrijede
+func odbijenaBrisanja(ctx context.Context, tx *sql.Tx, r vezaNaRoditelja, id string) ([]ledger.Version, error) {
+	obrisana, err := idsOf(ctx, tx, `SELECT DISTINCT w.entity_id FROM record_versions w WHERE w.entity = ? AND w.archived = 1 AND `+ziveDjeceUvjet+`
+		AND NOT EXISTS (SELECT 1 FROM `+r.dijete+` p WHERE p.`+kljucZapisa(r.dijete)+` = w.entity_id) ORDER BY w.entity_id`,
+		r.dijete, "$."+r.stupac, id)
+	var out []ledger.Version
+	for _, d := range obrisana {
+		if err != nil {
+			return nil, err
+		}
+		var v ledger.Version
+		var ide bool
+		v, ide, _, err = poOdlukama(ctx, tx, r.dijete, d)
+		if ide && !v.Archived {
+			out = append(out, v)
+		}
+	}
+	return out, err
 }
 
 // vratiDijete stavlja dijete na površinu, s njegovom djecom. Dijete koje ne

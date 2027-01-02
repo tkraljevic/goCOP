@@ -136,6 +136,8 @@ type Recorder struct {
 	potpisnik atomic.Pointer[Potpisnik]
 	// ime je ime aplikacije u porukama „nadogradi …” (PostaviImeAplikacije)
 	ime atomic.Pointer[string]
+	// uzPrimljeno upisuje ono što ide uz primljene verzije (UzPrimljeno)
+	uzPrimljeno atomic.Pointer[func(context.Context, *sql.Tx, []Version) error]
 	// javljenaNecitljiva: u dnevnik je zapisano da knjiga ima verziju s
 	// nečitljivim vremenom (query)
 	javljenaNecitljiva sync.Once
@@ -544,7 +546,7 @@ func (r *Recorder) Apply(ctx context.Context, versions []Version) (applied int, 
 		}
 	}
 
-	if err := tx.Commit(); err != nil {
+	if err := r.zavrsiPrimanje(ctx, tx, nove); err != nil {
 		return 0, err
 	}
 	// Verzija starijeg programa može stići bez sheme (0); to je prva shema.
@@ -552,6 +554,24 @@ func (r *Recorder) Apply(ctx context.Context, versions []Version) (applied int, 
 		r.nov.zabiljezi(v.Entity, max(v.SchemaVersion, SchemaVersion), 1)
 	}
 	return applied, nil
+}
+
+// UzPrimljeno zadaje f, koju Apply zove s verzijama koje su u knjigu upravo ušle, u
+// istoj transakciji. Što f upiše, u bazi je zato točno onda kad su ondje i te verzije,
+// i kad program odmah poslije toga stane. Kad f ne uspije, ne upiše se ništa iz paketa.
+// Poziva se pri pokretanju, prije prvog primanja.
+func (r *Recorder) UzPrimljeno(f func(ctx context.Context, tx *sql.Tx, nove []Version) error) {
+	r.uzPrimljeno.Store(&f)
+}
+
+// zavrsiPrimanje potvrđuje transakciju primljenih verzija, s onim što ide uz njih
+func (r *Recorder) zavrsiPrimanje(ctx context.Context, tx *sql.Tx, nove []Version) error {
+	if f := r.uzPrimljeno.Load(); f != nil && len(nove) > 0 {
+		if err := (*f)(ctx, tx, nove); err != nil {
+			return fmt.Errorf("greška pri upisu uz primljene verzije: %w", err)
+		}
+	}
+	return tx.Commit()
 }
 
 // NepotpisaneMedju su verzije s oznakama iz ids koje su u knjizi bez

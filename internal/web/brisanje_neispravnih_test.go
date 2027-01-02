@@ -33,7 +33,7 @@ func TestPorukaNakonBrisanja(t *testing.T) {
 			"2 zapisa nisu obnovljena. Program će pokušati ponovno uz sljedeću razmjenu, a dotad provjeri što se vidi.", 3, repository.ObnovaNakonBrisanja{Neuspjelo: 2, NaPotvrdi: 1}, nil},
 		{"ostaci", "error", "Iz povijesti izmjena obrisana je 1 neispravna verzija. Zapisi su obnovljeni iz povijesti izmjena. Na ovom računalu možda je ostao zapis kojeg u povijesti izmjena više nema. Pokreni Obnovi zapise iz povijesti.", 1,
 			repository.ObnovaNakonBrisanja{Obnovljeno: 1, Ostaci: true}, nil},
-		{"greška", "error", "Obrisana je 1 neispravna verzija, ali zapisi nisu obnovljeni iz povijesti izmjena: baza je zauzeta. Pokreni Obnovi zapise iz povijesti.", 1,
+		{"greška", "error", "Obrisana je 1 neispravna verzija, ali zapisi nisu obnovljeni iz povijesti izmjena. Razlog je u dnevniku programa. Pokreni Obnovi zapise iz povijesti.", 1,
 			repository.ObnovaNakonBrisanja{}, errors.New("baza je zauzeta")},
 	} {
 		if vrsta, poruka := porukaNakonBrisanja(p.n, p.o, p.err); vrsta != p.vrsta || poruka != p.poruka {

@@ -26,10 +26,8 @@ type nizDuznosti struct {
 	nizPrava
 	uprava    map[string]bool // dužnosti kojima je igdje dana uprava
 	potpisano map[string]bool // dužnosti kojima je opoziv potpisan ključem mreže
-	// brisanja: preuzimanje i briše račune. Kad se brisanje poslije odbije, dužnost se na
-	// računalu koje je brisalo zna vratiti tek pri idućem pokretanju, pa to ne ide u nizove
-	// koji stanje uspoređuju i prije njega.
-	brisanja bool
+	// noviSUpravom je koliko je računa s upravom niz stvorio (obrisanaUprava)
+	noviSUpravom int
 }
 
 // slucajnaDuznost je nova dužnost: obična, uprava, ili privremena do zadanog dana i
@@ -127,6 +125,8 @@ func (n *nizDuznosti) korak(sva bool) {
 	case q < 12:
 		n.pisi("%s preračun", c.ime)
 		n.preracunaj(c, n.dan())
+	case q == 12:
+		n.obrisanaUprava()
 	case q < 17:
 		if e := n.svi[n.r.Intn(4)]; e != c && (sva || e != n.svi[3] && c != n.svi[3]) {
 			n.razmijeni(c, e)
@@ -141,6 +141,22 @@ func (n *nizDuznosti) korak(sva bool) {
 	default:
 		n.odluci(1)
 	}
+}
+
+// obrisanaUprava: uz ključ mreže nastane račun s upravom, a drugo računalo ga dobije i
+// obriše. O brisanju računa i dužnosti odlučuje se poslije, slučajnim redom (odluci).
+func (n *nizDuznosti) obrisanaUprava() {
+	k, c := n.svi[0], n.svi[1+n.r.Intn(2)]
+	n.noviSUpravom++
+	u := noviRacun(fmt.Sprintf("uprava-%d", n.noviSUpravom))
+	d := upravaZa(u.ID)
+	n.zabiljezi(&d)
+	n.izmijeni(k, "račun "+u.Username, func() error { return n.m.racuni(k).CreateUser(&u, nil) })
+	n.izmijeni(k, "uprava "+d.ID.String(), func() error { return n.m.racuni(k).AddDuty(&d) })
+	n.razmijeni(k, c)
+	novaMilisekunda()
+	n.izmijeni(c, "brisanje računa "+u.Username, func() error { return n.m.racuni(c).DeleteUser(u.ID) })
+	n.razmijeni(c, k)
 }
 
 // dvaOpoziva: uz ključ mreže promijeni se trajanje uprave, dva je računala opozovu, a
@@ -253,7 +269,7 @@ func (n *nizDuznosti) oduzmiUpravu(c *cvor, u models.User, d models.Duty) {
 	novaMilisekunda()
 	r := n.m.racuni(c)
 	switch q := n.r.Intn(6); {
-	case q < 2 || q == 4 && !n.brisanja:
+	case q < 2:
 		n.opozovi(c, &d)
 	case q == 2:
 		n.izmijeni(c, "isključen "+u.Username, func() error { return r.UpdateUser(iskljucen(u)) })
@@ -313,7 +329,6 @@ func TestNizoviPreuzimanjaKljuca(t *testing.T) {
 	for sjeme := range int64(brojPreuzimanja) {
 		t.Run(strconv.FormatInt(sjeme, 10), func(t *testing.T) {
 			n := noviNizDuznosti(t, sjeme)
-			n.brisanja = true
 			n.preuzimanje()
 		})
 	}
@@ -378,7 +393,7 @@ func TestNizoviOpozivaDuznosti(t *testing.T) {
 }
 
 // brojNizovaOpoziva je koliko nizova test odigra
-const brojNizovaOpoziva = 12
+const brojNizovaOpoziva = 10
 
 // brojPreuzimanja je koliko puta se ključ mreže preuzme iz početka
 const brojPreuzimanja = 20

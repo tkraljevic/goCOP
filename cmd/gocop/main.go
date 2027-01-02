@@ -694,6 +694,9 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	if err != nil {
 		log.Fatalf("Kritična greška (mreža čvora): %v", err)
 	}
+	// prije prvog primanja: na računalu s ključem mreže primljena izmjena računa ne ide
+	// na površinu dok se ne usporedi s odlukama, i kad program prije toga stane
+	recorder.UzPrimljeno(repository.ZabiljeziZaPregled(peersService))
 	// odmah, prije svakog puta do osnivanja mreže i primanja u nju
 	postaviPrimanjeUMrezu(peersService)
 	// pretplate računala: bez njih razmjena traži samo zajednički kanal

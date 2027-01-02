@@ -1,0 +1,158 @@
+package repository
+
+// Primljene izmjene računa koje računalo s ključem mreže još nije usporedilo s odlukama
+// (OdbijZastarjele). Među njima može biti zastarjela, koja bi na površini bez ičije
+// odluke vratila zamijenjenu lozinku ili uključila isključen račun. Usporedba zna
+// zapeti, npr. kad je baza zauzeta, a program može i stati prije nje.
+//
+// Zato se takva izmjena u istoj transakciji upiše u knjigu i u tablicu
+// racuni_za_pregled (ZabiljeziZaPregled). Dok je ondje, račun na površini i na popisu
+// promjena ostaje kakav je bio (preskociRacun), a ostali zapisi iz paketa idu dalje.
+// Usporedba se ponavlja pri pokretanju, prije svake primjene, u redovnom krugu i prije
+// obnove s Održavanja baze (uskladiIstekle). Kad uspije, izmjene iz tablice nestanu u
+// istoj transakciji, a račun se obnovi.
+//
+// Dok izmjena čeka, o računu se ne smije ni potpisati nova odluka: gleda se samo ono
+// što je stiglo poslije zadnje, pa zastarjela više ne bi bila prepoznata. Lokalna
+// izmjena i odluka zato najprije dovrše usporedbu (pregledajPrijeIzmjene).
+//
+// Izmjena primljena prije nego što je ova tablica postojala u njoj nije i ne gleda se.
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"log"
+
+	"gocop/internal/ledger"
+)
+
+// ErrRacunNijePregledan: račun se ne mijenja, jer njegove izmjene s drugih računala još
+// nisu uspoređene s odlukama. Razlog je u dnevniku programa.
+var ErrRacunNijePregledan = errors.New("izmjene ovog računa koje su stigle s drugih računala još nisu provjerene, " +
+	"pa se račun zasad ne može mijenjati. Pokušaj ponovno za nekoliko minuta. Ako se ponovi, razlog je u dnevniku programa")
+
+// nijePregledan je ErrRacunNijePregledan s razlogom, koji je za dnevnik, a ne za
+// korisnika
+type nijePregledan struct{ razlog error }
+
+func (nijePregledan) Error() string     { return ErrRacunNijePregledan.Error() }
+func (n nijePregledan) Unwrap() []error { return []error{ErrRacunNijePregledan, n.razlog} }
+
+// errCekaUskladjivanje: računu je uprava istekla, pa ga najprije treba uskladiti
+// (uskladiIstekle): promjenu koja na njemu čeka izmjena bi inače pustila
+var errCekaUskladjivanje = errors.New("račun kojem je istekla uprava još nije usklađen")
+
+// ZabiljeziZaPregled vraća upis za ledger.Recorder.UzPrimljeno: na računalu s ključem
+// mreže primljene izmjene računa čekaju usporedbu s odlukama
+func ZabiljeziZaPregled(potpis PotpisMreze) func(ctx context.Context, tx *sql.Tx, nove []ledger.Version) error {
+	return func(ctx context.Context, tx *sql.Tx, nove []ledger.Version) error {
+		if !drziKljuc(potpis) {
+			return nil
+		}
+		var err error
+		for _, v := range nove {
+			if err == nil && v.Entity == EntityUsers {
+				_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO racuni_za_pregled (version_id, racun) VALUES (?, ?)`, v.VersionID, v.EntityID)
+			}
+		}
+		return err
+	}
+}
+
+// zaboraviZaPregled na računalu bez ključa mreže prazni tablicu: ono o računima ne
+// odlučuje, pa bi račun zauvijek čekao. Prazna se tablica samo pročita.
+func zaboraviZaPregled(ctx context.Context, baza *sql.DB) error {
+	var ima bool
+	err := baza.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM racuni_za_pregled)`).Scan(&ima)
+	if err == nil && ima {
+		_, err = baza.ExecContext(ctx, `DELETE FROM racuni_za_pregled`)
+	}
+	return err
+}
+
+// zaPregled su oznake primljenih verzija računa id koje čekaju usporedbu
+func zaPregled(ctx context.Context, tx *sql.Tx, id string) ([]string, error) {
+	return idsOf(ctx, tx, `SELECT version_id FROM racuni_za_pregled WHERE racun = ?`, id)
+}
+
+// preskociRacun: račun ostaje na površini i na popisu kakav jest, jer se uz ovaj
+// kontekst preskače (BezNeuskladjenih) ili mu izmjene čekaju usporedbu. Ide među
+// nedovršene, za prvu primjenu poslije toga.
+func preskociRacun(ctx context.Context, tx *sql.Tx, entitet, id string) (bool, error) {
+	preskoci := preskoceno(ctx, entitet, id)
+	if !preskoci && entitet == EntityUsers {
+		cekaju, err := zaPregled(ctx, tx, id)
+		if err != nil {
+			return false, err
+		}
+		preskoci = len(cekaju) > 0
+	}
+	if preskoci {
+		cekaOslonac(ledger.Version{Entity: entitet, EntityID: id})
+	}
+	return preskoci, nil
+}
+
+// pregledaj odbija zastarjele verzije računa id među onima koje odabere gledaj i miče
+// račun iz tablice; javlja je li ijedna odbijena
+func pregledaj(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, id string, gledaj func(versionID string) bool) (bool, error) {
+	odbijene, err := odbijVracene(ctx, tx, rec, potpis, id, gledaj)
+	if err == nil {
+		_, err = tx.ExecContext(ctx, `DELETE FROM racuni_za_pregled WHERE racun = ?`, id)
+	}
+	return odbijene, err
+}
+
+// pregledajZaostale je pregledaj za verzije računa id iz tablice, poslije kojeg račun
+// ide na površinu; kad ih nema, ne radi ništa
+func pregledajZaostale(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, id string) error {
+	cekaju, err := zaPregled(ctx, tx, id)
+	if err != nil || len(cekaju) == 0 {
+		return err
+	}
+	_, err = pregledaj(ctx, tx, rec, potpis, id, uSkupu(cekaju))
+	if err == nil {
+		err = obnoviUSavepointu(ctx, tx, EntityUsers, id)
+	}
+	return err
+}
+
+// uSkupu javlja je li oznaka među oznakama
+func uSkupu(oznake []string) func(string) bool {
+	skup := map[string]bool{}
+	for _, o := range oznake {
+		skup[o] = true
+	}
+	return func(o string) bool { return skup[o] }
+}
+
+// pregledajPrijeIzmjene na računalu s ključem mreže prije lokalne izmjene ili odluke
+// dovrši usporedbu računa id, u istoj transakciji. Kad ne uspije, razlog ide u dnevnik, a
+// pozivatelj dobije ErrRacunNijePregledan i ne smije spremiti ništa.
+func pregledajPrijeIzmjene(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, id string) error {
+	if !drziKljuc(potpis) {
+		return nil
+	}
+	cekaju, err := zaPregled(ctx, tx, id)
+	if err == nil && len(cekaju) > 0 {
+		err = pregledajUskladjen(ctx, tx, rec, potpis, id)
+	}
+	if err != nil {
+		log.Printf("Prava: račun %.80q nije izmijenjen, jer primljene izmjene nisu uspoređene s odlukama: %v", id, err)
+		return nijePregledan{err}
+	}
+	return nil
+}
+
+// pregledajUskladjen je pregledajZaostale za račun koji ne čeka usklađivanje
+func pregledajUskladjen(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, id string) error {
+	p, err := procitajRacunPrije(ctx, tx, id)
+	if err == nil && p.istekla {
+		err = errCekaUskladjivanje
+	}
+	if err != nil {
+		return err
+	}
+	return pregledajZaostale(ctx, tx, rec, potpis, id)
+}

@@ -29,39 +29,68 @@ func (vlastiteCekaju) Error() string {
 func (vlastiteCekaju) Is(target error) bool { return target == ErrZadnjiAdministrator }
 
 // potpisiBezGubitkaUprave je potpisiSve koji vlastite izmjene ne potpiše kad bi zbog njih
-// svi ostali bez uprave; tada vraća vlastiteCekaju, uz ErrSatOdluke kad je i njega bilo.
-// Kad uprave nema ni bez njih, potpisuje ih.
+// svi ostali bez uprave; tada vraća vlastiteCekaju, uz ono što je preskočeno
+// (odvojiPreskoceno) kad je i toga bilo.
+// Kad uprave nema ni bez njih, potpisuje ih. Ako je pritom neki račun preskočen, čekaju:
+// možda je upravo on uprava, a to se ne vidi dok se ne da pročitati.
 func potpisiBezGubitkaUprave(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) (int, error) {
-	sve := func() (int, error) { return potpisiSve(ctx, tx, rec, potpis) }
+	var neuskladjeni *NeuskladjeniRacuni
+	sve := func() (int, error) {
+		n, err := potpisiSve(ctx, tx, rec, potpis)
+		errors.As(err, &neuskladjeni)
+		return n, err
+	}
+	bezVlastitih := func() (int, error) {
+		if err := zadrziVlastite(ctx, tx, obnoviOsimIsteklih); err != nil {
+			return 0, err
+		}
+		return sve()
+	}
 	n, err := akoOstajeUprava(ctx, tx, sve)
 	if !errors.Is(err, ErrZadnjiAdministrator) {
 		return n, err
 	}
-	n, err = akoOstajeUprava(ctx, tx, func() (int, error) {
-		if err := zadrziVlastite(ctx, tx, obnoviUzRacun); err != nil {
-			return 0, err
+	neuskladjeni = nil
+	n, err = akoOstajeUprava(ctx, tx, bezVlastitih)
+	if errors.Is(err, ErrZadnjiAdministrator) {
+		if neuskladjeni == nil {
+			return sve()
 		}
-		return sve()
-	})
-	switch {
-	case errors.Is(err, ErrZadnjiAdministrator):
-		return sve()
-	case err == nil || errors.Is(err, ErrSatOdluke):
+		n, err = bezVlastitih()
+	}
+	if err == nil || ostaloPotpisano(err) {
 		err = errors.Join(vlastiteCekaju{}, err)
 	}
 	return n, err
+}
+
+// obnoviOsimIsteklih je obnoviUzRacun koji preskače račun kojem je uprava istekla, a još nije
+// usklađen. Uz njega bi promjena koja čeka prošla bez odluke; uskladiIstekle je poslije ovoga
+// najprije odbije, pa račun obnovi. Preskače i račun koji se ne da pročitati: njega poslije
+// ovoga javi potpisiZapise, a ostali se zbog njega ne zaustavljaju.
+func obnoviOsimIsteklih(ctx context.Context, tx *sql.Tx, entitet, id string) error {
+	if entitet != EntityUsers {
+		return obnoviUzRacun(ctx, tx, entitet, id)
+	}
+	p, err := procitajRacunPrije(ctx, tx, id)
+	switch {
+	case err != nil && !greskaBaze(ctx, err):
+		cekaOslonac(ledger.Version{Entity: entitet, EntityID: id})
+		return nil
+	case err != nil || p.istekla:
+		return err
+	}
+	return obnoviUzRacun(ctx, tx, entitet, id)
 }
 
 // akoOstajeUprava zove potpisi, a kad nakon toga stalne uprave nema na ovom računalu ili
 // na ostalima, sve vrati kako je bilo, uz ErrZadnjiAdministrator
 func akoOstajeUprava(ctx context.Context, tx *sql.Tx, potpisi func() (int, error)) (int, error) {
 	n := 0
-	var greska, sat error
+	var greska, preskoceno error
 	err := uSavepointu(ctx, tx, func() (err error) {
 		n, err = potpisi()
-		if errors.Is(err, ErrSatOdluke) {
-			sat, err = err, nil
-		}
+		preskoceno, err = odvojiPreskoceno(err)
 		if err == nil {
 			err = ostajeAdministrator(ctx, tx)
 		}
@@ -70,20 +99,24 @@ func akoOstajeUprava(ctx context.Context, tx *sql.Tx, potpisi func() (int, error
 		}
 		return err
 	}, func(e error) { n, greska = 0, e })
-	return n, cmp.Or(err, greska, sat)
+	return n, cmp.Or(err, greska, preskoceno)
 }
 
 // errProba vraća savepoint probe na staro
 var errProba = errors.New("samo proba")
 
 // ostajeDrugdje je ostajeAdministrator za ostala računala: uprava koju daje samo vlastita
-// izmjena bez potpisa (npr. iza promjene iz ureda koja čeka) ondje ne vrijedi
+// izmjena bez potpisa (npr. iza promjene iz ureda koja čeka) ondje ne vrijedi. Za račun s
+// vlastitom izmjenom koji se ne da pročitati ne zna se što drugdje vrijedi, pa se ne broji.
 func ostajeDrugdje(ctx context.Context, tx *sql.Tx) error {
 	var ishod error
 	err := uSavepointu(ctx, tx, func() error {
-		err := zadrziVlastite(ctx, tx, obnoviUSavepointu)
+		necitljivi := map[string]bool{}
+		err := zadrziVlastite(ctx, tx, func(ctx context.Context, tx *sql.Tx, entitet, id string) error {
+			return obnoviUProbi(ctx, tx, entitet, id, necitljivi)
+		})
 		if err == nil {
-			err = ostajeAdministrator(ctx, tx)
+			err = ostajeAdministratorBez(ctx, tx, necitljivi)
 		}
 		return cmp.Or(err, errProba)
 	}, func(e error) { ishod = e })
@@ -91,6 +124,22 @@ func ostajeDrugdje(ctx context.Context, tx *sql.Tx) error {
 		ishod = nil
 	}
 	return cmp.Or(err, ishod)
+}
+
+// obnoviUProbi je obnoviUSavepointu za ostajeDrugdje; račun koji se ne da pročitati ne
+// obnavlja, nego ga doda među necitljive
+func obnoviUProbi(ctx context.Context, tx *sql.Tx, entitet, id string, necitljivi map[string]bool) error {
+	if entitet == EntityUsers {
+		_, _, err := stanjeIzKnjige(ctx, tx, ogradePrava[entitet], entitet, id)
+		if err != nil && !greskaBaze(ctx, err) {
+			necitljivi[id] = true
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return obnoviUSavepointu(ctx, tx, entitet, id)
 }
 
 // zadrziVlastite: izmjene računa i dužnosti s ovog računala više se ne vode kao vlastite
