@@ -54,17 +54,22 @@ func TestRupaUArhiviKise(t *testing.T) {
 	a := arhiva{db: probnaArhiva(t)}
 	izvrsi(t, a.db, `DELETE FROM spoj WHERE letva = 'tocka-1' AND vrijeme IN (?, ?)`, (satProbe-6*24)*3600, (satProbe-60*24)*3600)
 	a.provjeri(satProbe - 2400)
-	k, err := a.kisa(probnaKisa(), p, satProbe)
-	if err != nil {
-		t.Fatal(err)
+	izvor, citano := probnaKisa(), 0
+	satne := izvor.Satne
+	izvor.Satne = func(od, do int64) (map[string]map[int64]float64, error) { citano++; return satne(od, do) }
+	for range 2 {
+		k, err := a.kisa(izvor, p, satProbe)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Prije 6 i prije 60 dana prva točka nema dan u arhivi, pa se uzima njezinih 24 mm iz satne kiše.
+		for dan, treba := range map[int64]float64{-61: 2, -60: 0.75*24 + 0.25*2, -59: 2, -7: 2, -6: 0.75*24 + 0.25*2, -5: 2} {
+			blizu(t, "kiša", k.nizovi["kisa_X"][2400+24*(dan+1)], treba, 1e-9)
+		}
 	}
-	po := map[int64]float64{}
-	for _, x := range k.dani {
-		po[x.Dan-satProbe/24] = x.Ulaz
-	}
-	// Prije šest dana prva točka nema dan u arhivi, pa se uzima njezinih 24 mm iz satne kiše.
-	for dan, treba := range map[int64]float64{-7: 2, -6: 0.75*24 + 0.25*2, -5: 2} {
-		blizu(t, "kiša", po[dan], treba, 1e-9)
+	// Dva puta za svježe dane, a samo jednom za staru rupu.
+	if citano != 3 {
+		t.Errorf("satna kiša čitana je %d puta", citano)
 	}
 }
 
