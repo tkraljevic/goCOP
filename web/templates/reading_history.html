@@ -609,6 +609,7 @@
   </div>
   {{if .Chart}}
   {{if not .SamoGraf}}<h2>Vodostaj i prognoza <span class="reg-chip">{{.PogledOpis}}</span>{{if .Chart.Praznina}} <span class="reg-chip">{{.Chart.Praznina}} {{uzBroj .Chart.Praznina "prekid" "prekida" "prekida"}} u nizu</span>{{end}}{{if .Chart.ImaPrognozu}} <span class="reg-chip">s prognozom</span>{{end}}</h2>{{end}}
+  {{if .Chart.ImaPrognozu}}<div class="graf-s-prognozom">{{end}}
   <div class="reg-card chart graf-niza graf-siroki" data-tocke="{{.Chart.Tocke}}" data-prognoza="{{.Chart.PrognozaTocke}}">
     {{template "grafNiza" .Chart}}
     <div class="graf-oblacic" hidden></div>
@@ -626,6 +627,7 @@
     <span><i class="graf-uzorak-raspon"></i>raspon {{.Chart.PrognozaUdio}} %</span>
   </div>
   <p class="graf-natpis">{{.Chart.PrognozaNatpis}}</p>
+  </div>
   {{else if .Chart.PrognozaNatpis}}
   <p class="graf-natpis">{{.Chart.PrognozaNatpis}}</p>
   {{end}}

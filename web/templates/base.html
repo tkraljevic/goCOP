@@ -449,7 +449,7 @@
   {{end}}
   {{if .PragoviGrafa}}
   {{range .PragoviGrafa}}
-  <line class="thr {{.Class}} thr-puna" x1="{{printf "%.1f" $.LijevoX}}" x2="{{printf "%.1f" $.DesnoX}}" y1="{{printf "%.1f" .Y}}" y2="{{printf "%.1f" .Y}}"/>
+  <line class="thr {{.Class}}" x1="{{printf "%.1f" $.LijevoX}}" x2="{{printf "%.1f" $.DesnoX}}" y1="{{printf "%.1f" .Y}}" y2="{{printf "%.1f" .Y}}"/>
   <text class="thr-label {{.Class}}" x="{{printf "%.1f" .X}}" y="{{printf "%.1f" .Y}}" dy="{{.Dy}}" text-anchor="{{.Anchor}}">{{.Label}}</text>
   {{end}}
   {{else}}
