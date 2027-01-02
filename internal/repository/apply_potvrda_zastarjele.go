@@ -16,6 +16,7 @@ package repository
 // računu. Isključenje običnog računa nije potpisano, pa se ovdje ne čuva.
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -62,12 +63,12 @@ func racuniPaketa(paket []ledger.Version) (racuni, verzije []string) {
 // primljenih verzija. Uz njih se gledaju i one koje od prije čekaju usporedbu.
 func odbijZastarjeleRacuna(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis PotpisMreze, id string, stiglo []string) error {
 	return uJednojTransakciji(ctx, baza, func(tx *sql.Tx) error {
-		p, err := procitajRacunPrije(ctx, tx, id)
-		if err != nil || p.istekla {
+		cekaju, err := cekajuPregled(ctx, tx, id)
+		if err != nil {
 			return err
 		}
-		cekaju, err := zaPregled(ctx, tx, id)
-		if err != nil {
+		p, err := procitajRacunPrije(ctx, tx, id)
+		if err != nil || p.istekla {
 			return err
 		}
 		odbijene, err := pregledaj(ctx, tx, rec, potpis, id, uSkupu(slices.Concat(stiglo, cekaju)))
@@ -138,12 +139,13 @@ func (s stanjePrava) dirajuUkljucenost(odbijene []string) bool {
 
 // zastarjela: verzija je bez odluke prošla poslije zadnje potpisane odluke o računu, a
 // vraća lozinku koje više nema (odbacena) ili uključuje račun koji je ta odluka
-// isključila (protivnaIskljucenju)
+// isključila (protivnaIskljucenju). Od verzije koja čeka potpis ovog računala vrijedi samo
+// ono što je sama promijenila, pa se gledaju prava iz potpisa.
 func (s stanjePrava) zastarjela(i ishodVerzije) bool {
 	if i.stanje != "" || i.v.VersionID <= s.tocka {
 		return false
 	}
-	prije, prava := citajPrava[pravaRacuna](i.prije), citajPrava[pravaRacuna](i.prava)
+	prije, prava := citajPrava[pravaRacuna](i.prije), citajPrava[pravaRacuna](cmp.Or(i.uzPotpis, i.prava))
 	return prava.Lozinka != prije.Lozinka && s.odbacena(prava.Lozinka, i.v.VersionID) ||
 		prava.Aktivan && !prije.Aktivan && s.protivnaIskljucenju(i.v)
 }

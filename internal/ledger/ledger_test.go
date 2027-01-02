@@ -344,6 +344,35 @@ func TestApplyUzPrimljeno(t *testing.T) {
 	}
 }
 
+// Isto se upiše i uz primljeni zapis koji u knjigu ide kao verzija ovog računala
+func TestUpisiUzPrimljeno(t *testing.T) {
+	db := openTestDB(t)
+	rec := New(db, "laptop-baranja")
+	ctx := context.Background()
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	nove := []Version{primljena("0190a000-0000-7000-8000-000000000001", "stations", "st-1")}
+	if err := rec.UpisiUzPrimljeno(ctx, tx, nove); err != nil {
+		t.Errorf("kad uz primljeno nema što ići: %v", err)
+	}
+	greska, broj := errors.New("proba"), 0
+	rec.UzPrimljeno(func(_ context.Context, dobiven *sql.Tx, v []Version) error {
+		if broj++; dobiven != tx || len(v) != 1 || v[0].VersionID != nove[0].VersionID {
+			t.Errorf("dobio %+v", v)
+		}
+		return greska
+	})
+	if err := rec.UpisiUzPrimljeno(ctx, tx, nil); err != nil || broj != 0 {
+		t.Errorf("bez primljenih verzija: %d poziva, %v", broj, err)
+	}
+	if err := rec.UpisiUzPrimljeno(ctx, tx, nove); !errors.Is(err, greska) || broj != 1 {
+		t.Errorf("uz grešku: %d poziva, %v", broj, err)
+	}
+}
+
 // LatestIn vidi i nepotvrđenu verziju upisanu u istoj transakciji, a vraća
 // ErrNoVersion kad zapisa nema i grešku kad je transakcija zatvorena.
 func TestLatestInTransakcija(t *testing.T) {

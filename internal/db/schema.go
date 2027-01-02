@@ -1260,6 +1260,11 @@ func InitSchema(database *sql.DB) error {
 			racun TEXT NOT NULL
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_racuni_za_pregled_racun ON racuni_za_pregled(racun);`,
+		// Jedan redak dok računalo radi bez ključa mreže, pa primljene izmjene
+		// računa ne uspoređuje s odlukama. Kad ključ dobije, po njemu zna da to
+		// mora nadoknaditi (repository/apply_za_pregled.go). Lokalno: ne ide u
+		// knjigu ni u razmjenu.
+		`CREATE TABLE IF NOT EXISTS racuni_bez_usporedbe (id INTEGER PRIMARY KEY CHECK (id = 1));`,
 		// Računi kojima je prvo pokretanje novog programa vratilo izmjenu koju
 		// je prije pregazila prijava s drugog računala
 		// (repository/vracene_izmjene.go), za Održavanje baze: ime i što se

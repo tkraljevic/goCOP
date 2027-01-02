@@ -33,7 +33,7 @@ func UskladiIstekleUprave(ctx context.Context, baza *sql.DB, rec *ledger.Recorde
 	if !drziKljuc(potpis) {
 		return zaboraviZaPregled(ctx, baza)
 	}
-	racuni, err := racuniKojiCekaju(ctx, baza)
+	racuni, err := sviKojiCekaju(ctx, baza)
 	if err != nil || len(racuni) == 0 {
 		return err
 	}
@@ -61,6 +61,15 @@ func uJednojTransakciji(ctx context.Context, baza *sql.DB, f func(*sql.Tx) error
 // UskladiIstekle je UskladiIstekleUprave s potpisom ovog repozitorija
 func (r *UserRepository) UskladiIstekle(ctx context.Context) error {
 	return UskladiIstekleUprave(ctx, r.db, r.rec, r.potpis)
+}
+
+// sviKojiCekaju je racuniKojiCekaju poslije nadoknadiPregled
+func sviKojiCekaju(ctx context.Context, baza *sql.DB) ([]string, error) {
+	err := uJednojTransakciji(ctx, baza, func(tx *sql.Tx) error { return nadoknadiPregled(ctx, tx) })
+	if err != nil {
+		return nil, err
+	}
+	return racuniKojiCekaju(ctx, baza)
 }
 
 // racuniKojiCekaju su oznake računa na kojima po popisu nešto čeka odluku, ili im

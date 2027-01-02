@@ -17,10 +17,15 @@ import (
 // preuzmiKljuc: ključ mreže dobiva računalo c, a dotadašnje ga više nema. Vraća koliko je
 // c pritom potpisalo.
 func (m *mrezaRacunala) preuzmiKljuc(c *cvor) (int, error) {
+	m.predajKljuc(c)
+	return PotpisiStanjePrava(ctxRaz, c.db, c.rec, m.potpis)
+}
+
+// predajKljuc: ključ mreže drži računalo c, a s njim još ništa nije potpisalo
+func (m *mrezaRacunala) predajKljuc(c *cvor) {
 	m.ostala = slices.DeleteFunc(m.sva(), func(x *cvor) bool { return x == c })
 	m.kljucem.potpis, m.potpis.cvor = nil, c.ime
 	m.kljucem, c.potpis = c, m.potpis
-	return PotpisiStanjePrava(ctxRaz, c.db, c.rec, m.potpis)
 }
 
 // upravaNa: na računalu c osoba u ima uključen račun i dužnost uprave

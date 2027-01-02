@@ -749,6 +749,7 @@ var lokalneTablice = map[string]string{
 	"popravljena_vremena":    "što je popravak nečitljivih vremena napravio na ovom čvoru",
 	"opozvane_duznosti":      "popis za administratora ovog čvora",
 	"vracene_izmjene_racuna": "popis za administratora ovog čvora",
+	"racuni_bez_usporedbe":   "ovaj čvor nema ključ mreže",
 }
 
 // preskociStupce su stupci koji se namjerno ne uspoređuju, sa zašto

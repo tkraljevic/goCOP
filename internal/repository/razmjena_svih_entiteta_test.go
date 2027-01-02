@@ -146,8 +146,13 @@ func noviCvor(t *testing.T, ime string) *cvor {
 			t.Fatalf("oslonac: %v\n%s", err, q)
 		}
 	}
+	return naBazi(ime, baza)
+}
+
+// naBazi je čvor ime na otvorenoj bazi, s knjigom složenom kao u cmd/gocop
+func naBazi(ime string, baza *sql.DB) *cvor {
 	c := &cvor{ime: ime, db: baza, rec: ledger.New(baza, ime)}
-	c.rec.UzPrimljeno(func(ctx context.Context, tx *sql.Tx, nove []ledger.Version) error { // kao cmd/gocop
+	c.rec.UzPrimljeno(func(ctx context.Context, tx *sql.Tx, nove []ledger.Version) error {
 		return ZabiljeziZaPregled(c.potpis)(ctx, tx, nove)
 	})
 	return c

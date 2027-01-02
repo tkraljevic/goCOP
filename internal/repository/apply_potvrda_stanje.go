@@ -47,6 +47,7 @@ import (
 type ishodVerzije struct {
 	v            ledger.Version
 	prije, prava string // prava koja su vrijedila prije verzije i prava u njoj
+	uzPotpis     string // prava s kojima će je računalo s ključem potpisati (vlastitaPrava); inače prazno
 	// stanje je PravaCeka, PravaPotvrdeno, PravaOdbijeno ili
 	// PravaZamijenjeno; prazno kad verzija ne mijenja prava ili je vlastita
 	stanje    string
@@ -302,7 +303,7 @@ func (z *izracun) korak(ctx context.Context, tx *sql.Tx, s *stanjePrava, v ledge
 	prije := s.prava
 	if z.kljucem != nil && z.kljucem.v.VersionID == v.VersionID {
 		s.vrijedi(v.VersionID, z.kljucem.prava)
-		s.verzije = append(s.verzije, ishodVerzije{v: v, prije: prije, prava: prava})
+		s.verzije = append(s.verzije, ishodVerzije{v: v, prije: prije, prava: prava, uzPotpis: z.kljucem.prava})
 		return nil
 	}
 	odluka, tocna := z.odluke.tocna(v)

@@ -587,12 +587,24 @@ func (r *Recorder) UzPrimljeno(f func(ctx context.Context, tx *sql.Tx, nove []Ve
 
 // zavrsiPrimanje potvrđuje transakciju primljenih verzija, s onim što ide uz njih
 func (r *Recorder) zavrsiPrimanje(ctx context.Context, tx *sql.Tx, nove []Version) error {
-	if f := r.uzPrimljeno.Load(); f != nil && len(nove) > 0 {
-		if err := (*f)(ctx, tx, nove); err != nil {
-			return fmt.Errorf("greška pri upisu uz primljene verzije: %w", err)
-		}
+	if err := r.UpisiUzPrimljeno(ctx, tx, nove); err != nil {
+		return err
 	}
 	return tx.Commit()
+}
+
+// UpisiUzPrimljeno u transakciji tx upisuje ono što ide uz primljene verzije nove
+// (UzPrimljeno). Apply to radi sam. Zove je onaj tko primljeni zapis u knjigu upiše kao
+// verziju ovog računala (RecordPotpisan), jer ta ne ide kroz Apply.
+func (r *Recorder) UpisiUzPrimljeno(ctx context.Context, tx *sql.Tx, nove []Version) error {
+	f := r.uzPrimljeno.Load()
+	if f == nil || len(nove) == 0 {
+		return nil
+	}
+	if err := (*f)(ctx, tx, nove); err != nil {
+		return fmt.Errorf("greška pri upisu uz primljene verzije: %w", err)
+	}
+	return nil
 }
 
 // NepotpisaneMedju su verzije s oznakama iz ids koje su u knjizi bez
