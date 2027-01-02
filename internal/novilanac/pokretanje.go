@@ -76,16 +76,17 @@ func (p *Proba) Pokreni(sat int64, oborine *prognoza.OborinskiIzvor) {
 
 // preskoci zapiše da izdanja nema jer prošlo još nije gotovo.
 func (p *Proba) preskoci(sat int64) {
-	err := p.uBazi(func(db *sql.DB) error { return zapisiRazlog(p.program, db, umjestoRacuna, sat, razlogZauzet) })
+	err := p.uBazi(p.program, func(db *sql.DB) error { return zapisiRazlog(p.program, db, umjestoRacuna, sat, razlogZauzet) })
 	log.Printf("novi lanac (proba): izdanje za %s preskočeno jer prošlo još nije gotovo", naseVrijeme(sat))
 	if err != nil {
 		log.Printf("novi lanac (proba), izdanje za %s: %v", naseVrijeme(sat), err)
 	}
 }
 
-// uBazi otvori bazu probe samo za taj posao, pa je između izdanja nitko ne drži.
-func (p *Proba) uBazi(posao func(*sql.DB) error) error {
-	db, err := OtvoriBazu(p.baza)
+// uBazi otvori bazu probe samo za taj posao, pa je ni za računa ni između izdanja
+// nitko ne drži.
+func (p *Proba) uBazi(ctx context.Context, posao func(*sql.DB) error) error {
+	db, err := OtvoriBazu(ctx, p.baza)
 	if err != nil {
 		return err
 	}
@@ -94,25 +95,25 @@ func (p *Proba) uBazi(posao func(*sql.DB) error) error {
 
 // izdaj izračuna i spremi jedno izdanje, a kad ne uspije, zapiše zašto.
 func (p *Proba) izdaj(ctx context.Context, sat int64, oborine *prognoza.OborinskiIzvor) error {
-	return p.uBazi(func(db *sql.DB) error {
-		if err := zapisiRazlog(ctx, db, prijeRacuna, sat, razlogUgasen); err != nil {
-			return err
-		}
-		err := p.racunajISpremi(ctx, db, sat, oborine)
-		if err == nil || p.program.Err() != nil {
-			return err
-		}
-		razlog, _, _ := strings.Cut(err.Error(), "\n")
-		if ctx.Err() != nil {
-			razlog = razlogRok
-			err = fmt.Errorf("%s: %w", razlogRok, err)
-		}
-		return errors.Join(err, zapisiRazlog(p.program, db, poslijeRacuna, sat, razlog))
-	})
+	err := p.uBazi(ctx, func(db *sql.DB) error { return zapisiRazlog(ctx, db, prijeRacuna, sat, razlogUgasen) })
+	if err != nil {
+		return err
+	}
+	err = p.racunajISpremi(ctx, sat, oborine)
+	if err == nil || p.program.Err() != nil {
+		return err
+	}
+	razlog, _, _ := strings.Cut(err.Error(), "\n")
+	if ctx.Err() != nil {
+		razlog = razlogRok
+		err = fmt.Errorf("%s: %w", razlogRok, err)
+	}
+	// Rok računa tada je možda prošao, a razlog svejedno treba zapisati.
+	return errors.Join(err, p.uBazi(p.program, func(db *sql.DB) error { return zapisiRazlog(p.program, db, poslijeRacuna, sat, razlog) }))
 }
 
 // racunajISpremi vraća paniku u računu kao grešku.
-func (p *Proba) racunajISpremi(ctx context.Context, db *sql.DB, sat int64, oborine *prognoza.OborinskiIzvor) (err error) {
+func (p *Proba) racunajISpremi(ctx context.Context, sat int64, oborine *prognoza.OborinskiIzvor) (err error) {
 	defer func() {
 		if e := recover(); e != nil {
 			err = fmt.Errorf("greška u računu: %v\n%s", e, debug.Stack())
@@ -125,7 +126,7 @@ func (p *Proba) racunajISpremi(ctx context.Context, db *sql.DB, sat int64, obori
 	if iz == nil {
 		return errBezParametara
 	}
-	if err := p.spremi(ctx, db, iz); err != nil {
+	if err := p.uBazi(ctx, func(db *sql.DB) error { return p.spremi(ctx, db, iz) }); err != nil {
 		return err
 	}
 	log.Printf("novi lanac (proba): %s", opisIzdanja(iz))

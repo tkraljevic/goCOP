@@ -271,8 +271,14 @@ func (r *racun) naslijedi(izvor []string) string {
 }
 
 // ishod izdvaja dio putanje od sata izdanja nadalje. Razlog ostaje samo ako
-// neke vrijednosti doista nema.
+// neke vrijednosti doista nema. Beskonačan broj briše se i iz putanje, da ga
+// nizvodne letve ne naslijede.
 func (r *racun) ishod(letva string, putanja []float64, izvor []string, razlog string) Ishod {
+	for i, v := range putanja {
+		if beskonacan(v) {
+			putanja[i], izvor[i] = math.NaN(), ""
+		}
+	}
 	od := r.m.Proslost()
 	o := Ishod{Letva: letva, Vrijednosti: putanja[od:], Izvor: izvor[od:], SutiSat: -1, PolaznaPogreska: r.polazna[letva]}
 	o.Razine = r.uCentimetrima(letva, o.Vrijednosti)
@@ -284,9 +290,10 @@ func (r *racun) ishod(letva string, putanja []float64, izvor []string, razlog st
 	o.Raspon = r.pojas(letva, putanja, izvor)
 	o.RasponRazina = Pojas{Dolje: r.uCentimetrima(letva, o.Raspon.Dolje), Gore: r.uCentimetrima(letva, o.Raspon.Gore)}
 	o.RasponNeprovjeren = r.m.p.Raspon != nil && (o.SutiSat < 0 || o.SutiSat > r.m.p.Raspon.ProvjerenDoSat)
-	for _, v := range o.Vrijednosti {
-		if math.IsNaN(v) {
-			o.Razlog = razlog
+	if slices.ContainsFunc(o.Vrijednosti, math.IsNaN) {
+		o.Razlog = razlog
+		if razlog == "" {
+			o.Razlog = "račun nije dao konačan broj"
 		}
 	}
 	return o

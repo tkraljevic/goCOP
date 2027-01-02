@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -17,7 +19,7 @@ import (
 // koja je dala samo stara prognoza.
 func TestNaredbaUsporedbaLanca(t *testing.T) {
 	mapa := t.TempDir()
-	baza, err := novilanac.OtvoriBazu(filepath.Join(mapa, novilanac.ImeBaze))
+	baza, err := novilanac.OtvoriBazu(context.Background(), filepath.Join(mapa, novilanac.ImeBaze))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,5 +75,57 @@ func TestNaredbaUsporedbaLancaBezBaze(t *testing.T) {
 	}
 	if kod := usporedbaLanca(zastavice{configPath: mapa, usporedbaLanca: 7}, time.Now(), &izlaz); kod != 1 {
 		t.Error("nečitljive postavke nisu javljene")
+	}
+}
+
+// Krivi broj dana je greška, a ne razlog da se pokrene cijeli program.
+func TestNaredbaUsporedbaLancaKriviBrojDana(t *testing.T) {
+	dnevnik := dnevnikTesta(t)
+	var izlaz bytes.Buffer
+	for _, z := range []zastavice{{usporedbaLanca: -5}, {zadane: map[string]bool{"usporedba-lanca": true}}} {
+		if kod, ok := samoIspis(z, &izlaz); !ok || kod == 0 {
+			t.Errorf("%d dana: izlaz %d, %v", z.usporedbaLanca, kod, ok)
+		}
+	}
+	if n := strings.Count(dnevnik.String(), "broj dana mora biti barem 1"); n != 2 || izlaz.Len() != 0 {
+		t.Errorf("dnevnik: %s, izlaz: %s", dnevnik, izlaz.String())
+	}
+}
+
+// Naredba radi i dok program radi, pa pričeka kad on bazu nakratko zauzme.
+func TestNaredbaUsporedbaLancaPriceka(t *testing.T) {
+	dnevnikTesta(t)
+	mapa := t.TempDir()
+	put := filepath.Join(mapa, novilanac.ImeBaze)
+	baza, err := novilanac.OtvoriBazu(context.Background(), put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dan := time.Now().AddDate(0, 0, -1).Format(time.DateOnly)
+	if _, err := baza.Exec(`INSERT INTO usporedeni_dani VALUES (?, 1, 1, 0)`, dan); err != nil {
+		t.Fatal(err)
+	}
+	baza.Close()
+
+	brava, err := sql.Open("sqlite", put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer brava.Close()
+	if _, err := brava.Exec(`BEGIN EXCLUSIVE`); err != nil {
+		t.Fatal(err)
+	}
+	pusteno := make(chan error, 1)
+	time.AfterFunc(150*time.Millisecond, func() {
+		_, err := brava.Exec(`ROLLBACK`)
+		pusteno <- err
+	})
+
+	var izlaz bytes.Buffer
+	if kod := usporedbaLanca(zastavice{db: filepath.Join(mapa, "gocop.db"), usporedbaLanca: 7}, time.Now(), &izlaz); kod != 0 {
+		t.Errorf("izlaz %d", kod)
+	}
+	if err := <-pusteno; err != nil {
+		t.Error(err)
 	}
 }

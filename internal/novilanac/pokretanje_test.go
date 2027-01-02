@@ -3,6 +3,7 @@ package novilanac
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"log"
 	"os"
@@ -68,7 +69,7 @@ func TestProbaSpremaIzdanje(t *testing.T) {
 		p.Pokreni(satProbe+6, probnaKisa()) // jutarnje, jer se ostala stara izdanja odmah brišu
 		docekaj(t, p)
 	}
-	db, err := OtvoriBazu(put)
+	db, err := OtvoriBazu(context.Background(), put)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +120,7 @@ func probaUz(t *testing.T, r racunalo) *Proba {
 // provjeriPreskoceno provjeri da izdanja nema i što je uz njega zapisano.
 func provjeriPreskoceno(t *testing.T, p *Proba, treba string) {
 	t.Helper()
-	db, err := OtvoriBazu(p.baza)
+	db, err := OtvoriBazu(context.Background(), p.baza)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +181,7 @@ func TestGasenjeProgramaPrekineRacun(t *testing.T) {
 func TestZauzetaBazaProbe(t *testing.T) {
 	uhvatiDnevnik(t)
 	p := probaUz(t, Novi(mapaParametara(t), mirnaRijeka(), probnaArhiva(t)))
-	db, err := OtvoriBazu(p.baza)
+	db, err := OtvoriBazu(context.Background(), p.baza)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,6 +199,55 @@ func TestZauzetaBazaProbe(t *testing.T) {
 	}
 	docekaj(t, p)
 	provjeriRed(t, db, "288006", `SELECT izdano FROM izdanja`)
+}
+
+// Kad bazu probe netko drži dulje, izdanje od nje odustane u svom roku.
+func TestZauzetaBazaNeProduljiRok(t *testing.T) {
+	iz, _ := izracunaj(t, Novi(mapaParametara(t), mirnaRijeka(), probnaArhiva(t)), satProbe)
+	p := probaUz(t, racunFn(func(context.Context, int64) (*Izdanje, error) { return iz, nil }))
+	db, err := OtvoriBazu(context.Background(), p.baza)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tx, err := db.Begin() // uzme bazu za pisanje
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	for ime, posao := range map[string]func(context.Context) error{
+		"cijelo izdanje": func(ctx context.Context) error { return p.izdaj(ctx, satProbe, nil) },
+		"zapis": func(ctx context.Context) error {
+			return p.uBazi(ctx, func(db *sql.DB) error { return p.spremi(ctx, db, iz) })
+		},
+	} {
+		ctx, otkazi := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		pocetak := time.Now()
+		err := posao(ctx)
+		if d := time.Since(pocetak); err == nil || d > najduljeCekanje/2 {
+			t.Errorf("%s: čekalo se %v, greška %v", ime, d, err)
+		}
+		otkazi()
+	}
+}
+
+// Bez baze pravih prognoza nema usporedbe, a izdanje se svejedno spremi.
+func TestProbaBezBazePravihPrognoza(t *testing.T) {
+	uhvatiDnevnik(t)
+	p := probaUz(t, Novi(mapaParametara(t), mirnaRijeka(), probnaArhiva(t)))
+	p.prognoze = nil
+	db, err := OtvoriBazu(context.Background(), p.baza)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	jucer := time.Now().AddDate(0, 0, -1).Unix() / 3600
+	izvrsi(t, db, `INSERT INTO izdanja VALUES (?, 0, '', '', '', '', 0, '')`, jucer)
+	izvrsi(t, db, `INSERT INTO vrijednosti (izdano, letva, doseg, vodostaj_mm, izvor) VALUES (?, 'gornja', 0, 2000, 'vrh')`, jucer)
+	if err := p.izdaj(context.Background(), satProbe+6, probnaKisa()); err != nil {
+		t.Error(err)
+	}
+	provjeriRed(t, db, "1 0", `SELECT (SELECT count(*) FROM izdanja WHERE izdano = 288006), (SELECT count(*) FROM usporedeni_dani)`)
 }
 
 func TestIstodobnoRadiSamoJedanRacun(t *testing.T) {
@@ -221,7 +271,7 @@ func TestIstodobnoRadiSamoJedanRacun(t *testing.T) {
 	provjeriPreskoceno(t, p, "288001 prošli račun još nije bio gotov")
 	close(pusti)
 	docekaj(t, p)
-	db, err := OtvoriBazu(p.baza)
+	db, err := OtvoriBazu(context.Background(), p.baza)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +295,7 @@ func TestProbaJavljaGreskuBaze(t *testing.T) {
 		t.Errorf("u dnevniku piše %q", dnevnik.String())
 	}
 	p.baza = prava
-	db, err := OtvoriBazu(p.baza)
+	db, err := OtvoriBazu(context.Background(), p.baza)
 	if err != nil {
 		t.Fatal(err)
 	}

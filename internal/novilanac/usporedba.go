@@ -119,8 +119,11 @@ type usporednik struct {
 }
 
 // usporediProtekle usporedi dane prije današnjeg koji još nisu uspoređeni i svaki
-// zapiše u dnevnik programa.
+// zapiše u dnevnik programa. Bez baze pravih prognoza nema se s čim usporediti.
 func usporediProtekle(ctx context.Context, proba, prognoze *sql.DB, citac Citac, danas time.Time) error {
+	if prognoze == nil {
+		return nil
+	}
 	for k := danaUnatrag; k > 0; k-- {
 		dan := danas.AddDate(0, 0, -k)
 		oznaka := dan.Format(time.DateOnly)

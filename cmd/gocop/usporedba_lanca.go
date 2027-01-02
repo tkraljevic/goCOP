@@ -34,6 +34,9 @@ func usporedbaLanca(z zastavice, sada time.Time, izlaz io.Writer) int {
 }
 
 func redciUsporedbe(z zastavice, sada time.Time) ([]string, error) {
+	if z.usporedbaLanca < 1 {
+		return nil, fmt.Errorf("-usporedba-lanca %d: broj dana mora biti barem 1", z.usporedbaLanca)
+	}
 	cfg, _, _, err := odrediPostavke(&z)
 	if err != nil {
 		return nil, err

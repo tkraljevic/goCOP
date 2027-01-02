@@ -245,6 +245,8 @@ func (t Tlo) provjeri() (int, error) {
 	switch {
 	case err != nil:
 		return 0, fmt.Errorf("dan od kojeg se računa nije ispravan: %w", err)
+	case od.Unix() < 0 || od.After(time.Now()):
+		return 0, fmt.Errorf("dan od kojeg se računa (%s) mora biti od 1970-01-01 do danas", t.Od)
 	case !konacni([]float64{t.Kapacitet, t.Zaliha}) || t.Zaliha < 0 || t.Kapacitet <= 0 || t.Zaliha > t.Kapacitet:
 		return 0, errors.New("zaliha mora biti od nule do kapaciteta")
 	case !brojeva(t.Isparavanje, 366) || slices.Min(t.Isparavanje) < 0:

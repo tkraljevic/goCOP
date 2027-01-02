@@ -30,6 +30,12 @@ func TestProcitajNePopusta(t *testing.T) {
 		"prekinuta datoteka":  {`{"ime":"a"`, "neispravan JSON"},
 		"zarez viška":         {`{"ime":,"broj":[1]}`, "neispravan JSON"},
 		"broj umjesto teksta": {`{"ime":5}`, "neispravan JSON"},
+		"prazna datoteka":     {"  \n\t ", "neispravan JSON"},
+		"samo null":           {"null", "prazna vrijednost"},
+		"broj na kraju":       {`{"ime":"a"} 123`, "stoji još nešto"},
+		"zagrada viška":       {`{"ime":"a"}}`, ""},
+		"prevelik broj":       {`{"broj":[1e999]}`, "neispravan JSON"},
+		"nije broj":           {`{"broj":[NaN]}`, "neispravan JSON"},
 	} {
 		t.Run(ime, func(t *testing.T) {
 			err := Procitaj(strings.NewReader(x.sadrzaj), &zapis{})

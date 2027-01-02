@@ -1,8 +1,11 @@
 package novilanac
 
 import (
+	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -89,13 +92,34 @@ func TestDatotekaKojaNijeSazeta(t *testing.T) {
 	}
 }
 
+// Malena datoteka može se raspakirati u golemu, pa čitanje stane na granici.
+func TestPrevelikaDatotekaSeNeCitaDoKraja(t *testing.T) {
+	var b bytes.Buffer
+	z := gzip.NewWriter(&b)
+	if _, err := z.Write(make([]byte, 1000)); err != nil {
+		t.Fatal(err)
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for najvise, smije := range map[int64]bool{1000: true, 999: false, 10: false} {
+		sadrzaj, err := procitajSazeto(b.Bytes(), najvise, io.ReadAll)
+		if (err == nil) != smije || int64(len(sadrzaj)) > najvise+1 {
+			t.Errorf("uz dopuštenih %d pročitano je %d, greška %v", najvise, len(sadrzaj), err)
+		}
+	}
+}
+
 func TestNeispravniParametri(t *testing.T) {
 	losLanac := lanacProbe()
 	losLanac.Oblik = 99
 	loseZamjene := zamjeneProbe()
 	loseZamjene.Nizovi[1].Ime = "nasuprotna"
 	loseZamjene.Letve[0].Zamjene[0].Krivulja.Nizovi[0] = "nasuprotna"
+	staroTlo := lanacProbe()
+	staroTlo.Tlo = []odziv.Tlo{{Niz: "kisa_X", Kapacitet: 100, Od: "1900-01-01", Zaliha: 50, Isparavanje: jednaka(1, 366, 1)[0]}}
 	for ime, x := range map[string][2]any{
+		"tlo od 1900. godine":   {staroTlo, zamjeneProbe()},
 		"lanac drugog oblika":   {losLanac, zamjeneProbe()},
 		"zamjena nije zamjena":  {lanacProbe(), "tekst"},
 		"nepoznata mjera letve": {lanacProbe(), loseZamjene},

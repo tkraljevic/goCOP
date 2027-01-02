@@ -559,7 +559,7 @@ func samoIspis(z zastavice, izlaz io.Writer) (int, bool) {
 	case z.pregledOpoziva != "":
 		// kopija baze, samo za čitanje
 		return pregledOpoziva(z.pregledOpoziva, izlaz), true
-	case z.usporedbaLanca > 0:
+	case z.usporedbaLanca != 0 || z.zadane["usporedba-lanca"]:
 		return usporedbaLanca(z, time.Now(), izlaz), true
 	}
 	return 0, false

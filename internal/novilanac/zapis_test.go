@@ -15,7 +15,7 @@ import (
 
 func probnaBaza(t *testing.T) *sql.DB {
 	t.Helper()
-	db, err := OtvoriBazu(filepath.Join(t.TempDir(), ImeBaze))
+	db, err := OtvoriBazu(context.Background(), filepath.Join(t.TempDir(), ImeBaze))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,8 +132,16 @@ func TestProrijediStaraIzdanja(t *testing.T) {
 }
 
 func TestOtvoriBazuKojaSeNeDaOtvoriti(t *testing.T) {
-	if db, err := OtvoriBazu(t.TempDir()); err == nil {
+	if db, err := OtvoriBazu(context.Background(), t.TempDir()); err == nil {
 		db.Close()
 		t.Error("mapa nije baza")
+	}
+}
+
+func TestBeskonacnoSeNeZapisuje(t *testing.T) {
+	for _, v := range []float64{math.Inf(1), math.Inf(-1), math.NaN()} {
+		if mm, x := milimetri([]float64{v}, 0), broj(v, 100); mm != nil || x != nil {
+			t.Errorf("%g se zapisuje kao %v i %v", v, mm, x)
+		}
 	}
 }

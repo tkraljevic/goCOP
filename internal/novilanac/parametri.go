@@ -29,6 +29,10 @@ const ImeMape = "prognoza-parametri"
 // najkraciOtisak je koliko znakova otiska SHA-256 ime datoteke mora imati.
 const najkraciOtisak = 12
 
+// najvecaRaspakirana je koliko bajtova datoteka parametara smije imati raspakirana,
+// oko pet puta više nego što ima sadašnja.
+const najvecaRaspakirana = 128 << 20
+
 // Parametri su učitane datoteke i popis svega što račun po njima čita.
 type Parametri struct {
 	Lanac   *odziv.Model
@@ -166,12 +170,23 @@ func raspakiraj[T any](put, vrsta string, procitaj func(io.Reader) (T, error)) (
 	if len(uImenu) < najkraciOtisak || !strings.HasPrefix(otisak, uImenu) {
 		return sadrzaj, "", errors.New("sadržaj ne odgovara otisku u imenu datoteke")
 	}
+	sadrzaj, err = procitajSazeto(b, najvecaRaspakirana, procitaj)
+	return sadrzaj, otisak, err
+}
+
+// procitajSazeto čita sažeti zapis, a stane čim raspakiran prijeđe toliko bajtova:
+// malena neispravna datoteka inače može zauzeti svu memoriju.
+func procitajSazeto[T any](b []byte, najvise int64, procitaj func(io.Reader) (T, error)) (sadrzaj T, err error) {
 	z, err := gzip.NewReader(bytes.NewReader(b))
 	if err != nil {
-		return sadrzaj, "", err
+		return sadrzaj, err
 	}
-	sadrzaj, err = procitaj(z)
-	return sadrzaj, otisak, err
+	ogranicen := &io.LimitedReader{R: z, N: najvise + 1}
+	sadrzaj, err = procitaj(ogranicen)
+	if ogranicen.N == 0 {
+		return sadrzaj, fmt.Errorf("raspakirana je veća od dopuštenih %d bajtova", najvise)
+	}
+	return sadrzaj, err
 }
 
 // razvrstaj iz imena nizova složi popis letava i slivova. Ime je šifra letve, a

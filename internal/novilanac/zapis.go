@@ -69,14 +69,24 @@ CREATE TABLE IF NOT EXISTS kisa (
 // nema, pa nestane kad se izdanje spremi.
 var tablice = []string{"izdanja", "letve", "vrijednosti", "kisa", "preskocena"}
 
-// OtvoriBazu otvara bazu probnih izdanja i složi je ako je nema.
-func OtvoriBazu(put string) (*sql.DB, error) {
-	adresa := gocopdb.ZaPisanje(put, "_pragma=journal_mode(WAL)")
+// najduljeCekanje je koliko se čeka kad bazu probe drži netko drugi.
+const najduljeCekanje = 5 * time.Second
+
+// OtvoriBazu otvara bazu probnih izdanja i složi je ako je nema. Kad je baza
+// zauzeta, upis čeka najviše do roka iz konteksta: SQLite čekanje ne prekida kad
+// rok prođe, pa se mora skratiti unaprijed.
+func OtvoriBazu(ctx context.Context, put string) (*sql.DB, error) {
+	cekanje := najduljeCekanje
+	if rok, ima := ctx.Deadline(); ima {
+		cekanje = max(0, min(cekanje, time.Until(rok)))
+	}
+	adresa := gocopdb.Adresa(put, "_pragma=journal_mode(WAL)", fmt.Sprintf("_pragma=busy_timeout(%d)", cekanje.Milliseconds()),
+		gocopdb.TrajniUpis, gocopdb.UpisOdPocetka)
 	db, err := sql.Open("sqlite", adresa)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := db.Exec(shemaProbe + shemaPreskocenih + shemaUsporedbe); err != nil {
+	if _, err := db.ExecContext(ctx, shemaProbe+shemaPreskocenih+shemaUsporedbe); err != nil {
 		return nil, errors.Join(fmt.Errorf("baza probnih izdanja: %w", err), db.Close())
 	}
 	return db, nil
@@ -155,18 +165,18 @@ func (p *Parametri) uProtoku(letva string) bool {
 	return i >= 0 && p.nizovi[i].protok
 }
 
-// milimetri je y[h] iz centimetara, a NULL kad vrijednosti nema.
+// milimetri je y[h] iz centimetara, a NULL kad vrijednosti nema ili nije konačna.
 func milimetri(y []float64, h int) any {
 	v := vrijednost(y, h)
-	if math.IsNaN(v) {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
 		return nil
 	}
 	return int64(math.Round(v * 10))
 }
 
-// broj zaokruži na zadani dio jedinice, a NULL je kad vrijednosti nema.
+// broj zaokruži na zadani dio jedinice, a NULL je kad vrijednosti nema ili nije konačna.
 func broj(v, dio float64) any {
-	if math.IsNaN(v) {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
 		return nil
 	}
 	return math.Round(v*dio) / dio
